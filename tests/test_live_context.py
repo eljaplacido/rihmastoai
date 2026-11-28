@@ -1,0 +1,274 @@
+"""Regression tests for live IDE/terminal tracing, channel --since dates, native detection on large repos,
+revisioned JSONL findings, native cards on the Dev Board, and AI-generated Ask Rihma answers."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from factory_fakes import FactoryTestCase  # noqa: E402
+from test_guided_journeys import adopted_project  # noqa: E402
+
+from kernel import agent_channel as ch  # noqa: E402
+from kernel import assistant, devboard, devtrace, local_agents  # noqa: E402
+from kernel import journey_chat as jc  # noqa: E402
+from kernel import native_detect as nd  # noqa: E402
+from kernel import native_readers as nr  # noqa: E402
+from kernel import native_sources as ns  # noqa: E402
+from kernel.model import FakeModel  # noqa: E402
+
+
+class _FakeSrc:
+    """Minimal committed-revision source stand-in for testing native_detect without git overhead."""
+
+    def __init__(self, texts: dict[str, str], dates: dict[str, int]) -> None:
+        self.revision = "deadbeef1234"
+        self.files = [(p, len(t)) for p, t in texts.items()]
+        self.dates = dates
+        self._texts = texts
+        self.prefetched: list[str] = []
+
+    def prefetch(self, rels: list[str]) -> None:
+        self.prefetched.extend(rels)
+
+    def read(self, rel: str) -> bytes | None:
+        if rel not in self.prefetched:
+            return None
+        t = self._texts.get(rel)
+        return t.encode("utf-8") if t is not None else None
+
+
+class ChannelSinceDateTest(FactoryTestCase):
+    def test_channel_since_plain_date_does_not_crash_on_timezone(self):
+        p = self.new(title="Horizon")
+        ch.post(p, author=ch.person("Elja", "developer"), kind="progress", text="Suo landed")
+        rows = ch.messages(p, since="2026-11-20")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["text"], "Suo landed")
+        future = ch.messages(p, since="2099-01-01")
+        self.assertEqual(future, [])
+
+
+class NativeDetectAndReadersTest(unittest.TestCase):
+    def test_large_repo_does_not_starve_findings_or_newest_tasks(self):
+        texts: dict[str, str] = {}
+        dates: dict[str, int] = {}
+        # 350 asset JSON files in separate folders would previously exhaust both prefetch and budget
+        for i in range(350):
+            rel = f"assets/pkg_{i:03d}/item.json"
+            texts[rel] = json.dumps({"foo": i})
+            dates[rel] = 1_700_000_000
+        # 320 older build note markdown files sorted alphabetically before round37
+        for i in range(320):
+            rel = f"output/build_notes/2026-10-01/round{i:03d}/README.md"
+            texts[rel] = "# Old note\n"
+            dates[rel] = 1_700_000_000 + i
+        # Newest round README with a status table
+        r37 = "output/build_notes/2026-11-18/round37/README.md"
+        texts[r37] = "# Round 37\n\n| Item | Status |\n|---|---|\n| Suo | done |\n| Ford | in progress |\n"
+        dates[r37] = 1_795_000_000
+        # Issues JSONL with revisioned rows
+        issues = "docs/evidence/issues.jsonl"
+        texts[issues] = "\n".join([
+            json.dumps({"id": "r37.suo", "rev": 1, "summary": "Suo dip", "status": "open", "severity": "high"}),
+            json.dumps({"id": "r37.suo", "rev": 2, "summary": "Suo dip", "status": "fixed", "severity": "high"}),
+            json.dumps({"id": "r37.flake", "rev": 1, "summary": "Bot flake", "status": "open", "severity": "medium"}),
+        ])
+        dates[issues] = 1_795_000_000
+
+        got = nd.detect(_FakeSrc(texts, dates))
+        by_glob = {p["glob"]: p for p in got["proposals"]}
+        self.assertIn(issues, by_glob)
+        self.assertEqual(by_glob[issues]["kind"], "findings")
+        self.assertIn(r37, by_glob)
+        self.assertEqual(by_glob[r37]["kind"], "tasks")
+
+    def test_jsonl_deduplicates_revisioned_issue_rows_by_latest_rev(self):
+        raw = "\n".join([
+            json.dumps({"id": "r37.suo", "rev": 1, "summary": "Suo off rules", "status": "open"}),
+            json.dumps({"id": "r37.flake", "rev": 1, "summary": "Flake", "status": "open"}),
+            json.dumps({"id": "r37.suo", "rev": 2, "summary": "Suo off rules", "status": "fixed"}),
+        ])
+        rows = nr.jsonl(raw, "docs/evidence/issues.jsonl")
+        self.assertEqual(len(rows), 2)
+        by_id = {r["id"]: r for r in rows}
+        self.assertEqual(by_id["r37.suo"]["status"], "fixed")
+        self.assertEqual(by_id["r37.flake"]["status"], "open")
+
+
+class LocalAgentsAndBoardTest(FactoryTestCase):
+    def _git_repo(self) -> Path:
+        repo = self.tmp / "game_repo"
+        repo.mkdir()
+        (repo / "README.md").write_text("# Game\n", encoding="utf-8")
+        for args in (["init", "-q"], ["add", "-A"],
+                     ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "init"]):
+            subprocess.run(["git", *args], cwd=repo, check=True)
+        return repo
+
+    def test_local_agents_traces_claude_and_cursor_and_reports_honest_gaps(self):
+        repo = self._git_repo()
+        p = self.new(title="Game")
+        p.update_meta(source_kind="adopted", upstream=str(repo))
+        p.write("adopted.json", {"source": str(repo), "source_kind": "path"})
+
+        fake_home = self.tmp / "home"
+        fake_app = self.tmp / "appdata"
+        # Fake Claude Code session JSONL
+        cdir = fake_home / ".claude" / "projects" / local_agents._encode_claude(repo)
+        cdir.mkdir(parents=True)
+        sess = cdir / "abc-123.jsonl"
+        sess.write_text("\n".join([
+            json.dumps({"type": "user", "timestamp": "2026-11-28T15:00:00Z", "gitBranch": "main"}),
+            json.dumps({"type": "ai-title", "aiTitle": "Ford yard settlement rules"}),
+            json.dumps({"type": "last-prompt", "lastPrompt": "Run the Ford suite"}),
+            json.dumps({"type": "assistant", "timestamp": "2026-11-28T15:40:00Z", "message": {"content": [
+                {"type": "tool_use", "name": "Edit", "input": {"file_path": str(repo / "ford.gd")}},
+                {"type": "tool_use", "name": "Bash", "input": {"command": "pytest"}},
+            ]}}),
+        ]) + "\n", encoding="utf-8")
+        # Fake Cursor workspaceStorage
+        ws = fake_app / "Cursor" / "User" / "workspaceStorage" / "ws123"
+        ws.mkdir(parents=True)
+        uri = repo.resolve().as_uri()
+        (ws / "workspace.json").write_text(json.dumps({"folder": uri}), encoding="utf-8")
+        (ws / "state.vscdb").write_bytes(b"")
+
+        now = time.time()
+        os.utime(sess, (now, now))
+        os.utime(ws / "state.vscdb", (now, now))
+
+        found = local_agents.scan(p, home=fake_home, appdata=fake_app, now=now, fresh=True)
+        self.assertTrue(found["measured"])
+        self.assertEqual(found["active_count"], 2)
+        by_h = {s["harness"]: s for s in found["sessions"]}
+        self.assertEqual(by_h["claude-code"]["title"], "Ford yard settlement rules")
+        self.assertEqual(by_h["claude-code"]["tools"], {"Edit": 1, "Bash": 1})
+        self.assertIn("ford.gd", by_h["claude-code"]["files_touched"])
+        self.assertTrue(by_h["cursor"]["active"])
+
+        # Project without local working copy reports honest gap
+        remote = self.new(title="RemoteOnly")
+        remote.update_meta(source_kind="adopted")
+        remote.write("adopted.json", {"source": "https://example.invalid/r.git", "source_kind": "url"})
+        gap = local_agents.scan(remote, home=fake_home, appdata=fake_app, now=now, fresh=True)
+        self.assertFalse(gap["measured"])
+        self.assertTrue(gap["cannot_see"])
+
+    def test_devboard_and_trace_include_native_sources_and_local_sessions(self):
+        p = adopted_project(self)
+        p.write(ns.FILE, {"n": 2, "sources": [
+            {"id": "SRC-1", "kind": "tasks", "adapter": "markdown", "glob": "round37/README.md", "state": "mapped"},
+            {"id": "SRC-2", "kind": "findings", "adapter": "jsonl", "glob": "docs/evidence/issues.jsonl",
+             "state": "mapped"},
+        ], "use_anyway": []})
+        p.write(ns.READ, {
+            "at": "2026-11-28T15:40:00Z", "revision": "abc123",
+            "tasks": [
+                {"ref": "suo", "title": "Stray Suo", "status": "done", "done": True, "path": "round37/README.md"},
+                {"ref": "ford", "title": "Ford yard", "status": "in progress", "done": False,
+                 "path": "round37/README.md"},
+            ],
+            "findings": [
+                {"id": "r37.flake", "title": "Bot room flake", "severity": "high", "status": "open",
+                 "path": "docs/evidence/issues.jsonl", "line": 42},
+                {"id": "r37.done", "title": "Fixed issue", "severity": "high", "status": "fixed",
+                 "path": "docs/evidence/issues.jsonl", "line": 10},
+            ],
+        })
+        fake_local = {"measured": True, "working_copy": "C:/dev/game", "active_count": 1, "harnesses": {},
+                      "cannot_see": [], "sessions": [{"id": "sess-9", "harness": "claude-code",
+                                                      "harness_label": "Claude Code", "active": True,
+                                                      "last_active_at": "2026-11-28T15:45:00Z", "branch": "main",
+                                                      "title": "Ford yard work"}]}
+        with mock.patch("kernel.local_agents.scan", return_value=fake_local):
+            b = devboard.board(p)
+            tr = devtrace.trace(p)
+        by_id = {c["id"]: c for c in b["cards"]}
+        self.assertEqual(by_id["suo"]["lane"], "done")
+        self.assertEqual(by_id["ford"]["lane"], "in_progress")
+        self.assertEqual(by_id["r37.flake"]["lane"], "blocked")
+        self.assertNotIn("r37.done", by_id)
+        self.assertTrue(any(c["id"].startswith("local-claude-code-") and c["lane"] == "in_progress"
+                            for c in b["cards"]))
+        self.assertTrue(any(i["source"] == "local_agent" and "Ford yard work" in i["what"] for i in tr["items"]))
+
+
+class AskRihmaLiveAiTest(FactoryTestCase):
+    def _done_brownfield(self):
+        p = adopted_project(self)
+        c = p.read("contract.json") or {}
+        c.setdefault("tasks", [])
+        p.write("contract.json", c)
+        p.log("watch_set", {"person": "Aino Example"})
+        p.log("change_applied", {"person": "Aino Example"})
+        return p
+
+    def test_completed_required_brownfield_never_nags_about_optional_deploy(self):
+        p = self._done_brownfield()
+        # Without a model: falls through to persona_guide (not stuck on optional deploy!)
+        out = jc.next_answer(self.factory, p, persona="developer")
+        self.assertIsNotNone(out)
+        self.assertNotIn("Decide where it runs", out["answer"])
+        self.assertIn("As Developer on Orders", out["answer"])
+
+    def test_what_should_i_do_next_uses_ai_model_with_live_snapshot_when_model_configured(self):
+        p = self._done_brownfield()
+        ch.post(p, author=ch.agent("claude-code", "Elja", "developer", "claude-code"),
+                kind="progress", text="Ford yard delivered; suite running.")
+        captured: list[str] = []
+
+        class _CapturingModel(FakeModel):
+            def ask(self, prompt: str, *, role: str) -> str:
+                captured.append(prompt)
+                return json.dumps({
+                    "answer": "Claude Code posted that Ford yard is delivered and the suite is running.",
+                    "navigate": None, "propose": [], "sources": [p.pid],
+                })
+
+        fake_local = {"measured": True, "working_copy": "C:/dev/game", "active_count": 1, "harnesses": {},
+                      "cannot_see": ["cursor: no Cursor workspace found"],
+                      "sessions": [{"harness_label": "Claude Code", "active": True,
+                                    "last_active_at": "2026-11-28T15:45:00Z", "title": "Ford yard"}]}
+        with mock.patch("kernel.local_agents.scan", return_value=fake_local), \
+             mock.patch("kernel.mycelium._repo_files", return_value=[".github/workflows/ci.yml"]):
+            out = assistant.ask(self.factory, "What should I do next?", persona="developer",
+                                project_id=p.pid, model=_CapturingModel({}))
+        self.assertEqual(out["by"], "assistant")
+        self.assertIn("Ford yard", out["answer"])
+        self.assertTrue(captured)
+        self.assertIn("channel_recent", captured[0])
+        self.assertIn("local_agents", captured[0])
+        self.assertIn("visibility_gaps", captured[0])
+        self.assertIn("origin_refs", captured[0])
+        self.assertIn("Ford yard delivered", captured[0])
+
+    def test_mycelium_graph_and_ci_pipeline_detection_with_origins(self):
+        from kernel import mycelium
+
+        p = self._done_brownfield()
+        fake_files = [".github/workflows/ci.yml", "azure-pipelines.yml", "Dockerfile", "src/app.py"]
+        with mock.patch("kernel.mycelium._repo_files", return_value=fake_files), \
+             mock.patch("kernel.local_agents.scan", return_value={"measured": False, "sessions": [],
+                                                                  "cannot_see": ["no local checkout"]}):
+            g = mycelium.graph(p)
+        self.assertEqual(g["layers"], ["soil", "core", "canopy"])
+        by_id = {n["id"]: n for n in g["nodes"]}
+        self.assertIn("pipelines", by_id)
+        self.assertIn("GitHub Actions", by_id["pipelines"]["sub"])
+        self.assertTrue(any(o["ref"] == ".github/workflows/ci.yml" for o in by_id["pipelines"]["origins"]))
+        self.assertIn("deploy_reach", by_id)
+        self.assertIn("localhost", (by_id["deploy_reach"]["why_missing"] or "").lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

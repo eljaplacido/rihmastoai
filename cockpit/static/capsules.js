@@ -113,6 +113,21 @@ registerView({ id: "who", capsule: "agents", order: 40, label: "Who acted", icon
 // Agent operations (agentops.js, FR-AOP1): what each agent role costs, how fast it is and what it is given.
 registerView({ id: "agentops", capsule: "agents", order: 5, personas: ["ai_architect"], label: "Agent operations",
   icon: "gauge", module: "agentops.js" });
+// Organic three-layer live mycelium map (mycelium.js): dev/IDE soil <-> Rihmasto core <-> deploy canopy.
+registerView({ id: "map", capsule: "agents", order: 2, personas: ["developer", "ai_architect", "operations", "business_owner"],
+  label: "Live map", icon: "graph", module: "mycelium.js" });
+
+// Focused view sets per lens: optional role-based tab filter so users can declutter without losing any view.
+const LENS_FOCUS = {
+  business: ["overview", "inbox", "triage", "review", "spec", "changes", "destinations", "outputs", "track", "loop", "map", "agents"],
+  concept: ["overview", "inbox", "questions", "plan", "spec", "assumptions", "changes", "align", "destinations", "try", "loop", "evidence", "map", "agents"],
+  delivery: ["overview", "inbox", "review", "board", "tasks", "spec", "console", "align", "destinations", "checks", "releases", "gnomon_posture", "track", "map", "trace", "agents", "aitools"],
+  operations: ["overview", "inbox", "board", "console", "destinations", "releases", "checks", "itops", "itdata", "incidents", "enforcement", "gnomon_posture", "map", "trace", "agents"],
+  compliance: ["overview", "inbox", "triage", "spec", "assessment", "destinations", "releases", "checks", "evidence", "enforcement", "loop", "ledger", "map", "who"],
+  insight: ["overview", "inbox", "review", "board", "graph", "destinations", "checks", "insights", "track", "map", "agentops", "trace", "context", "agents"],
+};
+function lensFocusOn() { return local.get("gf.tabFocus") === "1"; }
+function setLensFocus(on) { local.set("gf.tabFocus", on ? "1" : "0"); }
 
 // -- the person's choices: hidden views and pinned ones, per person ----------------------------------------
 
@@ -192,9 +207,19 @@ export function capsuleNav(pid, views, current, waits, opts) {
   const pins = prefs.pinned.filter((v) => views.includes(v) && capsuleOf(v) !== curCap).map((v) => h("li", null,
     h("a", { class: "cap-t pin", href: href(v), "data-pin": v, tip: "Pinned: " + labelOf(v) }, icon((VIEWS[v] || {}).icon || "layers"),
       h("span", { class: "lbl" }, labelOf(v)))));
-  const sub = inCapsule(curCap, views).filter((v) => o.customizing || v === current || !prefs.hidden.includes(v) || waitsIn(v));
-  const hiddenCount = inCapsule(curCap, views).filter((v) => prefs.hidden.includes(v) && v !== current && !waitsIn(v)).length;
+  const allInCap = inCapsule(curCap, views);
+  const focusSet = LENS_FOCUS[S.lens || "business"] || null;
+  const focused = !o.customizing && lensFocusOn() && !!focusSet;
+  const isKept = (v) => v === current || waitsIn(v) || prefs.pinned.includes(v) || !focused || focusSet.includes(v);
+  const sub = allInCap.filter((v) => (o.customizing || v === current || !prefs.hidden.includes(v) || waitsIn(v)) && isKept(v));
+  const hiddenCount = allInCap.filter((v) => prefs.hidden.includes(v) && v !== current && !waitsIn(v)).length;
+  const filteredOut = focusSet ? allInCap.filter((v) => !prefs.hidden.includes(v) && v !== current && !waitsIn(v) && !prefs.pinned.includes(v) && !focusSet.includes(v)).length : 0;
   const capLabel = (CAPSULES.find((c) => c.id === curCap) || {}).label || "";
+  const lensLabel = (((S.meta && S.meta.lenses) || {})[S.lens] || {}).label || S.lens || "role";
+  const focusBtn = !o.customizing && filteredOut > 0 ? h("li", { class: "tab-focus-btn" },
+    h("button", { type: "button", class: "btn tiny quiet", "data-control": "tab_focus", "data-key": "tab-focus",
+      "aria-pressed": String(focused), onclick: () => { setLensFocus(!focused); if (o.onChange) o.onChange(); } },
+      icon("filter"), h("span", { class: "lbl" }, focused ? "Show all (+" + filteredOut + ")" : "Focus for " + lensLabel))) : null;
   return h("nav", { class: "caps" + (o.customizing ? " cz-tabs" : ""), "aria-label": "Project areas" },
     h("ul", { class: "caps-top", role: "list" }, top, pins),
     h("ul", { class: "tabs caps-sub", role: "list", "aria-label": capLabel + " views" }, sub.map((v) => {
@@ -214,5 +239,6 @@ export function capsuleNav(pid, views, current, waits, opts) {
             "aria-label": (pinned ? "Unpin " : "Pin ") + labelOf(v) + " to the top row", tip: pinned ? "Unpin from the top row" : "Pin to the top row",
             onclick: () => { toggleTab("pinned", v); if (o.onChange) o.onChange(); } }, icon(pinned ? "check" : "flag"))) : null);
     }),
-    hiddenCount && !o.customizing ? h("li", { class: "tabs-hidden muted small" }, plural(hiddenCount, "tab") + " hidden") : null));
+    hiddenCount && !o.customizing ? h("li", { class: "tabs-hidden muted small" }, plural(hiddenCount, "tab") + " hidden") : null,
+    focusBtn));
 }

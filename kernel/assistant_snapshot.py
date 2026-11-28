@@ -89,7 +89,20 @@ def _project_part(project: Any, persona: str | None) -> dict:
                             "blocking": q["blocking"]} for q in open_q],
         "assumptions": [{"id": a["id"], "text": a["text"][:160], "due": a.get("due")} for a in assumed],
         "decided_cards": [_card(c, persona) for c in reversed([c for c in cards if c["state"] != "open"][-8:])],
-        "releases": [_release(r) for r in releases(project)], "agents": _agents(project)}
+        "releases": [_release(r) for r in releases(project)], "agents": _agents(project),
+        **_live_part(project)}
+
+
+def _live_part(project: Any) -> dict[str, Any]:
+    """Live commits, channel updates, uncommitted WIP, local IDE/terminal sessions, native sources and gaps."""
+    if project.pid == FACTORY_PID:
+        return {}
+    from kernel import assistant_live
+
+    try:
+        return assistant_live.gather(project)
+    except Exception:  # noqa: BLE001 - the assistant answers without live extras rather than failing
+        return {}
 
 
 def _agents(project: Any) -> dict:
@@ -187,7 +200,7 @@ def _insights(factory: Any, project: Any, snap: dict) -> None:
 
 
 # The snapshot as the model reads it: at most this many characters of JSON (FR-Z1-AC-4).
-SNAPSHOT_BUDGET = 12_000
+SNAPSHOT_BUDGET = 18_000
 LAYOUT_BUDGET = 3_000
 # What the snapshot sheds, least needed first: whole items from the end of these lists, at most
 # `most` kept in any case: (section, key, how "not_shown" names them, most). The prompt puts the
@@ -197,11 +210,13 @@ SHED_ITEMS: tuple[tuple[str, str, str, int | None], ...] = (
     ("factory", "waiting_cards", "decision cards waiting in the factory", None),
     ("project", "decided_cards", "decided cards", None), ("project", "releases", "releases", None),
     ("project", "assumptions", "open assumptions", None), ("project", "tasks", "tasks", None),
-    ("project", "open_questions", "open questions", 6), ("project", "open_cards", "open cards", 10))
+    ("project", "open_questions", "open questions", 6), ("project", "open_cards", "open cards", 10),
+    ("project", "recent_commits", "recent commits", 8), ("project", "channel_recent", "recent channel posts", 8))
 # Then whole sections, if the lists were not enough.
 _SHED_SECTIONS = (("factory", "insights", "the factory's insights"), ("project", "insights", "the project's insights"),
                   ("project", "live", "the project's live run"), ("factory", "capabilities", "the catalogue"),
                   ("factory", "gates", "the factory's gates"), ("factory", "waiting", "what waits in the factory"),
+                  ("project", "repo_handoff", "the repository handoff excerpt"),
                   ("project", "health", "the project's health"))
 
 

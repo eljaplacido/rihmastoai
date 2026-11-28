@@ -82,8 +82,8 @@ and most through the command line too.
 
 | Part | What it is | Code |
 |---|---|---|
-| Cockpit | The web UI: the Inbox, a project's views grouped into five capsules (Now, Build, Run, Govern, Agents), Settings. Binds to 127.0.0.1 only; a one-use sign-in link. | `cockpit/server.py`, `cockpit/*_routes.py`, `cockpit/static/` |
-| Ask Rihma | The chat in every view. It answers from the records by rule where it can, proposes actions you confirm, and offers **Take me there**. It never writes on its own. | `kernel/assistant*.py`, `kernel/walkthrough*.py`, `kernel/journey*.py` |
+| Cockpit | The web UI: the Inbox, a project's views grouped into five capsules (Now, Build, Run, Govern, Agents) with lens tab focus filtering, the organic three-layer **Live map**, Deploy & runtime reach, **Bring someone in** sharing, and Settings. Binds to 127.0.0.1 only; a one-use sign-in link. | `cockpit/server.py`, `cockpit/*_routes.py`, `cockpit/static/` |
+| Ask Rihma | The chat in every view. It answers from the records by rule where it can, grounds open-ended questions in live project context (git, WIP, channel, local IDE sessions, external CI/CD, origin links, visibility gaps) when a model is configured, proposes actions you confirm, and offers **Take me there**. It never writes on its own. | `kernel/assistant*.py`, `kernel/walkthrough*.py`, `kernel/journey*.py` |
 | Command line | `rihmasto <command>`: every action, JSON out, each write signed with `--person` and `--persona`. | `kernel/cli.py`, `kernel/*_cli.py` |
 | MCP server | Your own coding agent (Claude Code, Cursor, Codex, OpenCode) reads the contract and files proposals; it decides nothing. | `mcp/server.py`, [mcp.md](mcp.md) |
 | Doorbells | Signed webhooks in, website chats, signals on the delivery square. A ring becomes a signal or a change proposal, never a decision. | `kernel/hooks.py`, `embed/`, `kernel/signals.py` |
@@ -148,6 +148,16 @@ layer at any time.
 - **The structure map** (`kernel/repo_structure.py`, `kernel/repo_specs.py`, `kernel/repo_suites.py`):
   an existing repository's own specs (spec-kit, Kiro, BMAD, Gherkin), ADRs, API contracts and tests,
   found by rule, which alignment then proposes for the contract.
+- **The Live map (Mycelium) and external CI/CD detection** (`kernel/mycelium.py`): a three-layer
+  read model (**Soil** ↔ **Core** ↔ **Canopy**) linking local IDE activity, governance records,
+  detected external CI/CD files (GitHub Actions, Azure DevOps, Bicep, Terraform, Docker, Cloud
+  Build), local preview, and cloud destinations, with clickable origin references and plain-language
+  `why_missing` explanations.
+- **Zero-config local IDE/terminal tracing and live AI context** (`kernel/local_agents.py`,
+  `kernel/assistant_live.py`): reads local Claude Code, Cursor and Codex session metadata for an
+  adopted or attached working copy (with bounded head/tail reads and explicit `cannot_see` blind
+  spots) and feeds a compact, origin-traced live snapshot into the Dev Board, Trace, Live map, and
+  Ask Rihma.
 
 ### The agent layer
 

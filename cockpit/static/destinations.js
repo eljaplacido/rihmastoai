@@ -5,6 +5,7 @@
    "Where this goes" is whereCard. A state always carries an icon and a word, never colour alone. */
 
 import { h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, empty, ago, link, nav } from "./core.js";
+import { openAssistant, send as askRihma } from "./assistant.js";
 
 // The interface overhaul's capsules: this view belongs in "Run". A capsule registry, when one is loaded, takes it
 // from nav.capsuleViews; until then it is a project view (core.js VIEWS, project.js VIEW_FN).
@@ -134,12 +135,36 @@ function head(view, pid, again) {
       check)) : null);
 }
 
+function reachCard(pid, view, myc) {
+  const deployed = (view.groups && view.groups.deployed) || [];
+  const hasLive = deployed.some((d) => ["delivered", "healthy", "failing", "configured"].includes(d.state));
+  const pipes = (myc && myc.pipelines && myc.pipelines.detected) || [];
+  const pipeChips = pipes.length ? h("div", { class: "chips" }, pipes.map((p) => chip("info", "layers", p.provider))) : null;
+  const note = hasLive
+    ? "Rihmasto monitors the live environments below and can check them on demand."
+    : "No cloud endpoint is configured yet — you don't need AWS, Azure, or Google Cloud to keep moving. Preview or emulate locally on localhost first, or attach a cloud road or HTTP probe when you are ready.";
+  const ask = button("Ask Rihma how to preview or deploy", { icon: "sparkles", kind: "small primary", key: "dst-ask-reach",
+    onclick: () => { openAssistant(); askRihma("No cloud endpoint is configured yet — how can I preview this locally on localhost or connect a deployment pipeline and monitor?"); } });
+  return h("section", { class: "panel dst-reach", "aria-labelledby": "dst-reach-h" },
+    h("h3", { id: "dst-reach-h" }, icon("globe"), "Deploy & runtime reach"),
+    h("p", { class: "small" }, note),
+    pipes.length ? h("p", { class: "small muted" }, "External CI/CD detected in repository: Rihmasto tracks commits and gates directly, and can monitor deployed endpoints once a road or probe is attached.") : null,
+    pipeChips,
+    h("div", { class: "btns" }, ask,
+      h("a", { class: "btn small", href: link(pid, "console") }, icon("terminal"), h("span", { class: "lbl" }, "Preview locally (Console)")),
+      h("a", { class: "btn small", href: link(pid, "releases") }, icon("server"), h("span", { class: "lbl" }, "Choose a paved road")),
+      h("a", { class: "btn small", href: link(pid, "checks") }, icon("pulse"), h("span", { class: "lbl" }, "Attach an HTTP probe"))));
+}
+
 async function draw(box, pid) {
-  const view = await api("GET", base(pid) + "/destinations");
+  const [view, myc] = await Promise.all([
+    api("GET", base(pid) + "/destinations"),
+    api("GET", base(pid) + "/mycelium").catch(() => null),
+  ]);
   if (!box.isConnected && box.dataset.drawn) return;
   const again = () => draw(box, pid).catch((e) => say(e.message, "critical"));
   box.dataset.drawn = "1";
-  fill(box, head(view, pid, again), h("div", { class: "dst-map", "data-control": "destinations_map" },
+  fill(box, head(view, pid, again), reachCard(pid, view, myc), h("div", { class: "dst-map", "data-control": "destinations_map" },
     ["deployed", "data", "channels", "published"].map((g) => groupSection(pid, view, g, again))));
 }
 

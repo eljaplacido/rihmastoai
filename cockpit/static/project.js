@@ -60,6 +60,7 @@ import { viewAgentSessions, agentSessionsFor } from "./agentobs.js";
 import { viewIncidents, notRunning } from "./heal.js";   // incidents, and the way on from a release not running (FR-HEAL1)
 import { briefAfterAdvance } from "./devadvance.js";   // a developer's Advance opens the developer briefing (FR-DEV2)
 import { heldBox, nowGo } from "./hitl_held.js";   // required answers that hold delivery (FR-HITL2)
+import { bringInButton } from "./bringin.js";   // unified People-in-the-loop sharing modal
 
 // -- shims the views were written against: a state is a chip with an icon and a word ---------------
 
@@ -2692,7 +2693,7 @@ function projectHead(p, isFactory, ctx) {
           : kindChip(p),            // never a kind that is not chosen (adopted.js)
         h("h1", { id: "view-title", tabindex: "-1" }, isFactory ? titleOf(meta.id, meta.title) : meta.title),
         technical() ? h("span", { class: "mono muted small" }, meta.id) : null),   // the id is a developer's; Details keeps it
-      isFactory ? null : h("div", { class: "ph-acts" }, changeButtons(p), handoffButton(p), channelPanelButton(p),
+      isFactory ? null : h("div", { class: "ph-acts" }, changeButtons(p), handoffButton(p), bringInButton(p), channelPanelButton(p),
         pauseControls(p), advanceButton(p))),
     h("div", { class: "chips" }, chips),
     nowLine(p.now, meta.id, p),

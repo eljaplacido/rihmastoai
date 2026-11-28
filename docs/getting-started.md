@@ -311,8 +311,16 @@ Open this link once to sign in: http://127.0.0.1:8787/#k=<one-use code>
   to turn the panel's proposal into an assumption with a due date.
 - **Inbox.** Every card that waits on your persona: approvals, escalations, deploy gates, concepts,
   updates.
-- **Ask Rihma** (or the `/` key) opens the assistant. It answers from the records and proposes
-  actions; you confirm each one, and it writes nothing itself.
+- **Ask Rihma** (or the `/` key) opens the assistant. It answers from the records and live project
+  state (commits, WIP, agent channel, local IDE sessions, external CI/CD, origin references and
+  visibility gaps) and proposes actions; you confirm each one, and it writes nothing itself.
+- **Live map & lens focus.** **Agents → Live map** visualizes your project across three layers
+  (**Soil** = dev & IDE agents, **Core** = spec, decisions & channel, **Canopy** = CI/CD, local
+  preview & cloud destinations) with clickable origin references; use **Focus for `<Lens>`** in any
+  capsule bar to narrow tabs to your current persona.
+- **Bring someone in.** From any project header, press **Bring someone in** to create a temporary
+  read-only observer/demo link (with localhost, Tailscale, and SSH tunnel steps), send a `/r/`
+  human-in-the-loop reviewer link, or grant lasting team access.
 - **From another machine,** open an SSH tunnel to the same port
   (`ssh -L 8787:127.0.0.1:8787 <host>`), then open the link. Use `127.0.0.1`, not `localhost`.
 
@@ -338,6 +346,10 @@ rihmasto sync <project>           # fetch the upstream again and record what cha
   toolchain the kernel does not run is "not measured".
 - The upstream is fetch-only. `sync` never moves the project's main: it opens a change card when
   the upstream moved, and a person decides.
+- When you adopt a local folder, Rihmasto also traces local **Claude Code, Cursor, and Codex**
+  sessions working in that folder automatically (read-only metadata, zero per-repo hooks required,
+  with explicit blind spots when a tool has no trace) and surfaces them on **Build → Board**,
+  **Agents → Trace**, **Agents → Live map**, and **Ask Rihma**.
 
 To work by hand, open a workspace: a branch of your own with the project's context and Rihmasto's
 MCP server set up for your agent (Gnomon, Claude Code, OpenCode or a plain shell):

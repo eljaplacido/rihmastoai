@@ -117,7 +117,9 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
   knows (learned ones first), Investigate with Rihma, a fix through the gate sent as a pull request on your
   approval, and feedback that changes wording, rules and prompts.
 - [Share your view: observer links](guides/observer-links.md): a time-limited, read-only link for a colleague
-  to watch your work or define a project together; following, guest comments and suggestions, revoke at once.
+  to watch your work or define a project together (also reachable from the project header's **Bring
+  someone in** modal alongside `/r/` reviewer links and lasting team access, with localhost +
+  Tailscale/SSH guidance); following, guest comments and suggestions, revoke at once.
 - [Never lost: why it is empty, who acted, what blocks work](guides/never-lost.md): Why? Ask Rihma on every
   empty, unmeasured or failed thing, who acted on every answer and run, Harness and enforcement, and decision
   triage with assumption weights.
@@ -193,9 +195,10 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
 - [Agent operations](guides/agent-operations.md): the AI architect's view across projects and per
   project: what each agent role costs, how fast it answers and what it is given, the Optimise audit, and agent
   skills platform-wide and per project.
-- [Development board and trace](guides/development-board.md): each project's work as lanes, the
-  developer briefing with the next step, the trace of every person and agent, and session hooks for
-  Claude Code and Cursor.
+- [Development board and trace](guides/development-board.md): each project's work as lanes
+  (including mapped native tasks, open findings, and zero-config local Claude Code, Cursor, and
+  Codex sessions), the developer briefing with the next step, the trace of every person and agent,
+  and optional session hooks for Claude Code and Cursor.
 - [MCP](mcp.md): the MCP server for your own coding agent, with its tools, resources and safety
   boundary.
 - [Small capabilities](guides/small-capabilities.md): an automation, a single workflow or one agentic
@@ -270,7 +273,8 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
 
 ## Agents
 
-- [The cockpit](cockpit.md): every view, the lenses, Ask Rihma and the JSON API.
+- [The cockpit](cockpit.md): every view (including the organic three-layer **Live map**, role-focused
+  tab filtering, Deploy & runtime reach, and **Bring someone in**), the lenses, Ask Rihma and the JSON API.
 - [Walkthroughs in Ask Rihma](guides/walkthroughs.md): step-by-step help in the chat for each move.
 - [Agentic help: goals, hand-offs and the agent channel](guides/agentic-help.md): ask Rihma for a goal
   ("hook this to Google Drive") and get a plan you take one click at a time; hand a project off to

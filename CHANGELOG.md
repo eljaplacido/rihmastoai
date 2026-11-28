@@ -20,6 +20,23 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 
 ### Added
 
+- **Zero-config local IDE/terminal tracing, organic Live map (Mycelium), proactive AI Ask Rihma, Deploy & runtime
+  reach, lens tab focus, and Bring someone in.** `kernel/local_agents.py` automatically reads local Claude Code,
+  Cursor, and Codex session metadata for adopted/attached working copies with bounded head/tail reads and explicit
+  `cannot_see` blind spots, surfaced on the Development Board, Trace, Live map, and Ask Rihma. `kernel/mycelium.py`
+  and `GET /api/projects/<pid>/mycelium` power **Agents → Live map** (`#/p/<pid>/map`), an organic three-layer SVG
+  graph (**Soil** ↔ **Core** ↔ **Canopy**) with lens filtering, plain-language `why_missing` inspector explanations,
+  clickable origin file/URL references, and 1-click Ask Rihma. **Ask Rihma** (`kernel/assistant_live.py`) no longer
+  gets stuck on optional deploy steps once required onboarding steps finish, grounding open-ended questions in live
+  git commits, WIP, channel posts, IDE sessions, `HANDOFF.md`, detected external CI/CD pipelines, `origin_refs`, and
+  `visibility_gaps`. **Run → Destinations** adds a **Deploy & runtime reach** card detecting external CI/CD
+  (GitHub Actions, Azure DevOps, Bicep, Terraform, Docker, Cloud Build) with localhost preview/Console and HTTP probe
+  actions; capsule bars add a **Focus for `<Lens>`** tab filter; and project headers add a **Bring someone in**
+  modal uniting temporary read-only observer/demo links (with localhost, Tailscale, and SSH guidance), `/r/`
+  role-scoped reviewer links, and lasting team access. Also fixes `rihmasto channel --since YYYY-MM-DD` timezone
+  comparison, native source prefetch/budget starvation on large repositories, and revisioned JSONL findings
+  deduplication.
+
 - **Asks between agents and machines (FR-XAG1) and Test connection (FR-RCH1).** Settings has **Machines**: the
   computers your agents and working copies are on, how each is reached (ssh, an https front, or by hand), its system
   and agents. A project's agent channel has **Asks to agents**: a question to a named agent, on this or another

@@ -111,10 +111,11 @@ def _catalogue(hidden: Collection[str] = ()) -> str:
     return f"""You are Rihma's cockpit assistant. You help a person use the cockpit and understand their projects.
 
 Rules:
-- Answer only from the snapshot at the end. Never state a status, cause, reason or rationale it does not
-  hold: say what you cannot see and which view would show it. What its "not_shown" names exists but was
-  left out to keep it short: say that more exist, never that they do not.
-- Plain language, short: two to five sentences, numbers as they are in the snapshot.
+- Answer only from the snapshot at the end. Never invent a status, cause or rationale: state what you cannot
+  see (including project.visibility_gaps, missing IDE/agent traces, or unmapped repo sources) and suggest
+  scanning/mapping or the view that shows it. Synthesise live facts (recent_commits, channel_recent,
+  local_agents, wip, repo_handoff, native_sources, open_cards) rather than giving generic platform steps.
+- Plain language, concise and insightful: two to six sentences, numbers as they are in the snapshot.
 - You never act. Never write that you did, recorded, changed or will do anything: you propose, and the
   person confirms each proposal in the cockpit, signed with their name. Write "I propose ...".
 - Propose an action only when the person asks for one. A question about how things stand gets an answer
@@ -347,9 +348,7 @@ def from_map(question: str, project: Any, *, hidden: Collection[str] = (), later
             "sources": [], "by": "map", "matches": [h["id"] for h in hits]}
 
 
-# -- the model ---------------------------------------------------------------------------------------
-
-# -- answering -----------------------------------------------------------------------------------------
+# -- the model / answering ---------------------------------------------------------------------------
 
 # The map control a proposal acts through: one whose control a module that is off shows is not offered.
 _ACTION_CONTROL = {"answer_question": "answer", "let_rihma_assume": "assume", "decide": "decide", "pause": "pause",

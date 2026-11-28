@@ -303,6 +303,62 @@ def _sessions_open(project: Any) -> list[dict[str, Any]]:
              "open": f"#/p/{project.pid}/trace"} for s in open_sessions(project)]
 
 
+def _local_session_cards(project: Any) -> list[dict[str, Any]]:
+    """Active local IDE/terminal coding-agent sessions discovered on this machine (kernel/local_agents.py)."""
+    from kernel import local_agents
+
+    try:
+        found = local_agents.scan(project)
+    except (OSError, ValueError, RuntimeError):
+        return []
+    out = []
+    for s in (found.get("sessions") or []):
+        if not s.get("active"):
+            continue
+        title = s.get("title") or f"Active {s.get('harness_label')} session"
+        out.append({"id": f"local-{s['harness']}-{str(s['id'])[:8]}", "kind": "session", "title": str(title)[:200],
+                    "lane": "in_progress", "why": f"active local {s.get('harness_label')} session on this machine",
+                    "agents": [{"name": s.get("harness_label"), "harness": s.get("harness"), "via": "local"}],
+                    "last": s.get("last_active_at"), "requirements": [], "branch": s.get("branch"),
+                    "open": f"#/p/{project.pid}/trace"})
+    return out[:6]
+
+
+def _native_task_card(pid: str, t: dict[str, Any], idx: int, read_at: Any) -> dict[str, Any]:
+    status = str(t.get("status") or "open")
+    low = status.lower()
+    active = any(k in low for k in ("progress", "active", "doing", "wip"))
+    lane = "done" if t.get("done") else ("in_progress" if active else "planned")
+    cid = str(t.get("ref") or f"SRC-T{idx}")
+    return {"id": cid, "kind": "task", "source": "project's own source", "title": str(t.get("title") or cid)[:200],
+            "lane": lane, "why": f"from {t.get('path')} ({status})", "agents": [], "requirements": [],
+            "last": read_at, "open": f"#/p/{pid}/sources"}
+
+
+def _native_finding_card(pid: str, f: dict[str, Any], read_at: Any) -> dict[str, Any]:
+    sev = str(f.get("severity") or "not said")
+    lane = "blocked" if sev in ("critical", "high", "blocker", "p0", "p1") else "planned"
+    return {"id": str(f.get("id") or "finding")[:40], "kind": "finding", "source": "project's own source",
+            "title": str(f.get("title") or "")[:200], "lane": lane,
+            "why": f"open finding ({sev}) in {f.get('path')}:{f.get('line')}", "agents": [],
+            "requirements": [], "last": read_at, "open": f"#/p/{pid}/sources"}
+
+
+def _native_cards(project: Any) -> list[dict[str, Any]]:
+    """Tasks and open findings from the project's own mapped sources (FR-SRC1), shown directly on the board."""
+    from kernel import native_sources
+
+    if not native_sources.applies(project) or not native_sources.active(project):
+        return []
+    last = native_sources.latest_read(project) or {}
+    read_at = last.get("at")
+    closed = {"closed", "fixed", "resolved", "done", "wontfix"}
+    cards = [_native_task_card(project.pid, t, i, read_at) for i, t in enumerate((last.get("tasks") or [])[:40], 1)]
+    open_f = [f for f in (last.get("findings") or []) if str(f.get("status") or "").lower() not in closed]
+    cards.extend(_native_finding_card(project.pid, f, read_at) for f in open_f[: max(0, 60 - len(cards))])
+    return cards
+
+
 # -- the board ---------------------------------------------------------------------------------------------
 
 def _running(project: Any) -> str | None:
@@ -352,8 +408,9 @@ def _filters(cards: list[dict[str, Any]]) -> dict[str, list[str]]:
 def board(project: Any) -> dict[str, Any]:
     """The development board of ``project``: its cards by lane, the filters and what was not measured."""
     ctx = _context(project)
-    cards = ([_task_card(t, ctx) for t in ctx["tasks"]] + _decision_cards(ctx) + _workspace_cards(ctx)
-             + _handoff_cards(project, ctx) + _sessions_open(project))
+    cards = ([_task_card(t, ctx) for t in ctx["tasks"]] + _native_cards(project) + _decision_cards(ctx)
+             + _workspace_cards(ctx) + _handoff_cards(project, ctx) + _sessions_open(project)
+             + _local_session_cards(project))
     counts = {lane: sum(1 for c in cards if c["lane"] == lane) for lane in LANES}
     found = ctx["commits_read"]
     out = {"project": project.pid, "title": project.meta.get("title") or project.pid, "lanes": list(LANES),

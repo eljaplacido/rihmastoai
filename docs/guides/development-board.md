@@ -20,7 +20,11 @@ A developer's project opens on **Build, Board**. On top is the **developer brief
   step says so: **Nudge them** copies a message with the card's link to send, and, working alone, **Switch to
   <persona>** opens the card in that persona's Inbox.
 - **Latest sessions in any harness** since your last look: builder cells (Gnomon or another runner),
-  Claude Code and Cursor sessions the hooks recorded, agents posting in the channel, MCP writes.
+  zero-config local Claude Code, Cursor and Codex sessions read from this machine (`kernel/local_agents.py`),
+  sessions recorded by hooks, agents posting in the channel, and MCP writes.
+- **Mapped native tasks and open findings**: for adopted repositories with mapped native sources,
+  open tasks and findings appear directly in the board lanes beside Rihmasto tasks, with revisioned
+  JSONL issue rows deduplicated to their latest revision.
 - **What changed**: gate rounds passed and failed, tasks merged, the newest round's tests, and whether the
   requirements were compiled again.
 

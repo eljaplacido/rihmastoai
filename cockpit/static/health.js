@@ -162,6 +162,44 @@ function checksHead() {
       + "licences, probes and gates, each passed, failed or not measured with why.")));
 }
 
+function projectSweepBar(pid, data, again) {
+  const rec = data.recommended || { kinds: [], missing: [] };
+  const toEnable = (rec.missing && rec.missing.length) ? rec.missing
+    : (!data.checks.length ? ["secrets", "ci", "dependencies", "tests"].filter((k) => (data.catalogue || []).some((c) => c.kind === k)) : []);
+  const bar = h("div", { class: "btns", "data-key": "hl-sweep" });
+  if (toEnable.length) {
+    const enableRun = button("Enable & run recommended (360°)", { icon: "sparkles", kind: "primary small", key: "hl-rec-360",
+      onclick: () => act(bar, async () => {
+        if (!needPerson()) return;
+        say("Enabling " + toEnable.length + " recommended checks…", "info");
+        for (const k of toEnable) {
+          await api("POST", keyPath(pid, k) + "/enable", Object.assign({ config: {}, every: "1d", on_fail: [] }, signed())).catch(() => null);
+        }
+        const fresh = await api("GET", checksOf(pid));
+        for (const ch of fresh.checks || []) {
+          await api("POST", keyPath(pid, ch.check) + "/run", signed()).catch(() => null);
+        }
+        say("360° health sweep finished across " + (fresh.checks || []).length + " checks.", "good");
+        await again();
+      }) });
+    bar.append(enableRun);
+  }
+  if ((data.checks || []).length) {
+    const runAll = button("Run all checks now (" + data.checks.length + ")", { icon: "play", kind: toEnable.length ? "small" : "primary small",
+      key: "hl-run-all", onclick: () => act(bar, async () => {
+        if (!needPerson()) return;
+        say("Running all " + data.checks.length + " checks…", "info");
+        for (const ch of data.checks) {
+          await api("POST", keyPath(pid, ch.check) + "/run", signed()).catch(() => null);
+        }
+        say("Finished running all " + data.checks.length + " checks.", "good");
+        await again();
+      }) });
+    bar.append(runAll);
+  }
+  return bar.childNodes.length ? bar : null;
+}
+
 async function drawChecks(box, pid) {
   const data = await api("GET", checksOf(pid));
   if (!box.isConnected) return;
@@ -174,6 +212,7 @@ async function drawChecks(box, pid) {
   const c = data.counts || {};
   fill(box, checksHead(),
     h("p", { class: "hl-line", id: "hl-line" }, icon(data.failing.length ? "alert" : "pulse"), h("span", null, cap(data.line) + ".")),
+    projectSweepBar(pid, data, again),
     h("div", { class: "mdl-chips hl-counts" }, verdictChip("passed"), h("span", null, String(c.passed || 0)), verdictChip("failed"),
       h("span", null, String(c.failed || 0)), verdictChip("not measured"), h("span", null, String(c["not measured"] || 0))),
     card({ title: "Checks", icon: "pulse", id: "hl-list-card" }, h("ul", { class: "emb-list", id: "hl-list" },
@@ -211,11 +250,39 @@ export async function renderHealth(seq) {
   const again = () => renderHealth(S.seq);
   const c = data.counts || {};
   const none = !data.projects || data.projects.every((p) => !p.checks.length);
+  const allBar = h("div", { class: "btns", "data-key": "hl-all-sweep" });
+  const missingPids = (data.projects || []).filter((p) => !p.checks.length).map((p) => p.project);
+  const enabledPairs = (data.projects || []).flatMap((p) => (p.checks || []).map((x) => [p.project, x.check]));
+  if (missingPids.length) {
+    allBar.append(button("Enable baseline checks on " + missingPids.length + " project" + (missingPids.length === 1 ? "" : "s"),
+      { icon: "sparkles", kind: "primary small", key: "hl-all-baseline", onclick: () => act(allBar, async () => {
+        if (!needPerson()) return;
+        say("Enabling secrets + CI checks on " + missingPids.length + " projects…", "info");
+        for (const kind of ["secrets", "ci"]) {
+          await api("POST", "/api/checks/enable", Object.assign({ check: kind, projects: missingPids, config: {}, every: "1d", on_fail: [] }, signed())).catch(() => null);
+        }
+        say("Baseline checks enabled. Press Run all enabled checks to sweep.", "good");
+        await again();
+      }) }));
+  }
+  if (enabledPairs.length) {
+    allBar.append(button("Run all enabled checks (360° · " + enabledPairs.length + ")",
+      { icon: "play", kind: missingPids.length ? "small" : "primary small", key: "hl-all-run", onclick: () => act(allBar, async () => {
+        if (!needPerson()) return;
+        say("Running " + enabledPairs.length + " enabled checks across all projects…", "info");
+        for (const [pp, ck] of enabledPairs) {
+          await api("POST", keyPath(pp, ck) + "/run", signed()).catch(() => null);
+        }
+        say("360° health sweep finished (" + enabledPairs.length + " checks).", "good");
+        await again();
+      }) }));
+  }
   fill(main, pageHead("Health", pick("Every project's checks: tests, automatic checks on each change, the software "
     + "it depends on, leaked passwords, licences, whether it is online, and its quality checks.",
   "Every project's checks: tests, CI/CD, dependencies, secrets, licences, probes and gates."), { icon: "pulse" }),
   none ? h("p", { class: "note" }, icon("info"), h("span", null, pick("No health checks are on yet. Choose checks below, or ask IT to set them up.",
     "No check is enabled on any project. Enable one below, or `rihmasto checks enable <pid> <check>`."))) : null,
+  allBar.childNodes.length ? allBar : null,
   h("div", { class: "kpi-strip hl-kpis" }, [["passed", "Passing"], ["failed", "Failing"], ["not measured", "Not measured"],
     ["not run yet", "Not run yet"]].map(([k, label]) => h("div", { class: "card hl-kpi", "data-key": "hl-kpi:" + k },
     h("span", { class: "muted small" }, label), h("b", { class: "hl-kpi-n" }, String(c[k] || 0))))),

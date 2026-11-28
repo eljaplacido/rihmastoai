@@ -60,6 +60,7 @@ import { viewAgentSessions, agentSessionsFor } from "./agentobs.js";
 import { viewIncidents, notRunning } from "./heal.js";   // incidents, and the way on from a release not running (FR-HEAL1)
 import { briefAfterAdvance } from "./devadvance.js";   // a developer's Advance opens the developer briefing (FR-DEV2)
 import { heldBox, nowGo } from "./hitl_held.js";   // required answers that hold delivery (FR-HITL2)
+import { bringInButton } from "./bringin.js";   // unified People-in-the-loop sharing modal
 
 // -- shims the views were written against: a state is a chip with an icon and a word ---------------
 
@@ -453,10 +454,13 @@ async function renderFloor(seq) {
   return placeheld(main, "the floor", (done) => drawFloor(main, seq, done));
 }
 async function drawFloor(main, seq, done) {
-  const f = await api("GET", "/api/floor");
+  const [f, projs] = await Promise.all([api("GET", "/api/floor"), api("GET", "/api/projects").catch(() => [])]);
   if (seq !== S.seq) return;
   done();
   document.title = "Floor · " + BRAND;
+  const realProjects = (projs || []).filter((p) => !p.factory);
+  const waitingTotal = realProjects.reduce((n, p) => n + (p.open_cards || 0), 0);
+  const activeCount = realProjects.filter((p) => p.running || (p.now && p.now.state === "working")).length;
   const g = f.gates || {};
   const o = f.overall;
   const sp = f.spend;
@@ -555,12 +559,25 @@ async function drawFloor(main, seq, done) {
         : String(Math.round(m.mean_rounds_to_pass * 100) / 100)))))))
     : emptyState("cell", null, { what: pick("No AI model has built anything yet.", "No builder cell has run yet."),
       how: pick("Each AI model's record appears here once it has worked on a task.", "A builder model's record appears here after its first cell.") });
+  const floorBanner = (!gated && !o.runs && realProjects.length) ? h("section", { class: "panel", "data-key": "floor:workspace" },
+    h("h2", { class: "label-h" }, "Workspace overview (" + realProjects.length + " projects)"),
+    h("p", { class: "small muted" }, T
+      ? "The counters below measure tasks built inside Rihmasto's own Gnomon builder cells. Adopted projects worked on in local IDEs report their live activity on each project's Live map, Board, and Trace."
+      : "The counters below measure tasks built by Rihmasto's own build team. Existing projects worked on by your team show their live activity on each project's Live map, Overview, and Health views."),
+    h("div", { class: "tiles" },
+      tile("Projects tracked", num(realProjects.length), activeCount + " actively running · " + (realProjects.length - activeCount) + " ready or waiting"),
+      tile("Open decisions", num(waitingTotal), waitingTotal ? "waiting across your projects' Inboxes" : "nothing blocking you right now")),
+    h("div", { class: "btns" },
+      h("a", { class: "btn small primary", href: "#/projects" }, icon("folder"), h("span", { class: "lbl" }, "Open Projects")),
+      h("a", { class: "btn small", href: "#/health" }, icon("pulse"), h("span", { class: "lbl" }, "Run 360° Health checks")),
+      h("a", { class: "btn small", href: "#/insights" }, icon("insight"), h("span", { class: "lbl" }, "Open Insights")))) : null;
   fill(main,
     oldHead("Rihma · factory", "Floor", T ? "The gate's judgement first: how many tasks passed their gate on the first "
       + "round, merged or escalated. Below it, each Gnomon run's harness outcome, where a run that was not measured "
       + "is counted apart, never as a failure." : "How well the AI builds, across every project: how many tasks passed their quality "
       + "check the first time, were accepted or needed a person. Below it, how the AI tool itself ran; a run that was not "
       + "measured is counted apart, never as a failure."),
+    floorBanner,
     h("section", { class: "fl", "aria-labelledby": "fl-gt" }, h("h2", { id: "fl-gt", class: "label-h" }, T ? "The gate's judgement (each task)" : "The quality check's judgement (each task)"),
       gateTiles,
       f.projects.length ? card({ title: T ? "First-round pass per project" : "Passed first time, per project", icon: "gate", cls: "floor-chart",
@@ -667,15 +684,40 @@ async function renderJobs(seq) {
   const main = $("#main");
   return placeheld(main, "jobs", (done) => drawJobs(main, seq, done));
 }
+const JOBS_FILTER = { project: "", state: "" };
+
 async function drawJobs(main, seq, done) {
+  if (!S.projects) { try { S.projects = await api("GET", "/api/projects"); } catch (e) { /* optional titles */ } }
   const jobs = await api("GET", "/api/jobs");
   if (seq !== S.seq) return;
   done();
   document.title = "Jobs · " + BRAND;
-  main.replaceChildren(
-    oldHead("Rihma · cockpit", "Jobs", pick("Work running in the background, started from this cockpit (such as moving a project on).",
-      "Background runs of the kernel's command line, started from this cockpit.")),
-    jobsSection(jobs, "All jobs"));
+  const pTitle = (pid) => {
+    if (!pid || pid === "_factory") return "Platform";
+    const found = (S.projects || []).find((x) => x.id === pid);
+    return (found && found.title) || pid;
+  };
+  const pids = Array.from(new Set(jobs.map((j) => j.project || "_factory")));
+  const renderList = () => {
+    const shown = jobs.filter((j) => (!JOBS_FILTER.project || (j.project || "_factory") === JOBS_FILTER.project)
+      && (!JOBS_FILTER.state || j.state === JOBS_FILTER.state));
+    const projSel = h("label", { class: "ins-scope" }, h("span", null, "Project"),
+      h("select", { class: "w-select", "aria-label": "Filter jobs by project", "data-key": "jobs:project-filter",
+        onchange: (e) => { JOBS_FILTER.project = e.target.value; renderList(); } },
+        h("option", { value: "", selected: !JOBS_FILTER.project || null }, "All projects (" + jobs.length + ")"),
+        pids.map((k) => h("option", { value: k, selected: JOBS_FILTER.project === k || null }, pTitle(k)))));
+    const stateSel = h("label", { class: "ins-scope" }, h("span", null, "State"),
+      h("select", { class: "w-select", "aria-label": "Filter jobs by state", "data-key": "jobs:state-filter",
+        onchange: (e) => { JOBS_FILTER.state = e.target.value; renderList(); } },
+        [["", "All states"], ["running", "Running"], ["done", "Done"], ["failed", "Failed"], ["capped", "Capped"]]
+          .map(([v, l]) => h("option", { value: v, selected: JOBS_FILTER.state === v || null }, l))));
+    main.replaceChildren(
+      oldHead("Rihma · cockpit", "Jobs", pick("A job is a background task started by Rihmasto — bringing in a project, assessing it, moving it on, or running checks. Each keeps its log so you can inspect what happened.",
+        "A job is any background run started by Rihmasto — Adopt, Assess, Advance/Build, Console commands, or Autopilot. Each streams live output and keeps its log under jobs/.")),
+      jobs.length ? h("div", { class: "btns", "data-key": "jobs:filters" }, projSel, stateSel) : "",
+      jobsSection(shown, JOBS_FILTER.project ? "Jobs for " + pTitle(JOBS_FILTER.project) + " (" + shown.length + ")" : "All jobs (" + shown.length + ")"));
+  };
+  renderList();
   if (jobs.some((j) => j.state === "running")) {
     S.timer = setTimeout(() => { if (S.route && S.route.name === "jobs") nav.route(true); }, 4000);
   }
@@ -2692,7 +2734,7 @@ function projectHead(p, isFactory, ctx) {
           : kindChip(p),            // never a kind that is not chosen (adopted.js)
         h("h1", { id: "view-title", tabindex: "-1" }, isFactory ? titleOf(meta.id, meta.title) : meta.title),
         technical() ? h("span", { class: "mono muted small" }, meta.id) : null),   // the id is a developer's; Details keeps it
-      isFactory ? null : h("div", { class: "ph-acts" }, changeButtons(p), handoffButton(p), channelPanelButton(p),
+      isFactory ? null : h("div", { class: "ph-acts" }, changeButtons(p), handoffButton(p), bringInButton(p), channelPanelButton(p),
         pauseControls(p), advanceButton(p))),
     h("div", { class: "chips" }, chips),
     nowLine(p.now, meta.id, p),

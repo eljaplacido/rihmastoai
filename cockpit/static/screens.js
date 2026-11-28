@@ -284,6 +284,21 @@ function focusConcept(main) {
   el.focus({ preventScroll: true });
 }
 
+function squareInsight(sq, counts, open) {
+  const concepts = (sq.concepts || []).length;
+  const prod = (sq.production || []).length;
+  const total = ((sq.pipeline || {}).total) || 0;
+  const next = counts.new ? { text: plural(counts.new, pick("new request", "new signal")) + pick(" waiting to be sorted.", " waiting to be triaged into a change or concept."), label: pick("Review requests", "Review signals"), target: "#needs" }
+    : concepts ? { text: plural(concepts, pick("new idea", "concept")) + " waiting for a validate, park, or reject decision.", label: pick("Review ideas", "Review concepts"), target: "#concepts" }
+    : open ? { text: plural(open, "end-user feedback item") + pick(" waiting for a decision.", " waiting to be triaged or decided."), label: "Review feedback", target: "#testing" }
+    : { text: "No intake bottleneck right now: " + plural(total, "project") + " in flight, " + prod + " live.", label: "View pipeline", target: "#factory" };
+  return h("div", { class: "note info", "data-key": "sq-insight" }, icon("insight"),
+    h("div", null,
+      h("p", null, h("b", null, "What this tells you now: "), next.text),
+      h("p", { class: "small muted" }, "Use this view to spot where work piles up across the full loop: incoming needs → approval → building → user testing → live.")),
+    button(next.label, { kind: "small primary", key: "sq-insight-go", onclick: () => { const el = $(next.target); if (el) el.scrollIntoView({ block: "start" }); } }));
+}
+
 export async function renderSquare(seq) {
   const main = $("#main");
   const ask = SQ_EVERY ? "?signals=all" : SQ_SHOWN.size ? "?show=" + enc([...SQ_SHOWN].join(",")) : "";
@@ -314,6 +329,7 @@ export async function renderSquare(seq) {
         button(pick("Log a request", "Log a signal"), { icon: "plus", kind: "primary", "data-control": "log_signal",
           onclick: () => { const t = $("#log-signal textarea"); if (t) { t.scrollIntoView({ block: "center" }); t.focus(); } } })] }),
     scopeLine(sc),
+    squareInsight(sq, counts, open),
     squareLanes(sc),
     pidNow ? null : card({ title: "The square at a glance", icon: "square", cls: "sq-card", info: "The delivery square (toimitusneliö): four corners around one canon. "
       + "Every arrow is a hand-over with a person who decides." }, namePeopleOnMap(squareDiagram(sq, { people: sq.people }), sq.people)),

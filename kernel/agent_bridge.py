@@ -28,8 +28,8 @@ from kernel import agent_channel as ch
 from kernel.bridge_open import failed_gates, still_open, task_scope  # only open feedback is handed on
 from kernel.copilot_catalog import optional
 
-AGENTS = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor",
-          "generic": "any coding agent"}
+AGENTS = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "agy": "Antigravity CLI (agy)",
+          "cursor": "Cursor", "generic": "any coding agent"}
 MAX_CRITERIA = 40
 MAX_ITEMS = 12
 CONFIDENTIAL_SAID = ("**Confidential: local models only.** This project is confidential: its code, its data and this "
@@ -428,11 +428,13 @@ def for_agent(factory: Any, project: Any, b: dict[str, Any], *, to: str = "gener
     server = cfg["mcpServers"]["rihma"]
     run = {"claude-code": f'claude -p "$(cat {prompt_file})" --mcp-config .mcp.json',
            "codex": f'codex exec "$(cat {prompt_file})"', "opencode": f'opencode run "$(cat {prompt_file})"',
+           "agy": f'agy -p "$(cat {prompt_file})"',
            "cursor": f"open the chat in Cursor and attach {prompt_file}; Rihma's tools come from .cursor/mcp.json",
            "generic": f"give your agent {prompt_file} as its task, and Rihma's MCP server for its tools"}[to]
+    stripped = {"mcpServers": {"rihma": {k: v for k, v in server.items() if k != "type"}}}
     mcp = {"claude-code": {"file": ".mcp.json", "json": cfg},
-           "cursor": {"file": ".cursor/mcp.json", "json": {"mcpServers": {"rihma": {k: v for k, v in server.items()
-                                                                                    if k != "type"}}}},
+           "agy": {"file": "~/.gemini/antigravity/mcp_config.json", "json": stripped},
+           "cursor": {"file": ".cursor/mcp.json", "json": stripped},
            "codex": {"file": "~/.codex/config.toml", "toml": "[mcp_servers.rihma]\n"
                      f"command = {json.dumps(server['command'])}\nargs = ["
                      + ", ".join(json.dumps(a) for a in server["args"]) + "]\n"}}.get(to, {"file": ".mcp.json",
@@ -452,7 +454,7 @@ def handoff_said(to: str, via: str, change: str | None, filed: str | None, runne
     if via == "run":
         who = "Gnomon's builder cell" if (runner or "gnomon") == "gnomon" else f"the builder cell ({runner})"
         return f"Handed to {who} through {filed}: it waits for {filed} to be accepted before the cell runs it."
-    how = {"copy": "brief copied", "download": "brief downloaded"}.get(via, via)
+    how = {"copy": "brief copied", "download": "brief downloaded", "console": "launched live in Console"}.get(via, via)
     return f"Handed off to {AGENTS.get(to, to)} ({how})" + (f", for {change}" if change else "") + "."
 
 

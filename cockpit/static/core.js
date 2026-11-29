@@ -30,7 +30,7 @@ export const PAGE_ROUTES = {
   "triage": "#/p/{pid}/triage", "who": "#/p/{pid}/who",
   "decide": "#/decide",
   "agentops_all": "#/agentops", "agentops": "#/p/{pid}/agentops",
-  "board": "#/p/{pid}/board", "trace": "#/p/{pid}/trace",
+  "board": "#/p/{pid}/board", "trace": "#/p/{pid}/trace", "map": "#/p/{pid}/map",
   "enforcement": "#/p/{pid}/enforcement",
   "vocabulary": "#/p/{pid}/vocabulary",
   "loop": "#/p/{pid}/loop",
@@ -101,6 +101,7 @@ export const VIEWS = {
   agentops: { label: "Agent operations", icon: "gauge" },   // the project's agents: cost, speed, context (agentops.js)
   enforcement: { label: "Enforcement", icon: "shield" },   // how strict each stage is (enforcement.js, FR-ENF1)
   vocabulary: { label: "Vocabulary", icon: "book" },   // Rihmasto's own words by team and project (vocab.js, FR-TM2)
+  map: { label: "Live map", icon: "graph" },           // organic three-layer mycelium map (mycelium.js)
 };
 export const FACTORY_VIEWS = ["overview", "inbox", "ledger"];
 export const STAGE_ICON = { 1: "briefcase", 2: "lightbulb", 3: "code", 4: "file-check", 5: "hammer", 6: "users", 7: "server" };
@@ -311,7 +312,10 @@ export function skeleton(main, what) {
   const mine = String(++loads);
   const t = setTimeout(() => {
     if (!main.isConnected || main.dataset.loaded === "1" || main.dataset.load !== mine) return;
-    fill(main, h("div", { class: "skeleton", "aria-label": "Loading " + what }, h("div", { class: "sk-h" }),
+    fill(main, h("div", { class: "skeleton", "aria-label": "Loading " + what },
+      h("div", { class: "prog-head" }, icon("sparkles"), h("span", null, "Analyzing " + what + "…")),
+      h("div", { class: "prog-bar", role: "progressbar", "aria-label": "Loading " + what }, h("div", { class: "prog-fill is-indet" })),
+      h("div", { class: "sk-h" }),
       h("div", { class: "sk-row" }, h("div", { class: "sk-b" }), h("div", { class: "sk-b" })), h("div", { class: "sk-b tall" })));
   }, 1000);
   main.dataset.load = mine;

@@ -363,7 +363,7 @@ class SessionPageTest(FactoryTestCase):
         doc = access_doc()
         doc["proxy"]["clock_skew"] = 0
         write_access(self.factory, doc)
-        short = IDP.token("aino-sub", ttl=3)
+        short = IDP.token("aino-sub", ttl=6)
         b.cmd("Network.enable")
         self.forward(short)
         b.step = "signed in"

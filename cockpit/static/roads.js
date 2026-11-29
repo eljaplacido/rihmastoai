@@ -5,14 +5,37 @@
    kinds of systems a capability can reach, the Google Drive connector among them (FR-GDR1). Every write is
    signed with the person and persona; secrets are named, never given. */
 
-import { S, mayAct, h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, openModal, closeModal, segmented, empty } from "./core.js";
+import { S, mayAct, h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, openModal, closeModal, segmented, empty, link } from "./core.js";
+import { openAssistant, send as askRihma } from "./assistant.js";
 import { browseButtons } from "./picker.js";
 
 const KIND = { "local-process": "Local process", docker: "Docker", "azure-containerapps": "Azure Container Apps", "gcp-cloudrun": "Google Cloud Run" };
 
-function readyChip(r) {
-  return r.ready ? chip("good", "check-circle", "Ready")
-    : chip("warning", "alert", r.missing.length === 1 ? "1 thing missing" : r.missing.length + " things missing");
+function openMissingModal(r, pid) {
+  const title = (r.environment || r.name || "Deployment target") + ": what is missing";
+  const items = r.missing || [];
+  const body = h("div", { class: "au-body" },
+    h("p", null, "This target cannot deploy automatically until the following " + (items.length === 1 ? "item is" : "items are") + " configured:"),
+    h("ul", { class: "road-missing", "data-ud": "" }, items.map((m) => h("li", null, m))),
+    h("p", { class: "muted small" }, "Local runs and previews still work in Console while cloud deployment waits on these settings."),
+    h("div", { class: "btns" },
+      h("a", { class: "btn small primary", href: "#/settings", onclick: () => closeModal() }, icon("settings"), "Configure in Settings"),
+      pid ? h("a", { class: "btn small", href: link(pid, "console"), onclick: () => closeModal() }, icon("terminal"), "Open Console") : null,
+      button("Ask Rihma how to fix", { icon: "sparkles", kind: "small", key: "road-ask-missing", onclick: () => {
+        closeModal();
+        openAssistant();
+        askRihma("[UI focus · Releases] Deployment target '" + (r.environment || r.name || "road")
+          + "' says missing: " + items.join("; ") + ". Explain what this means for this project and the simplest way to resolve it or test locally first.");
+      } })));
+  openModal(title, body, { icon: "alert" });
+}
+
+function readyChip(r, pid) {
+  if (r.ready) return chip("good", "check-circle", "Ready");
+  const label = r.missing.length === 1 ? "1 thing missing" : r.missing.length + " things missing";
+  return h("button", { type: "button", class: "chip warning chip-btn", "data-key": "road-missing:" + (r.environment || r.name || "road"),
+    "aria-label": label + " — click for details", tip: "Click to see what is missing and how to resolve it",
+    onclick: () => openMissingModal(r, pid) }, icon("alert"), h("span", null, label));
 }
 
 function missingList(items, id) {
@@ -231,7 +254,7 @@ export function deployCard(pid) {
         e.cloudrun ? h("div", { class: "sig-m" }, h("span", null, e.cloudrun.workload === "job" ? "a scheduled job" : "a service"),
           e.cloudrun.schedule ? h("span", { class: "mono" }, e.cloudrun.schedule.cron + " " + (e.cloudrun.schedule.time_zone || "")) : null) : null,
         missingList(e.missing)),
-      readyChip(e)));
+      readyChip(e, pid)));
     fill(box, card({ title: "Where it deploys", icon: "server", id: "deploy-roads", cls: "deploy-card", tools: [tool],
       info: "Each environment of the plan and the paved road it lands on. The test environment comes first; production waits for IT's deploy gate." },
     rows.length ? h("ul", { class: "road-list" }, rows) : empty("server", "This project's maturity deploys nowhere yet."),

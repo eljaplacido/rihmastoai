@@ -149,6 +149,14 @@ function findingRow(pid, f, filed, picked) {
     f.origin ? h("p", { class: "btns" }, originChip(f.origin)) : null,      // a rule of Rihmasto's, and its impact (FR-ORG1)
     f.origin ? h("p", { class: "small muted", "data-ud": "" }, f.origin.said) : null,
     f.impact && !x ? h("p", { class: "small al-impact" }, h("span", { class: "muted" }, "If you file it: "), h("span", { "data-ud": "" }, f.impact.said)) : null,
+    h("div", { class: "btns" }, button("Ask Rihma: impact & recommendation", { icon: "sparkles", kind: "small quiet", key: "as-ask-f:" + f.id,
+      onclick: () => {
+        const ev = (f.evidence || []).slice(0, 2).map((e) => e.file || e.fact || "").filter(Boolean).join("; ");
+        openAssistant();
+        askRihma("[UI focus · Assessment] Explain finding " + f.id + " (" + (f.severity || "") + "): \"" + (f.title || "")
+          + "\". Summary: " + (f.summary || "") + (ev ? " Evidence: " + ev + "." : "")
+          + " Explain in plain terms what its real impact is for this project, whether it is relevant or noise, and what decision you recommend.");
+      } })),
     x && x.state === "open" ? null : kindField(f), ...findingExtras(pid, f, kitNow));
 }
 

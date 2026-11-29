@@ -14,6 +14,13 @@ const RECENT = "gf.recent";
 const RECENT_MAX = 8;
 // The pages that exist per project too: outside a project they are about every project, and say so.
 export const ALL_SCOPE = new Set(ALL_SCOPE_PAGES);
+// Map an all-projects page to its matching per-project view so switching scope keeps you in the same tab.
+const ALL_TO_VIEW = {
+  graph_all: "graph", inbox_all: "inbox", insights_all: "insights", review_all: "review",
+  automations_all: "automations", health_all: "checks", agents_all: "agents",
+  data_all: "context", connections: "itdata", incidents_all: "incidents",
+  agentops_all: "agentops", decide: "triage",
+};
 
 export function recentProjects() {
   try { const r = JSON.parse(local.get(RECENT) || "[]"); return Array.isArray(r) ? r : []; } catch (e) { return []; }
@@ -64,8 +71,8 @@ export function openSwitcher(anchor) {
   if (!list.length) items.push({ label: "No project yet: start one", icon: "plus", onclick: () => { location.hash = "#/projects"; } });
   openMenu(anchor, items, "Switch project");
   function item(p) {
-    // switching keeps the view the person is on, when the other project has it
-    const view = inProject && r.view ? r.view : "";
+    // switching keeps the view the person is on, both project-to-project and from an all-projects view
+    const view = inProject && r.view ? r.view : (ALL_TO_VIEW[r.name] || "");
     return { label: p.title, icon: "folder", checked: inProject && r.pid === p.id,
       onclick: () => { location.hash = "#/p/" + enc(p.id) + (view ? "/" + view : ""); } };
   }

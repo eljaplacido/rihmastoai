@@ -165,13 +165,16 @@ top row has the five; each opens its own short row of views:
 | Capsule | Views |
 |---|---|
 | **Now** | Overview, Inbox, Review, Questions (and the Plan while it waits on approval) |
-| **Build** | Spec & contract, Tasks, Changes, Alignment, Console, Assumptions, Assessment, Cell |
-| **Run** | Releases, Outputs, Health, Automations, Try it |
-| **Govern** | Evidence, Track, Insights, Knowledge graph, Ledger |
-| **Agents** | Channel, Sessions, AI tools, Context |
+| **Build** | Board, Spec & contract, Knowledge graph, Tasks, Changes, Alignment, Console, Assumptions, Assessment, Cell |
+| **Run** | Destinations, Releases, Outputs, Health, Automations, Try it |
+| **Govern** | Enforcement, Evidence, Track, Insights, Ledger |
+| **Agents** | Live map, Agent operations, Trace, Channel, Sessions, AI tools, Context |
 
 Sessions, Context and Knowledge graph show once the views that draw them register (below); until
-then their capsule simply lists the views it has.
+then their capsule simply lists the views it has. Every capsule row also offers a **Focus for
+`<Lens>`** toggle (`data-control="tab_focus"`, remembered in the browser) that narrows the tab row
+to the views most relevant to the active lens and persona, with **Show all (+N)** to bring every
+tab back in one click.
 
 A project opens in its persona's capsule: a business owner, product owner or stakeholder in Now, a
 developer in Build, IT and operations in Run, compliance in Govern (each capsule opens on the view
@@ -314,6 +317,14 @@ Webshop · Inbox" (or "all projects") and follows the page; its choice switches 
 A question that names another project by its title ("How is Equipment loans doing?") is answered
 about that project, and Rihma says it switched. A proposal names its target (the project, or your
 layout). The conversation is kept per project, and one for the whole platform, in the tab.
+
+**Live project grounding and origin tracing** (`kernel/assistant_live.py`): when a model is
+configured (`--assistant gnomon`), open-ended questions such as *"What should I do next?"* receive
+a compact live snapshot of the project — recent git commits, uncommitted Work in progress, recent
+agent channel posts, active local IDE/terminal sessions (Claude Code, Cursor, Codex), mapped native
+tasks and open findings, `HANDOFF.md` / `CLAUDE.md` excerpts, detected external CI/CD pipelines,
+clickable `origin_refs` (file paths and URLs), and explicit `visibility_gaps` — so Ask Rihma
+answers from current reality instead of repeating generic onboarding rules.
 
 **How-to answers are practical** (`kernel/assistant_howto.py`): "How do I export the evidence?"
 answers with numbered steps for this project: the path to click ("Open Webshop › Govern ›
@@ -517,7 +528,7 @@ cap** ("Autonomy 3 · prepare"), the **Posture** chip (what the project's postur
 the project now, and changing it with a reason: [guides/postures.md](guides/postures.md)), the
 ledger's state, the now line (with the real state: a running
 cell, apparatus failure, ready), a compact stepper of the seven stages with their icons and counts,
-and **Project settings**, **Pause** or **Resume** and **Advance**. Below it are the five capsules (Now,
+and **Project settings**, **Bring someone in**, **Pause** or **Resume** and **Advance**. Below it are the five capsules (Now,
 Build, Run, Govern, Agents; see [Capsules](#capsules-a-projects-views-by-purpose)), each with its own
 short row of views; each view's heading names the project ("Webshop · Overview"). The
 Overview has the alignment panel and the stage counts beside it.
@@ -557,6 +568,23 @@ Wording a person flags as unclear is changed in `words.js`, in one place. `tests
 reads every page and project view as a business owner and as a developer and fails on a filler
 word, or on a technical word a business owner meets unexplained (`JARGON`).
 
+- **Bring someone in** (`data-control="bring_in"`, `cockpit/static/bringin.js`): a project-header
+  modal that brings collaborators into the loop in three ways — a temporary read-only **observer /
+  demo link** (`/o/`) with ready-to-copy localhost, Tailscale, and SSH tunnel reach guidance; a
+  one-use `/r/` **HITL reviewer link** scoped to a persona; or lasting **team access** in Settings.
+- **Live map** (`#/p/<pid>/map`, in **Agents**, `data-control="mycelium_map"`, `cockpit/static/mycelium.js`):
+  an organic three-layer SVG map (**Soil** = working copy, local IDE/terminal agents, native sources;
+  **Core** = spec, contract, HITL Inbox, agent channel; **Canopy** = detected external CI/CD
+  pipelines, local preview, cloud destinations). Switching lenses highlights that role's nodes and
+  dims the rest; clicking any node opens an inspector with its state, plain-language `why_missing`
+  explanation when empty or unmeasured, collapsible **Origin & references** (exact file paths,
+  commits, or URLs), and a 1-click **Ask Rihma** button.
+- **Destinations & runtime reach** (`#/p/<pid>/destinations`, in **Run**, `cockpit/static/destinations.js`):
+  alongside paved roads and channels, a **Deploy & runtime reach** card detects external CI/CD
+  pipelines in the repository (GitHub Actions, Azure DevOps, Azure Bicep, Terraform, Docker, Google
+  Cloud Build) and offers immediate actions — run or preview on localhost via Console, configure a
+  paved road, attach an HTTP probe, or Ask Rihma — so projects without a configured cloud endpoint
+  never dead-end.
 - **Project settings** (`data-control="project_settings"`) changes the title, kind of work, mode and
   maturity with a preview of what the change means for the work done, signed with a reason; from it,
   **Go back a step** (`rewind_project`) sends the project back to its material, questions, spec or plan,
@@ -904,6 +932,7 @@ the console and a real terminal: [the console and checks](guides/console-and-che
 | `GET /api/agent-observability[?check=1]` · `PUT /api/agent-observability` | the agent observability hub's address and whether the module is on anywhere; `check=1` asks the hub whether it answers · `{url, token_env?, private?, hosted?, reason?, person, persona}` by IT, a hosted address only with `hosted` ([agent observability](guides/agent-observability.md)) |
 | `GET /api/projects/<pid>/gnomon-posture?persona=` · `POST /api/projects/<pid>/gnomon-posture/propose` | the project's Gnomon posture, computed now from its own `.gnomon/config.toml` and `policy.toml` (reading writes nothing) · `{suggestion, person, persona}` files one suggestion as a change card, by a developer or IT ([Gnomon posture](guides/gnomon-posture.md)) |
 | `GET /api/projects/<pid>/wip` | live Work in progress for a project with a local git working copy: branch, uncommitted changes, age and nudge state; reads only |
+| `GET /api/projects/<pid>/mycelium` | organic three-layer Live map (`kernel.mycelium.graph`): Soil (working copy, local IDE/terminal sessions, native sources), Core (spec, contract, HITL Inbox, channel) and Canopy (detected external CI/CD pipelines, local preview, cloud destinations) with `origins`, `why_missing`, and `visibility_gaps`; reads only |
 | `GET /api/projects/<pid>/agent-sessions?persona=` · `POST /api/projects/<pid>/agent-sessions/map` · `/snapshot` | the Agent sessions view, read from the hub (developers and IT only; reading writes nothing) · `{hub_project, how?, person, persona}` · `{person, persona}`: records what the hub shows; both refused while the module is off there |
 | `GET /api/machines` · `POST /api/machines` · `POST /api/machines/remove` | the platform-wide Machines list (how each machine is reached, its OS and agents; addresses stay out of ledgers) · add/update or remove a machine, signed ([Machines and asks](guides/machines-and-asks.md)) |
 | `POST /api/reach` | `{target}`: runs the reachability doctor against a machine, a visible project, an `https://` address or `github`; returns the verdict, OS-specific fix steps and a drafted ask; records nothing |

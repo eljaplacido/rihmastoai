@@ -250,15 +250,37 @@ def records(text: str, path: str, mapping: dict[str, str]) -> list[dict[str, Any
 
 # -- findings: JSONL -------------------------------------------------------------------------------------
 
+def _dedup_findings(items: list[tuple[dict[str, Any], int | None]]) -> list[dict[str, Any]]:
+    """When a JSONL log appends newer revisions for the same explicit id (``rev: 2``), keep the latest revision."""
+    by_id: dict[str, tuple[int, int | None, dict[str, Any]]] = {}
+    ordered: list[dict[str, Any]] = []
+    for finding, rev in items:
+        fid = finding["id"]
+        if fid.startswith("line "):
+            ordered.append(finding)
+            continue
+        prev = by_id.get(fid)
+        if prev is None:
+            by_id[fid] = (len(ordered), rev, finding)
+            ordered.append(finding)
+        elif rev is None or prev[1] is None or rev >= prev[1]:
+            ordered[prev[0]] = finding
+            by_id[fid] = (prev[0], rev, finding)
+    return ordered
+
+
 def jsonl(text: str, path: str, mapping: dict[str, str] | None = None) -> list[dict[str, Any]]:
-    """Findings, one JSON object per line; a line that is not one is skipped and counted."""
+    """Findings, one JSON object per line; a line that is not one is skipped and counted. Repeated explicit ids keep
+    their latest revision."""
     if len(text) > MAX_TEXT:
         raise SourceUnreadable(f"{path} is larger than {MAX_TEXT // (1024 * 1024)} MB: listed, not read")
     rows = [(n, got) for n, got in enumerate(map(_json_line, text.splitlines()), 1) if isinstance(got, dict)]
     m = dict(mapping or {}) or guess_mapping([r for _, r in rows[:200]])
     m.setdefault("title", next((k for k in ("title", "summary", "message", "name", "text", "description")
                                 if any(k in r for _, r in rows[:50])), "title"))
-    return [f for n, r in rows[:MAX_RECORDS] if (f := _finding(r, m, path, n))]
+    parsed = [(f, r.get("rev") if isinstance(r.get("rev"), int) else None)
+              for n, r in rows[:MAX_RECORDS] if (f := _finding(r, m, path, n))]
+    return _dedup_findings(parsed)
 
 
 def _json_line(raw: str) -> Any:

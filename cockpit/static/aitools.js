@@ -91,9 +91,12 @@ function ideCard(out) {
   const tools = [
     ["claude", "Claude Code", [snippet(ide.claude_code.file + " in your clone", JSON.stringify(ide.claude_code.json, null, 2), "claude-json"),
       snippet("or from the command line", ide.claude_code.command, "claude-cmd")]],
+    ide.antigravity ? ["antigravity", "Antigravity CLI (agy)", [
+      snippet("from the command line", ide.antigravity.command, "agy-cmd"),
+      snippet("or " + ide.antigravity.file, JSON.stringify(ide.antigravity.json, null, 2), "agy-json")]] : null,
     ["cursor", "Cursor", [snippet(ide.cursor.file, JSON.stringify(ide.cursor.json, null, 2), "cursor-json")]],
     ["codex", "Codex", [snippet(ide.codex.file, ide.codex.toml, "codex-toml")]],
-  ].map(([key, label, body], i) => h("details", { class: "ait-ide", open: i === 0 || null, "data-key": "ide:" + key },
+  ].filter(Boolean).map(([key, label, body], i) => h("details", { class: "ait-ide", open: i === 0 || null, "data-key": "ide:" + key },
     h("summary", null, label), body));
   const section = out.section;
   // A developer's setup: in plain sight for a technical reader, folded for a business reader (words.js).

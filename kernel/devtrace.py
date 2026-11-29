@@ -215,10 +215,34 @@ def _keep(item: dict[str, Any], since: str | None, who: str | None, harness: str
             and (not harness or _harness(item) == harness) and (not task or item.get("task") == task))
 
 
+def _from_local_agents(project: Any) -> list[dict[str, Any]]:
+    """Local IDE and terminal sessions detected on this machine (kernel/local_agents.py)."""
+    from kernel import local_agents
+
+    try:
+        found = local_agents.scan(project)
+    except (OSError, ValueError, RuntimeError):
+        return []
+    out = []
+    for s in (found.get("sessions") or []):
+        at = s.get("last_active_at") or s.get("started_at")
+        if not at:
+            continue
+        state = "active" if s.get("active") else "recent"
+        title = s.get("title") or s.get("last_prompt") or f"{s.get('harness_label')} session"
+        extra = f" on {s['branch']}" if s.get("branch") else ""
+        out.append({"id": f"LOC-{s['harness']}-{str(s['id'])[:8]}", "source": "local_agent", "at": at,
+                    "kind": "local_agent_session",
+                    "who": {"kind": "agent", "name": s.get("harness_label"), "harness": s.get("harness")},
+                    "what": f"{s.get('harness_label')} ({state}{extra}): {str(title)[:180]}",
+                    "task": None, "record": s})
+    return out
+
+
 def trace(project: Any, *, window: str | None = None, who: str | None = None, harness: str | None = None,
           task: str | None = None, limit: int = LIMIT) -> dict[str, Any]:
     """The project's timeline, newest first, with what it can be filtered by."""
-    every = _from_ledger(project) + _from_channel(project)
+    every = _from_ledger(project) + _from_channel(project) + _from_local_agents(project)
     every.sort(key=lambda i: str(i.get("at") or ""), reverse=True)
     since = since_of(window, project.factory.clock.now())
     kept = [i for i in every if _keep(i, since, who, harness, task)]

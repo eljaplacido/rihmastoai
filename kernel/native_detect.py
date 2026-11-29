@@ -198,9 +198,12 @@ def planning_docs(files: list[str]) -> list[str]:
     return sorted(f for f in files if PLANNING.search(f) and not _skipped(f))
 
 
-def _task_files(files: list[str]) -> list[str]:
-    return sorted(f for f in files if f.lower().endswith(".md") and not _skipped(f)
-                  and (TASK_NAMES.search(f) or ("/" in f and TASK_DIRS.search(f))))
+def _task_files(files: list[str], dates: dict[str, int] | None = None) -> list[str]:
+    matched = [f for f in files if f.lower().endswith(".md") and not _skipped(f)
+               and (TASK_NAMES.search(f) or ("/" in f and TASK_DIRS.search(f)))]
+    if dates:
+        return sorted(matched, key=lambda f: (-(dates.get(f) or 0), f))
+    return sorted(matched)
 
 
 def _rows(src: Any, rel: str) -> int:
@@ -219,7 +222,8 @@ def _sibling_glob(rel: str, found: dict[str, int]) -> str:
 
 
 def _tasks(src: Any, files: list[str], budget: list[int], stale: set[str]) -> list[dict[str, Any]]:
-    found = {rel: n for rel in _take(budget, _task_files(files)) if (n := _rows(src, rel)) >= 2}
+    task_paths = _task_files(files, getattr(src, "dates", None))
+    found = {rel: n for rel in _take(budget, task_paths) if (n := _rows(src, rel)) >= 2}
     by_glob: dict[str, list[str]] = {}
     for rel in found:
         by_glob.setdefault(_sibling_glob(rel, found), []).append(rel)
@@ -274,15 +278,21 @@ def detect(src: Any, use_anyway: list[str] | None = None, planning: list[str] | 
     """What this repository keeps of its own, proposed with a mapping each; and its planning documents that may be
     old plans. ``planning``: the paths of the specs and task lists the structure scan found."""
     files = [r for r, _ in src.files]
-    budget = [MAX_CANDIDATES]
-    wanted = [r for rels in _requirement_groups(files).values() for r in sorted(rels)[:MAX_PER_GROUP]]
-    wanted += [f for f in files if f.lower().endswith((".jsonl", ".ndjson")) or RESULT_NAMES.search(f)]
-    prefetch(src, wanted[:MAX_CANDIDATES * 2] + _task_files(files)[:MAX_CANDIDATES])
+    dates = getattr(src, "dates", None)
+    req_groups = sorted(_requirement_groups(files).items(), key=lambda kv: (not PREFER.search(kv[0][0] + "/"), kv[0]))
+    req_wanted = [r for _, rels in req_groups for r in sorted(rels)[:MAX_PER_GROUP]][:MAX_CANDIDATES]
+    finding_wanted = sorted(
+        f for f in files if f.lower().endswith((".jsonl", ".ndjson")) and not _skipped(f)
+    )[:MAX_CANDIDATES]
+    result_wanted = sorted(f for f in files if RESULT_NAMES.search(f) and "node_modules" not in f)[:MAX_CANDIDATES]
+    task_wanted = _task_files(files, dates)[:MAX_CANDIDATES]
+    prefetch(src, req_wanted + finding_wanted + result_wanted + task_wanted)
     use = list(use_anyway or [])
-    stale = stale_docs(src, list(planning or []) + _task_files(files), use)
+    stale = stale_docs(src, list(planning or []) + task_wanted, use)
     stale_paths = {s["path"] for s in stale}
-    proposals = (_requirements(src, files, budget) + _findings(src, files, budget)
-                 + _tasks(src, files, budget, stale_paths) + _results(src, files, budget) + _tests(files))
+    proposals = (_requirements(src, files, [MAX_CANDIDATES]) + _findings(src, files, [MAX_CANDIDATES])
+                 + _tasks(src, files, [MAX_CANDIDATES], stale_paths)
+                 + _results(src, files, [MAX_CANDIDATES]) + _tests(files))
     for p in proposals:
         p["key"] = key_of(p)
     return {"proposals": proposals, "stale": stale, "revision": src.revision,

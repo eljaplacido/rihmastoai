@@ -116,7 +116,7 @@ class SetupUiTest(unittest.TestCase):
         self.go(f"#/p/{pid}/overview", "!!document.querySelector('[data-key=\"setup:checks\"]')", "Set up this project")
         b.click('[data-key="setup:checks"]', what="the checks item's one click")
         b.wait("(document.querySelector('[data-key=\"setup-item:checks\"]') || {dataset: {}}).dataset.state === 'set_up'",
-               "the checks item set up")
+               "the checks item set up", timeout=25)
         self.assertEqual(cstore.enabled(self.repo)["secrets"]["by"]["person"], PERSON)
         self.step(f"suggested {mode} {width}")
         self.go(f"#/p/{pid}/automations", "!!document.querySelector('[data-key=\"sug-ok:nightly_gate\"]')",

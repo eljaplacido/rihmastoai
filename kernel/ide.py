@@ -93,6 +93,8 @@ def mcp(factory: Any, *, name: str | None, persona: str) -> dict[str, Any]:
             + "args = [" + ", ".join(json.dumps(a) for a in server["args"]) + "]\n")
     return {"claude_code": {"file": ".mcp.json", "json": cfg,
                             "command": "claude mcp add rihma -- " + " ".join(_quote(a) for a in argv)},
+            "antigravity": {"file": "~/.gemini/antigravity/mcp_config.json", "json": cursor,
+                            "command": "agy mcp add rihma -- " + " ".join(_quote(a) for a in argv)},
             "cursor": {"file": ".cursor/mcp.json", "json": cursor},
             "codex": {"file": "~/.codex/config.toml", "toml": toml},
             "signed_as": {"person": who, "persona": persona},

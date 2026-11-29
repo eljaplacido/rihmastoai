@@ -216,6 +216,10 @@ def send_link(project: Project, link: dict[str, Any], address_url: str, *, envir
     channel = contact.get("channel", "copy")
     if channel == "copy":
         return {"channel": "copy", "outcome": "to copy", "said": "Pass it on yourself: it opens once."}
+    if channel in ("telegram", "signal"):
+        return {"channel": channel, "outcome": "to copy",
+                "said": f"Ready to paste into your {channel.title()} group: share the link or message below so "
+                        "reviewers can open it once and answer back into Rihmasto."}
     env = os.environ if environ is None else environ
     rnd = _round(project.factory, env, post, send)
     head = notices.defang(f"{link['created_by']} asks you {len(link['asks'])} question(s) through Rihmasto"

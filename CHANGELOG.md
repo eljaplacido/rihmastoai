@@ -20,6 +20,39 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 
 ### Added
 
+- **Universal Point & Ask (`Alt+I`), contextual AI explanations, Antigravity CLI (`agy`) & live Console hand-off,
+  upgraded Visual Command Map, guided Health/Releases/Tasks, and Telegram/Signal HITL.** Clicking **Point & Ask**
+  (or pressing `Alt+I`) lets users highlight any UI card, assessment finding, failed check, or metric to ask Rihma
+  for an AI-grounded explanation, impact assessment, and recommendation (`cockpit/static/inspect_ask.js`,
+  `kernel/assistant_live.py`, `kernel/assess_headline.py`, `kernel/assistant_chain.py`). **Work on it from your
+  IDE** (`kernel/ide.py`, `cockpit/static/aitools.js`) and **Hand off to an agent** (`kernel/agent_bridge.py`,
+  `cockpit/static/goal.js`) now support **Antigravity CLI (`agy`)** and live Console execution (`Run live in
+  Console`). **People in the loop** (`kernel/hitl_links.py`, `kernel/hitl_send.py`, `cockpit/static/hitl.js`) adds
+  **Telegram** and **Signal** group channels with ready-to-paste group messages bundling both `/o/` live read-only
+  views and `/r/` signed feedback links. **Health** adds 4 guided "What do you want to test?" presets and a full
+  result/evidence detail modal; **Releases** makes `"1 thing missing"` chips clickable with fix actions; **Changes**
+  timestamps every change card; **Tasks** adds a "Where to focus next" guidance card; **Delivery square** fixes
+  corner and insight jump buttons; **Floor** is decluttered from the primary sidebar (still reachable at `#/floor`);
+  and **Live map** (`cockpit/static/mycelium.js`) upgrades into a minimalist, lens-driven Visual Command Center
+  comparing IDE/terminal agents vs Rihmasto agents with inline Ask Rihma prompts and 1-click header access.
+
+- **Zero-config local IDE/terminal tracing, organic Live map (Mycelium), proactive AI Ask Rihma, Deploy & runtime
+  reach, lens tab focus, and Bring someone in.** `kernel/local_agents.py` automatically reads local Claude Code,
+  Cursor, and Codex session metadata for adopted/attached working copies with bounded head/tail reads and explicit
+  `cannot_see` blind spots, surfaced on the Development Board, Trace, Live map, and Ask Rihma. `kernel/mycelium.py`
+  and `GET /api/projects/<pid>/mycelium` power **Agents → Live map** (`#/p/<pid>/map`), an organic three-layer SVG
+  graph (**Soil** ↔ **Core** ↔ **Canopy**) with lens filtering, plain-language `why_missing` inspector explanations,
+  clickable origin file/URL references, and 1-click Ask Rihma. **Ask Rihma** (`kernel/assistant_live.py`) no longer
+  gets stuck on optional deploy steps once required onboarding steps finish, grounding open-ended questions in live
+  git commits, WIP, channel posts, IDE sessions, `HANDOFF.md`, detected external CI/CD pipelines, `origin_refs`, and
+  `visibility_gaps`. **Run → Destinations** adds a **Deploy & runtime reach** card detecting external CI/CD
+  (GitHub Actions, Azure DevOps, Bicep, Terraform, Docker, Cloud Build) with localhost preview/Console and HTTP probe
+  actions; capsule bars add a **Focus for `<Lens>`** tab filter; and project headers add a **Bring someone in**
+  modal uniting temporary read-only observer/demo links (with localhost, Tailscale, and SSH guidance), `/r/`
+  role-scoped reviewer links, and lasting team access. Also fixes `rihmasto channel --since YYYY-MM-DD` timezone
+  comparison, native source prefetch/budget starvation on large repositories, and revisioned JSONL findings
+  deduplication.
+
 - **Asks between agents and machines (FR-XAG1) and Test connection (FR-RCH1).** Settings has **Machines**: the
   computers your agents and working copies are on, how each is reached (ssh, an https front, or by hand), its system
   and agents. A project's agent channel has **Asks to agents**: a question to a named agent, on this or another

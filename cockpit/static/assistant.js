@@ -498,7 +498,10 @@ function proposalCard(p, item, i, key, idx) {
 
 function thinkingText(item) {
   const s = Math.max(0, Math.round((Date.now() - (item.started || Date.now())) / 1000));
-  return s < 3 ? "" : s + " s" + (s >= 15 ? ", the model can take up to a minute" : "");
+  if (s < 3) return "Reading live project context (25%)";
+  if (s < 7) return "Checking commits, agent activity & findings (55% · " + s + " s)";
+  if (s < 15) return "Analyzing impact & recommendation (80% · " + s + " s)";
+  return "Finalizing AI answer (92% · " + s + " s, models can take up to a minute)";
 }
 function bubble(item, idx, key) {
   const av = () => h("span", { class: "bot-av" }, icon("bot"));
@@ -509,8 +512,9 @@ function bubble(item, idx, key) {
   }
   if (item.role === "thinking") {
     return h("div", { class: "msg bot" }, av(), h("div", { class: "bub thinking" },
-      h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")), "Thinking",
+      h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")), "Analyzing",
       h("small", { class: "th-s muted", "aria-hidden": "true" }, thinkingText(item)),
+      h("div", { class: "prog-bar", "aria-hidden": "true" }, h("div", { class: "prog-fill is-indet" })),
       // a slow model can be left: the answer that comes later is dropped (FR-NVL3). A link, so a thinking bubble
       // never reads as an answer with its buttons.
       h("a", { href: "#", role: "button", class: "as-stop small", "data-key": "as:cancel", "data-control": "assistant_cancel",

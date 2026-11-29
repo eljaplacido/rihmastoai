@@ -2013,9 +2013,15 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
         return 200, out
 
     def get_jobs(self, query: dict, **_):
+        from cockpit import job_logs
+
         pid = query.get("project")
         jobs = [j for j in list(self.server.jobs) if not pid or j["project"] == pid]
-        return 200, [self.server.job_view(j) for j in jobs][::-1]
+        live = [self.server.job_view(j) for j in jobs][::-1]
+        seen = {str(j.get("log") or "") for j in live}
+        seen |= {Path(s).name for s in seen if s}
+        past = job_logs.historical(self.factory.home, seen, pid)
+        return 200, live + past
 
     # writes: each one signed by a person and a persona; the kernel decides whether it stands
 

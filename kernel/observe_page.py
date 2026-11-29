@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from kernel import hitl_page, observe, observe_guard, observe_view
+from kernel import hitl_page, observe, observe_guard, observe_panels, observe_view
 from kernel.canon import DecisionRefused
 from kernel.store import Factory
 
@@ -84,7 +84,14 @@ def _suggest(factory: Factory, body: dict[str, Any], addr: str) -> tuple[int, di
     return 201, {"suggestion": {k: row[k] for k in ("id", "question", "text", "state", "at")}}
 
 
-CALLS = {"/o/api/open": _open, "/o/api/view": _view, "/o/api/comment": _comment, "/o/api/suggest": _suggest}
+def _panel(factory: Factory, body: dict[str, Any], addr: str) -> tuple[int, dict[str, Any]]:
+    link = _session(factory, body)
+    return 200, observe_panels.panel(factory, link, str(body.get("project") or "") or None,
+                                     str(body.get("view") or "overview"))
+
+
+CALLS = {"/o/api/open": _open, "/o/api/view": _view, "/o/api/panel": _panel,
+         "/o/api/comment": _comment, "/o/api/suggest": _suggest}
 
 
 def _post(handler: Any, factory: Factory, path: str, raw: bytes | None) -> tuple[int, dict[str, Any]]:

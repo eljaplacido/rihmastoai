@@ -73,6 +73,8 @@ class LedgerStore:
                 fh.write(canonical_json(record) + "\n")
                 fh.flush()
                 os.fsync(fh.fileno())
+        from kernel import ledger_anchor     # signed, witnessed heads when IT configured them (FR-L3)
+        ledger_anchor.auto(self, record)
         return record
 
     def verify(self, head: dict[str, Any] | None = None) -> VerifyResult:

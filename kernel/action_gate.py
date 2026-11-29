@@ -57,15 +57,26 @@ def request_approval(project: Any, *, agent: str, action: str, risk: str = "medi
         "risk": r_lvl, "target": str(target or "").strip()[:240],
         "rollback": str(rollback or "").strip()[:400], "decision": None,
     }
+    from kernel import approval_rules
+    rule, why = approval_rules.matching(project, item)
+    item["why"] = why
+    if rule is not None:     # a person's standing rule approves it now, in their name (FR-APL1)
+        item["state"] = "approved"
+        item["decision"] = {"verdict": "approve", "person": rule["by"], "persona": rule["persona"],
+                            "rule": rule["id"], "note": why, "at": item["created"]}
     kept = (rows + [item])[-MAX_ITEMS:]
     project.write(FILE, kept)
     who = ch.agent(item["agent"].lower(), operator or "<operator>", persona)
-    ch.post(project, author=who, kind="question",
-            text=f"Approval requested ({rid}, {r_lvl} risk): {act_text[:280]}",
+    said = (f"Approved at once ({rid}, {r_lvl} risk, {why}): {act_text[:280]}" if rule is not None
+            else f"Approval requested ({rid}, {r_lvl} risk): {act_text[:280]}")
+    ch.post(project, author=who, kind="progress" if rule is not None else "question", text=said,
             refs={"cards": [], "tasks": [], "criteria": []})
     project.log("action_approval_requested", {
         "id": rid, "agent": item["agent"], "risk": r_lvl, "person": operator, "persona": persona,
     })
+    if rule is not None:
+        project.log("action_auto_approved", {"id": rid, "rule": rule["id"], "person": rule["by"],
+                                             "persona": rule["persona"], "risk": r_lvl, "agent": item["agent"]})
     return item
 
 
@@ -102,4 +113,34 @@ def decide(project: Any, req_id: str, *, verdict: str, person: str, persona: str
     return target
 
 
-__all__ = ["decide", "get", "list_requests", "request_approval"]
+def decide_many(project: Any, req_ids: list[str], *, verdict: str, person: str, persona: str,
+                note: str = "") -> dict[str, Any]:
+    """One person decides several pending actions at once (FR-APL1). Each is decided and recorded on its own, the
+    batch is recorded once beside them, and a critical action is never approved in a batch: it is refused here and
+    waits to be decided on its own. An id that is not pending is said, not fatal."""
+    if not is_person(person):
+        raise DecisionRefused(f"{person!r} is not a person")
+    v = str(verdict or "").strip().lower()
+    if v not in ("approve", "reject"):
+        raise ValueError("a batch is approved or rejected; an edit is made one action at a time")
+    ids = [str(i or "").upper() for i in (req_ids or []) if str(i or "").strip()]
+    if not ids:
+        raise ValueError("name the actions to decide")
+    rows = {r.get("id"): r for r in list_requests(project)}
+    done, skipped = [], []
+    for rid in dict.fromkeys(ids):
+        r = rows.get(rid)
+        if r is None or r.get("state") != "pending":
+            skipped.append({"id": rid, "why": "not pending" if r else "no such action"})
+            continue
+        if v == "approve" and r.get("risk") == "critical":
+            skipped.append({"id": rid, "why": "a critical action is approved on its own, never in a batch"})
+            continue
+        done.append(decide(project, rid, verdict=v, person=person, persona=persona,
+                           note=(note or f"decided in a batch of {len(ids)}")))
+    project.log("action_approvals_batch", {"ids": [d["id"] for d in done], "verdict": v, "person": person.strip(),
+                                           "persona": persona, "skipped": [s["id"] for s in skipped]})
+    return {"decided": done, "skipped": skipped}
+
+
+__all__ = ["decide", "decide_many", "get", "list_requests", "request_approval"]

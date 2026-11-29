@@ -254,7 +254,7 @@ def build_parser() -> argparse.ArgumentParser:
                 road_settings.add_parsers, bridge_cli.add_parsers, agentobs_cli.add_parsers,  # GCP1; channel; OBS1
                 task_cli.add_parsers, teams_cli.add_parsers, gnomon_posture_cli.add_parsers,  # LND1; TM1; GNP1
                 *(_kernel(m).add_parsers for m in ("devcli", "itops_cli", "observe_cli", "native_cli", "wip_cli",
-                                                   "asks_cli"))):
+                                                   "asks_cli", "ledger_anchor_cli"))):   # ...; FR-L3
         add(sub)
     walkthrough_cli.add_parsers(sub)          # walkthroughs in a terminal (FR-WLK1)
     journey_cli.add_parsers(sub)              # guided journeys and the next step (FR-JRN1)
@@ -446,6 +446,7 @@ CAPABILITY.update(walkthrough_cli.handlers(_print, lambda: _model()))     # walk
 CAPABILITY.update({**console_cli.handlers(_print), **alignment_cli.handlers(_print)})  # FR-CON1, FR-CHK1; FR-ALN1
 CAPABILITY.update({**road_settings.handlers(_print), **task_cli.handlers(_print),   # roads (GCP1); Start here (LND1)
                    **teams_cli.handlers(_print),   # teams, words, scope (TM1)
+                   **_kernel("ledger_anchor_cli").handlers(_print),   # signed, witnessed ledger heads (FR-L3)
                    **_kernel("observe_cli").handlers(_print), **_kernel("context_cli").handlers(_print)})  # SHR1; CTX1
 for _cli in (journey_cli, evals_cli, insights_cli, review_cli, bridge_cli, destinations_cli, _kernel("devcli"),
              _kernel("itops_cli")):   # FR-JRN1, EVL1, INS1, REV1, CPL1/BRG1/CHN1, DST1, DEV1, ITO1

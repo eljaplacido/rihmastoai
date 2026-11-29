@@ -359,6 +359,12 @@ def evolution_writes(w: dict) -> list:
         ("post_action_decide", "POST",
          lambda got: f"/api/projects/{b}/actions/{got['post_action_request']['request']['id']}/decide",
          lambda who, got: {"verdict": "reject", "note": "not on main", "person": who, "persona": "developer"}),
+        ("post_actions_decide_batch", "POST", f"/api/projects/{b}/actions/decide-batch",   # decided already: skipped
+         lambda who, got: {"ids": [got["post_action_request"]["request"]["id"]], "verdict": "approve", "person": who,
+                           "persona": "developer"}),
+        ("put_approval_rules", "PUT", f"/api/projects/{b}/approval-rules",
+         lambda who, got: {"preset": "balanced", "days": 7, "reason": "routine asks", "person": who,
+                           "persona": "developer"}),
         ("put_telegram", "PUT", "/api/telegram",
          lambda who, got: {"token_env": "TELEGRAM_BOT_TOKEN", "chat_id": "-1001234567890",
                            "webhook_secret_env": "TELEGRAM_WEBHOOK_SECRET", "person": who, "persona": "it"}),

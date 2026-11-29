@@ -321,6 +321,20 @@ class Browser:
             self.cmd("Input.dispatchMouseEvent", {"type": kind, "x": box["x"], "y": box["y"], "button": "left",
                                                   "clickCount": 1})
 
+    def click_until(self, selector: str, expression: str, what: str, text: str | None = None, tries: int = 3) -> None:
+        """Click, then wait for the result; if it has not come, click again (up to `tries`). For a click that only
+        opens or shows something (never a toggle): on a loaded CI machine the page can re-render or bind its
+        handlers just after the element appeared, so the first real click lands on nothing."""
+        for attempt in range(tries):
+            self.click(selector, text, what=what)
+            try:
+                self.wait(expression, what, timeout=10.0)
+                return
+            except AssertionError:
+                if attempt == tries - 1:
+                    raise
+                self.problems.clear()
+
     def key(self, key: str, code: int) -> None:
         """Press and release a key (by its name and Windows key code) on whatever has the focus."""
         for kind in ("rawKeyDown", "keyUp"):

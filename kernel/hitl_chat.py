@@ -37,7 +37,16 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
     "hitl_nudge": ("Nudge who has not answered", "POST", "/api/projects/{pid}/hitl/nudge", (), (), "hitl_nudge"),
     "hitl_enforce": ("Set how strictly the check family is enforced", "PUT", "/api/projects/{pid}/hitl/enforcement",
                      ("family", "level"), ("family", "level", "scope"), "hitl_enforce"),
+    "actions_decide_batch": ("Decide the agent actions together", "POST", "/api/projects/{pid}/actions/decide-batch",
+                             ("ids", "verdict"), ("ids", "verdict", "note"), "actions_batch_decide"),
+    "approval_rules": ("Set the standing rule for agent actions", "PUT", "/api/projects/{pid}/approval-rules",
+                       ("preset",), ("preset", "days", "reason"), "approval_rules"),
 }
+_ACTIONS = re.compile(r"\b(agent )?actions?\b|\bACT-\d{1,6}\b", re.I)
+_DECIDE = re.compile(r"\b(approve|accept|allow|reject|deny|decline)\b", re.I)
+_RULE = re.compile(r"\b(standing rule|auto[- ]?approv\w*|approve automatically|fewer approvals|less approvals)\b", re.I)
+_PRESET = re.compile(r"\b(strict|balanced|light)\b", re.I)
+_LOAD = re.compile(r"\b(approval (load|fatigue)|too many (approvals|asks)|approvals? (pile|piling|backlog))\b", re.I)
 VIEW = "loop"
 _WHO = re.compile(r"\b(who|whom)\b.{0,40}\b(has ?n[o']?t|have ?n[o']?t|not yet|hasn't|haven't|still)\b.{0,20}"
                   r"\b(answer|answered|replied|respond|responded|signed)|\bwaiting on whom\b|\boutstanding "
@@ -240,6 +249,50 @@ def _base_words(factory: Any) -> str:
             "outside can open it: IT sets it in People in the loop, Channels (Where outside links point).")
 
 
+def _approvals(factory: Any, project: Any, persona: str, question: str) -> dict | None:
+    """Approval fatigue in Ask Rihma (FR-APL1): the load and what would ease it; a standing rule (strict, balanced,
+    light); several agent actions approved or rejected together, never a critical one approved in a batch."""
+    from kernel import action_gate, approval_rules
+
+    if _LOAD.search(question):
+        load = approval_rules.load(project)
+        lines = [f"{load['pending']} agent actions wait (the oldest {load['oldest_hours']:.1f} h, target "
+                 f"{load['target_hours']:.0f} h); {load['approved_by_rule']} were approved by a standing rule; "
+                 f"{load['open_cards']} cards are open."]
+        lines += [f"- {a['say']}" for a in load["advice"]] or ["Nothing to ease: the approvals keep up."]
+        return _out("\n".join(lines), project, control="approval_load")
+    if _RULE.search(question) or (_PRESET.search(question) and _ACTIONS.search(question)):
+        m = _PRESET.search(question)
+        preset = m.group(1).lower() if m else "balanced"
+        args = {"preset": preset, "reason": "asked in Ask Rihma"} | ({} if preset == "strict" else {"days": 30})
+        p = _proposal(factory, "approval_rules", args, persona, project)
+        what = {"strict": "every agent action waits for a person",
+                "balanced": "low-risk agent actions are approved at once in your name for 30 days",
+                "light": "every agent action below critical is approved at once in your name for 30 days"}[preset]
+        return _out(f"With a {preset} standing rule, {what}. A critical action always waits for a person, every rule "
+                    "and every action it approves is in the ledger, and you can go back to strict at any time.",
+                    project, control="approval_rules", propose=[p] if p else [])
+    if not (_DECIDE.search(question) and _ACTIONS.search(question)):
+        return None
+    verdict = "reject" if re.search(r"\b(reject|deny|decline)\b", question, re.I) else "approve"
+    pending = action_gate.list_requests(project, state="pending")
+    named = {m.upper() for m in re.findall(r"\bACT-\d{1,6}\b", question, re.I)}
+    risks = {r for r in approval_rules.RISKS if re.search(rf"\b{r}[- ]risk\b|\b{r}\b", question, re.I)}
+    chosen = [r for r in pending if (not named or r["id"] in named) and (not risks or r.get("risk") in risks)]
+    held = [r["id"] for r in chosen if verdict == "approve" and r.get("risk") == "critical"]
+    ids = [r["id"] for r in chosen if r["id"] not in held]
+    if not ids:
+        return _out("No pending agent action matches that." + (f" {', '.join(held)} is critical: decide it on its own."
+                                                              if held else ""), project, control="approval_load")
+    p = _proposal(factory, "actions_decide_batch", {"ids": ids, "verdict": verdict,
+                                                     "note": "decided together in Ask Rihma"}, persona, project)
+    lines = [f"- {r['id']} ({r.get('risk')} risk, from {r.get('agent')}): {str(r.get('action'))[:100]}"
+             for r in chosen if r["id"] in ids]
+    return _out(f"I can {verdict} these {len(ids)} together, each recorded in your name:\n" + "\n".join(lines)
+                + (f"\n{', '.join(held)} is critical and stays for you to decide on its own." if held else ""),
+                project, control="approval_load", propose=[p] if p else [])
+
+
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict | None:
     """The rule's answer, or None when the question is not about people in the loop. Only the latest turn is
     read: the conversation before it is history, never a request (kernel/copilot.py does the same)."""
@@ -248,6 +301,9 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict | No
         return _who(factory, project, persona)
     if project is None:
         return None
+    said = _approvals(factory, project, persona, question)     # approval fatigue (FR-APL1)
+    if said is not None:
+        return said
     if _NUDGE.search(question) and re.search(r"\b(review|answer|them|who|sign)", question, re.I):
         p = _proposal(factory, "hitl_nudge", {}, persona, project)
         return _out("I can send the reminders due now to whoever has not answered.", project, control="hitl_nudge",

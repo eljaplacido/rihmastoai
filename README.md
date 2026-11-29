@@ -84,7 +84,7 @@ Each capability works in the cockpit and through Ask Rihma, and most from the co
 | **Run and deliver** | The local preview road (real); docker and Google Cloud Run *(stand-ins)*; Azure Container Apps *(preview)*; **Deploy & runtime reach** detecting external CI/CD pipelines (GitHub Actions, Azure DevOps, Bicep, Terraform, Docker, Cloud Build) with localhost preview, Console, and HTTP probes so you never hit a dead end; outputs per audience; small capabilities over MCP, an OpenAI-compatible endpoint, a website chat or HTTP. | [deploying](docs/guides/deploying.md), [destinations](docs/guides/destinations.md), [small capabilities](docs/guides/small-capabilities.md) |
 | **Monitor and keep healthy** | Monitor deployed software and agentic capabilities wherever they run (web, cloud, containers, local hosts, MCP/HTTP faces) with scheduled checks, live probes (HTTP, DNS, database, agent runs) that open incidents, automations with guards and a circuit breaker, self-healing with remedies and Investigate with Rihma, a recorded console, and Review each morning. | [improve and maintain](docs/scenarios/improve-and-maintain.md), [console and checks](docs/guides/console-and-checks.md), [automations](docs/guides/automations.md), [self-healing](docs/guides/self-healing.md) |
 | **Agents and machines** | Proactive **Ask Rihma** & universal **Point & Ask (`Alt+I`)** in every view grounded in live commits, WIP, assessment findings, local IDE sessions, external CI/CD pipelines, origin links, and explicit visibility gaps; the organic three-layer **Visual Command Map (Live map / Mycelium)** (**Soil** ↔ **Core** ↔ **Canopy**) comparing IDE/terminal agents (Claude Code, Cursor, Codex, **Antigravity CLI `agy`**) vs Rihmasto agents; **live Console hand-off**; **Agent performance, context drift & tool/skill telemetry** + top-bar **Live Sync & Alerts Bell**; governed **External Research & Sanity-Checks**; walkthroughs; goals; MCP server; **Machines, cross-machine agent asks & Test connection**; **Gnomon safety posture**; **Agent operations** and skills. | [configure with your agents](docs/guides/configure-your-agents.md), [agentic help](docs/guides/agentic-help.md), [machines and asks](docs/guides/machines-and-asks.md), [Gnomon posture](docs/guides/gnomon-posture.md), [MCP](docs/mcp.md), [agent operations](docs/guides/agent-operations.md), [development board](docs/guides/development-board.md) |
-| **See and govern** | Insights with **Judgement quality & anti-rubber-stamp metrics**, **Missing Lenses & Devil's Advocate** on every decision card (separating Producers/Agents, Judges/Lenses, and Deciders/Roles), visual **Risk Matrix** (Assessment) & **Delivery Pipeline Rail** (Releases), Knowledge graph, Context and data, Gnomon's audits and evals, capability and evidence packs, solo or team access, **Teams, layered vocabulary & scope**, autonomy cap, **enforcement levels** per environment, **Bring someone in** (`/o/` rich live read-only views + `/r/` signed reviewer links + **Telegram / WhatsApp / Signal** group bundles & opt-in 2-way Telegram Bot webhook), **Focus for `<Lens>`** tab filtering, IT's **Integrations and data** view, and live % progress bars on waiting windows. | [insights](docs/guides/insights.md), [knowledge graph](docs/guides/knowledge-graph.md), [packs](docs/guides/packs-and-evidence.md), [access](docs/guides/access.md), [teams and words](docs/guides/teams-and-words.md), [enforcement levels](docs/guides/enforcement-levels.md), [people in the loop](docs/guides/people-in-the-loop.md), [integrations and data](docs/guides/integrations-and-data.md), [never lost](docs/guides/never-lost.md) |
+| **See and govern** | Insights with **Judgement quality & anti-rubber-stamp metrics**, **Missing Lenses & Devil's Advocate** on every decision card (separating Producers/Agents, Judges/Lenses, and Deciders/Roles), visual **Risk Matrix** (Assessment) & **Delivery Pipeline Rail** (Releases), Knowledge graph, Context and data, Gnomon's audits and evals, capability and evidence packs, solo or team access, **Teams, layered vocabulary & scope**, autonomy cap, **enforcement levels** per environment, **Bring someone in** (`/o/` rich live read-only views + `/r/` signed reviewer links + **Telegram / WhatsApp / Signal** group bundles & opt-in 2-way Telegram Bot webhook), **N-of-M quorum with no self-approval**, a declared **path guard** for coding agents, a portable signed **Decision Evidence Object** with a GitHub PR merge-gate, and an **MCP action gate** (`rihma_request_action`) so an agent's risky action waits for a named person, **Focus for `<Lens>`** tab filtering, IT's **Integrations and data** view, and live % progress bars on waiting windows. | [insights](docs/guides/insights.md), [knowledge graph](docs/guides/knowledge-graph.md), [packs](docs/guides/packs-and-evidence.md), [access](docs/guides/access.md), [teams and words](docs/guides/teams-and-words.md), [enforcement levels](docs/guides/enforcement-levels.md), [people in the loop](docs/guides/people-in-the-loop.md), [integrations and data](docs/guides/integrations-and-data.md), [never lost](docs/guides/never-lost.md) |
 | **Integrations** | Website chats, signed events out and verified webhooks in; Teams, Slack and email notices, data bindings and a Google Drive connector *(stand-ins)*. | [embeds](docs/guides/embeds.md), [events](docs/guides/integrations.md), [data](docs/guides/data-integrations.md) |
 
 Use as little as you need: spec only, gate my code, assess, security or evidence only, a capability,
@@ -303,8 +303,8 @@ Container Apps road, rendered and validated but never deployed; recipes, sandbox
 bundles, from Python only; the capability gateway (`python -m gateway.server`).
 
 **Designed, not built:** integrations through Gnomon as governed tool calls; the portability exports;
-publishing to a registry; signed and anchored ledger heads, signed packs and SBOMs; SCIM provisioning
-and separation of duties; projects on other machines over SSH.
+publishing to a registry; signed SBOMs; SCIM provisioning; projects on other machines over SSH; a shared
+database and a second node for high availability.
 
 **Know before you rely on it:**
 
@@ -316,12 +316,24 @@ and separation of duties; projects on other machines over SSH.
   uses that person's own account and its terms, which may not match your company's AI policy.
 - **Secrets** are held by name in the host's environment, or in a key file outside the repository.
   There is no vault integration yet.
-- **The ledger** shows an edit to part of its chain, but someone with file access who rewrites the
-  whole chain consistently is not detected until ledger heads are signed and anchored. Rihmasto makes
-  no compliance certification; a compliance mapping is a mapping, not an attestation.
-- **One process on one machine.** The cockpit binds only to 127.0.0.1; a team reaches it through IT's
-  HTTPS front or identity-aware proxy, or an SSH tunnel. No database and no high availability: back
-  the home up yourself.
+- **The ledger** shows an edit to part of its chain. A rewrite of the whole chain is caught only once
+  its head is anchored (`rihmasto ledger anchor`, or automatically with `RIHMASTO_ANCHOR_KEY` /
+  `RIHMASTO_ANCHOR_WITNESS`): signed with a key kept off the host and copied to a witness the host cannot
+  rewrite, it catches a rewrite of everything on the machine ([anchoring](docs/guides/never-lost.md#anchored-ledger-heads)).
+  An unanchored ledger, or anchors kept only beside it unsigned, do not. Rihmasto makes no compliance
+  certification; a compliance mapping is a mapping, not an attestation.
+- **Solo to team, one process.** One person by default; team mode, IT's identity provider and access file
+  make the same cockpit a shared one, each person signing as themselves ([access](docs/guides/access.md)).
+  It is still one process on one machine: it binds only to 127.0.0.1 and a team reaches it through IT's
+  HTTPS front or identity-aware proxy, or an SSH tunnel. No shared database and no high availability yet:
+  back the home up yourself.
+- **Governance as heavy as the work needs.** Every agent action waits for a person until someone sets a
+  standing rule (balanced: low risk approved at once; light: all but critical), in their name and in the
+  ledger; several actions or change cards are decided together; card kinds the rules can settle are
+  delegated for up to a week; and the approval load warns when asks pile up, never throttling anything
+  ([people in the loop](docs/guides/people-in-the-loop.md#approval-fatigue)).
+- **No GPU needed.** Every role routes to any local or hosted model through Gnomon, or to the coding agent
+  you already use; a local GPU only makes local models an option.
 - **Without an access file, personas are self-declared** and the cockpit says so. When code a model
   wrote must not run as the operator, use IT's access file and its isolation runner.
 - **Builder cells have run on Linux.** On Windows the kernel, the tests, the demo and the cockpit run;

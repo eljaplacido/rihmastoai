@@ -1,0 +1,221 @@
+"""Evolution routes for Judgement Quality & Missing Lenses, Agent Drift & Dev-to-Deploy Sync,
+Governed External Research, Opt-In 2-Way Telegram Bot, Multi-Lens Quorum, Path Guard, DEO, and Action Gate.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from kernel import action_gate as kaction
+from kernel import agent_drift as kdrift
+from kernel import deo as kdeo
+from kernel import judgement as kjudgement
+from kernel import path_guard as kpath_guard
+from kernel import quorum as kquorum
+from kernel import research as kresearch
+from kernel import telegram_bot as ktelegram
+from kernel.learn import FACTORY_PID, factory_project
+
+PID = r"(?P<pid>_factory|[a-z0-9][a-z0-9-]{0,80})"
+RID = r"(?P<rid>RES-\d{1,6})"
+CID = r"(?P<cid>C-\d{1,9})"
+AID = r"(?P<aid>ACT-\d{1,6})"
+
+ROUTES = [
+    ("GET", r"/api/judgement", "get_judgement"),
+    ("GET", rf"/api/projects/{PID}/judgement", "get_project_judgement"),
+    ("GET", rf"/api/projects/{PID}/agent-drift", "get_agent_drift"),
+    ("GET", r"/api/investigate/sync", "get_investigate_sync"),
+    ("GET", rf"/api/projects/{PID}/investigate/sync", "get_project_investigate_sync"),
+    ("POST", rf"/api/projects/{PID}/investigate/sync", "post_investigate_sync"),
+    ("GET", rf"/api/projects/{PID}/research", "get_research"),
+    ("POST", rf"/api/projects/{PID}/research", "post_research"),
+    ("POST", rf"/api/projects/{PID}/research/{RID}/propose", "post_research_propose"),
+    ("GET", r"/api/telegram", "get_telegram"),
+    ("PUT", r"/api/telegram", "put_telegram"),
+    ("POST", rf"/api/projects/{PID}/telegram/send", "post_telegram_send"),
+    ("GET", rf"/api/projects/{PID}/quorum", "get_quorum"),
+    ("PUT", rf"/api/projects/{PID}/quorum", "put_quorum"),
+    ("GET", rf"/api/projects/{PID}/cards/{CID}/endorse", "get_card_endorse"),
+    ("POST", rf"/api/projects/{PID}/cards/{CID}/endorse", "post_card_endorse"),
+    ("GET", rf"/api/projects/{PID}/path-guard", "get_path_guard"),
+    ("PUT", rf"/api/projects/{PID}/path-guard", "put_path_guard"),
+    ("GET", rf"/api/projects/{PID}/deo", "get_deo"),
+    ("GET", rf"/api/projects/{PID}/actions", "get_actions"),
+    ("POST", rf"/api/projects/{PID}/actions", "post_action_request"),
+    ("POST", rf"/api/projects/{PID}/actions/{AID}/decide", "post_action_decide"),
+]
+UNLOCKED: set[str] = {"post_investigate_sync", "post_research", "post_telegram_send"}
+Reply = tuple[int, dict[str, Any]]
+
+
+def _server() -> Any:
+    from cockpit import server
+
+    return server
+
+
+def _error(status: int, message: str) -> Exception:
+    return _server().ApiError(status, message)
+
+
+class EvolutionRoutes:
+    """Cockpit HTTP handlers for lenses, drift, sync, research, Telegram, quorum, path guard, DEO, and actions."""
+
+    factory: Any
+    server: Any
+
+    def get_judgement(self, **_: object) -> Reply:
+        return 200, kjudgement.summary(self.factory, None)
+
+    def get_project_judgement(self, pid: str, **_: object) -> Reply:
+        return 200, kjudgement.summary(self.factory, self._project(pid))  # type: ignore[attr-defined]
+
+    def get_agent_drift(self, pid: str, **_: object) -> Reply:
+        return 200, kdrift.report(self._project(pid))  # type: ignore[attr-defined]
+
+    def get_investigate_sync(self, **_: object) -> Reply:
+        return 200, kdrift.investigate_sync(self.factory, None)
+
+    def get_project_investigate_sync(self, pid: str, **_: object) -> Reply:
+        return 200, kdrift.investigate_sync(self.factory, self._project(pid))  # type: ignore[attr-defined]
+
+    def post_investigate_sync(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        out = kdrift.investigate_sync(self.factory, project)
+        project.log("sync_investigated", {"person": person, "persona": persona, "alerts": out["alert_count"],
+                                          "critical": out["critical_count"]})
+        return 200, out
+
+    def _maybe_project(self, pid: str) -> Any | None:
+        if pid == FACTORY_PID:
+            try:
+                return self.factory.project(pid)
+            except KeyError:
+                return None
+        return self._project(pid)  # type: ignore[attr-defined]
+
+    def get_research(self, pid: str, **_: object) -> Reply:
+        project = self._maybe_project(pid)
+        if project is None:
+            return 200, {"project": pid, "confidential": False,
+                         "topics": [{"id": k, **v} for k, v in kresearch.TOPICS.items()],
+                         "reports": []}
+        return 200, {"project": pid, "confidential": bool(project.meta.get("confidential")),
+                     "topics": [{"id": k, **v} for k, v in kresearch.TOPICS.items()],
+                     "reports": list(reversed(kresearch.list_reports(project)))}
+
+    def post_research(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        project = factory_project(self.factory) if pid == FACTORY_PID else self._project(pid)  # type: ignore[attr-defined]
+        try:
+            report = kresearch.run(self.factory, project, topic=str(body.get("topic") or "architecture_sanity").strip(),
+                                   query=str(body.get("query") or "").strip(), person=person, persona=persona)
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+        return 201, {"report": report}
+
+    def post_research_propose(self, pid: str, rid: str, body: dict[str, Any], **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        try:
+            return 201, kresearch.promote(project, rid, int(body.get("index") or 0), person=person, persona=persona)
+        except (KeyError, IndexError, ValueError) as exc:
+            raise _error(400, str(exc)) from None
+
+    def get_telegram(self, **_: object) -> Reply:
+        return 200, ktelegram.config(self.factory)
+
+    def put_telegram(self, body: dict[str, Any], **_: object) -> Reply:
+        person, persona = self._signer(body, FACTORY_PID)  # type: ignore[attr-defined]
+        try:
+            return 200, ktelegram.set_config(self.factory, token_env=body.get("token_env"),
+                                             chat_id=body.get("chat_id"),
+                                             webhook_secret_env=body.get("webhook_secret_env"),
+                                             person=person, persona=persona)
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+
+    def post_telegram_send(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        text = str(body.get("text") or "").strip()
+        if not text:
+            raise _error(400, "message text is required")
+        out = ktelegram.send_message(self.factory, text)
+        project.log("telegram_sent", {"person": person, "persona": persona, "outcome": out.get("outcome")})
+        return 200, out
+
+    def get_quorum(self, pid: str, **_: object) -> Reply:
+        return 200, kquorum.policy(self._project(pid))  # type: ignore[attr-defined]
+
+    def put_quorum(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        try:
+            return 200, kquorum.set_policy(project, required_approvals=int(body.get("required_approvals") or 1),
+                                           no_self_approval=bool(body.get("no_self_approval")),
+                                           require_touched_lenses=bool(body.get("require_touched_lenses")),
+                                           person=person, persona=persona)
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+
+    def get_card_endorse(self, pid: str, cid: str, **_: object) -> Reply:
+        try:
+            return 200, kquorum.status(self._project(pid), cid)  # type: ignore[attr-defined]
+        except (KeyError, ValueError) as exc:
+            raise _error(404, str(exc)) from None
+
+    def post_card_endorse(self, pid: str, cid: str, body: dict[str, Any], **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        try:
+            return 201, kquorum.endorse(project, cid, person=person, persona=persona,
+                                        lens=str(body.get("lens") or "customer"),
+                                        verdict=str(body.get("verdict") or "approve"),
+                                        note=str(body.get("note") or ""))
+        except (KeyError, ValueError) as exc:
+            raise _error(400, str(exc)) from None
+
+    def get_path_guard(self, pid: str, **_: object) -> Reply:
+        return 200, kpath_guard.policy(self._project(pid))  # type: ignore[attr-defined]
+
+    def put_path_guard(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        return 200, kpath_guard.set_policy(project, allowed_paths=body.get("allowed_paths"),
+                                           forbidden_paths=body.get("forbidden_paths"),
+                                           person=person, persona=persona)
+
+    def get_deo(self, pid: str, **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        out = kdeo.export_deo(self.factory, project)
+        return 200, out | {"workflow_yaml": kdeo.github_workflow_yaml(project)}
+
+    def get_actions(self, pid: str, **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        return 200, {"project": pid, "requests": list(reversed(kaction.list_requests(project)))}
+
+    def post_action_request(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        try:
+            req = kaction.request_approval(project, agent=str(body.get("agent") or "coding-agent"),
+                                           action=str(body.get("action") or ""), risk=str(body.get("risk") or "medium"),
+                                           rollback=str(body.get("rollback") or ""),
+                                           target=str(body.get("target") or ""), operator=person, persona=persona)
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+        return 201, {"request": req}
+
+    def post_action_decide(self, pid: str, aid: str, body: dict[str, Any], **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        try:
+            req = kaction.decide(project, aid, verdict=str(body.get("verdict") or "approve"), person=person,
+                                 persona=persona, edited_action=body.get("edited_action"),
+                                 note=str(body.get("note") or ""))
+        except (KeyError, ValueError) as exc:
+            raise _error(400, str(exc)) from None
+        return 200, {"request": req}

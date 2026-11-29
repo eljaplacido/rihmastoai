@@ -144,14 +144,21 @@ def journey_answer(factory: Any, project: Any, name: str, *, persona: str | None
     return _out(text, prog, matches=[name], extra={"guide": {"journey": name, "project": prog["project"]}})
 
 
+def _required_done(prog: dict[str, Any]) -> bool:
+    """Whether every non-optional step of the journey is done or skipped (optional steps like deploy never trap it)."""
+    steps = prog.get("steps") or []
+    return bool(steps) and all(s.get("state") in ("done", "skipped") for s in steps if not s.get("optional"))
+
+
 def next_answer(factory: Any, project: Any, *, persona: str | None = None) -> dict[str, Any]:
-    """What to do next: the open project's next step through its journey, or which project needs what."""
+    """What to do next: during initial onboarding, the next required step; once required onboarding is through,
+    the persona's own live next steps (kernel/persona_guide.py)."""
     on = _real(project)
     if on is None:
         return factory_answer(factory, persona=persona)
     name = js.journey_for(on)
     prog = _shown(js.progress(factory, name, project=on, persona=persona), _hidden(factory, on))
-    if prog["complete"]:            # through its first journey: the persona's own next steps (kernel/persona_guide.py)
+    if prog["complete"] or _required_done(prog):
         from kernel.persona_guide import guide
 
         return guide(on, persona)
@@ -188,12 +195,12 @@ def routed(factory: Any, project: Any, question: str, about: dict[str, Any] | No
     ways in, by rule; else the goal help's hooks (kernel/copilot.py ``routed``), as before."""
     from kernel import copilot
 
-    return by_rule(factory, project, question, about, persona=persona) \
+    return by_rule(factory, project, question, about, persona=persona, model=model) \
         or copilot.routed(factory, project, question, about, persona=persona, model=model, person=person)
 
 
 def by_rule(factory: Any, project: Any, question: str, about: dict[str, Any] | None, *,
-            persona: str) -> dict[str, Any] | None:
+            persona: str, model: Any = None) -> dict[str, Any] | None:
     """A journey, the next step or the ways in, when the words ask for one (kernel/journey_intent.py)."""
     if about is not None:
         return about
@@ -204,6 +211,12 @@ def by_rule(factory: Any, project: Any, question: str, about: dict[str, Any] | N
     if kind == "journey" and name:
         return journey_answer(factory, project, name, persona=persona)
     if kind == "next" or _real(project) is not None:
+        on = _real(project)
+        if model is not None and on is not None:
+            name = js.journey_for(on)
+            prog = _shown(js.progress(factory, name, project=on, persona=persona), _hidden(factory, on))
+            if prog["complete"] or _required_done(prog):
+                return None      # let Ask Rihma's AI model synthesise from the live project snapshot
         return next_answer(factory, project, persona=persona)
     return starters_answer(persona=persona)
 

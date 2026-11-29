@@ -339,6 +339,39 @@ def alignment_writes(case) -> list:
     ]
 
 
+def evolution_writes(w: dict) -> list:
+    """The signed writes of cockpit/evolution_routes.py: sync investigation, research, the Telegram channel, quorum
+    and endorsement, the path guard and the agent action queue. Each logs who signed it."""
+    b = w["built"].pid
+    p = lambda persona: (lambda who, got: {"person": who, "persona": persona})   # noqa: E731
+    return [
+        ("post_investigate_sync", "POST", f"/api/projects/{b}/investigate/sync", p("developer")),
+        ("put_quorum", "PUT", f"/api/projects/{b}/quorum",
+         lambda who, got: {"required_approvals": 2, "no_self_approval": True, "person": who, "persona": "product_owner"}),
+        ("post_card_endorse", "POST", f"/api/projects/{b}/cards/{w['change']}/endorse",
+         lambda who, got: {"lens": "customer", "verdict": "approve", "person": who, "persona": "product_owner"}),
+        ("put_path_guard", "PUT", f"/api/projects/{b}/path-guard",
+         lambda who, got: {"allowed_paths": ["src/**"], "forbidden_paths": ["auth/**"], "person": who,
+                           "persona": "developer"}),
+        ("post_action_request", "POST", f"/api/projects/{b}/actions",
+         lambda who, got: {"agent": "claude-code", "action": "git push --force origin main", "risk": "high",
+                           "rollback": "revert the push", "person": who, "persona": "developer"}),
+        ("post_action_decide", "POST",
+         lambda got: f"/api/projects/{b}/actions/{got['post_action_request']['request']['id']}/decide",
+         lambda who, got: {"verdict": "reject", "note": "not on main", "person": who, "persona": "developer"}),
+        ("put_telegram", "PUT", "/api/telegram",
+         lambda who, got: {"token_env": "TELEGRAM_BOT_TOKEN", "chat_id": "-1001234567890",
+                           "webhook_secret_env": "TELEGRAM_WEBHOOK_SECRET", "person": who, "persona": "it"}),
+        ("post_telegram_send", "POST", f"/api/projects/{b}/telegram/send",
+         lambda who, got: {"text": "Review ready", "person": who, "persona": "developer"}),
+        ("post_research", "POST", f"/api/projects/{b}/research",
+         lambda who, got: {"topic": "architecture_sanity", "person": who, "persona": "developer"}),
+        ("post_research_propose", "POST",
+         lambda got: f"/api/projects/{b}/research/{got['post_research']['report']['id']}/propose",
+         lambda who, got: {"index": 0, "person": who, "persona": "product_owner"}),
+    ]
+
+
 class FactoryApiTest(CockpitTestCase):
     def world(self) -> dict:
         """A factory with something behind every route: a built project with a release, a project whose
@@ -393,6 +426,7 @@ class FactoryApiTest(CockpitTestCase):
 
         use_agent(self, "claude-code", fake_agent(self.tmp / "agents", "claude-code"))
         return [
+            *evolution_writes(w),           # lenses, quorum, path guard, research, Telegram, action gate (before any decide)
             *console_writes(self, w),       # the console and the checks (tests/console_fakes.py; FR-CON1, FR-CHK1)
             *destination_writes(self, w),   # destinations and publishing (tests/destinations_fixture.py; FR-DST1)
             *itdata_writes(self, w),        # check, rotation reminder, turn off (tests/itdata_fixture.py; FR-ITD1)
@@ -844,6 +878,8 @@ class FactoryApiTest(CockpitTestCase):
                                                              "progress": Progress(), "folder": "x"}}
                 self.server._rpj_lock = threading.Lock()
                 paths = ["/api/source/scan/S-000000000000"]
+            elif name == "get_card_endorse":                    # a card's quorum: the project's own open card
+                paths = [f"/api/projects/{b.pid}/cards/{w['change']}/endorse"]
             elif cockpit.PID in template:
                 paths = [template.replace(cockpit.PID, pid) for pid in pids]
             else:

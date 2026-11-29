@@ -197,7 +197,11 @@ from kernel import hitl_page as khitl_page   # the outside reviewer's page at /r
 from cockpit.observe_routes import ROUTES as OBSERVE_ROUTES   # observer links, a read-only view shared (FR-SHR1)
 from cockpit.observe_routes import UNLOCKED as OBSERVE_UNLOCKED
 from cockpit.observe_routes import ObserveRoutes
+from cockpit.evolution_routes import ROUTES as EVOLUTION_ROUTES   # lenses, agent drift, sync, research, telegram
+from cockpit.evolution_routes import UNLOCKED as EVOLUTION_UNLOCKED
+from cockpit.evolution_routes import EvolutionRoutes
 from kernel import observe_page as kobserve_page   # the guest's page at /o/ (FR-SHR1)
+from kernel import telegram_bot as ktelegram_bot   # opt-in 2-way Telegram webhook at /t/webhook/<pid>
 from kernel import access as kaccess
 from kernel import access_isolation as kisolation
 from kernel import adopted_state as kadopted
@@ -560,6 +564,8 @@ UNLOCKED |= ITOPS_UNLOCKED
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in STRUCTURE_ROUTES]   # Rihmasto's structure (FR-STR1)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in OBSERVE_ROUTES]  # observer links (FR-SHR1)
 UNLOCKED |= OBSERVE_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in EVOLUTION_ROUTES]  # lenses, drift, research
+UNLOCKED |= EVOLUTION_UNLOCKED
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in ASSESS_PRECISE_ROUTES]   # FR-ASP1
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in LANDING_ROUTES]  # landing and live tasks (FR-LND1)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in TEAM_ROUTES]     # teams, vocabulary, scope (FR-TM1)
@@ -1217,6 +1223,8 @@ class CockpitHandler(BaseHTTPRequestHandler):
             return self._outside(khitl_page)
         if kobserve_page.ours(self.path):    # a guest's observer page: comments and suggestions only (FR-SHR1)
             return self._outside(kobserve_page)
+        if ktelegram_bot.ours(self.path):    # opt-in 2-way Telegram webhook, verified by secret header
+            return ktelegram_bot.serve(self, self.server.factory)
         if kask_page.ours(self.path):        # an agent elsewhere answers its ask through its reply link (FR-XAG1)
             return self._outside(kask_page)
         self._unless_guest("POST")
@@ -1464,7 +1472,7 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
           AgentObsRoutes, GnomonPostureRoutes, kpeople.PeopleRoutes, EvalRoutes, HealRoutes,
           AboutRoutes, NeverLostRoutes, AgentOpsRoutes, DevRoutes, EnforcementRoutes, HitlRoutes,
           ItOpsRoutes, AlignTriageRoutes, StructureRoutes, ObserveRoutes, AssessPreciseRoutes, LandingRoutes,
-          TeamRoutes, AskRoutes):
+          TeamRoutes, AskRoutes, EvolutionRoutes):
     def __init__(self, server: CockpitServer, access: kaccess.Access | None = None,
                  identity: Identity | None = None):
         self.server = server
@@ -2013,9 +2021,15 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
         return 200, out
 
     def get_jobs(self, query: dict, **_):
+        from cockpit import job_logs
+
         pid = query.get("project")
         jobs = [j for j in list(self.server.jobs) if not pid or j["project"] == pid]
-        return 200, [self.server.job_view(j) for j in jobs][::-1]
+        live = [self.server.job_view(j) for j in jobs][::-1]
+        seen = {str(j.get("log") or "") for j in live}
+        seen |= {Path(s).name for s in seen if s}
+        past = job_logs.historical(self.factory.home, seen, pid)
+        return 200, live + past
 
     # writes: each one signed by a person and a persona; the kernel decides whether it stands
 

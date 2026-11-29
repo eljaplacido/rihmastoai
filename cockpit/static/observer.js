@@ -1,28 +1,64 @@
-/* The observer's page (kernel/observe_page.py, FR-SHR1): a guest watches what someone shared, read only.
+/* The observer's page (kernel/observe_page.py, FR-SHR1): a guest watches the real platform views
+   shared with them, read only, styled with the cockpit's own tokens, project accent, and rich
+   visualizations (Overview stepper/KPIs, Live map SVG, Kanban Board, Knowledge graph SVG,
+   Destinations & CI/CD reach, Context, Plan, Decisions, Activity, and Agent channel).
 
-   The link's token sits after "#", so no server, log or link preview receives it; it is exchanged for a session
-   kept in this tab only, and the address is cleaned at once. The page asks for the shared view every few seconds:
-   the views in scope (overview, plan, decisions waiting, activity, the agent channel), and following: the view the
-   person who shared is on and their latest actions, with a pause. A guest may comment (signed with their name,
-   marked as a guest's) and, on a link for defining a project together, suggest answers to the intake questions;
-   never decide, run or change anything. Everything shown is text from the server, set as text. */
+   The link's token sits after "#", so no server, log or link preview receives it; it is exchanged
+   for a session kept in this tab only, and the address is cleaned at once. A guest may comment
+   (signed with their name, marked as a guest's) and, on an intake link, suggest answers; never
+   decide, run or change anything. */
 
-import { h, fill } from "./core.js";
+import { h, fill, icon } from "./core.js";
 import { datum, emptyState, eventWord, localDateTime } from "./words.js";
+import { renderOverview, renderMap, renderBoard, renderKnowledgeGraph, renderDestinations, renderContext } from "./observer_views.js";
 
 const KEY = "rihma.observer.session";
+const THEME_KEY = "rihma.observer.theme";
 const EVERY = 4000;
-const TABS = [["overview", "Overview"], ["plan", "Plan"], ["decisions", "Decisions waiting"], ["activity", "Activity"], ["channel", "Agent channel"]];
-// a cockpit view, as the closest view a guest has
-const FOLLOWS = { overview: "overview", plan: "plan", spec: "plan", tasks: "plan", questions: "plan", requirements: "plan",
-  track: "plan", board: "plan", inbox: "decisions", inbox_all: "decisions", decide: "decisions", triage: "decisions",
+const TABS = [
+  ["overview", "Overview", "home"],
+  ["map", "Live map", "graph"],
+  ["board", "Board", "pipeline"],
+  ["graph", "Knowledge graph", "layers"],
+  ["destinations", "Destinations", "globe"],
+  ["plan", "Plan", "file-check"],
+  ["decisions", "Decisions waiting", "inbox"],
+  ["activity", "Activity", "activity"],
+  ["channel", "Agent channel", "bot"],
+  ["context", "Context", "server"],
+];
+const RICH_PANELS = new Set(["overview", "map", "board", "graph", "destinations", "context"]);
+// Map each cockpit view to the exact matching visual tab in the observer page.
+const FOLLOWS = {
+  overview: "overview", map: "map",
+  board: "board", tasks: "board",
+  graph: "graph", graph_all: "graph",
+  destinations: "destinations", releases: "destinations", checks: "destinations", outputs: "destinations",
+  context: "context", aitools: "context", data_all: "context",
+  plan: "plan", spec: "plan", questions: "plan", requirements: "plan", track: "plan",
+  inbox: "decisions", inbox_all: "decisions", decide: "decisions", triage: "decisions",
   ledger: "activity", review: "activity", review_all: "activity", who: "activity", trace: "activity",
-  agents: "channel", agents_all: "channel" };
-const O = { session: null, data: null, pid: null, tab: "overview", follow: true, timer: null, busy: false, said: "" };
+  agents: "channel", agents_all: "channel",
+};
+const O = { session: null, data: null, pid: null, tab: "overview", follow: true, timer: null, busy: false, said: "",
+  panelKey: "", panelData: null, panelLoading: false, ui: { mapLens: "all", mapNode: null, graphMode: "graph", graphNode: null } };
 const main = document.getElementById("main");
 
 function store(v) { try { if (v) sessionStorage.setItem(KEY, v); else sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ } }
 function stored() { try { return sessionStorage.getItem(KEY); } catch (e) { return null; } }
+function projectHue(pid) { let n = 0; for (const ch of String(pid || "")) n = (n * 31 + ch.charCodeAt(0)) % 360; return n; }
+
+function applyTheme(mode) {
+  const root = document.documentElement;
+  if (mode === "dark" || mode === "light") root.dataset.theme = mode;
+  else delete root.dataset.theme;
+  try { if (mode) localStorage.setItem(THEME_KEY, mode); else localStorage.removeItem(THEME_KEY); } catch (e) { /* ignore */ }
+}
+function nextTheme() {
+  const cur = document.documentElement.dataset.theme || "";
+  applyTheme(cur === "dark" ? "light" : cur === "light" ? "" : "dark");
+  draw();
+}
 
 async function call(path, body) {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
@@ -41,11 +77,21 @@ function refused(message) {
 
 function head(d) {
   const scope = d.scope === "platform" ? "Platform-wide: every project shared" : "One project";
-  return h("header", { class: "ob-head" },
-    h("h1", null, "Watching ", datum(d.scope_title)),
-    h("p", { class: "ob-meta" }, h("span", { class: "chip info" }, "Read only"), " ", h("span", { class: "chip neutral", "data-scope": d.scope }, scope),
-      " Shared by ", datum(d.from), " with ", datum(d.guest), " · until " + localDateTime(d.expires)),
-    h("p", { class: "small muted" }, "You can watch and comment. You cannot decide, run or change anything here."));
+  const curTheme = document.documentElement.dataset.theme || "system";
+  const themeLbl = curTheme === "dark" ? "Theme: dark" : curTheme === "light" ? "Theme: light" : "Theme: system";
+  const themeIc = curTheme === "dark" ? "moon" : curTheme === "light" ? "sun" : "monitor";
+  return h("header", { class: "ob-head card" },
+    h("div", { class: "ob-head-row" },
+      h("div", { class: "ob-brand" },
+        h("img", { class: "ob-mark", src: "/static/rihmasto-mark.png", alt: "", width: "28", height: "28" }),
+        h("div", null,
+          h("h1", null, "Watching ", datum(d.scope_title)),
+          h("p", { class: "ob-meta" }, h("span", { class: "chip info" }, "Read only"), " ",
+            h("span", { class: "chip neutral", "data-scope": d.scope }, scope),
+            " Shared by ", datum(d.from), " with ", datum(d.guest), " · until " + localDateTime(d.expires)))),
+      h("button", { type: "button", class: "btn small quiet", "aria-label": themeLbl, onclick: nextTheme },
+        icon(themeIc), h("span", { class: "lbl" }, themeLbl))),
+    h("p", { class: "small muted" }, "You can explore every shared view and comment. You cannot decide, run or change anything here."));
 }
 
 function followBox(d) {
@@ -61,29 +107,38 @@ function followBox(d) {
   const acts = (f.actions || []).map((a) => h("li", null, h("span", { class: "small muted" }, localDateTime(a.at) + " · "),
     eventWord(a.kind), " ", h("span", { class: "small muted" }, "in "), datum(a.project)));
   return h("section", { class: "card ob-follow", "aria-labelledby": "ob-f-h" },
-    h("h2", { class: "card-t", id: "ob-f-h" }, "Following"), h("p", { "data-state": f.state }, where()),
+    h("h2", { class: "card-t", id: "ob-f-h" }, icon("eye"), " Following"),
+    h("p", { "data-state": f.state }, where()),
     h("div", { class: "btns" }, toggle),
     acts.length ? [h("h3", { class: "ob-sub" }, "Latest actions"), h("ul", { class: "ob-list" }, acts)]
       : h("p", { class: "small muted" }, "Their latest actions appear here as they work."));
 }
 
+function selectTab(id, userPick) {
+  O.tab = id;
+  if (userPick) O.follow = false;
+  if (RICH_PANELS.has(id)) loadPanel(true);
+  draw();
+}
+
 function tabBody(p) {
   if (!p) return emptyState("observer", null, {});
-  if (O.tab === "overview") {
-    return h("div", { class: "ob-pane" }, h("p", { class: "ob-now", "data-ud": "" }, p.now.line || "No news."),
-      h("p", { class: "small muted" }, "Stage " + (p.stage || "?") + (p.stage_name ? ": " + p.stage_name : "")),
-      h("p", { class: "small" }, p.plan.requirements.length + " requirements · " + p.plan.tasks.length + " tasks · "
-        + p.decisions.length + " decisions waiting"));
-  }
+  const pdata = O.panelKey === (p.pid + ":" + O.tab) ? O.panelData : null;
+  if (O.tab === "overview") return renderOverview(p, pdata, (id) => selectTab(id, true));
+  if (O.tab === "map") return pdata ? renderMap(pdata, O.ui, draw) : h("p", { class: "muted small" }, "Loading live map…");
+  if (O.tab === "board") return pdata ? renderBoard(pdata) : h("p", { class: "muted small" }, "Loading board…");
+  if (O.tab === "graph") return pdata ? renderKnowledgeGraph(pdata, O.ui, draw) : h("p", { class: "muted small" }, "Loading knowledge graph…");
+  if (O.tab === "destinations") return pdata ? renderDestinations(pdata) : h("p", { class: "muted small" }, "Loading destinations…");
+  if (O.tab === "context") return pdata ? renderContext(pdata) : h("p", { class: "muted small" }, "Loading context…");
   if (O.tab === "plan") {
     const reqs = p.plan.requirements.map((r) => h("li", null, h("b", null, r.id + " "), datum(r.statement)));
-    const tasks = p.plan.tasks.map((t) => h("li", null, h("b", null, t.id + " "), datum(t.title), h("span", { class: "small muted" }, " · " + t.status)));
+    const tasks = p.plan.tasks.map((t) => h("li", null, h("b", null, t.id + " "), datum(t.title), h("span", { class: "chip neutral" }, t.status)));
     return reqs.length || tasks.length ? h("div", { class: "ob-pane" }, reqs.length ? [h("h3", { class: "ob-sub" }, "Requirements"), h("ul", { class: "ob-list" }, reqs)] : null,
       tasks.length ? [h("h3", { class: "ob-sub" }, "Tasks"), h("ul", { class: "ob-list" }, tasks)] : null)
       : emptyState("observer", null, { what: "No plan yet.", how: "Requirements and tasks appear here once the project's plan is written." });
   }
   if (O.tab === "decisions") {
-    return p.decisions.length ? h("ul", { class: "ob-list" }, p.decisions.map((c) => h("li", null, h("b", null, c.id + " "), datum(c.title),
+    return p.decisions.length ? h("ul", { class: "ob-list" }, p.decisions.map((c) => h("li", null, h("b", null, c.id + " "), datum(c.title), " ",
       c.blocking ? h("span", { class: "chip warning" }, "holds work") : null)))
       : emptyState("observer", null, { what: "No decision waits.", how: "Decisions waiting for a person appear here; only the people on the project decide them." });
   }
@@ -97,9 +152,9 @@ function tabBody(p) {
 }
 
 function tabs() {
-  return h("div", { class: "seg ob-tabs", role: "tablist", "aria-label": "Views" }, TABS.map(([id, label]) =>
+  return h("div", { class: "seg ob-tabs", role: "tablist", "aria-label": "Views" }, TABS.map(([id, label, ic]) =>
     h("button", { type: "button", role: "tab", class: "seg-b", "aria-selected": String(O.tab === id), "aria-checked": String(O.tab === id),
-      "data-key": "ob-tab:" + id, onclick: () => { O.tab = id; draw(); } }, h("span", { class: "lbl" }, label))));
+      "data-key": "ob-tab:" + id, onclick: () => selectTab(id, true) }, icon(ic), h("span", { class: "lbl" }, label))));
 }
 
 function commentBox(d, p) {
@@ -144,23 +199,42 @@ function intakeBox(d) {
     offered.length ? [h("h3", { class: "ob-sub" }, "Your suggestions"), h("ul", { class: "ob-list" }, offered)] : null);
 }
 
+async function loadPanel(force) {
+  if (!O.session || !O.pid || !RICH_PANELS.has(O.tab)) return;
+  const key = O.pid + ":" + O.tab;
+  if (!force && O.panelKey === key && O.panelData) return;
+  if (O.panelLoading && O.panelKey === key) return;
+  O.panelLoading = true;
+  const asked = O.session;
+  try {
+    const res = await call("/o/api/panel", { session: asked, project: O.pid, view: O.tab });
+    if (asked !== O.session || (O.pid + ":" + O.tab) !== key) return;
+    O.panelKey = key;
+    O.panelData = res.data || null;
+    draw();
+  } catch (e) { /* panel load failure degrades gracefully */ } finally { O.panelLoading = false; }
+}
+
 function draw() {
   const d = O.data;
   if (!d) return;
   const f = d.following || {};
   if (O.follow && f.state === "here" && f.view && FOLLOWS[f.view]) O.tab = FOLLOWS[f.view];
   const p = d.project;
+  if (p && p.pid) document.documentElement.style.setProperty("--proj-h", String(projectHue(p.pid)));
+  if (p && RICH_PANELS.has(O.tab) && O.panelKey !== (p.pid + ":" + O.tab)) loadPanel(false);
   const picker = d.projects.length > 1 ? h("label", { class: "ob-pick" }, h("span", { class: "small" }, "Project "),
-    h("select", { id: "ob-project", "aria-label": "Project", onchange: (e) => { O.pid = e.target.value; O.follow = false; refresh(); } },
+    h("select", { id: "ob-project", "aria-label": "Project", onchange: (e) => { O.pid = e.target.value; O.follow = false; O.panelKey = ""; refresh(); } },
       d.projects.map((x) => h("option", { value: x.pid, selected: p && x.pid === p.pid ? true : null }, x.title)))) : null;
   const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest(".ob-form, .ob-suggest");
-  if (focused) {   // never redraw under someone typing: only the parts they are not in
+  if (focused) {
     const view = main.querySelector(".ob-view");
     if (view) fill(view, h("h2", { class: "ob-title" }, p ? datum(p.title) : "Nothing shared"), tabs(), tabBody(p));
     return;
   }
   fill(main, head(d), h("div", { class: "ob-cols" },
-    h("div", { class: "ob-main" }, picker, h("section", { class: "card ob-view" }, h("h2", { class: "ob-title" }, p ? datum(p.title) : "Nothing shared"), tabs(), tabBody(p)),
+    h("div", { class: "ob-main" }, picker,
+      h("section", { class: "card ob-view" }, h("h2", { class: "ob-title" }, p ? datum(p.title) : "Nothing shared"), tabs(), tabBody(p)),
       commentBox(d, p), intakeBox(d)),
     h("div", { class: "ob-side" }, followBox(d))));
 }
@@ -173,21 +247,23 @@ async function refresh() {
     const f = O.data && O.data.following;
     const pid = O.follow && f && f.state === "here" && f.project ? f.project : O.pid;
     const got = await call("/o/api/view", { session: asked, project: pid || "" });
-    if (asked !== O.session) return;              // a new link was opened meanwhile
+    if (asked !== O.session) return;
     O.data = got;
     O.pid = O.data.project ? O.data.project.pid : null;
     draw();
+    if (O.pid && RICH_PANELS.has(O.tab)) await loadPanel(true);
   } catch (e) {
     if (e.status === 403 && asked === O.session) refused(e.message);
   } finally { O.busy = false; }
 }
 
 async function start() {
+  try { const saved = localStorage.getItem(THEME_KEY); if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved; } catch (e) { /* ignore */ }
   const token = (location.hash || "").replace(/^#/, "");
   if (token) {
-    history.replaceState(null, "", location.pathname);   // the token leaves the address bar at once
+    history.replaceState(null, "", location.pathname);
     clearInterval(O.timer);
-    Object.assign(O, { session: null, data: null, pid: null, tab: "overview", follow: true, said: "", busy: false });
+    Object.assign(O, { session: null, data: null, pid: null, tab: "overview", follow: true, said: "", busy: false, panelKey: "", panelData: null });
     try { O.session = (await call("/o/api/open", { link: token })).session; store(O.session); } catch (e) { refused(e.message); return; }
   } else if (!O.session) {
     O.session = stored();
@@ -198,6 +274,5 @@ async function start() {
   O.timer = setInterval(() => { if (!document.hidden) refresh(); }, EVERY);
 }
 
-// A new link pasted into this tab changes only the hash: open it as a fresh load would (FR-SHR2).
 window.addEventListener("hashchange", () => { if ((location.hash || "").length > 1) start(); });
 start();

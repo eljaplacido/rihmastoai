@@ -36,6 +36,8 @@ PROJECT_WORDS = {
     "agent_sessions": "the agent sessions", "checks": "the health checks", "insights": "the insights",
     "releases": "the releases", "changes": "the changes", "outputs": "the outputs", "assessment": "the assessment",
     "graph": "the knowledge graph", "context": "the context", "incidents": "the incidents",
+    "map": "the live map", "board": "the development board", "destinations": "the destinations",
+    "trace": "the trace", "agentops": "agent operations", "aitools": "AI tools",
 }
 # a view across projects a guest on a platform-wide link may be told about; any other (Settings, Share, People,
 # Models, Integrations, a project-less page) says only "elsewhere"

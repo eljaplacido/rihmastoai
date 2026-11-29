@@ -130,10 +130,28 @@ def register(ns: dict[str, Any]) -> None:
                                            "then by the same rules as the cockpit's Ask Rihma (where something is, "
                                            "how to do it, what waits on you), or through a model when one is set up "
                                            "for Rihma's agents."},
+        "rihma_request_action": {"title": "Request a human check before an action", "read": False,
+                                 "params": {"pid": pid_arg,
+                                            "action": p("The risky or external command/action you want to run.",
+                                                        limit=1200),
+                                            "risk": p("Risk level.", required=False, limit=16,
+                                                      enum=["low", "medium", "high", "critical"]),
+                                            "rollback": p("How to undo it if needed.", required=False, limit=400),
+                                            "target": p("System, path, or service affected.", required=False,
+                                                        limit=240), **agent_args},
+                                 "description": "Queue a risky or external agent action for a human to review, edit, "
+                                                "or reject in the cockpit before executing it. Poll "
+                                                "rihma_action_status for the signed human verdict."},
+        "rihma_action_status": {"title": "Check pending action status", "read": True,
+                                "params": {"pid": pid_arg,
+                                           "request_id": p("Optional: the action request id (ACT-0001).",
+                                                           required=False, limit=16)},
+                                "description": "Read pending or decided human-gated agent action requests and any "
+                                               "edited command returned by the reviewer."},
     })
     ns["WRITE_ROUTES"].update({n: "post_channel" for n in ("rihma_progress", "rihma_propose_answer",
                                                           "rihma_request_gate", "rihma_channel_post",
-                                                          "rihma_ask_rihma")})
+                                                          "rihma_ask_rihma", "rihma_request_action")})
     cls, tool_error = ns["RihmaMCP"], ns["ToolError"]
 
     def refused(fn):
@@ -264,7 +282,27 @@ def _handlers(ns: dict[str, Any]) -> dict[str, Any]:
                 "note": "Rihma's agents answer from the records and decide nothing." if answer else
                         "Not answered now: the channel is paused, or a limit holds. rihma_channel_read shows why."}
 
+    def request_action(self, pid: str, action: str, risk: str | None = None, rollback: str | None = None,
+                       target: str | None = None, agent: str | None = None, harness: str | None = None) -> dict:
+        from kernel import action_gate
+
+        project = writing(self, "rihma_request_action", pid)
+        req = action_gate.request_approval(project, agent=agent or harness or "coding-agent", action=action,
+                                           risk=risk or "medium", rollback=rollback or "", target=target or "",
+                                           operator=self.person, persona=self.persona)
+        return {"request": req, "signed": self._signed(project, "request_action", req["id"]),
+                "note": "Queued for human review in People in the loop. Poll rihma_action_status before running."}
+
+    def action_status(self, pid: str, request_id: str | None = None) -> dict:
+        from kernel import action_gate
+
+        project = self._project(pid)
+        if request_id:
+            return {"request": action_gate.get(project, request_id)}
+        return {"project": pid, "requests": action_gate.list_requests(project)}
+
     return {"next": next_, "plan": plan, "questions": questions, "handoff": handoff, "feedback": feedback,
             "insights": insights, "alignment": alignment, "health": health, "channel_read": channel_read,
             "progress": progress, "propose_answer": propose_answer, "request_gate": request_gate,
-            "channel_post": channel_post, "ask_rihma": ask_rihma}
+            "channel_post": channel_post, "ask_rihma": ask_rihma,
+            "request_action": request_action, "action_status": action_status}

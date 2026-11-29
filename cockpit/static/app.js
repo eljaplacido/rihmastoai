@@ -43,6 +43,8 @@ import { renderDecide } from "./triage.js";   // decision triage across projects
 import { renderShare } from "./share.js";   // observer links (FR-SHR1)
 import { followRoute } from "./observe_follow.js";   // following, while sharing (FR-SHR1)
 import { renderRunLog } from "./runlog.js";   // a run's whole log at #/jobs/<id> (FR-LND1)
+import { wireInspectAsk } from "./inspect_ask.js";   // universal Point & Ask UI highlighter
+import { wireAlertsBell } from "./alerts_bell.js";   // top-bar live sync alerts & proactive investigations
 import { syncVocabulary } from "./vocab.js";   // the words in force for the page (FR-TM2)
 
 // The page's code loaded: the boot guard (boot.js) stands down, and a later failure retries once again.
@@ -324,7 +326,7 @@ function wireLens() {
 // -- the sidebar, the top bar and the bottom bar ----------------------------------------------------
 
 // Review first (since you last looked, FR-REV1); Health is the checks, Insights the dimensions: each once.
-const NAV_ORDER = ["review_all", "home", "square", "catalogue", "projects", "inbox_all", "insights_all", "floor",
+const NAV_ORDER = ["review_all", "home", "square", "catalogue", "projects", "inbox_all", "insights_all",
   "jobs", "automations_all"];
 NAV_ORDER.push("health_all");                       // Health across every project (health.js, FR-CHK1)
 const PAGE_ROUTE = { home: "#/home", square: "#/square", catalogue: "#/catalogue", projects: "#/projects",
@@ -787,7 +789,9 @@ async function boot() {
   wireAssistant();
   wireWords(document.body);                // the word in force over what is drawn (wordsapply.js, FR-TM6)
   wireKeys();
-  wireErrors();                            // an error nobody caught is reported, with the way on (heal.js, FR-HEAL1)
+  wireErrors();
+  wireInspectAsk();                            // universal Point & Ask UI highlighter
+  wireAlertsBell();                            // top-bar live sync alerts & proactive investigations
   nav.actionError = actionError;
   nav.incidentsCard = incidentsCard;
   wireNeverLost();                         // "Why? Ask Rihma" on every empty, unmeasured or failed thing (FR-NVL1)

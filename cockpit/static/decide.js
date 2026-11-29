@@ -7,8 +7,56 @@
    secondary ("Add a comment": it decides nothing). The card's ids, refs and the record's own wording are folded
    under Details. Used by a project's Inbox (project.js) and the Inbox across projects (screens.js). */
 
-import { h, icon, chip, needPerson, fmtAt, personaLabel, KIND_LABEL, VERDICT_LABEL, ago } from "./core.js";
-import { meaning, technical, word, plainCard, cardTitle } from "./words.js";
+import { h, icon, chip, needPerson, fmtAt, personaLabel, KIND_LABEL, VERDICT_LABEL, ago, link, button, api, say, signed, enc } from "./core.js";
+import { meaning, technical, word, plainCard, cardTitle, pick } from "./words.js";
+import { openAssistant, send as askRihma } from "./assistant.js";
+
+// Viewpoints (lenses) a decision may touch even when that person does not own the project.
+const LENS_HINTS = [
+  ["customer", "Customer", /\b(customer|user|ux|ui|onboard|checkout|notif|email|message|feedback|beta|experience)\b/i],
+  ["business", "Business", /\b(price|pricing|billing|sales|revenue|contract|cost|budget|sla|roadmap|scope|launch)\b/i],
+  ["data", "Data", /\b(data|schema|database|sql|table|migration|export|import|analytics|dataset|pii|retention|sync)\b/i],
+  ["security", "Security", /\b(auth|token|secret|key|password|oauth|sso|permission|role|encrypt|webhook|public|cve)\b/i],
+  ["legal", "Legal & Ethics", /\b(gdpr|privacy|consent|legal|law|licen[cs]e|audit|compliance|policy|terms|ethic|personal)\b/i],
+  ["operations", "Operations", /\b(deploy|cloud|docker|ci\/cd|pipeline|monitor|alert|incident|backup|rollback|infra|uptime)\b/i],
+  ["architecture", "Architecture", /\b(api|mcp|agent|model|prompt|refactor|module|interface|coupling|dependency|sdk)\b/i],
+];
+
+function lensesStrip(c, pid) {
+  const txt = [c.title, c.plain, c.body, (c.payload || {}).text].filter(Boolean).join(" ");
+  const touched = LENS_HINTS.filter(([, , rx]) => rx.test(txt));
+  const labels = touched.map(([, lbl]) => lbl);
+  const devil = button(pick("Challenge this choice (Ask Rihma)", "Devil's Advocate (Ask Rihma)"), {
+    icon: "sparkles", kind: "tiny quiet", key: (c.id || "card") + ":devil",
+    onclick: () => {
+      openAssistant();
+      askRihma("[UI focus · Judgement check · " + (c.id || "decision") + "] Play Devil's Advocate on \""
+        + (c.plain || c.title || "this decision") + "\". "
+        + (labels.length ? "Viewpoints touched: " + labels.join(", ") + ". " : "")
+        + "What hidden risk, missing viewpoint, or unintended consequence could we overlook if we approve this right now?");
+    },
+  });
+  const invite = pid ? h("a", { class: "btn tiny quiet", href: link(pid, "loop") }, icon("users"),
+    pick("Ask another viewpoint", "Pull in a lens")) : null;
+  const endorseBtn = (pid && c.id) ? button(pick("Endorse from my viewpoint", "Endorse with lens"), {
+    icon: "check-circle", kind: "tiny quiet", key: c.id + ":endorse",
+    onclick: async () => {
+      if (!needPerson()) return;
+      const lensId = (touched[0] && touched[0][0]) || "customer";
+      try {
+        const st = await api("POST", "/api/projects/" + enc(pid) + "/cards/" + enc(c.id) + "/endorse",
+          Object.assign({ lens: lensId, verdict: "approve" }, signed()));
+        say("Endorsed " + c.id + " (" + lensId + "): " + st.summary, "good");
+      } catch (e) {
+        say(e.message, "warning");
+      }
+    },
+  }) : null;
+  return h("div", { class: "lens-strip", "data-key": "lenses:" + (c.id || "") },
+    touched.length ? h("span", { class: "small muted" }, pick("Viewpoints touched:", "Lenses touched:")) : null,
+    touched.map(([, lbl]) => chip("neutral", "eye", lbl)),
+    devil, endorseBtn, invite);
+}
 
 // A reason the kernel asks for: parking or rejecting a need is said to the person who raised it.
 const REASON_NEEDED = new Set(["concept.park", "concept.reject", "approval.reject"]);
@@ -100,7 +148,8 @@ export function decideBlock(c, opts) {
     if (!needPerson()) return;
     await o.decide(chosen, reason.value.trim(), confirm);
   });
-  return h("div", { class: "decide decide2" }, h("p", { class: "dc-h" }, technical() ? "Verdict" : "Your choice"), group, why);
+  const pid = o.pid || c.project || null;
+  return h("div", { class: "decide decide2" }, lensesStrip(c, pid), h("p", { class: "dc-h" }, technical() ? "Verdict" : "Your choice"), group, why);
 }
 
 // "Add a comment": secondary, separate from the decision, and says it decides nothing.

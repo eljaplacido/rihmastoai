@@ -40,7 +40,7 @@ ROUTES = [
     ("GET", r"/api/agents", "get_agent_activity"),
 ]
 UNLOCKED: set[str] = set()
-VIAS = ("copy", "download", "run")
+VIAS = ("copy", "download", "run", "console")
 Reply = tuple[int, dict[str, Any]]
 
 

@@ -215,7 +215,11 @@ NEEDS.update({name: HELD for name in (
     "post_walkthrough_cancel", "post_channel", "post_channel_pause", "post_channel_resume", "post_channel_settle",
     "post_handoff", "post_agent_persona", "post_people_solo", "post_eval_finding_change", "post_incident",
     "post_incident_investigate", "post_incident_remedy", "post_incident_resolve", "post_incident_fix",
-    "post_feedback")})
+    "post_feedback", "post_investigate_sync", "post_research", "post_research_propose", "post_telegram_send",
+    "post_card_endorse", "post_action_request", "post_action_decide")})
+NEEDS["put_telegram"] = _fixed(("it",))
+NEEDS["put_quorum"] = _fixed(("it", "business_owner", "compliance", "product_owner"))
+NEEDS["put_path_guard"] = _fixed(("developer", "it", "product_owner"))
 
 
 # The stable line's writes (merged): each signed with the persona its own kernel rule needs.

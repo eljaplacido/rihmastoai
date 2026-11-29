@@ -250,7 +250,8 @@ export function squareDiagram(sq, opts) {
     const list = (o.people || {})[id] || [];
     return list.length ? h("span", { class: "sq-people" }, list.slice(0, 4).map((p) => h("span", { tip: p.name + " · " + personaLabel(p.persona) }, avatar(p.name)))) : null;
   };
-  const corner = (x, next) => h("a", { class: "sq-corner sq-" + x.id, href: x.href },
+  const go = (id) => (o.onCorner ? (e) => { e.preventDefault(); o.onCorner(id); } : null);
+  const corner = (x, next) => h("a", { class: "sq-corner sq-" + x.id, href: x.href, onclick: go(x.id) },
     h("span", { class: "sq-top" }, h("span", { class: "sq-ic" }, icon(x.icon)), h("span", { class: "sq-label" }, x.label), o.people ? ppl(x.id) : null),
     h("span", { class: "sq-v" }, String(x.value), h("small", null, x.unit + (x.of !== undefined ? pick(", " + x.of + " in total", " of " + x.of) : ""))),
     x.sub ? h("span", { class: "sq-sub" }, x.sub) : null,
@@ -259,7 +260,7 @@ export function squareDiagram(sq, opts) {
   if (o.compact) {
     // a step flow: the same five places, one after the other, and the way back
     return h("ol", { class: "sq-steps" }, [needs, concept, factory, testing, production].map((x, i) => h("li", null,
-      h("a", { class: "sq-step", href: x.href }, h("span", { class: "sq-ic" }, icon(x.icon)), h("span", { class: "sq-label" }, x.label),
+      h("a", { class: "sq-step", href: x.href, onclick: go(x.id) }, h("span", { class: "sq-ic" }, icon(x.icon)), h("span", { class: "sq-label" }, x.label),
         h("span", { class: "sq-v" }, String(x.value), h("small", null, x.unit))),
       i === 4 ? h("span", { class: "sq-back" }, icon("refresh"), pick("Problems and feedback come back as new requests", "Monitoring and feedback bring new needs")) : null)));
   }
@@ -268,7 +269,7 @@ export function squareDiagram(sq, opts) {
   return h("div", { class: "sq-map" },
     corner(needs, tech ? "to concept validation" : null), arrow("f-top", tech ? "validate" : null), corner(concept, tech ? "to the factory" : null),
     arrow("f-left", tech ? "monitor" : null),
-    h("a", { class: "sq-factory", href: factory.href }, h("span", { class: "sq-top" }, h("span", { class: "sq-ic" }, icon(factory.icon)),
+    h("a", { class: "sq-factory", href: factory.href, onclick: go("factory") }, h("span", { class: "sq-top" }, h("span", { class: "sq-ic" }, icon(factory.icon)),
       h("span", { class: "sq-label" }, factory.label), o.people ? ppl("factory") : null, h("span", { class: "sq-v inline" }, String(factory.value), h("small", null, factory.unit))),
     factory.bands ? h("span", { class: "sq-bands" }, factory.bands.map((b) => h("span", { class: "sq-band" }, h("b", null, String(b.count)), b.label)))
       : h("span", { class: "sq-sub" }, factory.sub)),

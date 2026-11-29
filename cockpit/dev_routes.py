@@ -23,7 +23,7 @@ import re
 import sys
 from typing import Any
 
-from kernel import devboard, devbrief, devsessions, devtrace, epics
+from kernel import devboard, devbrief, devsessions, devtrace, epics, mycelium
 from kernel.learn import FACTORY_PID
 from kernel.people import PERSONAS, is_person
 
@@ -33,6 +33,7 @@ ROUTES = [
     ("GET", rf"/api/projects/{PID}/dev/trace", "get_dev_trace"),
     ("GET", rf"/api/projects/{PID}/dev/briefing", "get_dev_briefing"),
     ("GET", rf"/api/projects/{PID}/dev/hooks", "get_dev_hooks"),
+    ("GET", rf"/api/projects/{PID}/mycelium", "get_mycelium"),
     ("POST", rf"/api/projects/{PID}/dev/seen", "post_dev_seen"),
     ("GET", rf"/api/projects/{PID}/epics", "get_epics"),
     ("POST", rf"/api/projects/{PID}/epics", "post_epic"),
@@ -86,6 +87,11 @@ class DevRoutes:
             return 200, {"project": pid, **NOT_HERE}
         persona = query.get("persona") if query.get("persona") in (*PERSONAS, "*") else None   # whose decisions
         return 200, devbrief.briefing(self._project(pid), person=self._reader(query), persona=persona)
+
+    def get_mycelium(self, pid: str, **_: Any) -> Reply:
+        if pid == FACTORY_PID:
+            return 200, {"project": pid, **NOT_HERE}
+        return 200, mycelium.graph(self._project(pid))
 
     def get_dev_hooks(self, pid: str, query: dict[str, Any], **_: Any) -> Reply:
         if pid == FACTORY_PID:

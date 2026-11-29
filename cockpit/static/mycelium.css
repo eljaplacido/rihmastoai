@@ -1,0 +1,54 @@
+/* Organic three-layer Visual Command Center styles (cockpit/static/mycelium.js). Zero inline styles; CSP-safe. */
+.myc-view { display: flex; flex-direction: column; gap: 12px; }
+.myc-lenses { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.myc-pulse-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border: 1px solid var(--accent-border, var(--border)); border-radius: 12px;
+  background: var(--accent-subtle, var(--sunken));
+}
+.myc-pulse-txt { font-size: var(--fs-sm, 0.88rem); min-width: 0; flex: 1 1 260px; }
+.myc-compare { display: flex; flex-wrap: wrap; gap: 8px; }
+.myc-pill {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface, var(--card)); color: var(--text-2, var(--muted));
+  font: inherit; font-size: var(--fs-sm, 0.85rem); cursor: pointer;
+}
+.myc-pill:hover { border-color: var(--border-strong); color: var(--text); }
+.myc-pill.on { border-color: var(--accent); background: var(--accent-subtle); color: var(--text); font-weight: 600; }
+.myc-pill-c { font-size: var(--fs-xs, 0.78rem); padding: 1px 7px; border-radius: 999px; background: var(--sunken); color: var(--text-2); }
+.myc-canvas { background: var(--surface, var(--card)); border: 1px solid var(--border); border-radius: 14px; padding: 10px; overflow-x: auto; }
+.myc-svg { width: 100%; max-width: 920px; height: auto; display: block; margin: 0 auto; }
+.myc-band-bg { fill: var(--bg-soft, rgba(128,128,128,0.06)); stroke: var(--border); stroke-width: 1; }
+.myc-band-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; fill: var(--muted, var(--text-3)); }
+.myc-edge { fill: none; stroke: var(--border); stroke-width: 2; transition: opacity 0.2s ease, stroke 0.2s ease; }
+.myc-edge.is-active { stroke: var(--good, #2e9e64); stroke-width: 2.5; }
+.myc-edge.is-dashed { stroke-dasharray: 5 5; opacity: 0.7; }
+.myc-edge.is-dim { opacity: 0.14; }
+.myc-node { cursor: pointer; transition: opacity 0.2s ease; outline: none; }
+.myc-node.is-dim { opacity: 0.22; }
+.myc-node:focus-visible .myc-box, .myc-node.is-sel .myc-box { stroke: var(--accent, #d97706); stroke-width: 2.5; }
+.myc-box { fill: var(--raised, #181a1f); stroke: var(--border); stroke-width: 1.5; }
+.myc-st-active .myc-box { stroke: var(--good, #2e9e64); }
+.myc-st-attention .myc-box { stroke: var(--warning, #d97706); }
+.myc-st-missing .myc-box { stroke-dasharray: 4 4; opacity: 0.85; }
+.myc-dot { fill: var(--text-3, var(--muted)); }
+.myc-st-active .myc-dot { fill: var(--good, #2e9e64); }
+.myc-st-healthy .myc-dot { fill: var(--info, #3b82f6); }
+.myc-st-attention .myc-dot { fill: var(--warning, #d97706); }
+.myc-pulse { fill: none; stroke: var(--good, #2e9e64); stroke-width: 2; opacity: 0.45; animation: myc-breathe 2.2s ease-in-out infinite; }
+@keyframes myc-breathe { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.65; } }
+.myc-title { font-size: 12.5px; font-weight: 600; fill: var(--text, #f3f4f6); }
+.myc-sub { font-size: 10.5px; fill: var(--text-2, var(--muted)); }
+.myc-insp { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.myc-insp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.myc-insp-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.myc-insp-top h3 { margin: 0; font-size: 1rem; }
+.myc-ask-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.myc-q-in { flex: 1 1 240px; min-width: 0; }
+.myc-det summary { cursor: pointer; font-weight: 500; color: var(--text-2); }
+.myc-dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 14px; margin: 8px 0 0; }
+.myc-kv dt { font-size: 0.75rem; color: var(--text-3, var(--muted)); text-transform: capitalize; }
+.myc-kv dd { margin: 2px 0 0; font-size: 0.85rem; word-break: break-word; }
+.dst-reach { margin-bottom: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.dst-reach h3 { margin: 0; font-size: 0.98rem; display: flex; align-items: center; gap: 6px; }
+.tab-focus-btn { margin-left: auto; }

@@ -20,6 +20,80 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 
 ### Added
 
+- **Clickable inline links in Ask Rihma + blocked task diagnostics + Top-5 Governance & Provenance Upgrades.**
+  - **Clickable inline entity links (`cockpit/static/assistant.js`, `kernel/assistant_live.py`):** Every ID mentioned
+    in Ask Rihma answers (`C-0055`, `T-002`, `F-7`, `Q-0001`, `A-0001`, `R-0001`, `RES-0001`, `ACT-0001`, `M-0012`)
+    now renders as an inline clickable hyperlink jumping directly to that card, task, finding, or approval; live
+    context now includes `blocked_tasks` with gate failure reasons so Ask Rihma explains why escalated tasks failed
+    and pairs short codes with plain-English titles.
+  - **N-of-M Multi-Lens Quorum & Separation of Duties (`kernel/quorum.py`):** Configurable multi-person / multi-lens
+    endorsement quorums (`GET|PUT /api/projects/<pid>/quorum`, `GET|POST /api/projects/<pid>/cards/<cid>/endorse`)
+    with optional `no_self_approval` and inline **Endorse with lens** on open decision cards.
+  - **Declared `allowed_paths` / `forbidden_paths` Scope Guard (`kernel/path_guard.py`):** Deterministic glob
+    boundaries for AI coding agents (`GET|PUT /api/projects/<pid>/path-guard`), surfaced inside Agent Performance &
+    Context Drift (`kernel/agent_drift.py`, `cockpit/static/drift.js`).
+  - **Portable Decision Evidence Object (DEO v1), GitHub PR Merge-Gate & Offline Ed25519 Signing (`kernel/deo.py`,
+    `kernel/pack_sign.py`):** `GET /api/projects/<pid>/deo` exports a portable `rihmasto.deo.v1` JSON + SHA-256
+    digest + copyable `.github/workflows/rihmasto-deo-gate.yml` workflow right from **Releases** (`roads.js`), with
+    offline-verifiable Ed25519 keygen/sign/verify via OpenSSL when installed.
+  - **Inline MCP Action Approval Queue (`kernel/action_gate.py`, `mcp/bridge_tools.py`):** Coding agents can call
+    `rihma_request_action` and poll `rihma_action_status` over MCP to pause before risky/external commands; humans
+    **Approve / Edit & Approve / Reject** directly in **People in the loop** (`cockpit/static/hitl.js`).
+
+- **Judgement Lenses & Anti-Rubber-Stamp Metrics, Agent Context-Drift & Proactive Sync Investigations, Visual
+  Hub Polish, Governed External Research Sanity-Checks, and Opt-In 2-Way Telegram Bot Connector.**
+  - **Iteration A (Judgement & Lenses):** `kernel/judgement.py`, `GET /api/judgement`, and
+    `GET /api/projects/<pid>/judgement` separate Producers (Agents), Judges (7 Lenses: Customer, Business, Data,
+    Security, Legal & Ethics, Operations, Architecture), and Deciders (Roles). Every open decision card now displays
+    **Lenses touched**, **Devil's Advocate (Ask Rihma)**, and **Pull in a lens** (`cockpit/static/decide.js`), and
+    **Insights** surfaces **Judgement quality** (detecting fast <60s unchallenged approvals vs substantive review).
+  - **Iteration B (Agent Drift, Sync & Alerts Bell):** `kernel/agent_drift.py`, `GET /api/projects/<pid>/agent-drift`,
+    and `GET|POST /api/investigate/sync` measure IDE-vs-Rihmasto throughput, context drift against project areas,
+    tool/skill usage, and rework ratio (`cockpit/static/drift.js`), paired with a top-bar **Live Sync & Alerts Bell**
+    (`cockpit/static/alerts_bell.js`) for 1-click Dev ↔ Deploy Sync investigations.
+  - **Iteration C (Visual Hub & Progress Telemetry):** Project **Overview** gains a collapsible **Visual command map**
+    hero (`cockpit/static/project.js`), **Assessment** adds a visual **Risk Matrix** strip (`assessment.js`),
+    **Releases** adds a 5-stop interactive **Delivery Pipeline Rail** (`roads.js`), and waiting/loading windows
+    display live animated progress bars with stage percentages (`core.js`, `assistant.js`).
+  - **Iteration D (External Research & 2-Way Telegram Bot):** `kernel/research.py` and `cockpit/static/research.js`
+    add governed, opt-in cited sanity-checks (best models per role, eval rubrics, IDE/MCP integrations, architecture)
+    that promote findings into signed proposals (strictly blocked on confidential projects). `kernel/telegram_bot.py`
+    adds IT-configured env-var-only Telegram Bot group push (`POST /api/projects/<pid>/telegram/send`) and
+    secret-verified 2-way group reply webhook ingestion (`POST /t/webhook/<pid>`).
+
+- **Universal Point & Ask (`Alt+I`), contextual AI explanations, Antigravity CLI (`agy`) & live Console hand-off,
+  upgraded Visual Command Map, guided Health/Releases/Tasks, and Telegram/Signal HITL.** Clicking **Point & Ask**
+  (or pressing `Alt+I`) lets users highlight any UI card, assessment finding, failed check, or metric to ask Rihma
+  for an AI-grounded explanation, impact assessment, and recommendation (`cockpit/static/inspect_ask.js`,
+  `kernel/assistant_live.py`, `kernel/assess_headline.py`, `kernel/assistant_chain.py`). **Work on it from your
+  IDE** (`kernel/ide.py`, `cockpit/static/aitools.js`) and **Hand off to an agent** (`kernel/agent_bridge.py`,
+  `cockpit/static/goal.js`) now support **Antigravity CLI (`agy`)** and live Console execution (`Run live in
+  Console`). **People in the loop** (`kernel/hitl_links.py`, `kernel/hitl_send.py`, `cockpit/static/hitl.js`) adds
+  **Telegram** and **Signal** group channels with ready-to-paste group messages bundling both `/o/` live read-only
+  views and `/r/` signed feedback links. **Health** adds 4 guided "What do you want to test?" presets and a full
+  result/evidence detail modal; **Releases** makes `"1 thing missing"` chips clickable with fix actions; **Changes**
+  timestamps every change card; **Tasks** adds a "Where to focus next" guidance card; **Delivery square** fixes
+  corner and insight jump buttons; **Floor** is decluttered from the primary sidebar (still reachable at `#/floor`);
+  and **Live map** (`cockpit/static/mycelium.js`) upgrades into a minimalist, lens-driven Visual Command Center
+  comparing IDE/terminal agents vs Rihmasto agents with inline Ask Rihma prompts and 1-click header access.
+
+- **Zero-config local IDE/terminal tracing, organic Live map (Mycelium), proactive AI Ask Rihma, Deploy & runtime
+  reach, lens tab focus, and Bring someone in.** `kernel/local_agents.py` automatically reads local Claude Code,
+  Cursor, and Codex session metadata for adopted/attached working copies with bounded head/tail reads and explicit
+  `cannot_see` blind spots, surfaced on the Development Board, Trace, Live map, and Ask Rihma. `kernel/mycelium.py`
+  and `GET /api/projects/<pid>/mycelium` power **Agents → Live map** (`#/p/<pid>/map`), an organic three-layer SVG
+  graph (**Soil** ↔ **Core** ↔ **Canopy**) with lens filtering, plain-language `why_missing` inspector explanations,
+  clickable origin file/URL references, and 1-click Ask Rihma. **Ask Rihma** (`kernel/assistant_live.py`) no longer
+  gets stuck on optional deploy steps once required onboarding steps finish, grounding open-ended questions in live
+  git commits, WIP, channel posts, IDE sessions, `HANDOFF.md`, detected external CI/CD pipelines, `origin_refs`, and
+  `visibility_gaps`. **Run → Destinations** adds a **Deploy & runtime reach** card detecting external CI/CD
+  (GitHub Actions, Azure DevOps, Bicep, Terraform, Docker, Cloud Build) with localhost preview/Console and HTTP probe
+  actions; capsule bars add a **Focus for `<Lens>`** tab filter; and project headers add a **Bring someone in**
+  modal uniting temporary read-only observer/demo links (with localhost, Tailscale, and SSH guidance), `/r/`
+  role-scoped reviewer links, and lasting team access. Also fixes `rihmasto channel --since YYYY-MM-DD` timezone
+  comparison, native source prefetch/budget starvation on large repositories, and revisioned JSONL findings
+  deduplication.
+
 - **Asks between agents and machines (FR-XAG1) and Test connection (FR-RCH1).** Settings has **Machines**: the
   computers your agents and working copies are on, how each is reached (ssh, an https front, or by hand), its system
   and agents. A project's agent channel has **Asks to agents**: a question to a named agent, on this or another

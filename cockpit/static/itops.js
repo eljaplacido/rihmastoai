@@ -74,7 +74,11 @@ function checkRow(pid, r, again) {
       verdict(r.state), scopeChip(r.scope), r.every ? h("span", { class: "muted small" }, "every " + r.every) : null),
     r.why.map((w) => line("info", datum(w), "ito-why")),
     r.summary ? line("pulse", [datum(r.summary), r.at ? h("span", { class: "muted small" }, " · " + ago(r.at)) : null], r.state === "failed" ? "bad" : "muted") : null,
-    h("div", { class: "btns" }, off));
+    h("div", { class: "btns" },
+      r.state === "failed" || r.state === "not measured" ? button("Ask Rihma why", { icon: "sparkles", kind: "small quiet", key: "ito-ask:" + r.check,
+        onclick: () => ask("[UI focus · IT checks] Explain why check " + r.label + " (" + r.check + ") is " + r.state
+          + (r.summary ? ": \"" + r.summary + "\"" : "") + ". What is the impact and what do you recommend I do?") }) : null,
+      off));
 }
 
 function addForm(pid, catalogue, again) {
@@ -239,7 +243,11 @@ function evalRow(pid, r, again) {
     await api(r.run.method, r.run.path, Object.assign({}, r.run.body || {}, signed()));
     say(r.label + " started: its result shows here and on Health when it is done.", "info");
   }));
-  tools.append(...[toggle, run].filter(Boolean));
+  const askFail = r.latest && (r.latest.verdict === "failed" || r.latest.verdict === "not measured")
+    ? button("Ask Rihma why", { icon: "sparkles", kind: "small quiet", key: "ito-evask:" + r.id,
+      onclick: () => ask("[UI focus · Eval sets] Explain why " + r.label + " ended as " + r.latest.verdict
+        + (r.latest.summary ? ": \"" + r.latest.summary + "\"" : "") + ". What is the real impact and what do you suggest?") }) : null;
+  tools.append(...[toggle, run, askFail].filter(Boolean));
   return h("li", { class: "ito-row", "data-set": r.id },
     h("div", { class: "ito-top" }, h("b", { "data-ud": "" }, r.label), chip(r.source === "gnomon" ? "neutral" : "info", r.source === "gnomon" ? "folder" : "layers",
       r.source === "gnomon" ? "Per project" : "Platform-wide"), r.enabled ? chip("good", "check", "On here") : null,

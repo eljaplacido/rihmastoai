@@ -111,6 +111,25 @@ function teach(a) {
       + "change loop, and a business decision comes first.")));
 }
 
+function riskMatrixStrip(a) {
+  const c = (a.latest && a.latest.counts) || {};
+  const bySev = c.by_severity || {};
+  const levels = [
+    ["critical", "Critical", "critical", "Fix immediately — blocks safe release"],
+    ["high", "High", "warning", "Important risk — review before shipping"],
+    ["medium", "Medium", "info", "Worth addressing in normal work"],
+    ["low", "Low / Note", "neutral", "Informational or low urgency"],
+  ];
+  return h("div", { class: "risk-strip", "data-key": "as-risk-matrix" },
+    levels.map(([k, lbl, tone, hint]) => {
+      const n = Number(bySev[k] || 0);
+      return h("div", { class: "risk-cell tone-" + tone + (n ? "" : " is-zero"), title: hint },
+        h("span", { class: "risk-n" }, String(n)),
+        h("b", { class: "risk-l" }, lbl),
+        h("span", { class: "risk-h muted small" }, hint));
+    }));
+}
+
 function summaryCard(a) {
   const r = a.latest;
   const c = r.counts || {};
@@ -119,6 +138,7 @@ function summaryCard(a) {
   const arrive = handed;
   handed = false;
   return card({ title: r.id + " of revision " + short(r.revision), icon: "file-check", id: "as-sum", cls: arrive ? "prg-arrive" : null },
+    riskMatrixStrip(a),
     h("p", null, "Recorded ", ago(r.at), " by ", personBadge(r.asked_by.person, r.asked_by.persona), " on ",
       h("span", { class: "mono" }, r.ref), ". ", plural(c.findings || 0, "finding"), " by rule", sev.length ? ": " : ".", sev,
       c.proposed ? h("span", null, " · " + plural(c.proposed, "proposal") + " from the panel, kept apart") : null),
@@ -149,6 +169,14 @@ function findingRow(pid, f, filed, picked) {
     f.origin ? h("p", { class: "btns" }, originChip(f.origin)) : null,      // a rule of Rihmasto's, and its impact (FR-ORG1)
     f.origin ? h("p", { class: "small muted", "data-ud": "" }, f.origin.said) : null,
     f.impact && !x ? h("p", { class: "small al-impact" }, h("span", { class: "muted" }, "If you file it: "), h("span", { "data-ud": "" }, f.impact.said)) : null,
+    h("div", { class: "btns" }, button("Ask Rihma: impact & recommendation", { icon: "sparkles", kind: "small quiet", key: "as-ask-f:" + f.id,
+      onclick: () => {
+        const ev = (f.evidence || []).slice(0, 2).map((e) => e.file || e.fact || "").filter(Boolean).join("; ");
+        openAssistant();
+        askRihma("[UI focus · Assessment] Explain finding " + f.id + " (" + (f.severity || "") + "): \"" + (f.title || "")
+          + "\". Summary: " + (f.summary || "") + (ev ? " Evidence: " + ev + "." : "")
+          + " Explain in plain terms what its real impact is for this project, whether it is relevant or noise, and what decision you recommend.");
+      } })),
     x && x.state === "open" ? null : kindField(f), ...findingExtras(pid, f, kitNow));
 }
 

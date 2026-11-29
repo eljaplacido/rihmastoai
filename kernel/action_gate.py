@@ -1,0 +1,103 @@
+"""Inline MCP / REST agent action approval queue (Ask-Before-Execute, inspired by Impri & HumanLayer).
+
+Allows IDE and coding agents to pause before executing a risky, external, or irreversible tool call:
+- ``request_approval`` queues a pending action (`ACT-0001`), posts a visible notice to the project's agent
+  channel, and records ``action_approval_requested`` in the ledger.
+- ``decide`` records a named human's ``approve``, ``edit`` (with modified action), or ``reject`` verdict.
+- ``get`` / ``list_requests`` lets agents poll over MCP (``rihma_approval_status``) and lets the cockpit
+  render a clean approve / edit / reject queue in People in the loop & Live Sync Alerts.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from kernel import agent_channel as ch
+from kernel.canon import DecisionRefused
+from kernel.people import is_person
+
+FILE = "action_approvals.json"
+MAX_ITEMS = 100
+RISKS = ("low", "medium", "high", "critical")
+VERDICTS = ("approve", "edit", "reject")
+
+
+def list_requests(project: Any, *, state: str | None = None) -> list[dict[str, Any]]:
+    rows = project.read(FILE, [])
+    if not isinstance(rows, list):
+        return []
+    return [r for r in rows if state is None or r.get("state") == state]
+
+
+def get(project: Any, req_id: str) -> dict[str, Any]:
+    rid = str(req_id or "").upper()
+    for r in list_requests(project):
+        if r.get("id") == rid:
+            return r
+    raise KeyError(f"no action approval request {rid}")
+
+
+def request_approval(project: Any, *, agent: str, action: str, risk: str = "medium",
+                     rollback: str = "", target: str = "", operator: str | None = None,
+                     persona: str = "developer") -> dict[str, Any]:
+    """Queue a tool/command action for explicit human approve, edit, or reject before execution."""
+    act_text = str(action or "").strip()
+    if not act_text:
+        raise ValueError("action description is required")
+    r_lvl = str(risk or "medium").strip().lower()
+    if r_lvl not in RISKS:
+        raise ValueError(f"risk must be one of {', '.join(RISKS)}")
+    rows = list_requests(project)
+    rid = f"ACT-{len(rows) + 1:04d}"
+    item = {
+        "id": rid, "state": "pending", "created": project.factory.clock.stamp(),
+        "agent": str(agent or "coding-agent").strip()[:80],
+        "operator": str(operator or "").strip()[:80] or None,
+        "persona": persona, "action": act_text[:1200], "edited_action": None,
+        "risk": r_lvl, "target": str(target or "").strip()[:240],
+        "rollback": str(rollback or "").strip()[:400], "decision": None,
+    }
+    kept = (rows + [item])[-MAX_ITEMS:]
+    project.write(FILE, kept)
+    who = ch.agent(item["agent"].lower(), operator or "<operator>", persona)
+    ch.post(project, author=who, kind="question",
+            text=f"Approval requested ({rid}, {r_lvl} risk): {act_text[:280]}",
+            refs={"cards": [], "tasks": [], "criteria": []})
+    project.log("action_approval_requested", {"id": rid, "agent": item["agent"], "risk": r_lvl})
+    return item
+
+
+def _find_pending(rows: list[dict[str, Any]], rid: str) -> dict[str, Any]:
+    target = next((r for r in rows if r.get("id") == rid), None)
+    if target is None:
+        raise KeyError(f"no action approval request {rid}")
+    if target.get("state") != "pending":
+        raise ValueError(f"{rid} is already {target.get('state')}")
+    return target
+
+
+def decide(project: Any, req_id: str, *, verdict: str, person: str, persona: str,
+           edited_action: str | None = None, note: str = "") -> dict[str, Any]:
+    """Record a signed human decision (approve, edit, or reject) on a pending agent action."""
+    if not is_person(person):
+        raise DecisionRefused(f"{person!r} is not a person")
+    v = str(verdict or "").strip().lower()
+    if v not in VERDICTS:
+        raise ValueError(f"verdict must be one of {', '.join(VERDICTS)}")
+    rid = str(req_id or "").upper()
+    rows = list_requests(project)
+    target = _find_pending(rows, rid)
+    edited = str(edited_action or "").strip()[:1200]
+    if v == "edit" and not edited:
+        raise ValueError("edited_action is required when verdict is edit")
+    target["state"] = "approved" if v in ("approve", "edit") else "rejected"
+    if v == "edit":
+        target["edited_action"] = edited
+    target["decision"] = {"verdict": v, "person": person.strip(), "persona": persona,
+                          "note": str(note or "").strip()[:400], "at": project.factory.clock.stamp()}
+    project.write(FILE, rows)
+    project.log("action_approval_decided", {"id": rid, "verdict": v, "person": person.strip(), "persona": persona})
+    return target
+
+
+__all__ = ["decide", "get", "list_requests", "request_approval"]

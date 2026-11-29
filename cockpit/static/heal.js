@@ -17,7 +17,13 @@ import {
 
 const STATE = { open: ["warning", "alert", "Open"], investigating: ["info", "search", "Investigating"],
   fixed: ["good", "check-circle", "Fixed"], learned: ["good", "sparkles", "Learned"] };
-const H = { filter: "", wording: null, reported: new Set(), shownAuto: new Set() };
+const H = { filter: "", projectFilter: "", wording: null, reported: new Set(), shownAuto: new Set() };
+
+function projectLabel(pid) {
+  if (!pid || pid === "_factory") return "Platform";
+  const found = (S.projects || []).find((p) => p.id === pid);
+  return (found && found.title) || pid;
+}
 
 function stateChip(s) { const [tone, ic, word] = STATE[s] || ["neutral", "info", s]; return chip(tone, ic, word); }
 function base(pid) { return pid && pid !== "_factory" ? "/api/projects/" + enc(pid) + "/incidents" : "/api/incidents"; }
@@ -267,8 +273,13 @@ function incidentCard(inc, pid) {
     });
   } });
   const done = inc.state === "fixed" || inc.state === "learned";
+  const incPid = inc.project || "";
+  const projBadge = !pid ? (incPid && incPid !== "_factory"
+    ? h("a", { class: "chip info", href: "#/p/" + enc(incPid) + "/incidents", title: "Open incidents for " + projectLabel(incPid) },
+      icon("folder"), h("span", null, projectLabel(incPid)))
+    : chip("neutral", "server", "Platform")) : null;
   return h("li", { class: "card heal-card", "data-id": inc.id },
-    h("div", { class: "heal-top" }, stateChip(inc.state), h("b", { class: "mono" }, inc.id), h("span", { class: "heal-sum" }, inc.summary),
+    h("div", { class: "heal-top" }, stateChip(inc.state), projBadge, h("b", { class: "mono" }, inc.id), h("span", { class: "heal-sum" }, inc.summary),
       inc.count > 1 ? chip("neutral", null, plural(inc.count, "time")) : null, h("span", { class: "muted small heal-at" }, ago(inc.last_seen || inc.opened))),
     inc.offer && inc.offer.seen_before ? h("p", { class: "heal-seen small" }, icon("sparkles"), " ", inc.offer.seen_before) : null,
     inc.investigation ? investigation(inc, inc.investigation, pid) : null,
@@ -335,14 +346,23 @@ function askText(title, label, value, done) {
 }
 
 async function incidentsBody(pid) {
+  if (!pid && !S.projects) { try { S.projects = await api("GET", "/api/projects"); } catch (e) { /* optional titles */ } }
   const q = H.filter ? "?state=" + enc(H.filter) : "";
   const [d, fb] = await Promise.all([api("GET", base(pid) + q), pid ? Promise.resolve(null) : api("GET", "/api/feedback")]);
   const c = d.counts;
   const seg = segmented("heal-state", [["", "All (" + c.all + ")"], ["open", "Open (" + c.open + ")"], ["investigating", "Investigating (" + c.investigating + ")"],
     ["fixed", "Fixed (" + c.fixed + ")"], ["learned", "Learned (" + c.learned + ")"]], H.filter, (v) => { H.filter = v; if (nav.rerender) nav.rerender(); }, { label: "Incident state" });
-  return h("div", { class: "heal-page", "data-sig": incidentsSig(d) }, seg,
-    d.incidents.length ? h("ul", { class: "plain heal-list" }, d.incidents.map((i) => incidentCard(i, pid)))
-      : empty("check-circle", H.filter ? "No incident is " + H.filter + "." : "No incident yet: when something fails, it shows here with what Rihmasto can do about it."),
+  const pids = !pid ? Array.from(new Set((d.incidents || []).map((i) => i.project || "_factory"))) : [];
+  const projPick = !pid && pids.length > 0 ? h("label", { class: "ins-scope" }, h("span", null, "Project"),
+    h("select", { class: "w-select", "aria-label": "Filter incidents by project", "data-key": "heal:project-filter",
+      onchange: (e) => { H.projectFilter = e.target.value; if (nav.rerender) nav.rerender(); } },
+      h("option", { value: "", selected: !H.projectFilter || null }, "All projects (" + (d.incidents || []).length + ")"),
+      pids.map((k) => h("option", { value: k, selected: H.projectFilter === k || null }, projectLabel(k))))) : null;
+  const visible = !pid && H.projectFilter ? (d.incidents || []).filter((i) => (i.project || "_factory") === H.projectFilter) : (d.incidents || []);
+  return h("div", { class: "heal-page", "data-sig": incidentsSig(d) },
+    h("div", { class: "btns" }, seg, projPick),
+    visible.length ? h("ul", { class: "plain heal-list" }, visible.map((i) => incidentCard(i, pid)))
+      : empty("check-circle", H.filter || H.projectFilter ? "No incident matches this filter." : "No incident yet: when something fails, it shows here with what Rihmasto can do about it."),
     card({ title: "What Rihmasto learned", icon: "sparkles", id: "heal-learned", info: "A remedy is proposed from what resolved an incident. Approve it once and it is offered first; a safe link opens on its own, words are shown for a person to follow. Retire one to stop it." }, learnedList(d.learned || [])),
     fb ? card({ title: "Feedback", icon: "message-square", id: "heal-feedback", info: "Repeated “This is unclear” and “This is wrong” notes become wording, assistant rule or prompt changes a person approves." }, feedbackBlock(fb)) : null);
 }

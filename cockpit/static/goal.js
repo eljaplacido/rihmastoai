@@ -126,8 +126,20 @@ export function openHandoff(pid, opts) {
     const u = data.use;
     how.replaceChildren(h("p", null, h("b", null, "For " + u.label + ": "), "save it as ", h("code", null, u.prompt_file), ", then ", h("code", null, u.run)),
       h("p", { class: "muted" }, "Rihma's tools for it: ", h("code", null, u.mcp.file), ". " + u.note));
+    const cliPrefix = { "claude-code": "claude -p ", codex: "codex exec ", opencode: "opencode run ", agy: "agy -p " }[to.value] || null;
+    const liveBtn = cliPrefix ? button("Run live in Console (" + u.label + ")", { icon: "terminal", kind: "primary small", key: "ho-live",
+      onclick: () => act(acts, async () => {
+        if (!needPerson()) return;
+        const prompt = data.markdown.replace(/\s+/g, " ").trim().slice(0, 2600).replace(/["\\]/g, "'");
+        const started = await api("POST", "/api/projects/" + enc(pid) + "/console/run", Object.assign({ line: cliPrefix + '"' + prompt + '"', shell: false }, signed()));
+        await record("console").catch(() => null);
+        closeModal();
+        say("Started " + u.label + " live in Console (" + (started.job && started.job.id ? started.job.id : "running") + "). Follow output live below.", "good");
+        location.hash = "#/p/" + enc(pid) + "/console";
+      }) }) : null;
     acts.replaceChildren(
-      button("Copy the brief", { icon: "copy", kind: "primary small", key: "ho-copy", onclick: () => act(acts, async () => {
+      liveBtn,
+      button("Copy the brief", { icon: "copy", kind: liveBtn ? "small" : "primary small", key: "ho-copy", onclick: () => act(acts, async () => {
         if (!needPerson()) return;
         await copy(data.markdown, "The brief");
         await record("copy");

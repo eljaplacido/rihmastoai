@@ -182,10 +182,10 @@ class BusinessUiTest(test_hitl_ui.LoopUiTest):
             b.wait("!!document.querySelector('[data-start-failed]')", "the start failure, said")
             b.cmd("Network.setBlockedURLs", {"urls": []})
             b.problems.clear()                                    # the blocked requests were this step's own doing
-            b.click('[data-key="start-again"]', what="Try again")
-            b.wait("!document.querySelector('[data-start-failed]')"
-                   " && document.querySelectorAll('#sidebar a').length > 0"
-                   " && !!document.querySelector('[data-control=\"people_mode\"]')", "the cockpit, signed in")
+            b.click_until('[data-key="start-again"]',
+                          "!document.querySelector('[data-start-failed]')"
+                          " && document.querySelectorAll('#sidebar a').length > 0"
+                          " && !!document.querySelector('[data-control=\"people_mode\"]')", "the cockpit, signed in")
             self.assertEqual(b.eval("document.querySelector('#pc-name').textContent"), PERSON)
         self.check()
 

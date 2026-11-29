@@ -7,8 +7,11 @@
 
 import {
   S, $, h, fill, icon, api, say, button, empty, pageHead, infoButton, enc, local, localJSON, openMenu, needPerson,
-  AuthError,
+  AuthError, chip, card,
 } from "./core.js";
+import { openAssistant, send as askRihma } from "./assistant.js";
+import { agentDriftCard } from "./drift.js";
+import { researchCard } from "./research.js";
 import { columns, bars, stack100, dataTable, SERIES, STATUS_MARK } from "./charts.js";
 import { WIDGET_DEFS, SOURCES } from "./widgets.js";
 import { technical, insightWord, insightTab, leadLine, measureHow, pick } from "./words.js";
@@ -134,6 +137,12 @@ function tileCard(t, model, opts) {
   const records = t.href ? h("a", { class: "ins-rec", href: t.href }, icon("arrow-right"), "Open the records") : null;
   const pin = opts && opts.pin ? button("Pin to Home", { kind: "small quiet", icon: "plus", "data-control": "insights_pin",
     aria: "Pin " + t.label + " to Home", onclick: () => pinTile(t, model) }) : null;
+  const askWhy = !t.measured ? button("Ask Rihma why", { kind: "small quiet", icon: "bot",
+    aria: "Ask Rihma why " + t.label + " is not measured", onclick: async () => {
+      const { openAssistant, send } = await import("./assistant.js");
+      openAssistant();
+      send("Why is " + label + " not measured in " + (model.dimension || "Insights") + " and what should I run to measure it?");
+    } }) : null;
   return h("article", { class: "kpi ins-tile" + (t.measured ? "" : " nm"), "data-tile": t.key, "aria-label": label },
     h("div", { class: "kpi-h" }, h("span", null, label), infoButton(label, h("p", { class: "muted" }, "Where it comes from: " + t.basis + "."))),
     t.measured ? h("div", { class: "kpi-v" }, t.display, sub ? h("small", null, " " + sub) : null)
@@ -142,7 +151,7 @@ function tileCard(t, model, opts) {
     deltaLine(t),
     h("p", { class: "kpi-sub ins-line", "data-ud": "" }, lineOf(t.line, opts && opts.model)),
     !t.measured && how ? h("p", { class: "kpi-sub ins-how" }, "To measure it: " + how + ".") : null,
-    records || pin ? h("div", { class: "ins-actions" }, records, pin) : null);
+    records || pin || askWhy ? h("div", { class: "ins-actions" }, records, pin, askWhy) : null);
 }
 
 function gapsList(gaps) {
@@ -217,14 +226,59 @@ function modelView(model, opts) {
   const where = model.project_title ? model.project_title : "the whole factory (" + model.projects + " project" + (model.projects === 1 ? "" : "s") + ")";
   // a business reader of Usage wants one answer first: what the AI cost in this period
   const cost = model.dimension === "usage" && !technical() ? (model.tiles || []).find((t) => t.key === "cost") : null;
+  const unmeasuredCount = (model.tiles || []).filter((t) => !t.measured).length;
+  const healthHref = model.project ? "#/p/" + enc(model.project) + "/checks" : "#/health";
+  const helpBar = unmeasuredCount >= Math.max(2, Math.ceil((model.tiles || []).length / 2))
+    ? h("div", { class: "note info", "data-key": "ins-populate" }, icon("info"),
+      h("div", null,
+        h("p", null, h("b", null, unmeasuredCount + " of " + (model.tiles || []).length + " figures in " + insightTab(model.dimension, model.label) + " have no measurements yet."),
+          " Rihmasto never fakes zeros — run a 360° Health check or assessment to populate them."),
+        h("div", { class: "btns" },
+          h("a", { class: "btn small primary", href: healthHref }, icon("pulse"), h("span", { class: "lbl" }, "Run 360° Health checks")),
+          model.project ? h("a", { class: "btn small", href: "#/p/" + enc(model.project) + "/map" }, icon("graph"), h("span", { class: "lbl" }, "Open Live map")) : null))) : null;
   return h("div", { class: "ins-model", "data-dimension": model.dimension },
     h("p", { class: "ins-sum muted" }, h("b", null, insightTab(model.dimension, model.label)), " · " + where + " · " + model.window_words),
+    helpBar,
     cost ? h("p", { class: "ins-lead" }, h("b", null, "AI cost this period: "),
       cost.measured ? String(cost.display || cost.value) : "not known (prices not set by IT)") : null,
     h("div", { class: "kpi-strip ins-tiles" }, model.tiles.map((t) => tileCard(t, model, Object.assign({ model }, opts)))),
     h("div", { class: "ins-charts" }, model.charts.map((c) => chartCard(Object.assign({ model }, c), uid))),
     // how the cockpit keeps its background work is a developer's concern
     gapsList(technical() ? model.gaps : model.gaps.filter((g) => !/cockpit's memory/.test(g.why || ""))));
+}
+
+function judgementQualityCard(pid) {
+  const holder = h("div", { class: "jg-holder", "data-key": "judgement-card" });
+  const url = pid ? "/api/projects/" + enc(pid) + "/judgement" : "/api/judgement";
+  api("GET", url).then((data) => {
+    if (!holder.isConnected) return;
+    const q = data.quality || {};
+    const tone = q.risk === "high" ? "critical" : q.risk === "watch" ? "warning" : q.risk === "healthy" ? "good" : "neutral";
+    const word0 = q.risk === "high" ? "Rubber-stamp risk" : q.risk === "watch" ? "Watch closely" : q.risk === "healthy" ? "Substantive" : "Building history";
+    const openLenses = (data.open_lenses || []).slice(0, 4);
+    fill(holder, card({
+      title: pick("Decision quality & viewpoints", "Judgement quality & missing lenses"),
+      icon: "eye",
+      id: "ins-judgement",
+      tools: [chip(tone, q.risk === "healthy" ? "check-circle" : "alert", word0),
+        button("Ask Rihma to review decisions", { icon: "sparkles", kind: "small", key: "jg-ask", onclick: () => {
+          openAssistant();
+          askRihma("[UI focus · Judgement quality] " + (q.headline || "") + " Review our recent decisions and open viewpoints: are we exercising real judgement or rubber-stamping, and which missing viewpoints should we invite?");
+        } })],
+    },
+    h("p", null, q.headline || "Judgement quality is tracked as decisions are recorded."),
+    q.recommendation ? h("p", { class: "muted small" }, q.recommendation) : null,
+    q.measured ? h("div", { class: "mdl-chips" },
+      chip("neutral", null, q.decided_total + " decided"),
+      chip("neutral", null, q.rejection_rate_pct + "% revised/rejected"),
+      chip(q.fast_rate_pct >= 50 ? "warning" : "neutral", "clock", q.fast_rate_pct + "% approved under 60s without note")) : null,
+    openLenses.length ? h("div", { class: "jg-open" },
+      h("p", { class: "small muted" }, pick("Open decisions touching extra viewpoints:", "Open decisions with viewpoints to check:")),
+      h("ul", { class: "plain" }, openLenses.map((it) => h("li", { class: "small" },
+        h("a", { href: "#/p/" + enc(it.project) + "/inbox", "data-ud": "" }, it.title), " ",
+        (it.missing || []).map((m) => chip("warning", "eye", "Missing: " + m.label)))))) : null));
+  }).catch(() => {});
+  return holder;
 }
 
 // The insights of one scope, drawn into `box`, with the filter row above them. `fixedPid` is a project's own tab.
@@ -244,7 +298,7 @@ async function drawInto(box, fixedPid) {
     box.classList.remove("ins-busy");
     return null;
   }
-  fill(box, h("div", { class: "ins-bar" }, filters(p, fixedPid, redraw), exportButton(p, pid)), modelView(model, { pin: true }));
+  fill(box, h("div", { class: "ins-bar" }, filters(p, fixedPid, redraw), exportButton(p, pid)), judgementQualityCard(pid), pid ? agentDriftCard(pid) : null, researchCard(pid), modelView(model, { pin: true }));
   box.classList.remove("ins-busy");
   return model;
 }

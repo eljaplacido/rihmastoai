@@ -64,9 +64,10 @@ def _when(stamp: Any) -> dt.datetime | None:
     if not stamp:            # a message without a time sorts as unknown, never as now
         return None
     try:
-        return dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+        parsed = dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
     except ValueError:
         return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=dt.UTC)
 
 
 def messages(project: Any, *, since: str | None = None, thread: str | None = None, held: bool = True,

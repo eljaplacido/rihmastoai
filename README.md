@@ -81,10 +81,10 @@ Each capability works in the cockpit and through Ask Rihma, and most from the co
 | **Intake and shaping** | Shape a need in chat or from a spec, plan or folder; a panel asks only the questions that change what gets built; 13 kinds of work (3 ready, 10 *preview*) and four postures; change any of it later. | [shape it in chat](docs/guides/shape-in-chat.md), [inputs](docs/guides/inputs.md), [postures](docs/guides/postures.md), [change anything](docs/guides/change-anything.md) |
 | **Existing projects** | Adopt or attach a repository from your own development environment, capture its structure (specs, ADRs, API contracts, tests, AI-tool setup), track live Work in progress (branch, uncommitted changes), assess it with live progress, align its specs and tests with a contract, and watch upstream drift. | [existing project](docs/scenarios/existing-project.md), [alignment](docs/guides/alignment.md), [assessment](docs/guides/assessment.md) |
 | **Build and verify** | A contract pinned by its hash; builder cells in Gnomon; a gate that runs the tests itself, checks fail-first, asks a verifier from another model family and runs holdouts the builder never saw; a security gate. | [how it works](docs/how-it-works.md), [harnesses](docs/guides/harnesses.md), [security](docs/guides/security.md) |
-| **Run and deliver** | The local preview road (real); docker and Google Cloud Run *(stand-ins)*; Azure Container Apps *(preview)*; outputs per audience; small capabilities over MCP, an OpenAI-compatible endpoint, a website chat or HTTP. | [deploying](docs/guides/deploying.md), [destinations](docs/guides/destinations.md), [small capabilities](docs/guides/small-capabilities.md) |
+| **Run and deliver** | The local preview road (real); docker and Google Cloud Run *(stand-ins)*; Azure Container Apps *(preview)*; **Deploy & runtime reach** detecting external CI/CD pipelines (GitHub Actions, Azure DevOps, Bicep, Terraform, Docker, Cloud Build) with localhost preview, Console, and HTTP probes so you never hit a dead end; outputs per audience; small capabilities over MCP, an OpenAI-compatible endpoint, a website chat or HTTP. | [deploying](docs/guides/deploying.md), [destinations](docs/guides/destinations.md), [small capabilities](docs/guides/small-capabilities.md) |
 | **Monitor and keep healthy** | Monitor deployed software and agentic capabilities wherever they run (web, cloud, containers, local hosts, MCP/HTTP faces) with scheduled checks, live probes (HTTP, DNS, database, agent runs) that open incidents, automations with guards and a circuit breaker, self-healing with remedies and Investigate with Rihma, a recorded console, and Review each morning. | [improve and maintain](docs/scenarios/improve-and-maintain.md), [console and checks](docs/guides/console-and-checks.md), [automations](docs/guides/automations.md), [self-healing](docs/guides/self-healing.md) |
-| **Agents and machines** | Ask Rihma in every view; walkthroughs; goals; hand-offs to your coding agent; the agent channel; an MCP server for your IDE agent; **Machines, cross-machine agent asks & Test connection**; **Gnomon safety posture**; your coding agent as Rihmasto's model; the development board and trace; **Agent operations**, the AI architect's view of what each agent costs, how fast it answers and what it is given, with the Optimise audit and agent skills platform-wide and per project. | [configure with your agents](docs/guides/configure-your-agents.md), [agentic help](docs/guides/agentic-help.md), [machines and asks](docs/guides/machines-and-asks.md), [Gnomon posture](docs/guides/gnomon-posture.md), [MCP](docs/mcp.md), [agent operations](docs/guides/agent-operations.md), [development board](docs/guides/development-board.md) |
-| **See and govern** | Insights, the Knowledge graph view, the Context and data view, Gnomon's audits and evals, capability and evidence packs, solo or team access, **Teams, layered vocabulary & scope**, the autonomy cap; **enforcement levels** per environment (off, advise, require review or enforce in development, testing and production, for all projects or one); **people in the loop**, with reviewers outside the system answering through a one-use link; IT's **Integrations and data** view; never lost: why it is empty, who acted, what blocks work. | [insights](docs/guides/insights.md), [knowledge graph](docs/guides/knowledge-graph.md), [packs](docs/guides/packs-and-evidence.md), [access](docs/guides/access.md), [teams and words](docs/guides/teams-and-words.md), [enforcement levels](docs/guides/enforcement-levels.md), [people in the loop](docs/guides/people-in-the-loop.md), [integrations and data](docs/guides/integrations-and-data.md), [never lost](docs/guides/never-lost.md) |
+| **Agents and machines** | Proactive **Ask Rihma** & universal **Point & Ask (`Alt+I`)** in every view grounded in live commits, WIP, assessment findings, local IDE sessions, external CI/CD pipelines, origin links, and explicit visibility gaps; the organic three-layer **Visual Command Map (Live map / Mycelium)** (**Soil** ↔ **Core** ↔ **Canopy**) comparing IDE/terminal agents (Claude Code, Cursor, Codex, **Antigravity CLI `agy`**) vs Rihmasto agents; **live Console hand-off**; **Agent performance, context drift & tool/skill telemetry** + top-bar **Live Sync & Alerts Bell**; governed **External Research & Sanity-Checks**; walkthroughs; goals; MCP server; **Machines, cross-machine agent asks & Test connection**; **Gnomon safety posture**; **Agent operations** and skills. | [configure with your agents](docs/guides/configure-your-agents.md), [agentic help](docs/guides/agentic-help.md), [machines and asks](docs/guides/machines-and-asks.md), [Gnomon posture](docs/guides/gnomon-posture.md), [MCP](docs/mcp.md), [agent operations](docs/guides/agent-operations.md), [development board](docs/guides/development-board.md) |
+| **See and govern** | Insights with **Judgement quality & anti-rubber-stamp metrics**, **Missing Lenses & Devil's Advocate** on every decision card (separating Producers/Agents, Judges/Lenses, and Deciders/Roles), visual **Risk Matrix** (Assessment) & **Delivery Pipeline Rail** (Releases), Knowledge graph, Context and data, Gnomon's audits and evals, capability and evidence packs, solo or team access, **Teams, layered vocabulary & scope**, autonomy cap, **enforcement levels** per environment, **Bring someone in** (`/o/` rich live read-only views + `/r/` signed reviewer links + **Telegram / WhatsApp / Signal** group bundles & opt-in 2-way Telegram Bot webhook), **Focus for `<Lens>`** tab filtering, IT's **Integrations and data** view, and live % progress bars on waiting windows. | [insights](docs/guides/insights.md), [knowledge graph](docs/guides/knowledge-graph.md), [packs](docs/guides/packs-and-evidence.md), [access](docs/guides/access.md), [teams and words](docs/guides/teams-and-words.md), [enforcement levels](docs/guides/enforcement-levels.md), [people in the loop](docs/guides/people-in-the-loop.md), [integrations and data](docs/guides/integrations-and-data.md), [never lost](docs/guides/never-lost.md) |
 | **Integrations** | Website chats, signed events out and verified webhooks in; Teams, Slack and email notices, data bindings and a Google Drive connector *(stand-ins)*. | [embeds](docs/guides/embeds.md), [events](docs/guides/integrations.md), [data](docs/guides/data-integrations.md) |
 
 Use as little as you need: spec only, gate my code, assess, security or evidence only, a capability,
@@ -210,6 +210,12 @@ Read models built from the records, never a second source of truth:
   "not measured" when nothing is behind a number.
 - **The structure map** of an existing repository: its specs (spec-kit, Kiro, BMAD, Gherkin), ADRs,
   API contracts, tests, CI and AI-tool setup, found by rule and never run.
+- **The Live map (Mycelium)** and **origin tracing**: an organic three-layer read model
+  ([kernel/mycelium.py](kernel/mycelium.py)) connecting **Soil** (working copy, zero-config local
+  IDE/terminal agent sessions, native sources) ↔ **Core** (spec, contract, human-in-the-loop
+  decisions, agent channel) ↔ **Canopy** (detected external CI/CD pipelines, local preview, cloud
+  destinations). Every node carries file-path or URL origins and explains in plain words why an item
+  is missing or unmeasured.
 
 ## Agentic capabilities
 
@@ -225,10 +231,12 @@ Read models built from the records, never a second source of truth:
 
 **Your agents** work beside them: over MCP they read the contract and file proposals; a hand-off gives
 them a brief; the agent channel keeps people, Rihma agents and coding agents in one recorded thread;
-optionally they answer Rihma's text roles or run cells. **Delegation** lets an agent decide chosen
-kinds of card in your name until a date you set, and some kinds are never delegated. **Agent
-observability** (an optional module) shows what IDE agents did in a repository, from session metadata
-only ([guide](docs/guides/agent-observability.md)).
+**local IDE and terminal tracing** ([kernel/local_agents.py](kernel/local_agents.py)) reads local
+Claude Code, Cursor and Codex session metadata for an adopted or attached working copy with zero
+per-repo setup and explicit blind spots; optionally they answer Rihma's text roles or run cells.
+**Delegation** lets an agent decide chosen kinds of card in your name until a date you set, and some
+kinds are never delegated. **Agent observability** (an optional module) also connects to an external
+agent observability hub ([guide](docs/guides/agent-observability.md)).
 
 *Rihmasto* is Finnish for a mycelium, the whole network of fungal threads. One thread is a *rihma*: a
 single agent in Rihmasto is **a Rihma agent** ([D-0013](decisions/D-0013-name-rihmasto.md)).
@@ -273,9 +281,11 @@ the cockpit's API may still change before 1.0.0. [SECURITY.md](SECURITY.md) has 
 **Built and covered by the offline test suite** (scripted models, no network): the chain from intake
 to delivery on the local preview road; the command line, the demo, the cockpit and the MCP server;
 Shape it in chat, walkthroughs, goals, hand-offs, the agent channel and Ask Rihma; adopting, attaching,
-assessing and aligning existing repositories; live Work in progress, Gnomon safety posture, Teams and
-layered vocabulary, Machines, cross-machine agent asks and the reachability doctor; checks, automations,
-probes, incidents and self-healing; Review, Insights, the Knowledge graph and Context and data views;
+assessing and aligning existing repositories; live Work in progress, zero-config local IDE/terminal
+agent tracing (Claude Code, Cursor, Codex), the organic three-layer Live map (Mycelium) with lens
+filtering and origin tracing, Deploy & runtime reach with external CI/CD detection, role-focused tab
+filtering, the Bring someone in sharing modal, Gnomon safety posture, Teams and layered vocabulary,
+Machines, cross-machine agent asks and the reachability doctor; checks, automations, probes, incidents and self-healing; Review, Insights, the Knowledge graph and Context and data views;
 packs, the autonomy ladder, delegation and the autopilot; solo and team access; Rihmasto's own static
 scan, dynamic probes and agentic red team. The live end-to-end acceptance run with real models has not
 happened yet ([acceptance](docs/acceptance.md)).

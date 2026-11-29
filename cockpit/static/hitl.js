@@ -131,10 +131,15 @@ function linkForm(pid, view, again) {
   if (!open.length) return h("p", { class: "muted small" }, "Ask something first: a link carries open asks only.");
   const name = h("input", { id: "hl-ln", type: "text", maxlength: "120", placeholder: "Maria Example" });
   const role = h("input", { id: "hl-lr", type: "text", maxlength: "120", placeholder: "External legal counsel" });
-  const chan = select("hl-lc", ["copy", "email", "whatsapp", "teams", "slack"], "copy",
-    (c) => ({ copy: "I copy it myself", email: "Email", whatsapp: "WhatsApp", teams: "Teams channel", slack: "Slack channel" })[c]);
-  const addr = h("input", { id: "hl-la", type: "text", maxlength: "200", placeholder: "+358401234567, name@example.org or SUB-001" });
+  const chan = select("hl-lc", ["copy", "telegram", "whatsapp", "signal", "email", "teams", "slack"], "copy",
+    (c) => ({ copy: "I copy it myself", telegram: "Telegram group / chat", whatsapp: "WhatsApp", signal: "Signal group / chat",
+      email: "Email", teams: "Teams channel", slack: "Slack channel" })[c]);
+  const addr = h("input", { id: "hl-la", type: "text", maxlength: "200", placeholder: "Telegram group link, +358401234567, email or SUB-001" });
   const hours = h("input", { id: "hl-lh", type: "number", min: "1", max: "720", value: "72" });
+  const withView = h("input", { type: "checkbox", id: "hl-with-view" });
+  chan.addEventListener("change", () => {
+    if (chan.value === "telegram" || chan.value === "signal") withView.checked = true;
+  });
   const boxes = open.map((a) => h("label", { class: "chk-l hl-pick" }, h("input", { type: "checkbox", value: a.id, checked: true }),
     " " + a.id + " · ", datum(a.text.slice(0, 80))));
   const b = button("Make the link", { icon: "link", kind: "primary", "data-control": "hitl_link" });
@@ -143,18 +148,39 @@ function linkForm(pid, view, again) {
     const asks = boxes.map((l) => l.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
     const out = await post(base(pid) + "/links", { name: name.value, role: role.value, asks, channel: chan.value,
       address: addr.value, hours: Number(hours.value) || 72 });
-    shownOnce = { once: out.once || [], warning: out.warning || null };
+    const once = (out.once || []).map((item) => Object.assign({}, item));
+    let viewUrl = null;
+    if (withView.checked) {
+      const obs = await post("/api/observe", { kind: "project", project: pid, title: "Live review view for " + (name.value.trim() || "reviewer"),
+        hours: Number(hours.value) || 72 }).catch(() => null);
+      if (obs && obs.url) viewUrl = obs.url;
+    }
+    const askLines = open.filter((a) => asks.includes(a.id)).map((a) => "- " + a.text.slice(0, 140)).join("\n");
+    if (once.length) {
+      const msg = [
+        "Feedback requested from " + (S.person.trim() || "Rihmasto") + ":",
+        askLines,
+        viewUrl ? "\nInspect live project view (read-only): " + viewUrl : "",
+        "\nSubmit your signed answer (routes straight back to Rihmasto): " + once[0].url,
+      ].filter(Boolean).join("\n");
+      once[0].message = msg;
+      once[0].pid = pid;
+      if (viewUrl) once[0].view_url = viewUrl;
+    }
+    shownOnce = { once, warning: out.warning || null };
     say(out.link.id + " made for " + out.link.name + ". " + out.sent.said, out.sent.outcome === "failed" || out.warning ? "warning" : "good");
     await again();
   }));
   // A link on this computer's own address reaches nobody outside: say so before it is made (FR-HITL2).
   const local = view.link_base_local ? h("p", { class: "small hl-local", role: "note" }, icon("alert"), " ",
     "Links point at ", h("span", { class: "mono", "data-ud": "" }, view.link_base), ": this computer only, so nobody outside can open them. "
-      + "IT sets where outside links point under Channels below.") : null;
+      + "IT sets where outside links point under Channels below (for example your Tailscale or tunnel URL).") : null;
   return h("div", null, local, field("hl-ln", "Their name", name), field("hl-lr", "Their role, in words", role),
     h("fieldset", null, h("legend", null, "Which asks"), boxes),
-    h("div", { class: "hl-grid" }, field("hl-lc", "Send it by", chan), field("hl-la", "Their number, address or channel", addr),
-      field("hl-lh", "Open for (hours)", hours)), h("div", { class: "btns" }, b));
+    h("div", { class: "hl-grid" }, field("hl-lc", "Send it by", chan), field("hl-la", "Their group link, number, address or channel", addr),
+      field("hl-lh", "Open for (hours)", hours)),
+    h("label", { class: "chk-l" }, withView, " Also bundle a live read-only Rihmasto view (/o/) in a ready-to-paste group message"),
+    h("div", { class: "btns" }, b));
 }
 
 function onceBox() {
@@ -255,11 +281,46 @@ function channelsCard(view, again) {
       field("hl-lb", "Where outside links point", linkBase)), h("div", { class: "btns" }, b));
 }
 
+function telegramBotSection(pid, again) {
+  const holder = h("div", { class: "tg-box" });
+  api("GET", "/api/telegram").then((tg) => {
+    if (!holder.isConnected) return;
+    const tok = h("input", { id: "tg-tok", type: "text", value: tg.token_env || "", placeholder: "TELEGRAM_BOT_TOKEN" });
+    const cid = h("input", { id: "tg-cid", type: "text", value: tg.chat_id || "", placeholder: "-1001234567890" });
+    const sec = h("input", { id: "tg-sec", type: "text", value: tg.webhook_secret_env || "", placeholder: "TELEGRAM_WEBHOOK_SECRET" });
+    const save = button("Save Telegram Bot", { kind: "small", key: "tg-save", disabled: !mayAct(["it"]),
+      tip: mayAct(["it"]) ? null : "IT sets the Telegram Bot channel." });
+    save.addEventListener("click", () => act(holder, async () => {
+      if (!needPerson()) return;
+      await api("PUT", "/api/telegram", Object.assign({ token_env: tok.value.trim(), chat_id: cid.value.trim(),
+        webhook_secret_env: sec.value.trim() }, signed(), { persona: "it" }));
+      say("Telegram Bot settings saved (env var names only; secrets stay on this host).", "good");
+      await again();
+    }));
+    const statusLine = tg.configured
+      ? "Configured (" + tg.token_env + (tg.token_present ? " present" : " not set on host") + ", chat " + tg.chat_id
+        + (tg.webhook_ready ? ", 2-way webhook ready" : "") + ")"
+      : "Not configured yet (manual Copy group message still works without a bot).";
+    fill(holder,
+      h("h4", { class: "sub-h" }, "Telegram Bot (2-way group push & reply webhook, optional)"),
+      h("p", { class: "small muted" }, "Status: " + statusLine),
+      h("p", { class: "small muted" }, "Webhook endpoint for group replies: ", h("code", null, "/t/webhook/" + pid),
+        " (verified by X-Telegram-Bot-Api-Secret-Token against your secret env var)."),
+      h("div", { class: "hl-grid" },
+        field("tg-tok", "Bot token env var (never the token)", tok),
+        field("tg-cid", "Telegram group chat_id", cid),
+        field("tg-sec", "Webhook secret env var (optional)", sec)),
+      h("div", { class: "btns" }, save));
+  }).catch(() => {});
+  return holder;
+}
+
 function rulesCard(pid, view, again) {
   return card({ title: pick("How strictly each check is enforced", "Enforcement per check family"), icon: "shield", id: "hl-rules" },
     h("p", { class: "muted small" }, pick("Advise: shown and reminded, nothing waits. Must answer: delivery waits until it is answered.",
       "advise: shown and nudged; require: delivery is held (autonomy.cleared_to_deliver) until every open ask of the family is answered.")),
-    h("ul", { class: "plain hl-levels" }, view.levels.map((lv) => levelRow(pid, lv, view, again))), channelsCard(view, again));
+    h("ul", { class: "plain hl-levels" }, view.levels.map((lv) => levelRow(pid, lv, view, again))),
+    channelsCard(view, again), telegramBotSection(pid, again));
 }
 
 // -- the view --------------------------------------------------------------------------------------------------

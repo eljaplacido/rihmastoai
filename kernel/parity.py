@@ -36,7 +36,7 @@ READS = frozenset({
     "about_help",   # About and help (FR-PUB2): the version, the machine check and the guides, read only
     # FR-NVL1: asking why, a blocking decision opened, an assumption's trigger, who acted, what a harness enforces
     "why_ask", "triage_open", "assumption_grew", "who_acted", "harness_effects",
-    "expand_box"})   # FR-CMP1: a compact box shown in full for review; its size stays as set
+    "expand_box", "mycelium_map", "tab_focus", "bring_in"})   # FR-CMP1 + live map, lens focus, bring someone in
 
 JUDGED = "a judgement made in place, beside what it judges, with its preview: Take me there opens it"
 IT_ONLY = "IT's configuration, with a secret named on the server's machine: Take me there opens it"

@@ -1782,3 +1782,86 @@ label.scan-label { cursor: pointer; }
   .ppl-row { grid-template-columns: minmax(0, 1fr); }
   .ppl-row .btn { justify-self: start; }
 }
+
+/* Point & Ask universal UI highlighter (inspect_ask.js): click any item to ask Rihma in context. */
+.fab-inspect { bottom: 72px; height: 38px; font-size: var(--fs-sm); padding: 0 12px 0 10px; }
+.fab-inspect[aria-pressed="true"] { background: var(--accent-subtle); border-color: var(--accent); color: var(--accent-text); }
+.inspect-bar {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 90;
+  display: inline-flex; align-items: center; gap: 10px; max-width: min(92vw, 720px);
+  padding: 8px 12px; border-radius: var(--r-pill); border: 1px solid var(--accent);
+  background: var(--overlay); color: var(--text); box-shadow: var(--e3); font-size: var(--fs-sm);
+}
+.inspect-bar[hidden], html.signed-out .inspect-bar { display: none; }
+.inspect-bar > .ic { color: var(--accent-text); flex: none; }
+html.inspect-mode * { cursor: crosshair !important; }
+.inspect-hover { outline: 2px solid var(--accent) !important; outline-offset: 2px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 8%, transparent) !important; }
+
+/* Health check goal presets & clickable road missing chips (health.js, roads.js). */
+.hl-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: var(--s2); margin: var(--s2) 0 var(--s3); }
+.hl-preset {
+  display: grid; gap: 4px; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--raised); color: var(--text); font: inherit; cursor: pointer;
+}
+.hl-preset:hover { border-color: var(--accent); background: var(--accent-subtle); }
+.hl-preset b { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.hl-preset span { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.4; }
+.chip-btn { cursor: pointer; font: inherit; }
+.chip-btn:hover { filter: brightness(0.95); }
+.chip-btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* Live processing / waiting progress bar (core.js skeleton & assistant.js thinking). */
+.prog-head { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); margin-bottom: 6px; }
+.prog-head > .ic { color: var(--accent-text); }
+.prog-bar { width: 100%; height: 4px; border-radius: 999px; background: var(--sunken); overflow: hidden; margin: 6px 0; }
+.prog-fill { height: 100%; width: 38%; border-radius: 999px; background: var(--accent); }
+.prog-fill.is-indet { animation: prog-slide 1.5s ease-in-out infinite; }
+@keyframes prog-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+
+/* Iterations A-D: lenses strip, alerts bell, overview visual map, risk matrix, pipeline rail, research. */
+.lens-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: var(--s2); padding: 8px 10px; border-radius: var(--r-md); background: var(--sunken); border: 1px solid var(--border); }
+.jg-holder, .drift-holder, .res-holder { margin-bottom: var(--gap); }
+.jg-open { margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--border); }
+.alrt-btn { position: relative; }
+.alrt-btn.has-alerts > .ic { color: var(--warning); }
+.alrt-cnt { position: absolute; top: -3px; right: -4px; min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; background: var(--warning); color: #fff; }
+.alrt-list { gap: var(--s2); }
+.alrt-row { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--raised); display: grid; gap: 4px; }
+.alrt-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ov-map { margin-bottom: var(--gap); padding: var(--s3); }
+.ov-map-sum { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; list-style: none; }
+.ov-map-sum::-webkit-details-marker { display: none; }
+.ov-map-sum .btn { margin-left: auto; }
+.ov-map-body { margin-top: var(--s3); }
+.risk-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: var(--s2); margin: 0 0 var(--s3); }
+.risk-cell { padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--raised); display: grid; gap: 2px; }
+.risk-cell.tone-critical { border-left: 3px solid var(--critical); }
+.risk-cell.tone-warning { border-left: 3px solid var(--warning); }
+.risk-cell.tone-info { border-left: 3px solid var(--accent); }
+.risk-cell.is-zero { opacity: 0.6; }
+.risk-n { font-size: var(--fs-xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.risk-l { font-size: var(--fs-sm); }
+.deploy-card .card-head, .jg-holder .card-head, .drift-holder .card-head, .res-holder .card-head { flex-wrap: wrap; row-gap: var(--s1); }
+.deploy-card .card-tools, .jg-holder .card-tools, .drift-holder .card-tools, .res-holder .card-tools { flex-wrap: wrap; justify-content: flex-end; gap: 4px 6px; max-width: 100%; }
+.alrt-row, .risk-cell, .pipe-rail, .rail-stop, .res-rec { min-width: 0; }
+.pipe-rail { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: var(--s2); margin: 0 0 var(--s3); }
+.rail-stop {
+  display: grid; gap: 2px; padding: 10px; border-radius: var(--r-md); border: 1px solid var(--border);
+  background: var(--raised); color: var(--text); text-decoration: none; text-align: left; font: inherit; cursor: pointer;
+}
+.rail-stop:hover { border-color: var(--accent); }
+.rail-stop.st-good { border-top: 3px solid var(--good); }
+.rail-stop.st-warn { border-top: 3px solid var(--warning); }
+.rail-stop.st-info { border-top: 3px solid var(--accent); }
+.rail-dot { font-size: var(--fs-xs); font-weight: 700; color: var(--text-3); }
+.res-list { margin-top: var(--s3); gap: var(--s2); }
+.res-rec { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s2); padding: 8px 0; border-top: 1px solid var(--border); }
+.res-rec:first-child { border-top: 0; }
+.tg-box { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--border); }
+.ans-ref {
+  display: inline-block; padding: 0 6px; margin: 0 1px; border-radius: var(--r-sm);
+  border: 1px solid var(--accent-border); background: var(--accent-subtle);
+  color: var(--accent-text); font-family: var(--font-mono); font-size: 0.88em; font-weight: 600;
+  text-decoration: none; vertical-align: baseline;
+}
+.ans-ref:hover { filter: brightness(0.95); text-decoration: underline; }

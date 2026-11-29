@@ -496,9 +496,69 @@ function proposalCard(p, item, i, key, idx) {
   return el;
 }
 
+const ENTITY_RE = /\b(RES-\d+|ACT-\d+|C-\d+|T-\d+|F-\d+|P-\d+|Q-\d+|A-\d+|R-\d+|M-\d+)\b/g;
+const ENTITY_META = {
+  C: ["inbox", "Open decision/change"],
+  T: ["tasks", "Open task"],
+  F: ["assessment", "Open assessment finding"],
+  P: ["assessment", "Open panel proposal"],
+  Q: ["questions", "Open question"],
+  A: ["assumptions", "Open assumption"],
+  R: ["spec", "Open requirement"],
+  M: ["channel", "Open agent channel message"],
+  RES: ["insights", "Open research report"],
+  ACT: ["loop", "Open pending action approval"],
+};
+
+function entityHref(token, pid) {
+  const prefix = token.split("-")[0].toUpperCase();
+  const [view, tip] = ENTITY_META[prefix] || ["overview", "Open item"];
+  const targetPid = pid || (S.route && S.route.pid) || null;
+  if (!targetPid) {
+    if (prefix === "C") return { href: "#/decide", tip: tip + " " + token };
+    return null;
+  }
+  const focus = (prefix === "C" || prefix === "T" || prefix === "Q" || prefix === "A" || prefix === "R") ? token : null;
+  return { href: link(targetPid, view, focus), tip: tip + " " + token, view, token, pid: targetPid };
+}
+
+function linkifyAnswer(text, pid) {
+  const s = String(text || "");
+  const out = [];
+  let last = 0;
+  ENTITY_RE.lastIndex = 0;
+  let m;
+  while ((m = ENTITY_RE.exec(s)) !== null) {
+    if (m.index > last) out.push(s.slice(last, m.index));
+    const tok = m[1];
+    const target = entityHref(tok, pid);
+    if (target) {
+      out.push(h("a", {
+        class: "ans-ref", href: target.href, tip: target.tip, "data-entity": tok,
+        onclick: () => {
+          if (target.view === "assessment") {
+            setTimeout(() => {
+              const row = document.querySelector('[data-id="' + CSS.escape(tok) + '"]');
+              if (row) { row.scrollIntoView({ behavior: "smooth", block: "center" }); row.classList.add("focused"); }
+            }, 350);
+          }
+        },
+      }, tok));
+    } else {
+      out.push(tok);
+    }
+    last = m.index + tok.length;
+  }
+  if (last < s.length) out.push(s.slice(last));
+  return out.length ? out : [s];
+}
+
 function thinkingText(item) {
   const s = Math.max(0, Math.round((Date.now() - (item.started || Date.now())) / 1000));
-  return s < 3 ? "" : s + " s" + (s >= 15 ? ", the model can take up to a minute" : "");
+  if (s < 3) return "Reading live project context (25%)";
+  if (s < 7) return "Checking commits, agent activity & findings (55% · " + s + " s)";
+  if (s < 15) return "Analyzing impact & recommendation (80% · " + s + " s)";
+  return "Finalizing AI answer (92% · " + s + " s, models can take up to a minute)";
 }
 function bubble(item, idx, key) {
   const av = () => h("span", { class: "bot-av" }, icon("bot"));
@@ -509,8 +569,9 @@ function bubble(item, idx, key) {
   }
   if (item.role === "thinking") {
     return h("div", { class: "msg bot" }, av(), h("div", { class: "bub thinking" },
-      h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")), "Thinking",
+      h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")), "Analyzing",
       h("small", { class: "th-s muted", "aria-hidden": "true" }, thinkingText(item)),
+      h("div", { class: "prog-bar", "aria-hidden": "true" }, h("div", { class: "prog-fill is-indet" })),
       // a slow model can be left: the answer that comes later is dropped (FR-NVL3). A link, so a thinking bubble
       // never reads as an answer with its buttons.
       h("a", { href: "#", role: "button", class: "as-stop small", "data-key": "as:cancel", "data-control": "assistant_cancel",
@@ -523,7 +584,7 @@ function bubble(item, idx, key) {
   return h("div", { class: "msg bot" }, av(),
     h("div", { class: "bub" },
       answerScope(out, item.asked),
-      h("p", { class: "ans", "data-said": "" }, withName(out.answer) || "I have no answer to that yet: ask what to do next, or check Models setup."),   // its lines and lists kept (FR-SRC2)
+      h("p", { class: "ans", "data-said": "" }, linkifyAnswer(withName(out.answer) || "I have no answer to that yet: ask what to do next, or check Models setup.", item.project || (out.scope && out.scope.project))),   // clickable inline entity links + plain text
       out.note ? h("p", { class: "muted small" }, out.note) : null,
       out.plan ? planBlock(out, item) : null,
       out.progress ? strip(out.progress, { title: out.progress.title || "Progress" }) : null,   // a long job, as it stood (FR-PRG1)

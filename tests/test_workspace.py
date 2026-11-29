@@ -62,6 +62,9 @@ class WorkspaceCase(FactoryTestCase):
 class OpenTest(WorkspaceCase):
     def test_FR_W1_AC_1_a_workspace_is_a_branch_with_context_and_mcp_config_and_launches_nothing(self):
         p = self.compiled()
+        import platform
+
+        platform.system()  # warm Python 3.11 Windows uname cache (`ver`) before spying subprocess.Popen
         real, calls = subprocess.Popen, []
 
         def spy(args, *a, **k):

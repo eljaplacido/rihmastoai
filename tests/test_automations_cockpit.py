@@ -129,8 +129,8 @@ class CockpitRoutesTest(CockpitTestCase):
         self.assertEqual((status, out["requested"]["person"]), (200, "Aino"))
         sched.start()
         self.addCleanup(sched.stop)
-        deadline = time.monotonic() + 10
-        while not factory_project(self.factory).ledger().of_kind("automation_ran") and time.monotonic() < deadline:
+        deadline = time.monotonic() + 15
+        while len(factory_project(self.factory).ledger().of_kind("automation_ran")) < 2 and time.monotonic() < deadline:
             time.sleep(0.1)
         ran = [r["event"]["payload"] for r in factory_project(self.factory).ledger().of_kind("automation_ran")]
         self.assertEqual(sorted(r["project"] for r in ran), sorted([p.pid, q.pid]))

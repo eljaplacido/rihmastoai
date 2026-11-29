@@ -136,6 +136,9 @@ CONTROL_PAGES.update({
     'capsules': ('overview', None),
     'customize_view': (None, None),
     'expand_box': (None, None),   # a compact box opened for review, on whichever page holds it (FR-CMP1)
+    'mycelium_map': ('map', None),
+    'bring_in': ('overview', None),
+    'tab_focus': ('overview', None),
     'customize_tabs': ('overview', None),
     'square_scope': (None, 'square'),
     'assistant_scope': (None, None),

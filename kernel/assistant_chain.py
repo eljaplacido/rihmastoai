@@ -55,6 +55,8 @@ def first(factory: Any, question: str, project: Any, persona: str, view: str | N
           holding: tuple[str, ...] | None = None) -> dict | None:
     """The first by-rule answer to the question, or None when none of these answerers takes it. An alignment item's
     triage (FR-ORG1) answers whatever is asked on the Alignment view; elsewhere it is beside the answer it shares."""
+    if str(question or "").lstrip().startswith("[UI focus"):
+        return None
     triage = alignment_triage_chat.answer(factory, project, question, view, persona)   # alignment items (FR-ORG1)
     if triage and view == "align":
         return triage
@@ -68,6 +70,8 @@ def by_area(factory: Any, project: Any, question: str, view: str | None, persona
             person: str | None) -> dict | None:
     """Ask Rihma's answers by rule for a coding agent as the model, observer links, never lost, Start here, development
     and people in the loop, in that order."""
+    if str(question or "").lstrip().startswith("[UI focus"):
+        return None
     return (models_chat.answer(question, persona)   # "use Claude Code as the model": Models setup (FR-SET1)
             or health_chat.answer(factory, question, project, persona)   # health, failures, checks (FR-CHK1)
             or observe_chat.answer(factory, question, project, persona, person)   # observer links (FR-SHR1)

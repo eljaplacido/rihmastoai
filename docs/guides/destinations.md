@@ -9,6 +9,18 @@ typed in twice. `rihmasto destinations <pid>` prints the same map in a terminal,
 **Overview** says it in one line under **Where this goes**. When the interface's capsules arrive, the
 view sits in the **Run** capsule.
 
+## Deploy & runtime reach (never stranded)
+
+Even before a cloud paved road is configured — or on an adopted repository that deploys through its
+own pipelines — **Destinations** opens with a **Deploy & runtime reach** card:
+
+- **External CI/CD detection**: scans the repository for GitHub Actions, Azure DevOps, Azure Bicep,
+  Terraform, Docker, and Google Cloud Build definitions and lists each file path as a traceable
+  origin.
+- **Immediate next paths**: instead of dead-ending on an unconfigured cloud endpoint, offers
+  one-click buttons to emulate or run locally via **Console**, configure a paved road, attach an
+  HTTP probe, or **Ask Rihma** about deployment options for this project.
+
 ## The four groups
 
 | Group | What is in it | Read from |

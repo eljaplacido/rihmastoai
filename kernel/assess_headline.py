@@ -257,10 +257,30 @@ def _runner(factory: Any, project: Any, persona: str, question: str) -> dict[str
                 _offer(factory, project, persona, "map_runner", args), "assessment_runner_map")
 
 
+_EXPLAIN_RE = re.compile(r"(?i)\b(explain|impact|recommend|suggest|relevant\?|why does)\b")
+
+
+def _wants_ai_explain(question: str) -> bool:
+    return bool(_FID.search(question) or _EXPLAIN_RE.search(question))
+
+
+def _render_headline(project: Any, v: dict[str, Any]) -> dict[str, Any]:
+    head = v.get("headline") or {}
+    steps = head.get("next") or []
+    gaps = f"\n{head['gaps']}" if head.get("gaps") else ""
+    next_line = f"\nNext, each with its own button below: {'; '.join(s['label'] for s in steps)}." if steps else ""
+    out = _out(project, f"{head.get('act')}{gaps}\n{head.get('noise')}{next_line}"
+               + "\nTo mark a finding, say \"F-3 is not relevant because ...\", \"F-4 is a fixture\" or "
+                 "\"F-4 is real\".")
+    return out | {"steps": _steps(project, steps)}
+
+
 def answer(factory: Any, question: str, project: Any, persona: str, *, view: str | None = None) -> dict | None:
     """The rule's answer on what to act on and what is noise in the assessment, or None when not asked."""
     question = question.rsplit("\n\nNow: ", 1)[-1]
-    if project is None or not (asks(question, view) or (view == "assessment" and _FID.search(question))):
+    if question.lstrip().startswith("[UI focus") or project is None:
+        return None
+    if not (asks(question, view) or (view == "assessment" and _FID.search(question))):
         return None
     if re.search(r"(?i)\bmap\b.{0,40}\brunner\b", question):
         return _runner(factory, project, persona, question)
@@ -271,16 +291,11 @@ def answer(factory: Any, question: str, project: Any, persona: str, *, view: str
         return _out(project, f"{project.meta.get('title')} has not been assessed yet: press Assess now in the "
                              "Assessment view (or ask me to assess it), then ask again.", control="run_assessment")
     acted = _act_on(factory, project, persona, question, v)
-    if acted or not asks(question, view):
+    if acted:
         return acted
-    head = v.get("headline") or {}
-    steps = head.get("next") or []
-    gaps = f"\n{head['gaps']}" if head.get("gaps") else ""
-    out = _out(project, f"{head.get('act')}{gaps}\n{head.get('noise')}"
-               + (f"\nNext, each with its own button below: {'; '.join(s['label'] for s in steps)}." if steps else "")
-               + "\nTo mark a finding, say \"F-3 is not relevant because ...\", \"F-4 is a fixture\" or "
-                 "\"F-4 is real\".")
-    return out | {"steps": _steps(project, steps)}
+    if _wants_ai_explain(question) or not asks(question, view):
+        return None
+    return _render_headline(project, v)
 
 
 ROUTED = {"align": "align"}      # a step's control is on the Assessment view unless it says otherwise

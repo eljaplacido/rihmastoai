@@ -39,7 +39,7 @@ from kernel.store import Factory, Project, read_json, updating_json
 CREATORS = ("product_owner", "business_owner", "it", "compliance")
 DEFAULT_HOURS = 72
 MAX_HOURS = 24 * 30
-CHANNELS = ("copy", "email", "whatsapp", "teams", "slack")
+CHANNELS = ("copy", "email", "whatsapp", "telegram", "signal", "teams", "slack")
 FILE = "hitl_links.json"
 PAGE_PATH = "/r/"
 _TOKEN = re.compile(r"r[vs]_[A-Za-z0-9_-]{20,80}\Z")

@@ -58,8 +58,8 @@ class ShadowTest(OperateTestCase):
     def test_FR_H7_AC_1_shadow_reports_every_differing_response(self):
         self.deploy("production", "current", self.main(), 1)
         self.traffic()
+        self.assertEqual(self.traffic_lines(3), 3)          # the last line can land a moment after its answer
         log_before = self.traffic_log()
-        self.assertEqual(len(log_before.splitlines()), 3)
         rev2 = self.commit_routes(UPPER_ROUTES, "Names come back upper-cased")
         self.deploy("production", "candidate", rev2, 2)
         report = operate.shadow(self.project, roads=LOCAL_ROADS)

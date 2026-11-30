@@ -322,6 +322,8 @@ class CompactExpandUiTest(unittest.TestCase):
                    " && Math.abs(document.querySelector('#agent-aside').getBoundingClientRect().width - innerWidth) < 2", "the channel on the whole screen")
             self.snap("channel-390")
             b.click('#agent-aside [data-control="expand_box"]', text="Collapse", what="Collapse on the channel panel")
+            b.wait("!document.querySelector('#agent-aside').classList.contains('xp-open')", "the channel back in its panel")
+            time.sleep(0.5)          # the panel settles before its close is clicked (a covering button mid-transition)
             b.click('[data-key="agent-aside-close"]', what="Close the channel panel")
         self.step("done")
 

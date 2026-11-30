@@ -411,17 +411,21 @@ def check_target(target: Path, repo: Path) -> None:
 
 
 def remove(path: Path) -> None:
-    """Remove a file or a folder and what it holds; a link or junction is removed, never followed."""
-    st = path.lstat()
-    if stat.S_ISDIR(st.st_mode):
-        if not getattr(st, "st_file_attributes", 0) & REPARSE_POINT:
-            for child in path.iterdir():
-                remove(child)
-        path.rmdir()
+    """Remove a file or a folder and what it holds; a link or junction is removed, never followed. What is already
+    gone is not an error: git's background maintenance can drop an object folder while the walk is in it."""
+    try:
+        st = path.lstat()
+        if stat.S_ISDIR(st.st_mode):
+            if not getattr(st, "st_file_attributes", 0) & REPARSE_POINT:
+                for child in path.iterdir():
+                    remove(child)
+            path.rmdir()
+            return
+        if not st.st_mode & stat.S_IWRITE:  # a read-only file, which Windows will not delete (a link never is)
+            path.chmod(stat.S_IWRITE)
+        path.unlink()
+    except FileNotFoundError:
         return
-    if not st.st_mode & stat.S_IWRITE:  # a read-only file, which Windows will not delete (a link never is)
-        path.chmod(stat.S_IWRITE)
-    path.unlink()
 
 
 def write_snapshot(target: Path, files: dict[str, tuple[bytes, str]]) -> None:

@@ -121,6 +121,43 @@ every project), or *which assumptions grew in importance?*
 - **Quick under load**: Data and context opens at once and measures Context health on its own (a project whose
   records did not change is not measured again); Home asked in many tabs at once is built once (`kernel/shared_read.py`).
 
+## Anchored ledger heads
+
+Every project's ledger is hash-chained: an edit to part of it breaks the chain and `rihmasto status` says
+`ledger_intact: false`. Someone with file access can still rewrite the whole ledger and recompute every hash, and
+the chain is consistent again. An **anchor** catches that: it records the ledger's head (its last record and hash)
+at a moment, chained to the anchor before it, in `ledger.jsonl.anchors` beside the ledger.
+
+| You set up | It catches |
+|---|---|
+| anchors only (`rihmasto ledger anchor <pid>`) | an edit of the ledger that leaves its anchors alone |
+| a signing key (`--key`, or `RIHMASTO_ANCHOR_KEY`), checked with the public key | forged anchors: a rewrite that re-anchors the ledger without the private key |
+| a witness folder (`--witness`, or `RIHMASTO_ANCHOR_WITNESS`): a synced folder, or a share on another machine | a rewrite of everything on this machine, removed anchors included, as long as the witness is out of its reach |
+
+Removing the anchors file together with a rewrite is caught only by a witness: on the machine alone it cannot be
+told apart from never having anchored. `check` says so, and where anchoring is expected (a public key to check
+with, a witness, or automatic anchoring) a ledger with no anchors, or far more unanchored records than
+`RIHMASTO_ANCHOR_EVERY`, is reported as anchors that may have been removed.
+
+Automatic anchoring signs on this host, so it needs the private key here; to keep the key off the host, anchor by
+hand from where the key is, or rely on a witness the host cannot write.
+
+```bash
+rihmasto ledger keygen ~/keys/anchor.pem ~/keys/anchor.pub.pem     # needs openssl
+export RIHMASTO_ANCHOR_KEY=~/keys/anchor.pem
+export RIHMASTO_ANCHOR_WITNESS=/mnt/audit-share/rihmasto            # several: separated by the path separator
+rihmasto ledger anchor <pid>                                       # now; with either variable set, every 50 records too
+rihmasto ledger check <pid> --public-key ~/keys/anchor.pub.pem     # chain, anchors, signatures and witnesses
+```
+
+`check` names the first anchor the ledger contradicts ("record 12 no longer has the hash anchored at ..."), an
+anchor that was edited, removed or reordered, an unsigned anchor when a public key is given, and anchors a witness
+holds that are gone from beside the ledger (a witness keeps one file per ledger, named by its project and its first record, so a ledger rewritten from its first record is named as such); and it says in words what the set-up detects and what it does not. With
+`RIHMASTO_ANCHOR_EVERY` (50 by default) the ledger anchors itself as it grows, never inside an all-or-nothing change
+(see above: its records may still be cut back), so an anchor put off is made at the next append. A broken ledger is
+never anchored. A witness that cannot be written is said; the local anchor stands. A failed automatic anchor (a missing key, a signing timeout) is said on stderr and never fails the write that triggered it. The module is
+`kernel/ledger_anchor.py`.
+
 ## Routes
 
 | Route | What it does |

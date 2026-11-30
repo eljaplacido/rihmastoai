@@ -20,6 +20,24 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 
 ### Added
 
+- **Signed and anchored ledger heads (FR-L3, `kernel/ledger_anchor.py`).** `rihmasto ledger anchor|check|keygen`
+  records a project ledger's head, chained to the anchor before it, optionally Ed25519-signed and copied to
+  witnesses outside the host; `check` catches a ledger rewritten from its first record (which the hash chain alone
+  cannot), edited or removed anchors, unsigned anchors when a public key is given, and anchors a witness still
+  holds, and says in words what the set-up detects. `RIHMASTO_ANCHOR_KEY` / `RIHMASTO_ANCHOR_WITNESS` make the
+  ledger anchor itself every `RIHMASTO_ANCHOR_EVERY` records (50), never inside an all-or-nothing change.
+- **Approval fatigue (FR-APL1, `kernel/approval_rules.py`).** A standing rule for agent actions (strict; balanced:
+  low risk approved at once; light: all but critical), set for up to 90 days in a named person's name, bounded by
+  agents, target patterns and a daily cap; a critical action always waits for a person. Pending agent actions are
+  approved or rejected together (never a critical approval in a batch). The approval load warns when asks wait
+  long or many or decisions look rubber-stamped, and says what would ease it; it never throttles. In People in the
+  loop, in Ask Rihma ("approve the low risk agent actions", "auto-approve routine actions, balanced", "is there
+  approval fatigue here?") and over `POST .../actions/decide-batch`, `GET|PUT .../approval-rules`,
+  `GET .../approval-load`. The kernel reads each action and its target and judges it at no less than what it sees
+  ("drop the production database" declared low is critical), whatever risk the agent declares; every rule ends
+  (30 days unless said); its daily cap is counted from the ledger; with access enforced it stops when its author's
+  grant is removed.
+
 - **Clickable inline links in Ask Rihma + blocked task diagnostics + Top-5 Governance & Provenance Upgrades.**
   - **Clickable inline entity links (`cockpit/static/assistant.js`, `kernel/assistant_live.py`):** Every ID mentioned
     in Ask Rihma answers (`C-0055`, `T-002`, `F-7`, `Q-0001`, `A-0001`, `R-0001`, `RES-0001`, `ACT-0001`, `M-0012`)
@@ -186,6 +204,10 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 
 ### Changed
 
+- The design page's inbox example warns first instead of throttling lanes. The README says what is solo and what
+  is team, that no GPU is needed (every role routes to a local or hosted model through Gnomon, or to your coding
+  agent), and that governance is as heavy as each project chooses; signed and anchored ledger heads moved from
+  designed to built.
 - **One name for the factory's own project**, Rihmasto itself, on every face (the CLI, the API, the cockpit, the
   demo); the cockpit's brand reads Rihmasto.
 - `rihmasto status` names each open question's Q-id, and `answer` and `assume` take the question card's C-id too.
@@ -203,6 +225,9 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 
 ### Fixed
 
+- **Agent action ids are unique.** The queue keeps its last 100 asks and gave every new ask the same id after
+  that, so an agent polling a pending action could read another action's verdict and a person could not decide
+  it. Ids now count on from the highest ever kept; asks and decisions are written under the queue's lock.
 - **Eval results say what needs action.** IT checks now shows each Gnomon eval's latest verdict, summary and findings
   beside its trend, not only the trend squares. On both IT checks and Health, findings are labelled **Action needed**
   or **For review**, suggested fixes are shown as actions rather than buried in evidence, and required findings can

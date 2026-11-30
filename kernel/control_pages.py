@@ -219,7 +219,7 @@ CONTROL_PAGES.update({"structure_policy": ("align", "settings"), "structure_prev
 # People in the loop (cockpit/static/hitl.js, FR-HITL1): the project's view in the Govern capsule.
 CONTROL_PAGES.update({c: ("loop", None) for c in (
     "hitl_waiting", "hitl_ask", "hitl_answer", "hitl_send", "hitl_link", "hitl_link_copy", "hitl_link_revoke",
-    "hitl_nudge", "hitl_enforce", "hitl_channels")})
+    "hitl_nudge", "hitl_enforce", "hitl_channels", "act_many", "act_auto")})
 # Observer links (cockpit/static/share.js, FR-SHR1): the Share page, outside every project.
 CONTROL_PAGES.update({c: (None, "share") for c in (
     "observe_link", "observe_link_copy", "observe_revoke", "observe_watching", "observe_comments",

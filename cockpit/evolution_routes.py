@@ -44,6 +44,10 @@ ROUTES = [
     ("GET", rf"/api/projects/{PID}/actions", "get_actions"),
     ("POST", rf"/api/projects/{PID}/actions", "post_action_request"),
     ("POST", rf"/api/projects/{PID}/actions/{AID}/decide", "post_action_decide"),
+    ("POST", rf"/api/projects/{PID}/actions/decide-batch", "post_actions_decide_batch"),
+    ("GET", rf"/api/projects/{PID}/approval-rules", "get_approval_rules"),
+    ("PUT", rf"/api/projects/{PID}/approval-rules", "put_approval_rules"),
+    ("GET", rf"/api/projects/{PID}/approval-load", "get_approval_load"),
 ]
 UNLOCKED: set[str] = {"post_investigate_sync", "post_research", "post_telegram_send"}
 Reply = tuple[int, dict[str, Any]]
@@ -219,3 +223,39 @@ class EvolutionRoutes:
         except (KeyError, ValueError) as exc:
             raise _error(400, str(exc)) from None
         return 200, {"request": req}
+
+    # -- approval fatigue: batch decisions, standing rules and the load (FR-APL1) -----------------------------
+
+    def post_actions_decide_batch(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        ids = body.get("ids")
+        if not isinstance(ids, list):
+            raise _error(400, "ids is a list of action ids, for example [\"ACT-0001\"]")
+        try:
+            return 200, kaction.decide_many(project, [str(i) for i in ids][:100],
+                                            verdict=str(body.get("verdict") or "approve"),
+                                            person=person, persona=persona, note=str(body.get("note") or ""))
+        except (KeyError, ValueError) as exc:
+            raise _error(400, str(exc)) from None
+
+    def get_approval_rules(self, pid: str, **_: object) -> Reply:
+        from kernel import approval_rules
+        return 200, approval_rules.rules(self._project(pid))  # type: ignore[attr-defined]
+
+    def put_approval_rules(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        from kernel import approval_rules
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        try:
+            return 200, approval_rules.set_rules(
+                project, person=person, persona=persona, preset=body.get("preset"), max_risk=body.get("max_risk"),
+                agents=body.get("agents") if isinstance(body.get("agents"), list) else None,
+                targets=body.get("targets") if isinstance(body.get("targets"), list) else None,
+                daily_cap=body.get("daily_cap"), days=body.get("days"), reason=str(body.get("reason") or ""))
+        except (TypeError, ValueError) as exc:
+            raise _error(400, str(exc)) from None
+
+    def get_approval_load(self, pid: str, **_: object) -> Reply:
+        from kernel import approval_rules
+        return 200, approval_rules.load(self._project(pid))  # type: ignore[attr-defined]

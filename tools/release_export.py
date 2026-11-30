@@ -22,6 +22,7 @@ exclude list or denylist, a target that may not be written).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import posixpath
 import re
@@ -411,25 +412,24 @@ def check_target(target: Path, repo: Path) -> None:
 
 
 def remove(path: Path) -> None:
-    """Remove a file or a folder and what it holds; a link or junction is removed, never followed."""
-    st = path.lstat()
-    if stat.S_ISDIR(st.st_mode):
-        if not getattr(st, "st_file_attributes", 0) & REPARSE_POINT:
-            for child in path.iterdir():
+    """Remove a file or folder and its contents; a link or junction is removed, never followed; one gone is fine."""
+    with contextlib.suppress(FileNotFoundError):
+        st = path.lstat()
+        if stat.S_ISDIR(st.st_mode):
+            for child in ([] if getattr(st, "st_file_attributes", 0) & REPARSE_POINT else path.iterdir()):
                 remove(child)
-        path.rmdir()
-        return
-    if not st.st_mode & stat.S_IWRITE:  # a read-only file, which Windows will not delete (a link never is)
-        path.chmod(stat.S_IWRITE)
-    path.unlink()
+            path.rmdir()
+            return
+        if not st.st_mode & stat.S_IWRITE:  # a read-only file, which Windows will not delete (a link never is)
+            path.chmod(stat.S_IWRITE)
+        path.unlink()
 
 
 def write_snapshot(target: Path, files: dict[str, tuple[bytes, str]]) -> None:
     """Empty the target but its .git, then write every file of the snapshot."""
     target.mkdir(parents=True, exist_ok=True)
-    for entry in target.iterdir():
-        if entry.name != ".git":
-            remove(entry)
+    for entry in [e for e in target.iterdir() if e.name != ".git"]:
+        remove(entry)
     for rel, (data, mode) in sorted(files.items()):
         dest = target.joinpath(*rel.split("/"))
         dest.parent.mkdir(parents=True, exist_ok=True)

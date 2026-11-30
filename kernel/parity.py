@@ -264,6 +264,7 @@ CLI_ROUTES.update({"gnomon-posture propose": "post_gnomon_posture_propose"})
 # People in the loop (FR-HITL1): what waits on whom and copying a new link change nothing; every other control is an
 # Ask Rihma operation (kernel/hitl_chat.py OPS), but the channels, which are IT's with a key's name on its machine.
 READS = READS | frozenset({"hitl_waiting", "hitl_link_copy"})
+CHAT.update({"act_auto": ("op", "approval_rules"), "act_many": ("op", "actions_decide_batch")})   # FR-APL1
 CHAT.update({
     "hitl_ask": ("op", "hitl_ask"), "hitl_answer": ("op", "hitl_answer"), "hitl_send": ("op", "hitl_send"),
     "hitl_link": ("op", "hitl_link"), "hitl_link_revoke": ("op", "hitl_revoke"), "hitl_nudge": ("op", "hitl_nudge"),

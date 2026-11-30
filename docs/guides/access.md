@@ -355,7 +355,7 @@ Every command of `rihmasto` is in exactly one of these lists; a test keeps them 
 `teams move`, `teams set`, `teams undo`, `tracking digest`, `tracking look`, `tracking set`, `vocab set`,
 `vocab undo`, `walkthrough`, `workspace open`, `workspace submit`
 
-**Unsigned (133):** `access check`, `access keys`, `access mode`, `access test-token`, `access who`,
+**Unsigned (136):** `access check`, `access keys`, `access mode`, `access test-token`, `access who`,
 `agentobs show`, `agentobs status`, `apply`, `asks list`, `assessment compare`, `assessment list`,
 `assessment show`, `automations dry-run`, `automations history`, `automations install-help`, `automations list`,
 `automations show`, `automations suggest`, `automations templates`, `automations tick`, `autonomy show`,
@@ -367,7 +367,7 @@ Every command of `rihmasto` is in exactly one of these lists; a test keeps them 
 `graph answers`, `graph approvals`, `graph check`, `graph eval`, `graph impact`, `graph parity`, `graph path`,
 `graph refuted`, `graph show`, `graph trace`, `graph view`, `handoff`, `hooks list`, `ide`, `inputs read`,
 `inputs summary`, `insights`, `integration check`, `integration kinds`, `integration list`, `itops show`, `journey`,
-`lanes`, `learn`, `machines list`, `models list`, `models presets`, `models test`, `modules presets`,
+`lanes`, `learn`, `ledger anchor`, `ledger check`, `ledger keygen`, `machines list`, `models list`, `models presets`, `models test`, `modules presets`,
 `modules show`, `next`, `observe`, `operate`, `posture list`, `posture preview`, `posture show`, `project archived`,
 `project duplicates`, `reach`, `relay list`, `relay log`, `relay run`, `repo list`, `resurface`, `road executions`,
 `road list`, `road render`, `run`, `runners check`, `runners list`, `scan`, `scope show`, `security status`,

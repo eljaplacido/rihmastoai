@@ -59,11 +59,41 @@ Product owners, business owners, IT and compliance make links. The embed server 
 
 Nothing sent decides anything: an answer is given on the page or in the cockpit, signed.
 
+## Approval fatigue
+
+Governance should be as heavy as the project needs, and no heavier: a person who approves fifty routine asks a day
+stops reading them. People in the loop's **Agent actions** card gives three ways to keep the asks a person decides
+few and real (FR-APL1):
+
+- **A standing rule.** *Strict* (no rule): every action a coding agent asks about waits for a person. *Balanced*:
+  low-risk actions are approved at once. *Light*: everything below critical is approved at once, for a personal or
+  throw-away project. A rule is set for a week, 30 or 90 days (30 unless said; every rule ends), in the name of the
+  person who sets it, who is the one accountable; with access enforced, it stops the moment IT removes that person's
+  grant. It can name agents and target patterns (`*` stays inside one folder, `**` crosses folders, a target with
+  `..` never matches) and stops at a number of approvals per day (50 unless set, counted from the ledger). A
+  **critical** action is never approved by a rule. The agent declares the risk, but the kernel also reads the action
+  and its target, and judges at the higher of the two: "drop the production database" declared low is critical,
+  "kubectl apply" or a `git push` is at least high. The agent name is what the agent says it is, not a verified
+  identity. The ask says why it waited or why the rule approved it; over MCP the agent is told at once ("Approved at
+  once: ..." or "Queued for human review"), and the ledger keeps `approval_rules_set` and each
+  `action_auto_approved`. Back to strict at any time.
+- **Decide together.** Tick several pending actions and **Approve selected** or **Reject selected**: each is
+  decided and recorded in the signer's name, and the batch once beside them. A critical action is never approved
+  in a batch; it stays to be decided on its own. In the Inbox, change cards are decided together the same way,
+  and card kinds the factory's rules can settle are delegated for up to a week ([delegated decisions](autopilot-and-tracking.md#delegated-decisions)).
+- **The approval load** warns when actions wait long (over 4 hours) or many (5 or more), when most decisions were
+  made in under a minute with no note, or when many cards are open, and says which of the above would ease it. It
+  only warns: nothing is slowed down or throttled.
+
+In Ask Rihma: "approve the low risk agent actions", "approve all agent actions except ACT-0002", "reject
+ACT-0004", "auto-approve routine actions, balanced", "stop auto-approval", "is there approval fatigue here?". Each is
+a proposal you confirm, signed.
+
 ## The API
 
 `GET /api/projects/<pid>/hitl`, and `POST` to `.../hitl/asks`, `.../hitl/answer`, `.../hitl/send`,
 `.../hitl/links`, `.../hitl/revoke` (withdraw a link) and `.../hitl/nudge`; `PUT .../hitl/enforcement` (a family's level) and
-`PUT /api/hitl/channels` (IT's channels). The kernel is `kernel/hitl.py`, `kernel/hitl_links.py`,
+`PUT /api/hitl/channels` (IT's channels); `POST /api/projects/<pid>/actions/decide-batch`, `GET|PUT /api/projects/<pid>/approval-rules` and `GET /api/projects/<pid>/approval-load` (approval fatigue). The kernel is `kernel/hitl.py`, `kernel/hitl_links.py`,
 `kernel/hitl_page.py`, `kernel/hitl_send.py`, `kernel/hitl_nudge.py` and `kernel/hitl_chat.py`.
 
 Related: [enforcement levels](enforcement-levels.md), [embeds](embeds.md), [integrations](integrations.md) (the

@@ -352,15 +352,67 @@ function head(view) {
     view ? h("p", { class: "small", "data-ud": "" }, open + " waiting" + (req ? " · " + req + " must be answered before delivery" : "")) : null);
 }
 
+// The standing rule for agent actions (FR-APL1): strict, balanced or light, in the signer's name, never critical.
+function standingRule(pid, rules, reload) {
+  const presets = [["strict", "Strict: every action waits for a person"],
+    ["balanced", "Balanced: low risk approved at once by rule"],
+    ["light", "Light: all but critical approved at once by rule"]];
+  const now = rules && rules.rule ? rules.preset : "strict";
+  const sel = h("select", { "aria-label": "Standing rule for agent actions", "data-control": "act_auto" },
+    presets.map(([v, t]) => h("option", { value: v, selected: v === now ? "" : null }, t)));
+  const days = h("select", { "aria-label": "For how long" },
+    [["7", "for a week"], ["30", "for 30 days"], ["90", "for 90 days"]].map(([v, t]) => h("option", { value: v }, t)));
+  const save = () => act(sel, async () => {
+    if (!needPerson()) return;
+    const body = { preset: sel.value, reason: "set in People in the loop" };
+    if (sel.value !== "strict") body.days = Number(days.value);
+    await post("/api/projects/" + enc(pid) + "/approval-rules", body, "PUT");
+    say(sel.value === "strict" ? "Every agent action now waits for a person." :
+      "Standing rule set: routine agent actions are approved at once in your name; critical ones always wait.", "good");
+    await reload();
+  });
+  const r = rules && rules.rule;
+  return h("div", { class: "field", "data-key": "approval-rules:" + pid },
+    h("label", { class: "small" }, "Standing rule for agent actions"),
+    h("div", { class: "btns" }, sel, days, button("Set", { icon: "check", kind: "small", key: "apl-set:" + pid, onclick: save })),
+    h("p", { class: "muted small", "data-ud": "" }, r
+      ? r.id + " by " + r.by + (r.until ? " until " + r.until.slice(0, 10) : "") + " · up to " + r.max_risk + " risk · " +
+        (rules.approved_today || 0) + " of " + r.daily_cap + " approved today" + (rules.active ? "" : " · ended")
+      : "None: every action waits for a person. Choose a preset when the asks become routine."));
+}
+
 function actionQueueCard(pid) {
   const holder = h("div", { class: "actq-holder", "data-key": "action-queue:" + pid });
   const load = async () => {
-    let out;
+    let out, rules = null, burden = null;
     try { out = await api("GET", "/api/projects/" + enc(pid) + "/actions"); } catch (e) { return; }
+    try { rules = await api("GET", "/api/projects/" + enc(pid) + "/approval-rules"); } catch (e) { /* older server */ }
+    try { burden = await api("GET", "/api/projects/" + enc(pid) + "/approval-load"); } catch (e) { /* older server */ }
     if (!holder.isConnected) return;
     const pending = (out.requests || []).filter((r) => r.state === "pending");
-    if (!pending.length) { fill(holder); return; }
+    const byRule = (out.requests || []).filter((r) => r.decision && r.decision.rule).length;
+    const ruleBox = standingRule(pid, rules, load);
+    const advice = burden && burden.warning ? h("ul", { class: "plain small", "data-key": "approval-load:" + pid },
+      burden.advice.map((a) => h("li", null, chip("warning", "clock", a.kind), " ", a.say))) : null;
+    if (!pending.length) {
+      fill(holder, card({ title: "Agent actions", icon: "shield", id: "hl-actions" },
+        h("p", { class: "small muted" }, "Nothing waits." + (byRule ? " " + byRule + " routine actions were approved by your standing rule." : "")),
+        advice, ruleBox));
+      return;
+    }
+    const picked = new Set();
+    const decideMany = (verdict) => act(holder, async () => {
+      if (!needPerson()) return;
+      if (!picked.size) { say("Tick the actions to decide first.", "warning"); return; }
+      const res = await post("/api/projects/" + enc(pid) + "/actions/decide-batch", { ids: [...picked], verdict });
+      const skipped = (res.skipped || []).map((s) => s.id + " (" + s.why + ")");
+      say((res.decided || []).length + " marked " + verdict + "." + (skipped.length ? " Held: " + skipped.join(", ") : ""),
+        skipped.length ? "warning" : "good");
+      await load();
+    });
     const row = (r) => {
+      const tick = h("input", { type: "checkbox", "aria-label": "Select " + r.id, "data-key": "act-pick:" + r.id,
+        onchange: (e) => { if (e.target.checked) picked.add(r.id); else picked.delete(r.id); } });
       const editIn = h("input", { type: "text", value: r.action, maxlength: "1200", "aria-label": "Optional edited action for " + r.id });
       const actOn = (verdict) => act(holder, async () => {
         if (!needPerson()) return;
@@ -370,7 +422,7 @@ function actionQueueCard(pid) {
         await load();
       });
       return h("li", { class: "card hl-ask", "data-key": "act:" + r.id },
-        h("div", { class: "hl-top" }, chip(r.risk === "critical" || r.risk === "high" ? "critical" : "warning", "shield", r.risk + " risk"),
+        h("div", { class: "hl-top" }, tick, chip(r.risk === "critical" || r.risk === "high" ? "critical" : "warning", "shield", r.risk + " risk"),
           h("b", null, r.id), h("span", { class: "muted small" }, "from " + r.agent + " · " + ago(r.created))),
         h("p", { class: "mono small", "data-ud": "" }, r.action),
         r.rollback ? h("p", { class: "muted small", "data-ud": "" }, "Rollback: " + r.rollback) : null,
@@ -382,7 +434,11 @@ function actionQueueCard(pid) {
     };
     fill(holder, card({ title: "Pending agent actions (" + pending.length + ")", icon: "shield", id: "hl-actions" },
       h("p", { class: "small muted" }, "Coding agents paused before running these actions and wait for your approve, edit, or reject."),
-      h("ul", { class: "plain hl-list" }, pending.map(row))));
+      advice,
+      h("div", { class: "btns" },
+        button("Approve selected", { icon: "check", kind: "small", key: "act-many-ok:" + pid, "data-control": "act_many", onclick: () => decideMany("approve") }),
+        button("Reject selected", { icon: "x", kind: "small quiet", key: "act-many-no:" + pid, "data-control": "act_many", onclick: () => decideMany("reject") })),
+      h("ul", { class: "plain hl-list" }, pending.map(row)), ruleBox));
   };
   load();
   return holder;

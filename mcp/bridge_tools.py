@@ -290,8 +290,10 @@ def _handlers(ns: dict[str, Any]) -> dict[str, Any]:
         req = action_gate.request_approval(project, agent=agent or harness or "coding-agent", action=action,
                                            risk=risk or "medium", rollback=rollback or "", target=target or "",
                                            operator=self.person, persona=self.persona)
-        return {"request": req, "signed": self._signed(project, "request_action", req["id"]),
-                "note": "Queued for human review in People in the loop. Poll rihma_action_status before running."}
+        note = (f"Approved at once: {req.get('why')}. You may run it." if req["state"] == "approved" else
+                f"Queued for human review in People in the loop ({req.get('why')}). "
+                "Poll rihma_action_status before running.")
+        return {"request": req, "signed": self._signed(project, "request_action", req["id"]), "note": note}
 
     def action_status(self, pid: str, request_id: str | None = None) -> dict:
         from kernel import action_gate

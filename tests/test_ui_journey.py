@@ -101,9 +101,9 @@ class UiJourneyTest(unittest.TestCase):
         b.wait("(() => { const c = document.querySelector('.jr-card');"
                " return c && c.textContent.includes('Set up the watch'); })()", "the Next step card")
         self.assertIn("7 of 11 steps done", b.eval("document.querySelector('.jr-card').textContent"))
-        b.click('.jr-card [data-control="journey_guide"]', what="Guide me step by step")
-        b.wait("(() => { const g = document.querySelector('#as-guide'); return g && !g.hidden"
-               " && g.textContent.includes('Set up the watch'); })()", "the guided panel")
+        b.click_until('.jr-card [data-control="journey_guide"]',
+                      "(() => { const g = document.querySelector('#as-guide'); return g && !g.hidden"
+                      " && g.textContent.includes('Set up the watch'); })()", "the guided panel")
 
         self.step("do the step through its signed route")
         b.click('#as-guide [data-control="journey_do"]', what="Set up the watch")

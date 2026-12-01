@@ -36,7 +36,7 @@ NAMELESS = ("[...document.querySelectorAll('#main button, #main input, #main sel
             " '').trim() || (el.labels && [...el.labels].some((l) => l.textContent.trim())) || el.textContent.trim()"
             " || el.getAttribute('title'))).map((el) => el.outerHTML.slice(0, 120))")
 SIDEWAYS = "document.documentElement.scrollWidth > window.innerWidth + 1"
-CARDS = "document.querySelectorAll('.ait-card').length === 2"
+CARDS = "document.querySelectorAll('.ait-card').length === 3"   # the parts, the AI tools and the IDE (FR-PRT1)
 
 
 class UiAgentContextTest(unittest.TestCase):
@@ -120,7 +120,7 @@ class UiAgentContextTest(unittest.TestCase):
         self.sign_in()
         self.step("open the overview")
         b.cmd("Page.navigate", {"url": f"{self.server.origin}/#/p/{pid}/overview"})
-        b.wait(CARDS, "the two cards")
+        b.wait(CARDS, "the three cards")
         tools = b.eval("document.querySelector('#ait-h').closest('.ait-card').innerText")
         for said in ("AI tools in this project", "Project instructions", "CLAUDE.md", "Claude Code",
                      "Applies to the whole project", ".cursor/rules/python.mdc", "app/**/*.py", "Skills", "loan-report",

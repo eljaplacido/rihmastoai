@@ -1,0 +1,61 @@
+/* The scorecard (FR-SCO1, scorecard.js): one cell vocabulary for every "now vs should" matrix and strip.
+   failing = a real failure (critical), look = needs a look (warning), not measured = hatched, never zero,
+   gap and suggested = dashed (should be there), paused = warning outline, unavailable = dotted, na = a faint dot.
+   Every state also has an icon and a word, so colour is never the only cue. */
+
+/* The sticky project names take the page background; a host inside a card sets --nvs-bg: var(--surface). */
+.nvs { display: grid; gap: var(--s2); min-width: 0; }
+.nvs-line { margin: 0; color: var(--text-2); }
+.nvs-empty { margin: 0; color: var(--text-3); }
+.nvs-wrap { overflow-x: auto; max-width: 100%; }
+
+.nvs-grid { display: grid; gap: 4px; align-items: stretch; min-width: max-content; }
+.nvs-r { display: contents; }
+.nvs-corner { font-size: var(--fs-xs); color: var(--text-3); align-self: end; }
+.nvs-col { display: grid; align-content: end; gap: 2px; font-size: var(--fs-xs); color: var(--text-2); padding: 0 2px 4px; }
+.nvs-col.focus { color: var(--text); font-weight: 600; }
+.nvs-col-t { overflow-wrap: anywhere; }
+.nvs-col-n { color: var(--text-3); font-weight: 400; min-height: 1em; }
+.nvs-row { position: sticky; left: 0; z-index: 1; background: var(--nvs-bg, var(--bg)); padding: 4px var(--s2) 4px 0;
+  color: var(--text); text-decoration: none; overflow-wrap: anywhere; align-self: center; }
+.nvs-row:hover { text-decoration: underline; }
+.nvs-row.own { color: var(--text-2); font-style: italic; }
+
+.nvs-cell { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 28px;
+  padding: 2px 6px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface);
+  color: var(--text-2); font: inherit; font-size: var(--fs-xs); cursor: pointer; white-space: nowrap; }
+.nvs-cell .ic { width: 14px; height: 14px; flex: none; }
+.nvs-cell:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.nvs-cell:hover { filter: brightness(0.96); }
+.nvs-cell.sm { min-height: 20px; padding: 1px 4px; cursor: default; }
+.nvs-lbl { line-height: 1.35; }
+.nvs-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--neutral-mark); }
+
+.nvs-cell.s-ok { color: var(--good); background: var(--good-bg); border-color: var(--good-border); }
+.nvs-cell.s-failing { color: var(--critical); background: var(--critical-bg); border-color: var(--critical-mark); font-weight: 600; }
+.nvs-cell.s-look { color: var(--warning); background: var(--warning-bg); border-color: var(--warning-border); }
+.nvs-cell.s-not_measured { color: var(--text-3); border-style: dashed; border-color: var(--hatch);
+  background: repeating-linear-gradient(135deg, var(--hatch) 0 2px, transparent 2px 6px); }
+.nvs-cell.s-not_measured .nvs-lbl { background: var(--surface); padding: 0 2px; border-radius: var(--r-sm); }
+.nvs-cell.s-gap { color: var(--text-2); border-style: dashed; border-color: var(--border-strong); background: transparent; }
+.nvs-cell.s-suggested { color: var(--accent-text); border-style: dashed; border-color: var(--accent-border); background: var(--accent-subtle); }
+.nvs-cell.s-paused { color: var(--warning); border-color: var(--warning-border); background: transparent; }
+.nvs-cell.s-unavailable { color: var(--text-3); border-style: dotted; border-color: var(--border-strong); background: transparent; }
+.nvs-cell.s-na { border-color: transparent; background: transparent; cursor: default; }
+
+.nvs-legend { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); margin: 0; padding: 0; list-style: none;
+  font-size: var(--fs-xs); color: var(--text-2); }
+.nvs-legend li { display: inline-flex; align-items: center; gap: 4px; }
+
+.nvs-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--s2); margin: 0;
+  padding: 0; list-style: none; }
+.nvs-tile { display: grid; gap: 4px; align-content: start; padding: var(--s2); border: 1px solid var(--border);
+  border-radius: var(--r-lg); background: var(--surface); min-width: 0; }
+.nvs-tile.focus { border-color: var(--border-strong); }
+.nvs-tile-t { font-size: var(--fs-sm); color: var(--text); font-weight: 600; }
+.nvs-tile .nvs-cell { justify-self: start; }
+.nvs-tile-why { font-size: var(--fs-xs); color: var(--text-3); overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .nvs-strip { grid-template-columns: 1fr; }
+}

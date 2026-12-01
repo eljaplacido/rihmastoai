@@ -62,11 +62,17 @@ PRESETS: list[dict[str, Any]] = [
     {"id": "vllm", "label": "vLLM on this machine", "base_url": "http://127.0.0.1:8000/v1",
      "model": "local-model", "key_env": None, "local": True},
     {"id": "opencode_go", "label": "OpenCode Go (the shipped hosted route)", "base_url": "https://opencode.ai/zen/go/v1",
-     "model": "deepseek-v4-pro", "key_env": "OPENCODE_API_KEY", "local": False},
+     "model": "deepseek-v4-pro", "other": "glm-5.3", "key_env": "OPENCODE_API_KEY", "local": False},
+    {"id": "opencode_zen", "label": "OpenCode Zen", "base_url": "https://opencode.ai/zen/v1",
+     "model": "", "key_env": "OPENCODE_API_KEY", "local": False},
     {"id": "openai", "label": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini",
      "key_env": "OPENAI_API_KEY", "local": False},
     {"id": "openrouter", "label": "OpenRouter", "base_url": "https://openrouter.ai/api/v1",
-     "model": "qwen/qwen3-32b", "key_env": "OPENROUTER_API_KEY", "local": False},
+     "model": "qwen/qwen3-32b", "other": "z-ai/glm-4.6", "key_env": "OPENROUTER_API_KEY", "local": False},
+    {"id": "lm_studio", "label": "LM Studio on this machine", "base_url": "http://127.0.0.1:1234/v1",
+     "model": "local-model", "key_env": None, "local": True},
+    {"id": "gpu_machine", "label": "A GPU machine on your network (llama.cpp)", "base_url": "http://gpu:8080/v1",
+     "model": "local-model", "key_env": None, "local": True, "private": True},
     {"id": "hosted", "label": "Another OpenAI-compatible provider", "base_url": "https://", "model": "",
      "key_env": "", "local": False},
 ]
@@ -440,7 +446,11 @@ def probe_role(role: str, *, environ: dict[str, str] | None = None, timeout: flo
         return {**out, "error": f"its key is not set: set {ep['api_key_env']} or store a key in Models setup"}
     body = json.dumps({"model": spec["model"], "messages": [{"role": "user", "content": TEST_PROMPT}],
                        "max_tokens": 16, "temperature": 0}).encode("utf-8")
-    headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
+    # As Gnomon sends them: a provider behind Cloudflare refuses Python's default User-Agent (403, error 1010), and
+    # opencode's Go refuses a request with no session (400 MissingSessionID); other providers ignore the header.
+    headers = {"Content-Type": "application/json", "User-Agent": "rihmasto-models-test",
+               "x-opencode-session": f"rihmasto-test-{os.getpid()}-{int(time.time())}",
+               **({"Authorization": f"Bearer {key}"} if key else {})}
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if is_local(url, ep) \
         else urllib.request.build_opener()
     start, request = time.monotonic(), urllib.request.Request(url, data=body, headers=headers, method="POST")

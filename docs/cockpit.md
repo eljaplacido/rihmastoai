@@ -846,6 +846,19 @@ now; the **Health** page shows every project's, Home and What's next say when ch
 cockpit runs checks on their schedule once a minute while it runs. Where the line is between your IDE,
 the console and a real terminal: [the console and checks](guides/console-and-checks.md).
 
+## The scorecard: now against what it should be
+
+Every area that compares projects against what they should have (Health, Automations, the Square's sources, the
+agent swarm, Insights' Now vs should, a project's Overview) says it with one cell (`kernel/scorecard.py`): ok,
+failing, needs a look, not measured (hatched, never a zero), missing, suggested, paused, unavailable (with why) or
+not applicable, each with its number, its reason, a link to its evidence and the id of the fix. An area registers a
+provider in its own block of `AREAS`: `columns(project)` (an empty list where the area does not apply) and
+`cells(project)`. `GET /api/scorecard` reads every project you may see, or one, by one area's columns, or by one
+column per area, the worst of that area's cells; the persona's columns lead. Health's provider ships with it: each
+suggested or enabled kind of check, its last verdict, and a missing one with the fix that enables it.
+`cockpit/static/scorecard.js` draws it: `matrix` (projects by columns, worst first), `strip` (one project),
+`legend` and `table` (the table twin).
+
 ## API
 
 | Method and path | What it does |
@@ -885,6 +898,7 @@ the console and a real terminal: [the console and checks](guides/console-and-che
 | `POST /api/projects/<pid>/console/terminal` · `PUT /api/projects/<pid>/console/settings` | `{person, persona}`: the operating system's terminal in the workspace, from the loopback address only (a public origin is a 403, a cockpit not started from the command line a 409) · `{personas? (IT), commands?, person, persona}` |
 | `GET /api/checks` · `GET /api/projects/<pid>/checks` | every project's checks, what fails and the catalogue · a project's checks with each last result, trend and last run; reads only |
 | `POST /api/projects/<pid>/checks/<check>/enable` · `/disable` · `/run` · `POST /api/checks/enable` | `{config?, every?, on_fail?, person, persona}`, recorded as `check_enabled` · `check_disabled` · Run now, answered with the result (`check_ran`) · one check on several `projects`, signed on each |
+| `GET /api/scorecard?area=&project=&persona=` | how projects stand now against what they should have, by one area's columns or one column per area (`kernel.scorecard.grid`); 400 for an unknown area; reads only |
 | `POST /api/links` | a new one-use sign-in link for another tab |
 | `GET /api/dashboard` | every widget's read model in one answer: `kpis` (each with provenance and denominator), `pipeline` (chips with profile), `queue`, `decisions` (queue kinds plus concepts and updates, and every open change as the Inbox lists it, with its class and `needs_decision`; with age), `gate_trend`, `gates`, `timelines` per project, `activity`, `coverage`, `catalogue`, `square`, `projects` (now, health, live and the last cell's outcome), `models`, `updates`, `autonomy`, `evidence_packs` (each attestation, read-only), `spend`, `try_it`, `feed_health`, `eval_trend`. Records nothing |
 | `GET /api/catalogue` | `kernel.dashboard.catalogue` with the states, profiles and deliverables; a proposed concept carries its work profile's `deliverable`, and a project its `releases` and `latest_release` |

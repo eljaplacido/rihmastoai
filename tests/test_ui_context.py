@@ -140,7 +140,7 @@ class ContextUiTest(unittest.TestCase):
         b = self.browser
         b.cmd("Page.navigate", {"url": f"{self.server.origin}/#/data"})
         b.wait("!!document.querySelector('[data-control=\"context_health\"] table') && "
-               "!!document.querySelector('section[aria-labelledby=data-ledgers-h] table')", "the Data and context page")
+               "!!document.querySelector('section[aria-labelledby=data-ledgers-h] .dv-ledgers .dv-row')", "the Data and context page")
         self.assertEqual(b.eval("document.querySelector('#view-title').textContent"), "Data and context")
         self.assertIn("intact", b.eval("document.querySelector('section[aria-labelledby=data-ledgers-h]').textContent"))
         self.readable(f"the Data and context page ({where})")

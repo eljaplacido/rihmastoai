@@ -40,6 +40,7 @@ import { vocabSettingsCard } from "./vocab.js";   // the team's words for Rihmas
 import { scopeSettingsCard } from "./applieswhere.js";   // what applies where (FR-TM3)
 import { structureSettingsCard } from "./structure.js";   // Rihmasto's structure for all projects (FR-STR1)
 import { unreadableNote } from "./heal.js";   // a project that cannot be read is named (FR-NVL3)
+import { fixesPanel } from "./fixes.js";   // Rihma suggests: every area's fixes, Apply to all (F2, FR-FIX1)
 
 const CHANNEL_ICON = { chat: "message-square", feed: "signal", form: "file-check", email: "send", monitoring: "activity",
   meeting: "users", embed: "code", manual: "edit" };
@@ -500,6 +501,7 @@ export async function renderProjectsPage(seq) {
     pageHead("Projects", plural(products.length, "project") + ", each from the first request to the live service.",
       { icon: "folder", actions: [moduleShows("controls", "new_project") ? button("New project", { icon: "plus", kind: "primary", "data-control": "new_project", onclick: () => newProjectModal() }) : null] }),
     unreadableNote(broken.unreadable),
+    products.length ? fixesPanel() : null,   // what to fix first, across projects (FR-FIX1)
     h("div", { class: "filters" }, filter, h("span", { class: "spacer" }),
       segmented("proj-view", [["cards", "Cards", "catalogue"], ["table", "Table", "table"]], mode, (v) => { setViewChoice("projects", v); nav.rerender(); }, { label: "View", iconOnly: true })),
     !products.length ? h("div", { class: "card intro" }, empty("folder", "No project yet. Rihma turns a business need into a running, monitored service.",

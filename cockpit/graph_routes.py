@@ -6,6 +6,10 @@
   the identity holds a persona on).
 - ``GET /api/graph/prefs?person=&scope=<pid or *>``: a person's saved graph views for a project (or for the page
   across projects) and the mode they open in; the defaults when nothing is saved.
+- ``GET /api/projects/<pid>/graph/node?id=<node>`` (FR-GRV2): one node in depth (kernel/graph_node.py): every
+  link it has, what it rests on and what rests on it, and its trail in the ledger. Access as for the graph.
+- ``POST /api/projects/<pid>/graph/groups`` (FR-GRV2): name a group of the graph's nodes (kernel/graph_groups.py),
+  signed, recorded as ``group_named`` in the project's ledger.
 - ``PUT /api/graph/prefs``: save them (``presets``: at most MAX_PRESETS named filter queries; ``mode``: graph,
   table or auto), or ``reset`` them to the defaults. Signed by a named person, kept in the cockpit's own folder
   (``_cockpit/graph_views/``) as a layout is, and never in any project's ledger: a view is a preference, not a record.
@@ -29,11 +33,13 @@ ROUTES = [
     ("GET", r"/api/graph/prefs", "get_graph_prefs"),
     ("PUT", r"/api/graph/prefs", "put_graph_prefs"),
     ("GET", r"/api/projects/" + PID + r"/graph", "get_project_graph"),
+    ("GET", r"/api/projects/" + PID + r"/graph/node", "get_project_graph_node"),
+    ("POST", r"/api/projects/" + PID + r"/graph/groups", "post_project_graph_groups"),
 ]
 # The Knowledge graph widget a person pins to Home (cockpit/server.py WIDGETS): a slice, read by itself.
 WIDGET = ("Knowledge graph", "graph",
           "A slice of a project's knowledge graph: what traces to what, and what has no test?")
-MODES = ("auto", "graph", "table")
+MODES = ("auto", "graph", "trace", "table")     # graph: the organic map (FR-GRV2); trace: the columns
 MAX_PRESETS, MAX_NAME, MAX_QUERY = 20, 60, 600
 ALL = "*"
 DEFAULT = {"mode": "auto", "presets": [], "default_preset": None}
@@ -129,6 +135,38 @@ class GraphRoutes:
         view = kview.factory_view(self.factory, every, visible=self._graph_visible(),
                                   hidden=graph_hide.hidden_kinds(eff))
         return 200, vocab_graph.relabel(view, eff, factory=self.factory, projects=shown)
+
+    def get_project_graph_node(self, pid: str, query: dict[str, Any], **_: Any) -> Reply:
+        from kernel import graph_node
+
+        project = self._graph_project(pid)
+        node = str(query.get("id") or "").strip()[:300]
+        if not node:
+            raise _error(400, "id names the node")
+        try:
+            return 200, graph_node.detail(project, node) | {"outcome": "answered"}
+        except KeyError as exc:      # said in words, as every read model says what it does not hold
+            return 200, {"project": pid, "outcome": "not_found", "why": str(exc.args[0] if exc.args else exc)}
+
+    def post_project_graph_groups(self, pid: str, body: dict[str, Any], **_: Any) -> Reply:
+        from kernel import graph_groups
+        from kernel.canon import DecisionRefused
+
+        try:
+            project = self.factory.project(pid)
+        except KeyError:
+            raise _error(404, f"no project {pid}") from None
+        person, persona = self._sign(_text(body, "person", 200), _text(body, "persona", 64), pid)   # a persona on it
+        try:
+            group = graph_groups.name(project, name=_text(body, "name", graph_groups.MAX_NAME),
+                                      members=body.get("members"),
+                                      description=_text(body, "description", graph_groups.MAX_TEXT),
+                                      person=person, persona=persona)
+        except DecisionRefused as exc:
+            raise _error(403, f"refused: {exc}") from None
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+        return 201, {"group": group}
 
     # -- saved views: per person, in the cockpit's own folder ------------------------------------------------
 

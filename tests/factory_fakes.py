@@ -125,8 +125,12 @@ def model() -> FakeModel:
 
 def no_local_routing():
     """A test never reads the machine's own routing overlay (kernel/routing.local.json: a private gateway, a
-    coding agent as a model): it would make a test pass or fail by whose checkout it runs in."""
-    return mock.patch.object(lanes, "ROUTING_LOCAL_FILE", Path(tempfile.gettempdir()) / "gf-no-routing-overlay.json")
+    coding agent as a model): it would make a test pass or fail by whose checkout it runs in. The stand-in path is
+    this process's own and starts absent, so a test that writes an overlay without isolated_routing cannot leak it
+    into the next test, or into another checkout's run on the same machine."""
+    path = Path(tempfile.gettempdir()) / f"gf-no-routing-overlay-{os.getpid()}.json"
+    path.unlink(missing_ok=True)
+    return mock.patch.object(lanes, "ROUTING_LOCAL_FILE", path)
 
 
 class FactoryTestCase(unittest.TestCase):

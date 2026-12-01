@@ -208,7 +208,7 @@ class ProposalTest(Built):
                    f"card: {self.esc['id']}", f"project: {self.p.pid}", "factory.gates.first_round_rate",
                    f"question: {answered} (implied by {self.change['id']})", "release 1", "C-9999", "made-up",
                    "project_settings", "models"]          # a control and a view of the cockpit's map are sources too
-        out = self.ask_model("Where does it stand?", {"answer": "x", "navigate": None, "propose": [],
+        out = self.ask_model("Tell me about it", {"answer": "x", "navigate": None, "propose": [],
                                                       "sources": sources})
         self.assertEqual(out["unbacked_sources"], ["C-9999", "made-up"])
 

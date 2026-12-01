@@ -10,7 +10,9 @@ Two questions are answered from the graph's read model without a model:
 - **"Explain R-2 in the knowledge graph"**: the node, its state, its links one step away and its issues,
   as the assistant audience may see them, with Take me there to the graph focused on it.
 
-Everything else is left to the rest of Ask Rihma (``routed`` returns None).
+The map's own questions (group it by area, which part is least covered, what is missing, formalize a cluster)
+are answered first by kernel/graph_chat.py (FR-GRV2). Everything else is left to the rest of Ask Rihma
+(``routed`` returns None).
 """
 
 from __future__ import annotations
@@ -143,8 +145,15 @@ def _issue_texts(model: dict[str, Any], n: dict[str, Any]) -> list[str]:
     return [texts[i] for i in n["issues"] if i in texts]
 
 
-def routed(factory: Any, project: Any, question: str) -> dict[str, Any] | None:
-    """Ask Rihma's hook (kernel/copilot.py): a graph question's answer, or None for every other question."""
+def routed(factory: Any, project: Any, question: str, persona: str = "developer") -> dict[str, Any] | None:
+    """Ask Rihma's hook (kernel/copilot.py): a graph question's answer, or None for every other question. The map's
+    clusters, coverage, gaps and Formalize are kernel/graph_chat.py's (FR-GRV2)."""
+    from kernel import graph_chat
+
+    named_one = projects_in(factory, question)
+    mapped = graph_chat.answer(factory, named_one[0] if len(named_one) == 1 else project, question, persona)
+    if mapped is not None:
+        return mapped
     said = _words(question)
     ids = NODE_ID.findall(question)
     named = projects_in(factory, question)

@@ -34,7 +34,8 @@
 .dv-item .tc-d { margin-top: 2px; }
 .dv-rec { margin: var(--s2) 0 0; padding: var(--s2); max-height: 320px; overflow: auto; font-size: var(--fs-xs);
   background: var(--sunken); border: 1px solid var(--border); border-radius: var(--r-sm); white-space: pre-wrap; word-break: break-word; }
-.dv-hooks { min-width: 0; }
+.dv-hooks, .dv-hooks-holder { min-width: 0; }   /* a grid item: long paths wrap instead of widening a phone's page */
+.dv-hooks p { overflow-wrap: anywhere; }
 .dv-file { margin: var(--s2) 0; min-width: 0; }
 .dv-file-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .dv-file-h code { overflow-wrap: anywhere; }

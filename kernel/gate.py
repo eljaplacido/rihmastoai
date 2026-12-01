@@ -31,7 +31,7 @@ from typing import Any
 
 from kernel import access_isolation as isolation
 from kernel import integration_standins as standins
-from kernel.gate_own import tests_or_own
+from kernel.gate_own import SUITE_MARK, own_nested, tests_or_own
 from kernel.lanes import protected_paths
 from kernel.model import ModelError, extract_json, run_gnomon_task
 from kernel.verdicts import combine_verdicts
@@ -127,9 +127,10 @@ def _python() -> str:
 
 
 def run_suite(repo_dir: Path, *, pattern: str | None = None, timeout: int = 600) -> dict:
-    """Run the unittest suite in ``repo_dir``; return the exit code, each test's outcome by name
-    (``tests``, the worst when two share a name) and every outcome the runner saw (``seen``)."""
-    env = dict(os.environ, DATA_DIR=tempfile.mkdtemp(prefix="gate-data-"))
+    """Run the unittest suite in ``repo_dir``: the exit, each test's outcome by name (``tests``, the worst of two)."""
+    if own_nested(repo_dir):   # Rihmasto's own suite asked for inside its own suite run: refused, not recursed
+        return {"exit": None, "nested": True, "tests": {}, "ran": 0, "seen": []}
+    env = dict(os.environ, DATA_DIR=tempfile.mkdtemp(prefix="gate-data-"), **{SUITE_MARK: "1"})
     env.pop("TRAFFIC_LOG", None)
     report = Path(env["DATA_DIR"] + "-outcomes.json")
     cmd = [_python(), "-c", _RUNNER, str(report), pattern or ""]
@@ -154,8 +155,7 @@ def run_suite(repo_dir: Path, *, pattern: str | None = None, timeout: int = 600)
 
 
 def _read_outcomes(path: Path) -> dict:
-    """The runner's outcome file. A run that never wrote one (it crashed, or a test ended the
-    process) saw nothing: no test ran as far as the kernel can tell."""
+    """The runner's outcome file; a run that never wrote one (it crashed, or a test ended it) saw nothing."""
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):

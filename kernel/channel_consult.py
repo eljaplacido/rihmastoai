@@ -192,6 +192,7 @@ def consult(project: Any, msg: dict[str, Any], m: re.Match[str]) -> tuple[str, d
     asked = ch.post(project, author=ch.rihma("assistant"), kind="question", thread=msg["thread"],
                     refs={"message": msg["id"]}, text=ask_text(project, msg, who, question))
     hook = f"rihmasto ide {project.pid} --section"
+    reach = _nudged(project, msg, who, question, asked["id"])   # a nudge too, delivered by a hook (FR-SWM1)
     if who["agent"]:
         did = (f"I put your question to {who['label']} in this channel ({asked['id']}). It sees it over MCP in "
                "`rihma_channel_read` (under asked_agents) the next time it reads the channel, and at its next "
@@ -203,10 +204,28 @@ def consult(project: Any, msg: dict[str, Any], m: re.Match[str]) -> tuple[str, d
                f"is connected to this project yet, so it waits here until one reads the channel: Connect a coding "
                f"agent shows how (`rihmasto ide {project.pid}` prints the setup).")
         acts = [connect_action(project)]
+    if reach is not None:     # where and when it arrives, said, and followed on the Swarm
+        did += (f" It is also {reach['nudge']}, followed on the Swarm from sent to delivered to answered: "
+                f"{reach['word'].lower()}. {reach['said']}")
     said = channel_guard.fit(f"{did} Meanwhile, from the records: {said_now(project, question)}")
     trace = {"basis": "rule", "rests_on": f"the channel: a question put to {who['name']} ({asked['id']})",
              "sources": [asked["id"], msg["id"]]}
     return said, trace, actions(project, question, acts)
+
+
+def _nudged(project: Any, msg: dict[str, Any], who: dict[str, Any], question: str, asked: str) -> dict | None:
+    """The person's question kept as a nudge (kernel/nudge.py), and where and when it arrives; None when it is not
+    a person's, or the swarm cannot say (the question stays in the channel as before)."""
+    from kernel import nudge, swarm
+
+    try:
+        made = nudge.from_channel(project, msg, to=who["name"] if who["name"] in nudge.TARGETS else
+                                  str((who["agent"] or {}).get("harness") or nudge.ANY), question=question, asked=asked)
+        if made is None:
+            return None
+        return swarm.reach_for(project, made["to"]) | {"nudge": made["id"]}
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def ask_text(project: Any, msg: dict[str, Any], who: dict[str, Any], question: str) -> str:

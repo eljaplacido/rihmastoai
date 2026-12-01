@@ -20,21 +20,27 @@ from kernel import agentops_chat as agentops_q
 from kernel import (
     alignment_triage_chat,
     health_chat,
+    feedback_loop_chat,
     hitl_chat,
+    ide_chat,
     models_chat,
     neverlost_chat,
     observe_chat,
     start_here_chat,
+    swarm_chat,
 )
 from kernel import asks_chat as asks_q
 from kernel import assess_headline as assess_q
 from kernel import channel_consult_chat as consult_q
+from kernel import data_chat as data_q
 from kernel import devask as dev_q
 from kernel import epic_chat as epic_q
+from kernel import graph_chat as graph_map_q
 from kernel import handoff_chat as handoff_q
 from kernel import itdata_chat as itdata_q
 from kernel import itops_chat as itops_q
 from kernel import native_chat as native_q
+from kernel import status_chat as status_q
 from kernel import structure_chat as structure_q
 from kernel import teams_chat as teams_q
 from kernel import wip_chat as wip_q
@@ -77,6 +83,9 @@ def by_area(factory: Any, project: Any, question: str, view: str | None, persona
             or observe_chat.answer(factory, question, project, persona, person)   # observer links (FR-SHR1)
             or neverlost_chat.answer(factory, project, question, view, persona)   # why, triage, who (FR-NVL1)
             or start_here_chat.answer(factory, project, question, persona, person)   # start here, a task (FR-LND1)
+            or feedback_loop_chat.answer(factory, question, project, persona)   # your feedback, tracked (FBL1)
+            or ide_chat.answer(factory, question, project, persona)   # connect Claude Code or Cursor (FR-IDE2)
+            or swarm_chat.answer(factory, question, project, persona)   # the agent swarm, nudges (FR-SWM1)
             or handoff_q.answer(project, question)   # "hand off ...": the hand-off dialog, their place (FR-BRG1)
             or dev_q.answer(factory, project, question, person=person, persona=persona)   # development (FR-DEV1)
             or epic_q.answer(factory, project, question, persona)   # epics and what they hold (FR-S2)
@@ -94,6 +103,8 @@ def agentops_first(factory: Any, question: str, project: Any, persona: str,
 def _own(factory: Any, question: str, project: Any, persona: str, view: str | None,
          holding: tuple[str, ...] | None) -> dict | None:
     answerers = (
+        lambda: graph_map_q.first(factory, question, project, persona),   # the map: clusters, coverage, gaps (GRV2)
+        lambda: status_q.answer(factory, question, project, persona),   # scan, status, board, presets (FR-STA1)
         lambda: gnomon_posture_q.answer(factory, question, project, persona),   # Gnomon posture (FR-GNP1)
         lambda: assess_q.answer(factory, question, project, persona, view=view),   # the assessment (FR-ASP1)
         lambda: sync_plan(factory, question, project),   # how to sync a named agent and what to monitor (FR-LND2)
@@ -101,6 +112,7 @@ def _own(factory: Any, question: str, project: Any, persona: str, view: str | No
         lambda: consult_q.answer(factory, project, question, persona),   # ask a coding agent, sync (FR-CHN2)
         lambda: agentops_first(factory, question, project, persona, holding),   # the optimise audit (FR-AOP3)
         lambda: itdata_q.answer(factory, question, project, persona),   # integrations and data (FR-ITD1)
+        lambda: data_q.answer(factory, question, project, persona),   # data sources, trails, disk (FR-DAT1)
         lambda: itops_q.answer(factory, question, project, persona),   # what IT checks (FR-ITO1)
         lambda: native_q.answer(factory, question, project, persona),   # its own sources (FR-SRC1)
         lambda: wip_q.answer(factory, question, project, persona),   # its work in progress (FR-WIP1)

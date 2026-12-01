@@ -42,8 +42,8 @@ def _assistant(factory: Any, project: Any, target: str | None, *, persona: str |
     parts = cp.split(prompt, [
         (None, "The rules", "kernel/assistant.py _catalogue", "static", "instructions"),
         ("The cockpit's views (", "The cockpit's views", "cockpit/ui_map.json views", "static", "catalogue"),
-        ("Its controls", "The cockpit's controls, by id and label", "cockpit/ui_map.json controls", "static",
-         "catalogue"),
+        ("Its controls", "The cockpit's controls, by id under their view", "cockpit/ui_map.json controls, "
+         "kernel/assistant_catalogue.py", "static", "catalogue"),
         ("Actions you may propose", "Actions and the answer's shape", "kernel/assistant_rules.py ACTIONS", "static",
          "instructions"),
         ("\nThe person may ask you to reshape", "The widget library", "kernel/assistant.py _ui_rules", "static",
@@ -55,8 +55,9 @@ def _assistant(factory: Any, project: Any, target: str | None, *, persona: str |
         ("Snapshot (JSON):", "The snapshot", "kernel/assistant_snapshot.py snapshot, fit_snapshot", "call",
          "records")])
     sent = json.loads(prompt.split("Snapshot (JSON):\n", 1)[1])
-    compressed = [{"what": "the cockpit's controls", "how": "named by id and label; where each is and what it does "
-                                                            "is given for the entries that match the question",
+    compressed = [{"what": "the cockpit's controls", "how": "named by id under their view or page, a label only "
+                                                            "where the id does not say it; where each is and what "
+                                                            "it does is given for the entries that match the question",
                    "why": "the full map is about 30,000 characters, said again in every question (FR-CTX1)"},
                   {"what": "the cockpit's views", "how": f"each purpose cut at a word to about "
                                                          f"{assistant_rules.CATALOGUE_PURPOSE} characters; a view "

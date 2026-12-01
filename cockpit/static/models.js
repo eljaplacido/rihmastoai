@@ -125,6 +125,62 @@ function openSet(r) {
   openModal("The " + r.label.toLowerCase() + "'s model", form, { icon: "cpu", wide: true });
 }
 
+/* One-click presets (FR-STA1, FB-0021; kernel/models_presets.py): pick OpenCode Go or Zen, OpenRouter, Ollama,
+   llama.cpp, LM Studio or a GPU machine on your network; Find models lists what its endpoint offers; Use for all roles points every role
+   at it in one signed step (the verifier on another model family than the builder), then Test every role. */
+const ONE_CLICK = ["opencode_go", "opencode_zen", "openrouter", "ollama", "llama_cpp", "lm_studio", "gpu_machine"];
+
+function presetPanel(data, p, out) {
+  const found = h("div", { class: "mdl-found", "aria-live": "polite" });
+  const main = h("select", { "aria-label": "The builder's and the analyst's model", "data-key": "mdl-main" }, h("option", { value: "" }, p.model || "the preset's model"));
+  const other = h("select", { "aria-label": "The verifier's model (another family)", "data-key": "mdl-other" }, h("option", { value: "" }, p.other || "another family, chosen for you"));
+  const find = button("Find models", { icon: "search", kind: "small", "data-control": "models_list", key: "mdl-find:" + p.id, onclick: async () => {
+    fill(found, icon("clock"), " Asking " + p.label + " for its models…");
+    try {
+      const got = await api("GET", "/api/models/list?preset=" + enc(p.id));
+      if (!got.ok) { fill(found, chip("warning", "alert", "Could not list them"), " " + got.error); return; }
+      const opts = (sel, keep) => fill(sel, h("option", { value: "" }, keep), got.models.map((m) => h("option", { value: m }, m)));
+      opts(main, p.model || "the preset's model");
+      opts(other, p.other || "another family, chosen for you");
+      fill(found, chip("good", "check-circle", got.count + " model(s) at " + got.host));
+    } catch (e) { fill(found, chip("critical", "x-circle", "Failed"), " " + e.message); }
+  } });
+  const use = button("Use for all roles", { icon: "check", kind: "primary small", "data-control": "models_preset_all", key: "mdl-use:" + p.id, onclick: () => {
+    if (!needPerson()) return;
+    act(use.parentNode, async () => {
+      const models = {};
+      if (main.value) { models.builder = main.value; models.analyst = main.value; models.assistant = main.value; }
+      if (other.value) { models.verifier = other.value; models.holdout_author = other.value; }
+      const res = (await api("PUT", "/api/models/presets/use", Object.assign({ preset: p.id, roles: "all" }, Object.keys(models).length ? { models } : {}, signed()))).preset;
+      say(res.said, res.kept && res.kept.length ? "warning" : "good");
+      HOME.at = 0;
+      await renderModels(S.seq);
+      const first = document.querySelector('[data-key="mdl-test-all"]');
+      if (first) first.focus();
+    });
+  } });
+  fill(out, h("div", { class: "mdl-preset-panel", "data-key": "mdl-panel:" + p.id },
+    h("p", { class: "small" }, h("b", null, p.label), " · ", h("span", { class: "mono" }, p.base_url),
+      p.key_env ? " · key in " + p.key_env : " · no key needed", p.private ? " · on your own network" : ""),
+    h("div", { class: "row2" }, h("div", { class: "field" }, h("label", null, "Builder, analyst and assistant"), main),
+      h("div", { class: "field" }, h("label", null, "Verifier and hidden-test writer"), other)),
+    h("div", { class: "btns" }, find, use), found));
+}
+
+function presetsCard(data) {
+  const out = h("div", { class: "mdl-preset-out" });
+  const shown = ONE_CLICK.map((id) => (data.presets || []).find((p) => p.id === id)).filter(Boolean);
+  const pickBtns = shown.map((p) => button(p.label.replace(/ \(.*\)$/, ""), { kind: "small", key: "mdl-pick:" + p.id,
+    onclick: (e) => { document.querySelectorAll(".mdl-presets .btn").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget))); presetPanel(data, p, out); } }));
+  pickBtns.forEach((b) => b.setAttribute("aria-pressed", "false"));
+  const testAll = button("Test every role", { icon: "play", kind: "small", "data-control": "models_test", key: "mdl-test-all", onclick: () => {
+    document.querySelectorAll('[data-key^="mdl-test:"]').forEach((b) => b.click());
+  } });
+  return card({ title: "One-click presets", icon: "sparkles", id: "mdl-presets-card",
+    info: "Point every role at a provider in one step. Find models lists the endpoint's own models; the verifier always stays on another model family than the builder." },
+  h("div", { class: "chips mdl-presets", role: "group", "aria-label": "Presets" }, pickBtns), out, h("div", { class: "btns" }, testAll));
+}
+
 export async function renderModels(seq) {
   const main = $("#main");
   const done = skeleton(main, "the models");
@@ -142,6 +198,7 @@ export async function renderModels(seq) {
       (data.overlay.present ? "" : " (not written yet)") + pick(", on top of the settings Rihmasto ships with. Stored keys are kept in ",
         ", merged over the shipped routing. Stored keys are kept in "), h("span", { class: "mono" }, data.secrets_file),
       pick(", apart from the code.", ", outside the repository."))),
+    presetsCard(data),                               // one click per provider, every role (FR-STA1)
     card({ title: "Roles", icon: "cpu", id: "mdl-roles", info: "The verifier must be another model family than the builder and its fallback; a change that breaks this is refused." },
       h("ul", { class: "emb-list mdl-list" }, data.roles.map(roleRow))),
     card({ title: "Use the coding agent you already have", icon: "terminal", id: "mdl-harness",

@@ -30,13 +30,14 @@ export const PAGE_ROUTES = {
   "triage": "#/p/{pid}/triage", "who": "#/p/{pid}/who",
   "decide": "#/decide",
   "agentops_all": "#/agentops", "agentops": "#/p/{pid}/agentops",
-  "board": "#/p/{pid}/board", "trace": "#/p/{pid}/trace", "map": "#/p/{pid}/map",
+  "board": "#/p/{pid}/board", "trace": "#/p/{pid}/trace", "map": "#/p/{pid}/map", "swarm": "#/p/{pid}/swarm",
   "enforcement": "#/p/{pid}/enforcement",
   "vocabulary": "#/p/{pid}/vocabulary",
   "loop": "#/p/{pid}/loop",
   "itops": "#/p/{pid}/itops",
   "gnomon_posture": "#/p/{pid}/gnomon_posture",
-  "share": "#/share"
+  "share": "#/share",
+  "feedback": "#/feedback"
 };
 export const TOP_PAGES = Object.keys(PAGE_ROUTES).filter((k) => !PAGE_ROUTES[k].includes("{pid}"));
 export const PROJECT_VIEWS = Object.keys(PAGE_ROUTES).filter((k) => PAGE_ROUTES[k].includes("{pid}"));
@@ -66,6 +67,7 @@ export const PAGES = {
   decide: { label: "Decide what matters", icon: "list" },   // what blocks work across projects (triage.js, FR-NVL2)
   agentops_all: { label: "Agent operations", icon: "gauge" },   // the AI architect's view (agentops.js, FR-AOP1)
   share: { label: "Share", icon: "eye" },   // observer links: a read-only view of your work (share.js, FR-SHR1)
+  feedback: { label: "Your feedback", icon: "check-circle" },   // what you reported, until it is fixed (FR-FBL1)
 };
 export const VIEWS = {
   overview: { label: "Overview", icon: "home" },
@@ -102,6 +104,7 @@ export const VIEWS = {
   enforcement: { label: "Enforcement", icon: "shield" },   // how strict each stage is (enforcement.js, FR-ENF1)
   vocabulary: { label: "Vocabulary", icon: "book" },   // Rihmasto's own words by team and project (vocab.js, FR-TM2)
   map: { label: "Live map", icon: "graph" },           // organic three-layer mycelium map (mycelium.js)
+  swarm: { label: "Swarm", icon: "bot" },              // every agent as a lane, nudge any (swarm.js, FR-SWM1)
 };
 export const FACTORY_VIEWS = ["overview", "inbox", "ledger"];
 export const STAGE_ICON = { 1: "briefcase", 2: "lightbulb", 3: "code", 4: "file-check", 5: "hammer", 6: "users", 7: "server" };

@@ -2,7 +2,7 @@
 
     rihmasto machines list
     rihmasto machines add NAME --reach ssh|https|hand [--address A] [--os windows|linux|macos] [--agent NAME ...]
-                          [--note N] --person ... --persona developer|it
+                          [--note N] [--alias NAME ...] [--label LABEL ...] --person ... --persona developer|it
     rihmasto machines remove NAME --person ... --persona developer|it
     rihmasto reach TARGET                       test a machine, a project's working copy, an https:// address or
                                                 github: the verdict, the fix, and a drafted ask (records nothing)
@@ -53,6 +53,10 @@ def add_parsers(sub: Any) -> None:
     add.add_argument("--os", choices=machines.SYSTEMS, default=None)
     add.add_argument("--agent", action="append", default=None, help="an agent that runs there (repeat)")
     add.add_argument("--note", default=None)
+    add.add_argument("--alias", action="append", default=None,
+                     help="another name it goes by, such as the ssh host in a repository's address (repeat)")
+    add.add_argument("--label", action="append", default=None,
+                     help="a label only its self-hosted CI runner has, such as build-box (repeat)")
     _signed(add)
     rm = m.add_parser("remove", help="remove a machine")
     rm.add_argument("name")
@@ -85,7 +89,8 @@ def add_parsers(sub: Any) -> None:
 
 
 def _machine_fields(a: Args) -> dict[str, Any]:
-    fields = {"name": a.name, "reach": a.reach, "address": a.address, "os": a.os, "agents": a.agent, "note": a.note}
+    fields = {"name": a.name, "reach": a.reach, "address": a.address, "os": a.os, "agents": a.agent, "note": a.note,
+              "aliases": a.alias, "labels": a.label}
     return {k: v for k, v in fields.items() if v is not None}
 
 

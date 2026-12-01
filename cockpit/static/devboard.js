@@ -11,6 +11,7 @@ const ud = (text) => datum(plurals(text));    // a record's own words, its "(s)"
 import { openAssistant, send as askRihma, takeThere } from "./assistant.js";
 import { briefingLine } from "./assessment_precise.js";     // an adopted project's assessment, on the landing (FR-ASP2)
 import { epicsCard } from "./epics.js";
+import { organicSection } from "./organicboard.js";   // the project's own work, organically (FR-STA1)
 
 export const LANE_WORDS = {
   planned: ["Planned", "Planned"], in_progress: ["Being built", "In progress"], review: ["Being checked", "In review"],
@@ -233,7 +234,9 @@ async function draw(box, pid) {
   redraw();
   const commits = b.commits.measured ? null : h("p", { class: "note small" }, icon("info"), " ",
     pick("Changes to the code are not shown: ", "Commits not measured: "), ud(b.commits.why + "; " + b.commits.how + "."));
-  fill(box, head(), briefingCard(pid, brief, again), epicsCard(pid, tree, again),   // epics above the lanes (FR-S2)
+  fill(box, head(), organicSection(pid, again),   // the project's own work first; Rihmasto's own lanes below (FR-STA1)
+    h("h3", { class: "dv-own-h" }, pick("Rihmasto's own tasks and checks", "Rihmasto's lane: contract tasks, decisions, sessions")),
+    briefingCard(pid, brief, again), epicsCard(pid, tree, again),   // epics above the lanes (FR-S2)
     b.no_tasks ? noTasks(b) : null,
     b.cards.length ? [bar, commits, holder] : null);
   box.removeAttribute("aria-busy");

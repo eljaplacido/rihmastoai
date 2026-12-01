@@ -80,6 +80,29 @@ def _not_installed(runner: str | None) -> str | None:
                                         "> Models says how)")
 
 
+AGAIN_MIN = 10   # the same brief to the same agent the same way within this many minutes is refused (FR-SWM1)
+
+
+def _not_again(project: Any, to: str, via: str, sha: str) -> None:
+    """Refuse a hand-off that repeats one given minutes ago, naming it: repeated clicks made three identical hand-offs
+    that read as three pieces of work."""
+    import datetime as dt
+
+    now = dt.datetime.fromisoformat(project.factory.clock.stamp().replace("Z", "+00:00"))
+    for rec in reversed(project.ledger().of_kind("agent_handoff")):
+        ev = rec.get("event") or {}
+        pl = ev.get("payload") or {}
+        try:
+            at = dt.datetime.fromisoformat(str(ev.get("at")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if (now - at).total_seconds() > AGAIN_MIN * 60:
+            return
+        if (pl.get("to"), pl.get("via"), pl.get("sha256")) == (to, via, sha):
+            raise _error(409, f"Already handed: {pl.get('message')} at {str(ev.get('at'))[11:16]}, the same brief to "
+                              "the same agent. The Swarm shows whether it was picked up; send it live from there.")
+
+
 class BridgeRoutes:
     """Mixed into the cockpit's Api: it has ``server``, ``factory``, ``_who``, ``_project`` and ``post_answer``."""
 
@@ -166,6 +189,7 @@ class BridgeRoutes:
             b = bridge.brief(project, change=_text(body, "change", limit=16) or None)
         except (KeyError, ValueError) as exc:
             raise _error(400, str(exc.args[0] if exc.args else exc)) from None
+        _not_again(project, to, via, bridge.digest(bridge.render(b)))   # one hand-off, not three (FR-SWM1)
         card, runner = None, None
         if via == "run":
             runner = _runner(self.factory, pid)

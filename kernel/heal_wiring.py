@@ -103,7 +103,9 @@ def _swept(factory: Any, project: Any, record: dict[str, Any]) -> str:
     where, message = _message(ev["kind"], payload)
     doc = inc.open_incident(factory, kind=SWEPT[ev["kind"]][0], where=where, message=message,
                             project=None if project.pid.startswith("_") else project.pid, by="the ledger sweep",
-                            context={"records": [{"seq": record["seq"], "kind": ev["kind"], "at": ev.get("at")}],
+                            cause=payload.get("cause") if isinstance(payload.get("cause"), str) else None,
+                            context={"records": [{"seq": record["seq"], "kind": ev["kind"], "at": ev.get("at"),
+                                                  **({"run": payload["run"]} if payload.get("run") else {})}],
                                      "persona": payload.get("persona"),
                                      **{k: payload.get(k) for k in DETAIL.get(ev["kind"], ())}})
     return str(doc["id"])

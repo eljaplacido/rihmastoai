@@ -94,6 +94,8 @@ from cockpit.agentobs_routes import ROUTES as AGENTOBS_ROUTES
 from cockpit.agentobs_routes import AgentObsRoutes
 from cockpit.gnomon_posture_routes import ROUTES as GNOMON_POSTURE_ROUTES   # each project's Gnomon posture (FR-GNP1)
 from cockpit.gnomon_posture_routes import GnomonPostureRoutes
+from cockpit.scorecard_routes import ROUTES as SCORECARD_ROUTES   # now vs should, by area (FR-SCO1)
+from cockpit.scorecard_routes import ScorecardRoutes
 from cockpit.align_routes import ROUTES as ALIGN_ROUTES
 from cockpit.align_routes import AlignRoutes
 from cockpit.align_triage_routes import ROUTES as ALIGN_TRIAGE_ROUTES   # origin, impact, triage (FR-ORG1)
@@ -200,6 +202,13 @@ from cockpit.observe_routes import ObserveRoutes
 from cockpit.evolution_routes import ROUTES as EVOLUTION_ROUTES   # lenses, agent drift, sync, research, telegram
 from cockpit.evolution_routes import UNLOCKED as EVOLUTION_UNLOCKED
 from cockpit.evolution_routes import EvolutionRoutes
+from cockpit.fixes_routes import ROUTES as FIXES_ROUTES   # fixes and batch apply (F2, FR-FIX1)
+from cockpit.fixes_routes import FixesRoutes
+from cockpit.swarm_routes import ROUTES as SWARM_ROUTES   # the agent swarm, nudges (FR-SWM1)
+from cockpit.swarm_routes import SwarmRoutes
+from cockpit.status_routes import ROUTES as STATUS_ROUTES   # project status, organic board, presets (FR-STA1)
+from cockpit.status_routes import UNLOCKED as STATUS_UNLOCKED
+from cockpit.status_routes import StatusRoutes
 from kernel import observe_page as kobserve_page   # the guest's page at /o/ (FR-SHR1)
 from kernel import telegram_bot as ktelegram_bot   # opt-in 2-way Telegram webhook at /t/webhook/<pid>
 from kernel import access as kaccess
@@ -520,6 +529,7 @@ ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in ROAD_ROUTES]    
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in VIEW_LAYOUT_ROUTES]    # view layouts per person
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in AGENTOBS_ROUTES]       # Agent sessions (FR-OBS1)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in GNOMON_POSTURE_ROUTES]  # Gnomon posture (FR-GNP1)
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in SCORECARD_ROUTES]   # the scorecard (FR-SCO1)
 # Writes that record nothing (the assistant only proposes; a profile proposal is a rule over text).
 # They run outside the write lock, so a slow model call never holds up a decision. An assessment
 # reads a whole repository and keeps its records under their own file locks (kernel/assess.py): it
@@ -527,6 +537,7 @@ ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in GNOMON_POSTURE_R
 UNLOCKED = {"post_assistant", "post_profile_propose", "post_source_preview", "post_posture_preview", "post_assessment",
             *CHAT_UNLOCKED, *AUTOMATION_UNLOCKED, *SOURCE_UNLOCKED}
 UNLOCKED |= WALK_UNLOCKED                                 # a walkthrough's own steps; its confirm is locked
+UNLOCKED |= STATUS_UNLOCKED                               # a scan reads many folders (FR-STA1)
 
 # The console, "Open a terminal here", checks and Health (cockpit/console_routes.py, cockpit/health_routes.py)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in CONSOLE_ROUTES + HEALTH_ROUTES]
@@ -571,6 +582,9 @@ ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in LANDING_ROUTES] 
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in TEAM_ROUTES]     # teams, vocabulary, scope (FR-TM1)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in ASK_ROUTES]      # machines, asks, reach (FR-XAG1)
 UNLOCKED |= ASK_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in FIXES_ROUTES]    # fixes, batch apply (F2)
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in SWARM_ROUTES]    # the agent swarm (FR-SWM1)
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in STATUS_ROUTES]   # project status (FR-STA1)
 
 
 class FileResponse:
@@ -1472,7 +1486,8 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
           AgentObsRoutes, GnomonPostureRoutes, kpeople.PeopleRoutes, EvalRoutes, HealRoutes,
           AboutRoutes, NeverLostRoutes, AgentOpsRoutes, DevRoutes, EnforcementRoutes, HitlRoutes,
           ItOpsRoutes, AlignTriageRoutes, StructureRoutes, ObserveRoutes, AssessPreciseRoutes, LandingRoutes,
-          TeamRoutes, AskRoutes, EvolutionRoutes):
+          TeamRoutes, AskRoutes, EvolutionRoutes, ScorecardRoutes, FixesRoutes,
+          SwarmRoutes, StatusRoutes):
     def __init__(self, server: CockpitServer, access: kaccess.Access | None = None,
                  identity: Identity | None = None):
         self.server = server

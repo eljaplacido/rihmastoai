@@ -27,9 +27,10 @@ from mcp.server import PROTOCOL_VERSIONS, TOOLS, RihmaMCP, main, tool_list  # no
 IDEA = "Our team keeps losing track of who borrowed the drills and laptops."
 # The agent bridge's tools (mcp/bridge_tools.py, FR-BRG1, FR-CHN1): reads, and writes that are proposals or posts.
 BRIDGE_WRITES = ("rihma_progress", "rihma_propose_answer", "rihma_request_gate", "rihma_channel_post",
-                 "rihma_ask_rihma", "rihma_request_action")
+                 "rihma_ask_rihma", "rihma_request_action", "rihma_feedback_fixed")
 BRIDGE_TOOLS = {"rihma_next", "rihma_plan", "rihma_questions", "rihma_handoff", "rihma_feedback", "rihma_insights",
-                "rihma_alignment", "rihma_health", "rihma_channel_read", "rihma_action_status", *BRIDGE_WRITES}
+                "rihma_alignment", "rihma_health", "rihma_channel_read", "rihma_action_status", "rihma_feedback_open",
+                *BRIDGE_WRITES}
 PERSON = "Tessa"
 # Words a tool that takes a decision would carry. None may appear in the server's tool list.
 DECIDING = ("decide", "answer", "approve", "accept", "reject", "pause", "resume", "deploy", "assume", "settle",

@@ -332,8 +332,16 @@ def check_source(source) -> tuple[str, str]:
     path = Path(text).expanduser().resolve()
     if not path.is_dir():
         raise AdoptionRefused(f"{path} is not a directory")
-    proc = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=path, capture_output=True, text=True)
-    return ("path" if proc.returncode == 0 else "folder"), str(path)
+    return _local_kind(path), str(path)
+
+
+def _local_kind(path: Path) -> str:
+    """'path' for a folder a git commit holds, else 'folder': not a repository, or inside one that ignores it (a
+    build run), where no commit holds its files."""
+    if subprocess.run(["git", "rev-parse", "--git-dir"], cwd=path, capture_output=True).returncode != 0:
+        return "folder"
+    ignored = subprocess.run(["git", "check-ignore", "-q", "."], cwd=path, capture_output=True).returncode == 0
+    return "folder" if ignored else "path"
 
 
 def _default_branch(bare: Path, location: str) -> str:

@@ -79,14 +79,14 @@ __all__ = ["ACTIONS", "CONTROL_PAGES", "FONT_SCALE", "LAYOUT_BUDGET", "LAYOUT_OP
 
 def _score(q: set, it: dict) -> float:
     """A full match of the label or a synonym counts most, then how much of the question they cover;
-    the purpose only breaks ties."""
+    the purpose, then the longer full match ("connect to teams" over a bare "Connect"), only break ties."""
     label, syns = words(it["label"]), [words(s) for s in it.get("synonyms", [])]
     named = label.union(*syns)
     text = words(it.get("purpose") or it.get("does") or "") - named
     if not q & (named | text):
         return 0.0
-    best = max([(4.0 if q >= label else 2.0 * len(q & label) / len(label)) if label else 0.0]
-               + [3.0 if q >= s else 1.5 * len(q & s) / len(s) for s in syns if s])
+    best = max([(4.0 + len(label) / 1e3 if q >= label else 2.0 * len(q & label) / len(label)) if label else 0.0]
+               + [3.0 + len(s) / 1e3 if q >= s else 1.5 * len(q & s) / len(s) for s in syns if s])
     return best + 2.0 * len(q & named) / len(q) + 0.25 * len(q & text)
 
 
@@ -107,7 +107,7 @@ def _catalogue(hidden: Collection[str] = ()) -> str:
     controls and actions, and the answer's shape. It never changes between calls for one set of modules,
     so an endpoint that caches prompt prefixes reads it once (FR-Z1-AC-4); what a module that is not
     enabled shows is left out (``hidden``, FR-MOD2)."""
-    views, controls, actions = catalogue_lists(hidden)     # long purposes cut, controls by label (FR-CTX1)
+    views, controls, actions = catalogue_lists(hidden)     # long purposes cut, controls by view (FR-CTX1)
     return f"""You are Rihma's cockpit assistant. You help a person use the cockpit and understand their projects.
 
 Rules:
@@ -137,7 +137,7 @@ The cockpit's views (a long purpose is cut short here, and given whole for the o
 "(p)" marks a project's view, at #/p/<project id>/<its id>):
 {views}
 
-Its controls (where each is and what it does is given for the ones that match the question):
+Its controls, by id under their view or page (a label where the id does not say it):
 {controls}
 
 Actions you may propose, with their args:
@@ -447,7 +447,7 @@ def ask(factory: Any, question: str, *, persona: str, project_id: str | None = N
         raise ValueError("the question is empty")
     from kernel.modules import hidden_ids
 
-    project, about = status_q.resolve(factory, question, project_id)   # a pasted link names the project
+    project, about = status_q.resolve(factory, question, project_id, persona)   # a pasted link names the project
     about = about or chain_q.first(factory, question, project, persona, view, holding)   # kernel/assistant_chain.py
     hidden = hidden_ids(project if project is not None else factory)   # the map of what is enabled there
     about = about or chain_q.by_area(factory, project, question, view, persona, person)

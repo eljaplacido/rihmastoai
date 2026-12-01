@@ -39,8 +39,9 @@ function tickLabel(v) {
   return Number.isInteger(v) ? v.toLocaleString("en-US") : String(Math.round(v * 10) / 10);
 }
 
-/* Stacked columns on one axis. series: [{key, label, color, icon}]; rows: [{label, values: {key: n}}].
-   Segments stack with a 2px gap; the top segment carries the 4px rounded data end. */
+/* Stacked columns on one axis. series: [{key, label, color, icon, hatch}]; rows: [{label, values: {key: n}}].
+   Segments stack with a 2px gap; the top segment carries the 4px rounded data end. A series with hatch (not
+   measured) is drawn hatched, never in a colour that reads as a measured count. */
 export function columns(opts) {
   const o = opts || {};
   const series = o.series || [];
@@ -62,8 +63,8 @@ export function columns(opts) {
       const col = h("div", { class: "col mark", tabindex: "0", role: "img",
         "aria-label": r.label + ": " + series.map((s) => (r.values[s.key] || 0) + " " + s.label).join(", ") },
       h("div", { class: "stack", style: { height: (total / max * 100) + "%" } }, segs.map((s) =>
-        h("span", { class: "cseg", style: { background: s.color, flexGrow: String(r.values[s.key]) } }))));
-      attachTip(col, () => tipBox(r.tipTitle || r.label, series.map((s) => ({ color: s.color, icon: s.icon,
+        h("span", { class: "cseg" + (s.hatch ? " hatch" : ""), style: { background: s.hatch ? null : s.color, flexGrow: String(r.values[s.key]) } }))));
+      attachTip(col, () => tipBox(r.tipTitle || r.label, series.map((s) => ({ color: s.hatch ? null : s.color, icon: s.icon,
         value: num(r.values[s.key] || 0), label: s.label })), r.tipFoot));
       return col;
     })));
@@ -233,3 +234,55 @@ export function meter(value, of, opts) {
 
 // Re-focus helper for charts that rebuild: nothing animates, so a re-render is instant.
 export function marks(root) { return $$(".mark", root); }
+
+// -- the kit's shared pieces (F5): one status vocabulary, one set of SVG patterns, small multiples ----------------
+
+/* The status meanings every chart, grid and drawer uses (status.css holds the same as classes st-<tone>):
+   critical a real failure, serious stuck or late, warning needs a look, good passed, neutral nothing to judge,
+   nm not measured (hatched, never drawn as zero), suggested a step not taken yet (dashed), gap a missing piece
+   (dashed), info a plain fact. */
+export const TONES = ["critical", "serious", "warning", "good", "neutral", "nm", "suggested", "gap", "info"];
+export const TONE_WORD = { critical: "failing", serious: "stuck or late", warning: "needs a look", good: "fine",
+  neutral: "", nm: "not measured", suggested: "suggested", gap: "missing", info: "" };
+// The worse of two tones, for a mark or a node that stands for several.
+const WORST = ["critical", "serious", "warning", "nm", "gap", "suggested", "good", "info", "neutral"];
+export function worseTone(a, b) {
+  const rank = (t) => { const i = WORST.indexOf(t || "neutral"); return i < 0 ? WORST.length : i; };
+  return rank(a) <= rank(b) ? (a || "neutral") : (b || "neutral");
+}
+// A legend entry for a tone: its colour, or the hatch when it is not measured.
+export function toneKey(tone, label, iconName) {
+  return { label, icon: iconName, hatch: tone === "nm",
+    color: STATUS_MARK[tone] || (tone === "info" ? "var(--accent)" : STATUS_MARK.neutral) };
+}
+
+/* The SVG patterns and markers, defined once for the whole page (an SVG chart fills with url(#vk-hatch) and ends
+   its arrows with url(#vk-arrow)). Kept out of sight but not display:none, which would drop the patterns. */
+export function vizDefs() {
+  if (document.getElementById("vk-defs")) return;
+  document.body.append(svg("svg", { id: "vk-defs", class: "vk-defs", "aria-hidden": "true", focusable: "false" },
+    svg("defs", null,
+      svg("pattern", { id: "vk-hatch", width: "6", height: "6", patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" },
+        svg("rect", { class: "vk-hatch-bg", width: "6", height: "6" }), svg("line", { class: "vk-hatch-l", x1: "0", y1: "0", x2: "0", y2: "6" })),
+      svg("marker", { id: "vk-arrow", viewBox: "0 0 8 8", refX: "7", refY: "4", markerWidth: "8", markerHeight: "8", markerUnits: "userSpaceOnUse",
+        orient: "auto-start-reverse" }, svg("path", { class: "vk-arrow-p", d: "M0 0 L8 4 L0 8 z" })))));
+}
+
+/* Small multiples: one tile per item (a project, a check, a source), each with its name, its latest value and a
+   sparkline, all on one shared scale so the tiles compare (shared: false gives each its own). items: [{key, label,
+   values, display, sub, href, tone, none}]. An item with fewer than two values says so instead of drawing a line. */
+export function smallMultiples(items, opts) {
+  const o = opts || {};
+  const all = (items || []).flatMap((i) => (i.values || []).filter((v) => v !== null && v !== undefined));
+  const scale = o.shared === false || !all.length ? {} : { min: Math.min(0, ...all), max: Math.max(...all) };
+  return h("ul", { class: "viz smx", "aria-label": o.label || null }, (items || []).map((i) => {
+    const vs = (i.values || []).filter((v) => v !== null && v !== undefined);
+    const last = vs.length ? vs[vs.length - 1] : null;
+    const measured = last !== null || i.display !== undefined;
+    return h("li", { class: "smx-t" + (i.tone ? " st-" + i.tone : ""), "data-smx": i.key || i.label },
+      h("span", { class: "smx-l" }, i.href ? h("a", { href: i.href }, i.label) : i.label),
+      h("b", { class: "smx-v" + (measured ? "" : " nm-text") }, i.display !== undefined ? i.display : measured ? num(last) : "not measured"),
+      sparkline(vs, scale) || h("span", { class: "smx-none nm-text" }, i.none || "not enough points for a line"),
+      i.sub ? h("small", null, i.sub) : null);
+  }));
+}

@@ -17,7 +17,11 @@ projects. Each machine has:
 - **how it is reached**: `ssh` (an alias your ssh knows, or `user@host`), `https` (an address in front of a
   cockpit or an agent), or **by hand** (nothing connects; asks go by copy and paste);
 - its **system** (Windows, Linux or macOS), so a fix is given for that system;
-- the **agents** that run there (`claude-code`, `codex`), which asks name.
+- the **agents** that run there (`claude-code`, `codex`), which asks name;
+- the other names it is **also known as** (the ssh host in a repository's address, such as the `build-server` in
+  `build-server:tools`), and its **CI runner labels**: the label only its self-hosted runner has (the `build-box`
+  in `runs-on: [self-hosted, windows, build-box]`). A label every runner of a kind has (`self-hosted`, `linux`,
+  `windows`, `x64`) names no one machine and is refused, as is a name another machine already answers to.
 
 Working alone you keep the list as a developer; in a team, IT keeps it. Every change is signed and recorded in
 Rihmasto's own ledger with the machine's name and what changed, never its address.
@@ -26,11 +30,36 @@ Rihmasto's own ledger with the machine's name and what changed, never its addres
 rihmasto machines add laptop --reach ssh --address me@laptop --os windows --agent claude-code \
     --person "Dana Example" --persona developer
 rihmasto machines list
+rihmasto machines add build-server --reach ssh --address me@build-server --alias builder --label build-box \
+    --person "Dana Example" --persona developer
 rihmasto machines remove laptop --person "Dana Example" --persona developer
 ```
 
-Ask Rihma: "which machines do I have?", "add the machine build-server, reached by ssh me@build-server, linux",
-"remove the machine laptop" (each a proposal you confirm).
+Ask Rihma: "which machines do I have?", "add the machine build-server, reached by ssh me@build-server, linux, also
+known as builder, runner label build-box", "remove the machine laptop" (each a proposal you confirm).
+
+### Where a project lives
+
+With the machines known, Rihmasto says for every project where it lives (`kernel/project_origin.py`, read only):
+
+- its **folders**: the main source, the working copy it reads and every part, each on this computer or not (a
+  part on another computer names its machine); a project adopted from an address is read from Rihmasto's own
+  mirror of it;
+- its **origin**: a folder cloned from GitHub is followed to GitHub `owner/name`; `build-server:tools` is the
+  machine `build-server` over ssh (said as one to add when no machine answers to that name); a folder with no
+  remote is said as such. Its **default branch** is read from the origin's HEAD, beside the branch adopted;
+- its **CI**: GitHub Actions, GitLab CI, Azure Pipelines, CircleCI, Jenkins or Bitbucket, read from the files; each
+  workflow's triggers, jobs, deploy jobs and environments, and the machine a self-hosted runner is on (by its label);
+- its **deploy targets**, from infrastructure as code and deployment notes: Terraform (providers, environments,
+  modules), AWS CDK, SAM and CloudFormation, Azure Bicep, Pulumi, Dockerfiles and Compose files, Helm and Kustomize,
+  platform files and `DEPLOY.md` (examples, test fixtures and archives left out);
+- the **agent sessions** that worked in it: the Claude Code session folders whose sessions ran in the main folder or
+  any part (matched by the working folder each session records, so two folders with similar names never mix; a
+  session started one or two levels above is said as a parent, since it may be about other projects too), and the
+  Cursor workspaces opened on them.
+
+What cannot be seen is said with what to do, never guessed: a folder not on this computer, an origin on a machine
+not in the list, a self-hosted runner no machine is labelled for.
 
 ## Asks to agents
 

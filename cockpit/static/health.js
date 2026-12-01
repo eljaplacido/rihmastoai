@@ -1,11 +1,17 @@
-/* Health (kernel/checks/, FR-CHK1): the checks a project runs for maintenance and administration, each with
-   its last result, its trend and when it last ran, Run now and a builder to enable one; the factory-wide
-   Health page; and Home's card when something fails. A result is passed, failed or not measured with why:
-   not measured is never shown as passed. */
+/* Health (kernel/checks/, FR-CHK1; FR-HLT1): the checks a project runs for maintenance and administration, each
+   with its last result, its cause (what it means, whether it is real, its fix), its trend and when it last ran, Run
+   now, Explain, and a builder to enable one; the project's now-vs-target strip; the factory-wide Health page (a
+   headline split by realness, the cause board and the Health map); and Home's card when something needs a person.
+   A result is passed, failed or not measured with why: not measured is never shown as passed, and a fixture or a
+   missing link is never shown as a failure. */
 
 import { pick, emptyState, technical } from "./words.js";
 import { S, $, h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, empty, pageHead, skeleton,
-  ago, link, nav, openModal } from "./core.js";
+  ago, link, nav, openModal, plural } from "./core.js";
+import { segbar, STATUS_MARK } from "./charts.js";
+import { matrix, strip, table } from "./scorecard.js";      // the Health map and the now-vs-target strip (FR-SCO1)
+import { confirmFix } from "./fixes.js";                     // one confirmation for a fix on every project it fits
+import { openExplain, explainFromRoute } from "./health_explain.js";   // meaning, realness, blast radius, fix
 import { openAssistant, send as askRihma } from "./assistant.js";
 import { evalsCard, evalsFactoryCard } from "./evals.js";
 import { itopsCard } from "./itops.js";   // what IT checks here and why (FR-ITO1)
@@ -17,6 +23,7 @@ const VERDICT = {
 const EVERY = [["", "On demand only"], ["15m", "Every 15 minutes"], ["1h", "Every hour"], ["6h", "Every 6 hours"],
   ["1d", "Every day"]];
 const TREND_CLASS = { passed: "ok", failed: "bad", "not measured": "nm" };
+const TONE_ICON = { critical: "x-circle", warning: "eye", nm: "dashed", good: "check-circle", neutral: "info" };
 
 export function verdictChip(state) {
   const [tone, ic, word] = VERDICT[state] || VERDICT["not measured"];
@@ -92,12 +99,17 @@ function checkRow(pid, c, again) {
     say(c.label + " disabled.", "good");
     await again();
   }));
-  tools.append(detail, run, off);
-  return h("li", { class: "mdl-row", "data-key": "check:" + c.check },
+  const explain = button("Explain", { icon: "info", kind: "small primary", key: "health-explain:" + c.check,
+    aria: "What " + c.label + " means, whether it is real and how to fix it", onclick: () => openExplain(pid, c.check, again) });
+  tools.append(explain, detail, run, off);
+  const cause = c.cause || null;
+  return h("li", { class: "mdl-row" + (cause ? " r-" + cause.realness : ""), "data-key": "check:" + c.check },
     h("div", { class: "mdl-main", "data-ud": "" },      // each check's name and summary are the catalogue's (kernel)
       h("b", null, c.label), h("span", { class: "mono muted small" }, " " + c.check),
-      h("div", { class: "mdl-chips" }, verdictChip(c.state), last ? h("span", { class: "muted small" }, "ran " + ago(last.at)
-        + (last.via ? " · " + last.via : "")) : null, trend(c.trend || [])),
+      h("div", { class: "mdl-chips" }, verdictChip(c.state), cause ? chip(cause.tone, TONE_ICON[cause.tone] || null, cause.realness_said, { "data-realness": cause.realness }) : null,
+        last ? h("span", { class: "muted small" }, "ran " + ago(last.at) + (last.via ? " · " + last.via : "")) : null, trend(c.trend || [])),
+      cause ? h("p", { class: "hl-cause-line", "data-cause": cause.id }, h("b", null, cause.title + ". "), cause.means + " ",
+        h("span", { class: "hl-cause-fix" }, "Fix: " + cause.fix)) : null,
       last ? h("p", { class: "hl-sum" }, last.summary) : h("p", { class: "muted small" }, c.what),
       settingsLine(c) ? h("p", { class: "muted small" }, settingsLine(c)) : null,
       last && (last.evidence || []).length ? h("details", { class: "hl-ev" }, h("summary", null, "Evidence"),
@@ -280,8 +292,14 @@ async function drawChecks(box, pid) {
     await again();
   }, { recommended: data.recommended });
   const c = data.counts || {};
+  const grid = await api("GET", "/api/scorecard?area=health&project=" + enc(pid)).catch(() => null);
+  if (!box.isConnected) return;
   fill(box, checksHead(),
     h("p", { class: "hl-line", id: "hl-line" }, icon(data.failing.length ? "alert" : "pulse"), h("span", null, cap(data.line) + ".")),
+    grid && (grid.rows || []).length ? card({ title: pick("Now against what it should have", "Now vs target"), icon: "gauge", id: "hl-strip",
+      info: "The checks this kind of project should have, each as it stands now. Press one to see what it means and how to fix it." },
+    h("div", { id: "hl-strip-tiles", "data-ud": "" }, strip(Object.assign({}, grid, { columns: (grid.columns || []).map((x) => Object.assign({}, x, { label: checkLabel({ kind: x.key, label: x.label }) })) }),
+      { onCell: (cell, r, col) => openExplain(pid, (/[?&]explain=([^&]+)/.exec(cell.evidence_href || "") || [0, col.key])[1], again) }))) : null,
     projectSweepBar(pid, data, again),
     h("div", { class: "mdl-chips hl-counts" }, verdictChip("passed"), h("span", null, String(c.passed || 0)), verdictChip("failed"),
       h("span", null, String(c.failed || 0)), verdictChip("not measured"), h("span", null, String(c["not measured"] || 0))),
@@ -295,6 +313,8 @@ async function drawChecks(box, pid) {
     itopsCard(pid),                                  // the IT check set, by solution type (itops.js, FR-ITO1)
     h("p", { class: "small" }, h("a", { href: "#/health", "data-key": "hl-all:" + pid }, "Health across every project")));
   if (nav.refreshShell) nav.refreshShell();
+  const asked = explainFromRoute();          // #/p/<pid>/checks?explain=<check>: open that check's Explain
+  if (asked && !box.dataset.explained) { box.dataset.explained = asked; openExplain(pid, decodeURIComponent(asked), again); }
 }
 
 // What the solution type starts from, and which of it is not on yet.
@@ -308,56 +328,139 @@ function recLine(data) {
 
 function cap(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
 
-// -- the factory-wide Health page ------------------------------------------------------------------------
+// -- the factory-wide Health page (FR-HLT1) ---------------------------------------------------------------
+// A headline split by realness, the Health map (projects x check kinds, each cell opening its Explain drawer) and
+// the cause board (why things are red or grey, grouped across projects, each with its fix). Nothing here counts a
+// fixture as a leak or a missing link as a failure.
+
+const REALNESS = [["real", "critical", "x-circle", "Real failures"], ["look", "warning", "eye", "Need a look"],
+  ["setup", "nm", "dashed", "Setup gaps"], ["noise", "good", "check-circle", "Judged not real"]];
+
+function explainKey(cell, col) {
+  const m = /[?&]explain=([^&]+)/.exec((cell && cell.evidence_href) || "");
+  return m ? decodeURIComponent(m[1]) : col.key;
+}
+
+function headlineCard(data) {
+  const hd = data.headline || {};
+  const tiles = REALNESS.map(([k, tone, ic, label]) => {
+    const n = k === "noise" ? hd.noise : hd[k];
+    const sub = k === "setup" && hd.fixable ? hd.fixable + " Rihma can fix" : k === "noise" ? "secret hits" : "";
+    return h("a", { class: "card hl-kpi hl-real r-" + k, href: "#/health", "data-key": "hl-kpi:" + k, "aria-label": label + ": " + (n || 0),
+      onclick: (e) => { e.preventDefault(); const el = document.querySelector('[data-realness="' + k + '"]'); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); } } },
+      h("span", { class: "muted small" }, chip(tone, ic, label)), h("b", { class: "hl-kpi-n" }, String(n || 0)),
+      sub ? h("span", { class: "muted small" }, sub) : null);
+  });
+  const parts = (data.causes || []).reduce((acc, g) => { acc[g.realness] = (acc[g.realness] || 0) + g.count; return acc; }, {});
+  return h("div", { class: "hl-head" },
+    h("p", { class: "hl-line", id: "hl-failing" }, icon(hd.real ? "alert" : "pulse"), h("span", { "data-ud": "" }, cap(data.line) + ".")),
+    h("div", { class: "kpi-strip hl-kpis" }, tiles),
+    segbar({ parts: REALNESS.map(([k, tone, ic, label]) => ({ label: label + " (project checks)", value: parts[k] || 0,
+      color: STATUS_MARK[tone === "nm" ? "neutral" : tone], icon: ic, hatch: tone === "nm" })), none: "Nothing is red or grey." }));
+}
+
+function realFailures(data) {
+  const real = (data.causes || []).filter((g) => g.realness === "real");
+  if (!real.length) return null;
+  return card({ title: pick("What is really broken", "Real failures"), icon: "alert", id: "hl-real" },
+    h("ul", { class: "plain", id: "hl-failing-list" }, real.flatMap((g) => g.projects.map((m) => h("li", { "data-key": "hl-fail:" + m.project + ":" + m.check },
+      chip("critical", "x-circle", g.realness_said), " ", h("a", { href: m.href, "data-ud": "" }, m.title + ": " + labelOf(data, m.check)),
+      h("span", { class: "muted small", "data-ud": "" }, " " + m.said))))));
+}
+
+function labelOf(data, key) {
+  for (const p of data.projects || []) {
+    const c = (p.checks || []).find((x) => x.check === key);
+    if (c) return c.label;
+  }
+  return key;
+}
+
+function fixesOf(fixes, g) {
+  return fixes.filter((f) => f.area === "health" && (f.cause === g.id || String(f.cause).startsWith(g.id + ":")));
+}
+
+function causeRow(g, max, fixes, again) {
+  const mine = fixesOf(fixes, g);
+  const tone = g.tone === "nm" ? "neutral" : g.tone;
+  const bar = h("span", { class: "hl-bar-track" }, h("span", { class: "hl-bar st-fill st-" + (g.tone || "neutral"),
+    style: { width: Math.max(4, g.count / max * 100) + "%" } }));
+  const hits = g.hits && (g.hits.look || g.hits.noise || g.hits.real)
+    ? " · " + [g.hits.real ? g.hits.real + " real" : "", g.hits.look ? g.hits.look + " to look at" : "", g.hits.noise ? g.hits.noise + " judged not secret" : ""].filter(Boolean).join(", ") : "";
+  const shared = Object.keys(g.shared || {}).length ? " · " + Object.entries(g.shared).map(([r, ps]) => ps.length + " projects share one copy of the code").join("; ") : "";
+  const list = h("ul", { class: "plain hl-cause-projects" }, g.projects.map((m) => h("li", { "data-key": "hl-cm:" + g.id + ":" + m.project },
+    h("a", { href: m.href, "data-ud": "" }, m.title), " ", h("span", { class: "muted small", "data-ud": "" }, m.said),
+    button("Explain", { icon: "eye", kind: "small quiet", key: "hl-explain:" + m.project + ":" + m.check,
+      onclick: () => openExplain(m.project, m.check, again) }))));
+  return h("li", { class: "hl-cause r-" + g.realness, "data-key": "hl-cause:" + g.id, "data-realness": g.realness, tabindex: "-1" },
+    h("div", { class: "hl-cause-top" }, chip(tone, TONE_ICON[g.tone] || "info", g.realness_said),
+      h("b", { "data-ud": "" }, g.title), h("span", { class: "hl-cause-n" }, plural(g.count, "project")), bar),
+    h("p", { class: "small", "data-ud": "" }, g.means + hits + shared),
+    h("p", { class: "small hl-cause-fix" }, icon("sparkles"), h("span", { "data-ud": "" }, " " + g.fix)),
+    h("div", { class: "btns" },
+      mine.map((f) => kernelWords(button((f.projects.length > 1 ? "Apply to " + f.projects.length + ": " : "") + f.title, { icon: "check", kind: "small primary",
+        key: "hl-cause-fix:" + f.id, control: "fixes_apply", onclick: () => confirmFix(f, f.projects, again) }))),
+      button("Ask Rihma", { icon: "message-square", kind: "small", key: "hl-cause-ask:" + g.id, onclick: () => {
+        openAssistant();
+        askRihma("Why are my projects showing \"" + g.title + "\"? Is it real, and what should I do?");
+      } })),
+    h("details", { class: "hl-cause-more" }, h("summary", null, "The " + plural(g.count, "project") + " it reaches"), list));
+}
+
+// A button whose words are the kernel's (a fix's own title): shown as written, like any record's text.
+function kernelWords(el) { el.setAttribute("data-ud", ""); return el; }
+
+function causeBoard(data, fixes, again) {
+  const groups = data.causes || [];
+  if (!groups.length) {
+    return h("p", { class: "hl-line" }, icon("check-circle"), h("span", null, "Nothing is red or grey: every enabled check measured and passing."));
+  }
+  const max = Math.max(...groups.map((g) => g.count), 1);
+  return h("ol", { class: "plain hl-causes", id: "hl-causes-list" }, groups.map((g) => causeRow(g, max, fixes, again)));
+}
+
+function plainColumns(grid) {
+  return Object.assign({}, grid, { columns: (grid.columns || []).map((c) => Object.assign({}, c, { label: checkLabel({ kind: c.key, label: c.label }) })) });
+}
+
+function mapCard(grid, again) {
+  if (!(grid.rows || []).length) {
+    return card({ title: "Health map", icon: "table", id: "hl-map" }, h("p", { class: "muted" }, "No project yet: add or adopt one, and its checks appear here."));
+  }
+  const shown = plainColumns(grid);
+  return card({ title: "Health map", icon: "table", id: "hl-map", info: "Each project against the checks its kind of project should have. "
+    + "Press a cell to see what it means, whether it is real and how to fix it." },
+  h("div", { id: "hl-map-grid" }, matrix(shown, { title: "Project", control: null,
+    onCell: (c, r, col) => openExplain(r.project, explainKey(c, col), again) })),
+  h("details", { class: "hl-map-table" }, h("summary", null, "The same as a table"), table(shown)));
+}
 
 export async function renderHealth(seq) {
   const main = $("#main");
   const done = skeleton(main, "Health");
-  let data;
-  try { data = await api("GET", "/api/checks"); } finally { done(); }
+  let data, grid, fixes;
+  try {
+    [data, grid, fixes] = await Promise.all([api("GET", "/api/checks"),
+      api("GET", "/api/scorecard?area=health" + (S.persona ? "&persona=" + enc(S.persona) : "")),
+      api("GET", "/api/fixes").catch(() => ({ fixes: [] }))]);
+  } finally { done(); }
   if (seq !== S.seq) return;
   document.title = "Health · Rihmasto";
   const again = () => renderHealth(S.seq);
-  const c = data.counts || {};
   const none = !data.projects || data.projects.every((p) => !p.checks.length);
-  const allBar = h("div", { class: "btns", "data-key": "hl-all-sweep" });
-  const missingPids = (data.projects || []).filter((p) => !p.checks.length).map((p) => p.project);
-  const enabledPairs = (data.projects || []).flatMap((p) => (p.checks || []).map((x) => [p.project, x.check]));
-  if (missingPids.length) {
-    allBar.append(button("Enable baseline checks on " + missingPids.length + " project" + (missingPids.length === 1 ? "" : "s"),
-      { icon: "sparkles", kind: "primary small", key: "hl-all-baseline", onclick: () => act(allBar, async () => {
-        if (!needPerson()) return;
-        say("Enabling secrets + CI checks on " + missingPids.length + " projects…", "info");
-        for (const kind of ["secrets", "ci"]) {
-          await api("POST", "/api/checks/enable", Object.assign({ check: kind, projects: missingPids, config: {}, every: "1d", on_fail: [] }, signed())).catch(() => null);
-        }
-        say("Baseline checks enabled. Press Run all enabled checks to sweep.", "good");
-        await again();
-      }) }));
-  }
-  if (enabledPairs.length) {
-    allBar.append(button("Run all enabled checks (360° · " + enabledPairs.length + ")",
-      { icon: "play", kind: missingPids.length ? "small" : "primary small", key: "hl-all-run", onclick: () => act(allBar, async () => {
-        if (!needPerson()) return;
-        say("Running " + enabledPairs.length + " enabled checks across all projects…", "info");
-        for (const [pp, ck] of enabledPairs) {
-          await api("POST", keyPath(pp, ck) + "/run", signed()).catch(() => null);
-        }
-        say("360° health sweep finished (" + enabledPairs.length + " checks).", "good");
-        await again();
-      }) }));
-  }
-  fill(main, pageHead("Health", pick("Every project's checks: tests, automatic checks on each change, the software "
-    + "it depends on, leaked passwords, licences, whether it is online, and its quality checks.",
-  "Every project's checks: tests, CI/CD, dependencies, secrets, licences, probes and gates."), { icon: "pulse" }),
-  none ? h("p", { class: "note" }, icon("info"), h("span", null, pick("No health checks are on yet. Choose checks below, or ask IT to set them up.",
-    "No check is enabled on any project. Enable one below, or `rihmasto checks enable <pid> <check>`."))) : null,
-  allBar.childNodes.length ? allBar : null,
-  h("div", { class: "kpi-strip hl-kpis" }, [["passed", "Passing"], ["failed", "Failing"], ["not measured", "Not measured"],
-    ["not run yet", "Not run yet"]].map(([k, label]) => h("div", { class: "card hl-kpi", "data-key": "hl-kpi:" + k },
-    h("span", { class: "muted small" }, label), h("b", { class: "hl-kpi-n" }, String(c[k] || 0))))),
-  data.failing.length ? card({ title: cap(data.line), icon: "alert", id: "hl-failing" }, h("ul", { class: "plain", id: "hl-failing-list" },
-    data.failing.map((f) => h("li", null, verdictChip("failed"), " " + f)))) : h("p", { class: "hl-line", id: "hl-failing" }, cap(data.line) + "."),
+  const healthFixes = (fixes.fixes || []).filter((f) => f.area === "health");
+  const enableAll = healthFixes.filter((f) => f.kind === "enable");
+  fill(main, pageHead("Health", pick("Is anything really broken, or just noisy? Every project's checks, each problem with what it means, "
+    + "whether it is real and the one fix Rihma can do for you.",
+  "Every project's checks by cause: real failures, values to look at, setup gaps Rihma can fix, and hits judged not real."), { icon: "pulse" }),
+  none ? h("div", { class: "note hl-none", "data-key": "hl-none" }, icon("info"), h("span", null, pick("No health checks are on yet, so nothing is measured. "
+    + "Rihma can turn on the checks each kind of project should have.", "No check is enabled on any project, so nothing is measured.")),
+  enableAll.length ? button("Rihma: turn on the suggested checks", { icon: "sparkles", kind: "small primary", key: "hl-enable-target", control: "fixes_apply",
+    onclick: () => confirmFix(enableAll[0], enableAll[0].projects, again) }) : null) : null,
+  headlineCard(data),
+  realFailures(data),
+  card({ title: pick("Why things are red or grey", "Causes, worst first"), icon: "alert", id: "hl-causes" }, causeBoard(data, healthFixes, again)),
+  mapCard(grid, again),
   card({ title: "By project", icon: "folder", id: "hl-projects" }, projectsTable(data.projects || [])),
   card({ title: "Enable a check on several projects", icon: "plus", id: "hl-all-new" }, severalForm(data, again)),
   evalsFactoryCard());                               // every project's latest Gnomon audits (FR-EVL1)
@@ -397,13 +500,19 @@ export async function healthCard(box) {
   if (!box) return;
   let data;
   try { data = await api("GET", "/api/checks"); } catch (e) { return; }
-  const c = data.counts || {};
-  if (!box.isConnected || (!c.failed && !c["not measured"])) { if (box.isConnected) fill(box); return; }
-  const unmeasured = (data.projects || []).flatMap((p) => p.checks.filter((x) => x.state === "not measured")
-    .map((x) => p.project + ": " + x.label));
-  fill(box, card({ title: c.failed ? cap(data.line) : unmeasured.length + " check" + (unmeasured.length === 1 ? "" : "s")
-    + " not measured", icon: "alert", id: "home-health-card", cls: "setup-card" },
-  h("ul", { class: "plain small" }, (c.failed ? data.failing : unmeasured).slice(0, 4).map((f) => h("li", null, f))),
-  h("div", { class: "btns" }, h("a", { href: "#/health", class: "btn primary", "data-key": "home:health" }, icon("pulse"),
-    h("span", { class: "lbl" }, "Open Health")))));
+  const hd = data.headline || {};
+  // Home nudges only when a check failed, needs a look or cannot measure; a suggested check
+  // not yet on, or a project with no code yet, is Health's to say
+  const blocked = (data.causes || []).some((g) => g.realness === "setup" && !["target_gap", "no_code"].includes(g.id));
+  if (!box.isConnected || (!hd.real && !hd.look && !blocked)) { if (box.isConnected) fill(box); return; }
+  // a failing check is named once; then the causes that are not real failures
+  const failing = (data.failing || []).slice(0, 3).map((f) => h("li", null,
+    chip("critical", TONE_ICON.critical, "failing"), " ", h("span", { "data-ud": "" }, f)));
+  const top = (data.causes || []).filter((g) => g.realness !== "noise" && !(failing.length && g.realness === "real"))
+    .slice(0, Math.max(1, 3 - failing.length));
+  fill(box, card({ title: cap(data.line), icon: hd.real ? "alert" : "pulse", id: "home-health-card", cls: "setup-card" },
+    h("ul", { class: "plain small" }, failing.concat(top.map((g) => h("li", null, chip(g.tone, TONE_ICON[g.tone] || null, g.realness_said), " ",
+      h("span", { "data-ud": "" }, g.title + " (" + plural(g.count, "project") + ")"))))),
+    h("div", { class: "btns" }, h("a", { href: "#/health", class: "btn primary", "data-key": "home:health" }, icon("pulse"),
+      h("span", { class: "lbl" }, "Open Health")))));
 }

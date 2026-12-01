@@ -43,7 +43,8 @@ class Stub(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        self.server.seen.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": json.loads(body)})
+        self.server.seen.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": json.loads(body),
+                                 "agent": self.headers.get("User-Agent"), "session": self.headers.get("x-opencode-session")})
         if self.server.refuse:
             out, status = {"error": {"message": "invalid api key"}}, 401
         else:
@@ -168,6 +169,8 @@ class ModelsKernelTest(Stubbed, FactoryTestCase):
         self.assertEqual(seen["path"], "/v1/chat/completions")
         self.assertEqual(seen["auth"], f"Bearer {KEY}")                           # the stored key reached the endpoint
         self.assertEqual(seen["body"]["model"], "qwen3:32b")
+        self.assertNotIn("Python-urllib", seen["agent"])     # Cloudflare refuses Python's own name (403, error 1010)
+        self.assertTrue(seen["session"])                     # opencode's Go refuses a request without one
         self.stub.refuse = True
         out = kmodels.probe_role("assistant")
         self.assertFalse(out["ok"])

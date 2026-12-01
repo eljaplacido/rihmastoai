@@ -28,6 +28,7 @@ WHO = ("person", "rihma", "agent", "automation", "system")
 SKIP = {"channel_posted"}
 LIMIT = 300
 WINDOWS = {"24h": 1, "7d": 7, "30d": 30}
+AUTOMATION_KINDS = ("automation_ran", "automation_suite", "automation_notice", "probe_check_enabled")
 SCRIPTED_MODELS = ("demo-builder",)     # kernel/demo.py BUILDER_NAME: a script stood in for the builder cell
 
 
@@ -73,8 +74,32 @@ def _model_line(pl: dict[str, Any]) -> str:
     return f"Rihma's {pl.get('role')} {asked}" + (f" on {pl['task']}" if pl.get("task") else "")
 
 
+def _automation(kind: str, pl: dict[str, Any]) -> str | None:
+    """The automation a record is the work of, or None: its own run (``automation_ran``), what its action recorded
+    (``automation_suite``, ``automation_notice``, ``probe_check_enabled``), a check run it started (``via``
+    "automation AU-..."), or a check's own schedule ("schedule")."""
+    via = str(pl.get("via") or "")
+    if via.startswith("automation "):
+        return via.split(" ", 1)[1].strip() or "an automation"
+    if kind == "automation_ran":
+        return str(pl.get("id") or "an automation")
+    if kind in AUTOMATION_KINDS and pl.get("automation"):
+        return str(pl["automation"])
+    return "schedule" if via == "schedule" else None
+
+
+def _automation_actor(aid: str, pl: dict[str, Any], person: str | None) -> dict[str, Any]:
+    """An automation as who acted, with the person whose rights it ran with as its operator (F6)."""
+    if aid == "schedule":
+        return {"kind": "automation", "name": f"the {pl.get('check') or 'check'} check's schedule",
+                "automation": None, "operator": person}
+    return {"kind": "automation", "name": aid, "automation": aid, "operator": person,
+            **({"run": pl["run"]} if isinstance(pl.get("run"), str) else {})}
+
+
 def actor(kind: str, pl: dict[str, Any]) -> dict[str, Any]:
-    """Who acted in a ledger record: a person, Rihma in a role, an agent with its harness, an automation, the system."""
+    """Who acted in a ledger record: a person, Rihma in a role, an agent with its harness, an automation, the system.
+    An automation's run, and what it recorded, is the automation's, never the person whose rights it ran with."""
     if kind == "cell_ran":
         return _cell_actor(pl)
     if kind == "model_run":
@@ -85,6 +110,8 @@ def actor(kind: str, pl: dict[str, Any]) -> dict[str, Any]:
         return {"kind": "agent", "name": pl.get("harness"), "harness": pl.get("harness"), "operator": person}
     if kind == "mcp_write":
         return {"kind": "agent", "name": "an agent over MCP", "harness": "mcp", "operator": person}
+    if aid := _automation(kind, pl):
+        return _automation_actor(aid, pl, person)
     if pl.get("automation") and not person:
         return {"kind": "automation", "name": str(pl.get("automation"))}
     if person:
@@ -128,12 +155,15 @@ LINES = {
     "agent_sessions_observed": lambda pl: "Recorded what the agent observability hub shows",
     "card_opened": lambda pl: f"{pl.get('id')} opened for a person to decide ({str(pl.get('kind')).replace('_', ' ')})",
     "escalation_resolved":lambda pl: f"Escalation on {pl.get('task')} resolved: {pl.get('verdict')}",
+    "automation_ran": lambda pl: f"{pl.get('id')} ran ({pl.get('trigger')}): {pl.get('outcome')}" + (
+        f", {pl['verdict']}" if pl.get("verdict") else "") + (f" [{pl['run']}]" if pl.get("run") else ""),
     "build_round": lambda pl: "A build round ended: " + ", ".join(f"{k} {v}" for k, v in (pl.get("results") or {})
                                                                   .items()),
 }
 
 
-def _line(kind: str, pl: dict[str, Any]) -> str:
+def line(kind: str, pl: dict[str, Any]) -> str:
+    """What a ledger record says, in a short line (the kind in words when no line is written for it)."""
     fn = LINES.get(kind)
     try:
         return fn(pl) if fn else kind.replace("_", " ").capitalize()
@@ -161,7 +191,7 @@ def _from_ledger(project: Any) -> list[dict[str, Any]]:
         pl = _d(event.get("payload"))
         said = {**pl, **ends.get(str(pl.get("id")), {})} if kind == "dev_session_recorded" else pl
         out.append({"id": f"L-{rec.get('seq')}", "source": "ledger", "at": event.get("at"), "kind": kind,
-                    "who": actor(kind, pl), "what": _line(kind, said), "task": pl.get("task"),
+                    "who": actor(kind, pl), "what": line(kind, said), "task": pl.get("task"),
                     "record": ledger_record(rec)})
     return out
 
@@ -241,12 +271,15 @@ def _from_local_agents(project: Any) -> list[dict[str, Any]]:
 
 def trace(project: Any, *, window: str | None = None, who: str | None = None, harness: str | None = None,
           task: str | None = None, limit: int = LIMIT) -> dict[str, Any]:
-    """The project's timeline, newest first, with what it can be filtered by."""
+    """The project's timeline, newest first, with what it can be filtered by, and the time it was read at (now, by
+    the factory's clock, so a picture of the window ends where the records do)."""
     every = _from_ledger(project) + _from_channel(project) + _from_local_agents(project)
     every.sort(key=lambda i: str(i.get("at") or ""), reverse=True)
-    since = since_of(window, project.factory.clock.now())
+    now = project.factory.clock.now()
+    since = since_of(window, now)
     kept = [i for i in every if _keep(i, since, who, harness, task)]
-    return {"project": project.pid, "since": since, "window": window or "all", "total": len(kept),
+    return {"project": project.pid, "since": since, "now": now.isoformat().replace("+00:00", "Z"),
+            "window": window or "all", "total": len(kept),
             "items": kept[:limit], "shown": min(limit, len(kept)),
             "counts": {k: sum(1 for i in kept if i["who"].get("kind") == k) for k in WHO},
             "filters": {"who": list(WHO), "harnesses": sorted({h for i in every if (h := _harness(i))}),
@@ -254,4 +287,4 @@ def trace(project: Any, *, window: str | None = None, who: str | None = None, ha
                         "windows": ["24h", "7d", "30d", "all"]}}
 
 
-__all__ = ["WHO", "WindowRefused", "actor", "since_of", "trace"]
+__all__ = ["WHO", "WindowRefused", "actor", "line", "since_of", "trace"]

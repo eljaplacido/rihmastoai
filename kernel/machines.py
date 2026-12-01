@@ -8,7 +8,11 @@ Rihmasto". A machine is the other end of that back-and-forth. Each has:
 - how it is ``reach``ed: ``ssh`` (an alias or ``user@host`` this machine's ssh knows, ``address``), ``https`` (an
   address in front of a cockpit or an agent, ``address``), or ``hand`` (nothing connects: asks go by copy and paste);
 - its ``os`` (``windows``, ``linux``, ``macos`` or ``unknown``), so a fix is said for that system;
-- the ``agents`` that run there (``claude-code``, ``codex``), which asks name.
+- the ``agents`` that run there (``claude-code``, ``codex``), which asks name;
+- the other names it goes by (``aliases``: an ssh alias or host name a repository's address uses, such as the
+  ``build-server`` in ``build-server:tools``) and the CI ``labels`` of the self-hosted runner on it (the
+  ``build-box`` in ``runs-on: [self-hosted, windows, build-box]``), so kernel/project_origin.py can say
+  which machine a repository, a folder or a CI job lives on. ``resolve`` finds a machine by any of these.
 
 The list is platform-wide (one per Rihmasto home), kept with Rihmasto's own records (``_factory/machines.json``)
 and changed by a named person: the developer or IT (IT alone once a team shares the home). Each change is recorded
@@ -34,6 +38,9 @@ SOLO_EDITORS = ("developer", "it")          # alone, the developer may keep the 
 TEAM_EDITORS = ("it",)
 MAX_MACHINES = 50
 MAX_AGENTS = 12
+MAX_NAMES = 12
+# Labels every self-hosted runner has: they name a kind of machine, never one machine.
+GENERIC_LABELS = frozenset({"self-hosted", "linux", "windows", "macos", "x64", "x86", "arm", "arm64"})
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,40}\Z")
 SSH_ADDRESS = re.compile(
     r"(?:[A-Za-z0-9][A-Za-z0-9._-]{0,31}(?:\\[A-Za-z0-9][A-Za-z0-9._-]{0,31})?@)?"
@@ -53,8 +60,11 @@ def _path(factory: Factory) -> Any:
 
 
 def listed(factory: Factory) -> list[dict[str, Any]]:
-    """Every machine, by name."""
-    return sorted(read_json(_path(factory), {"machines": []}).get("machines") or [], key=lambda m: m["name"])
+    """Every machine, by name. Reading creates nothing: with no records of Rihmasto's own yet, there are none."""
+    own = factory_project(factory, create=False)
+    if own is None:
+        return []
+    return sorted(read_json(own.path(FILE), {"machines": []}).get("machines") or [], key=lambda m: m["name"])
 
 
 def get(factory: Factory, name: str) -> dict[str, Any] | None:
@@ -86,18 +96,32 @@ def _check_who(factory: Factory, person: str, persona: str) -> None:
         raise DecisionRefused(f"the machine list is kept by {' or '.join(allowed)}; {persona} cannot change it")
 
 
-def _agents(value: Any) -> list[str]:
+def _names(value: Any, what: str, limit: int) -> list[str]:
+    """A list of lower-case names given as a list or a comma-separated line, or why not."""
     items = value if isinstance(value, list) else re.split(r"[,\s]+", str(value or ""))
     out = []
     for a in (str(x).strip().lower() for x in items):
         if not a:
             continue
         if not NAME.match(a):
-            raise MachineRefused(f"{a!r} is not an agent's name (lower-case letters, digits, dots and hyphens)")
+            raise MachineRefused(f"{a!r} is not {what} (lower-case letters, digits, dots and hyphens)")
         if a not in out:
             out.append(a)
-    if len(out) > MAX_AGENTS:
-        raise MachineRefused(f"at most {MAX_AGENTS} agents on one machine")
+    if len(out) > limit:
+        raise MachineRefused(f"at most {limit} of them on one machine: {what}")
+    return out
+
+
+def _agents(value: Any) -> list[str]:
+    return _names(value, "an agent's name", MAX_AGENTS)
+
+
+def _labels(value: Any) -> list[str]:
+    out = _names(value, "a runner label", MAX_NAMES)
+    generic = sorted(set(out) & GENERIC_LABELS)
+    if generic:
+        raise MachineRefused(f"{', '.join(generic)} is on every runner of that kind, so it names no one machine: "
+                             "give the label only this machine's runner has")
     return out
 
 
@@ -130,8 +154,27 @@ def checked(fields: dict[str, Any], before: dict[str, Any] | None = None) -> dic
         raise MachineRefused(f"a note is at most {NOTE_LIMIT} characters")
     address = fields.get("address", base.get("address"))
     out = {"name": name, "reach": reach, "address": _address(reach, address), "os": system,
-           "agents": _agents(fields.get("agents", base.get("agents") or [])), "note": note}
-    return {k: v for k, v in out.items() if v not in (None, "")} | {"agents": out["agents"]}
+           "agents": _agents(fields.get("agents", base.get("agents") or [])), "note": note} | _also(fields, base, name)
+    kept = {k: v for k, v in out.items() if v not in (None, "", [])}
+    return kept | {"agents": out["agents"]}
+
+
+def _also(fields: dict[str, Any], base: dict[str, Any], name: str) -> dict[str, list[str]]:
+    """The other names a machine goes by (never its own name again) and its runner labels."""
+    aliases = _names(fields.get("aliases", base.get("aliases") or []), "a machine's other name", MAX_NAMES)
+    return {"aliases": [a for a in aliases if a != name], "labels": _labels(fields.get("labels", base.get("labels")
+                                                                                     or []))}
+
+
+def _clash(rows: list[dict[str, Any]], row: dict[str, Any]) -> None:
+    """An alias or label another machine already answers to would make ``resolve`` guess: refused, with which."""
+    mine = {row["name"], *row.get("aliases", []), *row.get("labels", [])}
+    for other in rows:
+        if other["name"] == row["name"]:
+            continue
+        taken = mine & {other["name"], *other.get("aliases", []), *other.get("labels", [])}
+        if taken:
+            raise MachineRefused(f"{', '.join(sorted(taken))} already names the machine {other['name']}")
 
 
 def add(factory: Factory, fields: dict[str, Any], *, person: str, persona: str) -> dict[str, Any]:
@@ -142,6 +185,7 @@ def add(factory: Factory, fields: dict[str, Any], *, person: str, persona: str) 
         rows = doc.setdefault("machines", [])
         before = next((m for m in rows if m["name"] == name), None)
         row = checked(fields, before)
+        _clash(rows, row)
         if before is None and len(rows) >= MAX_MACHINES:
             raise MachineRefused(f"at most {MAX_MACHINES} machines")
         row["updated"] = factory.clock.stamp()
@@ -150,7 +194,7 @@ def add(factory: Factory, fields: dict[str, Any], *, person: str, persona: str) 
             rows[rows.index(before)] = row
         else:
             rows.append(row)
-    changed = sorted(k for k in ("reach", "address", "os", "agents", "note") if (before or {}).get(k) != row.get(k))
+    changed = sorted(k for k in ("reach", "address", "os", "agents", "note", "aliases", "labels") if (before or {}).get(k) != row.get(k))
     factory_project(factory).log(CHANGED if before else ADDED,
                                  {"machine": row["name"], "reach": row["reach"], "changed": changed,
                                   "person": person, "persona": persona})
@@ -169,6 +213,25 @@ def remove(factory: Factory, name: str, *, person: str, persona: str) -> dict[st
         rows.remove(row)
     factory_project(factory).log(REMOVED, {"machine": key, "person": person, "persona": persona})
     return {"removed": key, "said": f"Machine {key} removed; asks already sent to it keep their record."}
+
+
+def _host(address: str | None) -> str:
+    """The host an ssh address names (``me@build-server`` -> ``build-server``), lower-case."""
+    return str(address or "").rsplit("@", 1)[-1].strip().lower()
+
+
+def resolve(factory: Factory, word: str | None, *, rows: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """The machine a word names: its name, one of its aliases or labels, or the host of its ssh address.
+
+    ``rows`` is the list already read, so one caller resolving many words reads the file once."""
+    key = str(word or "").strip().lower()
+    if not key or key in GENERIC_LABELS:
+        return None
+    rows = listed(factory) if rows is None else rows
+    for m in rows:
+        if key == m["name"] or key in (m.get("aliases") or []) or key in (m.get("labels") or []):
+            return m
+    return next((m for m in rows if m.get("reach") == "ssh" and _host(m.get("address")) == key), None)
 
 
 def agent_on(factory: Factory, agent: str) -> list[str]:

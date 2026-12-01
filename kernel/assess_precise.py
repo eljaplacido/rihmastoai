@@ -147,7 +147,11 @@ def _credentialed_urls(urls: list[str]) -> tuple[str, str]:
 
 
 def judge_line(rel: str, line: str) -> tuple[str, str]:
-    """(verdict, reason) for a secret found on ``line`` of ``rel``, by rule."""
+    """(verdict, reason) for a secret found on ``line`` of ``rel``, by rule: first where it sits (a red-team fixture,
+    AWS's documented example key, a local database's value in tests or docs; kernel/assess_secret_context.py)."""
+    placed = ctx.context_reason(rel, line)
+    if placed:
+        return LIKELY_NOT, placed
     urls = URL.findall(line)
     if any(_credentialed(u) for u in urls):
         return _credentialed_urls(urls)
@@ -157,6 +161,11 @@ def judge_line(rel: str, line: str) -> tuple[str, str]:
     url = _url_only(line)
     if url:
         return LIKELY_NOT, url
+    return _by_values(rel, line)
+
+
+def _by_values(rel: str, line: str) -> tuple[str, str]:
+    """(verdict, reason) from the values on the line: obviously fake, a test's UUID, an example in docs, else real."""
     values = _values(line)
     in_tests = test_path(rel)
     fakes = [(v, fake_value(v, in_tests=in_tests)) for v in values]
@@ -165,6 +174,9 @@ def judge_line(rel: str, line: str) -> tuple[str, str]:
         return LIKELY_NOT, f"{where} with an obviously fake value: {fakes[0][1]}"
     if in_tests and values and all(UUID.match(v) or why for v, why in fakes):
         return LIKELY_NOT, f"{where}: an identifier made for a test (a UUID), not a credential"
+    shown = ctx.docs_reason(rel, line)
+    if shown:
+        return LIKELY_NOT, shown
     return POSSIBLY, "no sign it is a fixture or a URL path: treat it as real until a person says otherwise"
 
 

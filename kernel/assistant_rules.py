@@ -83,26 +83,24 @@ def _brief(text: str, limit: int) -> str:
 
 def catalogue_lists(hidden: Collection[str] = ()) -> tuple[str, str, str]:
     """The catalogue every assistant prompt starts with: each view by id, route and purpose (a long purpose cut
-    to CATALOGUE_PURPOSE characters), each control by id and label, each action with its args. The detail is
-    said once, whole, for the entries that match the question (``hint``, FR-CTX1). What a module that is not
-    enabled shows (``hidden``) is left out."""
+    to CATALOGUE_PURPOSE characters), the controls by id under the view or page they are on (a label only where
+    the id does not say it, kernel/assistant_catalogue.py), each action with its args. The detail is said once,
+    whole, for the entries that match the question (``hint``, FR-CTX1). What a module that is not enabled shows
+    (``hidden``) is left out."""
+    from kernel.assistant_catalogue import controls_line
+
     m = ui_map()
     # a project's view at its usual route, #/p/{pid}/<its id>, is marked "(p)" instead of repeating the route
     views = "\n".join(f"- {v['id']} ({'p' if v['route'] == '#/p/{pid}/' + v['id'] else v['route']}): "
                       f"{_brief(v['purpose'], CATALOGUE_PURPOSE)}" for v in m["views"] if v["id"] not in hidden)
-    # a control that only shows something is left out: the views and the matched hints cover it
-    from kernel.parity import READS
-
-    controls = "\n".join(f"- {c['id']}: {c['label']}" for c in m["controls"]
-                         if c["id"] not in hidden and c["id"] not in READS)
     actions = "\n".join(f"- {a}({', '.join(args)})" for a, args in ACTIONS.items())
-    return views, controls, actions
+    return views, controls_line(m, hidden), actions
 
 
 def hint(item: dict) -> dict:
     """A map entry that matches the question, as the assistant's prompt carries it: a view's route and purpose, a
-    control's label, where it is and what it does. The catalogue names every control by id and label only, so
-    the detail is said once, for the entries the question is about (FR-CTX1)."""
+    control's label, where it is and what it does. The catalogue names every control by id under its view only
+    (kernel/assistant_catalogue.py), so the detail is said once, for the entries the question is about (FR-CTX1)."""
     keys = ("id", "route", "purpose") if item.get("route") else ("id", "label", "where", "does")
     return {k: item[k] for k in keys if item.get(k)}
 

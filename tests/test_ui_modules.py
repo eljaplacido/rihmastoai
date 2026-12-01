@@ -146,7 +146,7 @@ class UiModulesTest(unittest.TestCase):
         self.assertEqual(self.nav_pages(),   # Review first (core), then the rest, each once; the graph and data: core
                          ["#/review", "#/home", "#/projects", "#/inbox", "#/jobs", "#/automations", "#/health",
                           "#/agents", "#/data", "#/graph", "#/connections", "#/incidents", "#/decide",
-                          "#/agentops", "#/share"])
+                          "#/agentops", "#/share", "#/feedback"])
         rec = self.records()[-1]
         self.assertEqual((rec["preset"], rec["by"], rec["persona"], rec["reason"]),
                          ("spec_only", PERSON, "business_owner", "the first-run choice"))
@@ -193,7 +193,7 @@ class UiModulesTest(unittest.TestCase):
         self.assertEqual(self.nav_pages(),   # Review first (core), then the rest, each once; the graph and data: core
                          ["#/review", "#/home", "#/projects", "#/inbox", "#/jobs", "#/automations", "#/health",
                           "#/agents", "#/data", "#/graph", "#/connections", "#/incidents", "#/decide",
-                          "#/agentops", "#/share"])
+                          "#/agentops", "#/share", "#/feedback"])
         self.assertFalse(b.eval("!!document.querySelector('#bottombar a[href=\"#/square\"]')"))
         types = b.eval("[...document.querySelectorAll('#grid .widget')].map((w) => w.dataset.type)")
         self.assertFalse({"square", "catalogue"} & set(types))                    # the business lens's two of them

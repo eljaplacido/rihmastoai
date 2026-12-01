@@ -92,6 +92,14 @@ records the run (`automation_ran` with its outcome, in the factory's ledger and 
 fires an automation at most once: a run that dies part way is never run again. Only one tick runs at a
 time; a second one answers busy and changes nothing.
 
+Each run has its own id, the automation's and its run's number (`AU-003-12`), kept before it runs so a
+crash never gives two runs one id. `automation_ran` also says when the run started, the machine it ran on
+and the range of the project's ledger it wrote (`wrote`: the records its action left), so a run can be
+opened to exactly what it did. Who acted is the automation, with its owner as operator: the trace's
+"automation" filter shows its runs, never its owner as if they had acted. Runs recorded before run ids say
+none of this, and nothing is guessed for them. Every timeline reads runs the same way
+(`kernel/run_events.py`: who, kind, project, part, machine, started, ended, outcome, refs).
+
 - **In the cockpit**: `python -m cockpit.server` starts a scheduler thread that ticks every minute while
   the cockpit runs, and at once when someone presses Run now.
 - **Without the cockpit**: run `rihmasto automations tick` every minute from the system's scheduler.

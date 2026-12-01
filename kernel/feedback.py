@@ -123,7 +123,7 @@ def groups(factory: Factory) -> list[dict[str, Any]]:
     """Feedback grouped by what it is about, the largest first, each with its proposal."""
     doc = read(factory)
     out: dict[str, dict[str, Any]] = {}
-    for i in doc["items"]:
+    for i in (x for x in doc["items"] if x.get("kind") in KINDS):     # a report is tracked by the loop (FR-FBL1)
         g = out.setdefault(i["key"], {"key": i["key"], "kind": i["kind"], "where": i["where"], "count": 0,
                                       "words": [], "items": []})
         g["count"] += 1

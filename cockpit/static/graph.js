@@ -1,7 +1,11 @@
-/* The Knowledge graph (FR-GRV1): a project's records, or every project's, as the ontology links them
-   (kernel/graph_view.py). One filter panel scopes everything shown: kinds, relations, states, time, words and
-   "only issues"; on a phone it is a sheet. The graph (graph_draw.js) and its accessible twin, the table of nodes
-   and relations, show the same slice; the table is the default on a narrow screen. Click or press Enter on a
+/* The Knowledge graph (FR-GRV1, FR-GRV2): a project's records, or every project's, as the ontology links them
+   (kernel/graph_view.py), with what the project itself holds (its areas, its own rules and findings, its latest
+   assessment, its named groups) and dashed placeholders for what is missing. One filter panel scopes everything
+   shown: layers, kinds, relations, states, time, words and "only issues"; on a phone it is a sheet. Three ways to
+   see the same slice: the Map (graph_map.js: organic clusters chosen by Group by, focus and context), the Trace
+   (graph_draw.js: the columns from what was asked to what checks it) and the Table, the default on a narrow
+   screen. Below the map, the coverage strip compares the clusters, biggest gap first, each with its fix; across
+   projects, how deep each project's knowledge goes. A cluster's name opens its panel (Formalize, Fix, Ask Rihma). Click or press Enter on a
    node for its details, its links, its record, Focus here, and Ask Rihma. The filters live in the route
    (#/p/<pid>/graph?kinds=...), so Ask Rihma's Take me there opens a slice; a person saves slices as views, chooses
    the mode a view opens in, pins a slice to Home, and resets to the default. Nothing here writes a record. */
@@ -9,24 +13,29 @@
 import { S, h, fill, icon, chip, api, say, button, empty, pageHead, enc, openModal, closeModal, openMenu, needPerson,
   signed, segmented, AuthError } from "./core.js";
 import { drawGraph, severity, shapeOf } from "./graph_draw.js";
+import { drawMap } from "./graph_map.js";
+import { coverageStrip, depthTable } from "./graph_compare.js";
+import { clusterPanel, confirmFix, nodeDepth } from "./graph_formalize.js";
 import { graphPanel, legend, sevChip, stateChip } from "./graph_panel.js";
 import { WIDGET_DEFS, SOURCES } from "./widgets.js";
 
-const LISTS = ["kinds", "rels", "states", "projects"];
+const LISTS = ["kinds", "rels", "states", "projects", "layers"];
+const MODES = [["auto", "Chosen for you"], ["area", "Area"], ["community", "Links (community)"], ["kind", "Kind"], ["time", "Time"],
+  ["project", "Project"], ["group", "Named group"], ["persona", "Who decided"]];
 const narrow = () => window.matchMedia("(max-width: 720px)").matches;
 
 export function parseQuery(q) {
   const f = {};
   new URLSearchParams(q || "").forEach((v, k) => {
     if (LISTS.includes(k)) f[k] = v.split(",").filter(Boolean);
-    else if (["window", "q", "focus", "hops", "issues", "limit", "audience"].includes(k)) f[k] = v;
+    else if (["window", "q", "focus", "hops", "issues", "limit", "audience", "cluster"].includes(k)) f[k] = v;
   });
   return f;
 }
 export function toQuery(f) {
   const parts = [];
   LISTS.forEach((k) => { if (f[k] && f[k].length) parts.push(k + "=" + f[k].map(enc).join(",")); });
-  [["window", "all"], ["q", ""], ["focus", ""], ["hops", "1"], ["limit", "300"], ["audience", "person"]].forEach(([k, d]) => {
+  [["window", "all"], ["q", ""], ["focus", ""], ["hops", "1"], ["limit", "300"], ["audience", "person"], ["cluster", "auto"]].forEach(([k, d]) => {
     if (f[k] !== undefined && f[k] !== null && String(f[k]) !== d && String(f[k]) !== "") parts.push(k + "=" + enc(f[k]));
   });
   if (f.issues === true || f.issues === "1") parts.push("issues=1");
@@ -55,7 +64,7 @@ async function load(st) {
   st.box.classList.remove("gv-busy");
   draw(st);
 }
-function setFilters(st, change) { st.f = Object.assign({}, st.f, change); st.selected = null; load(st).catch(() => {}); }
+function setFilters(st, change) { st.f = Object.assign({}, st.f, change); st.selected = null; st.cluster = null; load(st).catch(() => {}); }
 
 function summary(st) {
   const m = st.model;
@@ -65,7 +74,7 @@ function summary(st) {
   return h("div", { class: "gv-sum" },
     h("p", { class: "muted small", "aria-live": "polite" }, c.nodes + " nodes · " + c.matching + " match · " + c.shown + " shown · " + c.edges + " links"
       + (m.scope === "factory" ? " · " + (m.projects || []).length + " projects" : "")),
-    focus, clear, m.focus_missing ? chip("warning", "alert", m.hidden && m.hidden.focus_hidden
+    focus, clear, m.note ? chip("info", "filter", m.note) : null, m.focus_missing ? chip("warning", "alert", m.hidden && m.hidden.focus_hidden
       ? st.f.focus + " is a kind of record your words hide: the focus is left out" : "No node " + st.f.focus + " here: the focus is left out") : null,
     m.hidden ? h("p", { class: "small muted", "data-key": "gv-hidden" }, chip("info", "eye", "Hidden by your words"), " ",
       h("span", { "data-ud": "" }, m.hidden.note + (m.hidden.said.length ? " " + m.hidden.said.join(" ") : ""))) : null,
@@ -110,6 +119,7 @@ function details(st, n) {
       h("div", null, h("dt", null, "When"), h("dd", null, n.at ? n.at.replace("T", " ").replace("Z", " UTC") : "no time of its own")),
       h("div", null, h("dt", null, "Record"), h("dd", { class: "mono" }, n.record || "—"))),
     h("h4", { class: "gv-d-sub" }, "Links shown here"), h("ul", { class: "plain gv-links" }, linksOf(st, n)),
+    nodeDepth(st, n, { select: (id) => (st.model.nodes.some((x) => x.id === id) ? select(st, id) : setFilters(st, { focus: id.includes("/") && st.pid ? id : id, hops: "1" })) }),
     h("div", { class: "btns" }, n.href ? h("a", { class: "btn small", href: n.href }, icon("arrow-right"), h("span", { class: "lbl" }, "Open the record")) : null,
       button("Focus here", { kind: "small", icon: "eye", "data-control": "graph_focus", onclick: () => setFilters(st, { focus: focusRef(st, n), hops: hops.value }) }),
       hops, ask));
@@ -117,11 +127,44 @@ function details(st, n) {
 
 function select(st, id) {
   st.selected = id;
+  st.cluster = null;
   if (st.drawing) st.drawing.select(id);
   const n = id ? st.model.nodes.find((x) => x.id === id) : null;
   fill(st.side, n ? details(st, n) : null);
   st.box.classList.toggle("gv-has-details", !!n);
   if (n && st.mode === "table") { const t = st.side.querySelector("#gv-d-h"); if (t) t.focus(); }
+}
+
+function fixTitle(st) {
+  return (id) => {
+    const g = (st.model.gaps || []).find((x) => x.id === id);
+    if (g) return g.title;
+    const d = (st.model.depth || []).flatMap((x) => x.fixes).find((x) => x.id === id);
+    return d ? d.title : "Fix it";
+  };
+}
+
+function openCluster(st, cid) {
+  const c = (st.model.clusters || []).find((x) => x.id === cid);
+  if (!c) return;
+  st.selected = null;
+  st.cluster = cid;
+  if (st.drawing && st.drawing.select) st.drawing.select(null);
+  if (st.drawing && st.drawing.highlight) st.drawing.highlight(cid);
+  fill(st.side, clusterPanel(st, c, { close: () => { st.cluster = null; fill(st.side); st.box.classList.remove("gv-has-details"); },
+    select: (id) => select(st, id), focusCluster: (x) => st.drawing && st.drawing.focusCluster && st.drawing.focusCluster(x), fixTitle: fixTitle(st) }));
+  st.box.classList.add("gv-has-details");
+  st.box.querySelectorAll(".gc-strip tr[data-cluster]").forEach((tr) => tr.classList.toggle("on", tr.dataset.cluster === cid));
+  const t = st.side.querySelector("#gv-c-h"); if (t) t.focus({ preventScroll: true });
+}
+
+// What is missing in words, each with the fix Rihma proposes: never a blank map without saying why.
+function missing(st) {
+  const gaps = st.model.gaps || [];
+  if (!gaps.length) return null;
+  return h("div", { class: "gv-missing card", role: "note", "data-key": "gv-missing" }, h("p", null, icon("plus"), h("b", null, " What is missing here")),
+    h("ul", { class: "plain" }, gaps.map((g) => h("li", null, h("span", null, g.said.charAt(0).toUpperCase() + g.said.slice(1) + ". "),
+      button(g.title, { kind: "tiny primary", icon: "sparkles", "data-control": "graph_fix", onclick: () => confirmFix(st, [g.id], st.pid ? [st.pid] : null, g.title) })))));
 }
 
 function nodeTable(st) {
@@ -163,11 +206,17 @@ function draw(st) {
   if (search && document.activeElement !== search) search.value = st.f.q || "";
   const body = !m.nodes.length ? empty("filter", "Nothing matches these filters.", button("Reset filters", { kind: "small", onclick: () => setFilters(st, resetF(st)) }))
     : st.mode === "table" ? h("div", { class: "gv-tables" }, nodeTable(st), edgeTable(st))
-      : (st.drawing = drawGraph(m, { kindLabel: kindLabel(st), onSelect: (id) => select(st, id), selected: st.selected })).el;
-  fill(st.main, body, m.more ? h("p", { class: "viz-note gv-more" }, icon("info"), m.more.note) : null,
+      : st.mode === "trace" ? (st.drawing = drawGraph(m, { kindLabel: kindLabel(st), onSelect: (id) => select(st, id), selected: st.selected })).el
+        : (st.drawing = drawMap(m, { kindLabel: kindLabel(st), onSelect: (id) => select(st, id), onCluster: (cid) => openCluster(st, cid), selected: st.selected })).el;
+  const compare = { onCluster: (cid) => { if (st.drawing && st.drawing.focusCluster) st.drawing.focusCluster(cid); openCluster(st, cid); },
+    onFix: (ids, pids, title) => confirmFix(st, ids, pids, title), fixTitle: fixTitle(st) };
+  fill(st.main, missing(st), body, m.more ? h("p", { class: "viz-note gv-more" }, icon("info"), m.more.note) : null,
     (m.unmeasured || []).map((u) => h("p", { class: "viz-note" }, icon("dashed"), u.project + " is not measured now: " + u.causes.join("; "))),
-    st.mode === "graph" && m.nodes.length ? legend(m) : null);
+    st.mode !== "table" && m.nodes.length ? legend(m, st.mode) : null,
+    m.scope === "factory" ? depthTable(m, compare) : null, coverageStrip(m, compare));
+  const keepCluster = st.cluster;
   select(st, st.selected && m.nodes.some((n) => n.id === st.selected) ? st.selected : null);
+  if (keepCluster && !st.selected) openCluster(st, keepCluster);
   st.box.dataset.scope = m.scope;                 // drawn: what the page and its tests wait for
   st.box.dataset.drawn = String(Number(st.box.dataset.drawn || 0) + 1);
 }
@@ -234,8 +283,12 @@ function bar(st) {
   const presets = button("Saved views", { kind: "small", icon: "layers", "data-control": "graph_presets" });
   presets.setAttribute("aria-haspopup", "menu");
   presets.addEventListener("click", () => presetsMenu(st, presets));
-  fill(st.bar, h("span", { class: "gv-mode", "data-control": "graph_mode" }, segmented("gv-mode", [["graph", "Graph", "graph"], ["table", "Table", "table"]],
-    st.mode, (v) => { st.mode = v; draw(st); }, { label: "Show as a graph or a table" })), search, filtersBtn, presets,
+  const group = h("select", { class: "w-select gv-group", "aria-label": "Group the map by", "data-control": "graph_cluster", "data-key": "gvc" },
+    MODES.map(([v, l]) => h("option", { value: v, selected: (st.f.cluster || "auto") === v || null }, l)));
+  group.addEventListener("change", () => setFilters(st, { cluster: group.value }));
+  fill(st.bar, h("span", { class: "gv-mode", "data-control": "graph_mode" }, segmented("gv-mode", [["graph", "Map", "graph"], ["trace", "Trace", "layers"], ["table", "Table", "table"]],
+    st.mode, (v) => { st.mode = v; draw(st); }, { label: "Show as a map, a trace or a table" })),
+  h("label", { class: "gv-groupby" }, h("span", { class: "small muted" }, "Group by"), group), search, filtersBtn, presets,
   button("Pin to Home", { kind: "small quiet", icon: "plus", "data-control": "graph_pin", aria: "Pin this slice of the graph to Home", onclick: () => pin(st) }));
 }
 
@@ -247,7 +300,8 @@ async function mount(box, pid) {
   const q = routeQuery();
   const preset = (prefs.presets || []).find((p) => p.name === prefs.default_preset);
   const st = { pid, box, prefs, f: Object.assign({ hops: "1" }, parseQuery(q || (preset ? preset.query : ""))), selected: null,
-    mode: prefs.mode === "graph" || prefs.mode === "table" ? prefs.mode : (narrow() ? "table" : "graph") };
+    mode: ["graph", "trace", "table"].includes(prefs.mode) ? prefs.mode : (narrow() ? "table" : "graph") };
+  st.reload = (change) => setFilters(st, change || {});
   st.bar = h("div", { class: "gv-bar" }); st.top = h("div"); st.panel = h("aside", { class: "gv-panel card", "aria-label": "Graph filters", "data-control": "graph_filters" });
   st.main = h("div", { class: "gv-main" }); st.side = h("div", { class: "gv-side" });
   fill(box, st.bar, st.top, h("div", { class: "gv-body" }, st.panel, st.main, st.side));
@@ -262,7 +316,7 @@ export async function renderGraphPage(seq) {
   if (seq !== S.seq) return;
   document.title = "Knowledge graph · Rihmasto";
   const box = h("div", { class: "gv", id: "graph" });
-  fill(main, pageHead("Knowledge graph", "Every project's records as the ontology links them: what each requirement rests on, what checks it, and what is missing.",
+  fill(main, pageHead("Knowledge graph", "Every project's knowledge as a map: what each holds, how it clusters, how deep it goes, and what is missing, with the fix.",
     { icon: "graph", info: "Rebuilt from the records on every read; nothing here writes a record. Filters live in the address, so a view can be shared or saved." }), box);
   await mount(box, null);
 }
@@ -284,11 +338,11 @@ function widgetBody(w) {
   const path = (f.project ? "/api/projects/" + enc(f.project) + "/graph" : "/api/graph") + "?" + (f.query ? f.query + "&" : "") + "limit=8";
   api("GET", path).then((m) => {
     if (m.outcome !== "answered") { fill(box, h("p", { class: "muted" }, "Not measured now: " + m.causes.join("; "))); return; }
-    fill(box, h("p", { class: "gv-w-sum" }, h("b", null, (f.name || m.title || "Every project")), " · " + m.counts.matching + " nodes match"),
-      (m.issues || []).map((i) => h("p", { class: "small" }, sevChip(i.severity, i.count + " · " + i.text))),
-      h("ul", { class: "plain gv-w-list" }, m.nodes.map((n) => h("li", null, h("span", { class: "gv-sw fam-" + n.family + " " + shapeOf(n.family), "aria-hidden": "true" }),
-        " ", h("span", { class: "mono" }, n.short), " ", h("span", { class: "muted" }, n.label.slice(0, 60))))),
-      m.more ? h("p", { class: "muted small" }, m.more.count + " more") : null,
+    const worst = (m.clusters || []).slice().sort((a, b) => b.gap_score - a.gap_score || b.size - a.size).slice(0, 5);
+    fill(box, h("p", { class: "gv-w-sum" }, h("b", null, (f.name || m.title || "Every project")), " · " + m.counts.matching + " nodes match in " + (m.clusters || []).length + " clusters"),
+      (m.issues || []).slice(0, 3).map((i) => h("p", { class: "small" }, sevChip(i.severity, i.count + " · " + i.text))),
+      h("ul", { class: "plain gv-w-list" }, worst.map((c) => h("li", null, h("span", { class: "gc-sw c-" + (c.slot || 0), "aria-hidden": "true" }),
+        " ", h("b", null, c.label), h("span", { class: "muted" }, " · " + c.size + (c.testable ? " · " + c.tested + "/" + c.testable + " tested" : "") + (c.ghosts ? " · " + c.ghosts + " missing" : ""))))),
       h("p", { class: "viz-note" }, icon("graph"), h("a", { href }, "Open in the Knowledge graph")));
   }).catch((e) => {
     if (!(e instanceof AuthError)) fill(box, h("div", { class: "nm-box err", role: "note" }, icon("alert"), h("div", null, h("b", null, "Could not be read"), h("p", null, e.message))));

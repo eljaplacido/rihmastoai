@@ -418,7 +418,7 @@ def _graph_hook(factory: Any, project: Any, question: str, persona: str, model: 
     """A graph question opens the Knowledge graph with its filters (kernel/graph_assist.py, FR-GRV1)."""
     from kernel.graph_assist import routed as graph_routed
 
-    return graph_routed(factory, project, question)
+    return graph_routed(factory, project, question, persona)
 
 
 def _setup_hook(factory: Any, project: Any, question: str, persona: str, model: Any) -> dict[str, Any] | None:

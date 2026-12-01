@@ -12,6 +12,7 @@ import { asksPanel } from "./asks.js";   // asks to agents on this and other mac
 import { emptyState, pick, datum, word } from "./words.js";
 import { inPlace } from "./expand.js";
 import { runsCard } from "./runlog.js";   // the runs to open the whole log of (FR-LND1)
+import { reachMatrix } from "./swarm.js";   // can each project's agents hear you (FR-SWM1)
 
 const POLL_MS = 3000;
 const KIND_TONE = { question: "accent", answer: "good", progress: "info", feedback: "warning", plan: "neutral",
@@ -294,6 +295,7 @@ export async function renderAgentActivity(seq) {
     h("p", { class: "muted small" }, "Talking: " + (c.talking.join(", ") || "nobody yet") + " · " + c.messages + " message(s) · last " + fmtAt(c.last.at))));
   fill(main, pageHead("Agent activity", "Every project's agent channel: who is talking, the last message, and any proposal waiting on a person.",
     { icon: "bot", actions: [button("Refresh", { icon: "refresh", kind: "quiet", key: "aa-refresh", onclick: () => renderAgentActivity(S.seq) })] }),
+  reachMatrix(),   // can each project's agents hear you, with Connect all (swarm.js, FR-SWM1)
   card({ title: "Live channels", icon: "message-square", id: "aa-list" },
     rows.length ? h("ul", { class: "plain aa-list", "data-control": "agent_activity" }, rows)
       : h("div", { "data-control": "agent_activity" }, empty("bot", "No agent has posted in any project yet. Hand a project off to a coding agent to start."))),

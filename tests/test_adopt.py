@@ -458,6 +458,12 @@ class AdoptTest(FactoryTestCase):
                 check_source(source)
         self.assertEqual(check_source("https://git.example/loans.git"), ("url", "https://git.example/loans.git"))
         src = python_repo(self.tmp / "src")
+        self.assertEqual(check_source(str(src))[0], "path")
+        run = src / "build" / "run-2"            # a build run inside a repository that ignores it: no commit holds it
+        run.mkdir(parents=True)
+        (run / "plan.md").write_text("the run's plan\n", encoding="utf-8")
+        (src / ".gitignore").write_text("build/\n", encoding="utf-8")
+        self.assertEqual(check_source(str(run)), ("folder", str(run.resolve())))
         with self.assertRaises(AdoptionRefused):
             adopt(self.factory, "x", source=str(src), intent="rewrite", person="Aino", persona="developer")
         with self.assertRaises(AdoptionRefused):

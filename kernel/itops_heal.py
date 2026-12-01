@@ -58,8 +58,14 @@ TITLES = {"app": "A health endpoint failed its check", "tls": "A certificate exp
 def swept(payload: dict[str, Any]) -> bool:
     """Whether the ledger sweep (kernel/heal_wiring.py) opens an incident for a ``check_ran`` record: a failure, or a
     check of another kind that could not measure. An infrastructure check that says "not measured" had nothing to
-    measure or a setting to change (the project runs nowhere yet, no database declared): no incident (FR-ITO2)."""
+    measure or a setting to change (the project runs nowhere yet, no database declared): no incident (FR-ITO2). Nor
+    does a result whose cause is a setup gap or judged noise (CI not read, tests run from the wrong folder, secret
+    hits all fixtures): Health's cause board carries it with its fix (kernel/health_causes.py SETUP, FR-HLT1)."""
+    from kernel.health_causes import SETUP   # a setup gap is on Health's cause board with its fix (FR-HLT1)
+
     verdict = payload.get("verdict")
+    if str(payload.get("cause") or "") in SETUP:
+        return False
     if verdict == "failed":
         return True
     kind = str(payload.get("kind") or str(payload.get("check") or "").split(":")[0])
@@ -99,7 +105,7 @@ def on_result(project: Any, key: str, entry: dict[str, Any], row: dict[str, Any]
     try:
         doc = incidents.open_incident(project.factory, kind="check_failed", where=f"check:{key}",
                                       message=f"failed: {row.get('summary') or ''}", project=project.pid,
-                                      by="the infrastructure checks",
+                                      by="the infrastructure checks", cause=row.get("cause"),
                                       context={"trace": list(row.get("evidence") or [])[:20], "remedy": remedy,
                                                "check": key, "persona": (entry.get("by") or {}).get("persona")})
     except (OSError, ValueError, KeyError):

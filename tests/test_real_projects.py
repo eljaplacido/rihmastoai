@@ -422,6 +422,9 @@ class WorkingOnARepositoryTest(unittest.TestCase):
         self.assertIn(str(shim), env["PATH"].split(os.pathsep)[:2])        # after Gnomon's own folder, if any
         self.assertIn("-m kernel.cli %*", (shim / "rihmasto.cmd").read_text(encoding="utf-8"))
         self.assertIn('-m kernel.cli "$@"', (shim / "rihmasto").read_text(encoding="utf-8"))
+        home = str(Path(shim).parent.resolve())        # run from anywhere (a hook, any shell), it reads its own home
+        self.assertIn(f'if not defined RIHMASTO_HOME set "RIHMASTO_HOME={home}"', (shim / "rihmasto.cmd").read_text(encoding="utf-8"))
+        self.assertIn("RIHMASTO_HOME=\"${RIHMASTO_HOME:-", (shim / "rihmasto").read_text(encoding="utf-8"))
         with mock.patch("kernel.console_term.cli_installed", return_value=False), \
                 mock.patch("kernel.workspace.lanes_root", return_value=lanes):
             got = from_map("how do I work on this in my terminal?", self.p)

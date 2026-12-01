@@ -3,11 +3,16 @@
    ("feedback: ..."); coding agents on Rihmasto read the open items over MCP and close them with their commit.
    100% CSP-safe (no inline styles or scripts). */
 
-import { h, fill, icon, chip, api, button, say, signed, needPerson, AuthError } from "./core.js";
+import { h, fill, icon, chip, api, button, say, signed, needPerson, AuthError, FACTORY_PID } from "./core.js";
+import { loopChips } from "./try_build.js";   // report, fix commit, CI, shipped, running (FR-SIG1)
+import { tracePanel } from "./govern.js";   // a report followed to the commit, CI, release and running here (FR-GOV1)
+
+let LOOP = {};
 
 const TONE = { "received": "neutral", "being fixed": "info", "fixed": "good", "won't fix": "warning" };
 
 function row(r) {
+  const loop = LOOP[r.id];
   const fix = r.fix || {};
   const where = r.state !== "fixed" ? null
     : r.live === true ? chip("good", "check-circle", "Live here")
@@ -20,7 +25,8 @@ function row(r) {
     r.state === "fixed" ? h("p", { class: "small" }, icon("code"), " ", h("span", { class: "mono" }, (fix.commit || "").slice(0, 10)),
       " " + (fix.summary || "") + (fix.by ? " (by " + fix.by + ")" : "")) : null,
     r.state === "being fixed" ? h("p", { class: "small muted" }, "Taken by " + (last.by || "someone") + " at " + (last.at || "").slice(0, 16).replace("T", " ")) : null,
-    r.state === "won't fix" ? h("p", { class: "small muted" }, r.note || "") : null);
+    r.state === "won't fix" ? h("p", { class: "small muted" }, r.note || "") : null,
+    loop ? loopChips(loop.stages, "fbl-loop") : null);
 }
 
 export function renderFeedback() {
@@ -38,7 +44,9 @@ export function renderFeedback() {
       paint();
     } catch (e) { say("Not recorded: " + e.message, "warning"); }
   } });
-  const paint = () => api("GET", "/api/feedback/loop").then((out) => {
+  const paint = () => Promise.all([api("GET", "/api/feedback/loop"),
+    api("GET", "/api/square/loop").catch(() => ({ items: {} }))]).then(([out, loop]) => {
+    LOOP = loop.items || {};
     const c = out.counts || {};
     const rows = out.items || [];
     fill(box, box.firstChild,
@@ -46,6 +54,7 @@ export function renderFeedback() {
         chip("info", null, (c["being fixed"] || 0) + " being fixed"), chip("good", "check-circle", (c.fixed || 0) + " fixed"),
         chip("good", "check-circle", (c.live || 0) + " live here"), chip("warning", null, (c["won't fix"] || 0) + " won't fix")),
       h("div", { class: "panel fbl-form" }, words, h("div", { class: "btns" }, send)),
+      tracePanel(FACTORY_PID),
       rows.length ? h("ul", { class: "plain fbl-list" }, rows.map(row))
         : h("p", { class: "note small" }, "Nothing reported yet. Say what is wrong above, or in Ask Rihma: \"feedback: ...\"."));
   }).catch((e) => { if (!(e instanceof AuthError)) fill(box, box.firstChild, h("p", { class: "muted" }, e.message)); });

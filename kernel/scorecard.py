@@ -106,13 +106,16 @@ AREAS: dict[str, str] = {}
 AREAS["health"] = "kernel.scorecard_checks"
 # <<< health
 # >>> automations: Automations: runs, coverage, suggestions
+AREAS["automations"] = "kernel.automation_score"   # what each project runs by itself, now vs should (FR-AUM1)
 # <<< automations
 # >>> signals: the Delivery square's signals and their sources
+AREAS["signals"] = "kernel.signal_scorecard"   # where each project's users are heard (FR-SIG1)
 # <<< signals
 # >>> swarm: the agent swarm: sessions, reach, nudges
 AREAS["swarm"] = "kernel.scorecard_swarm"
 # <<< swarm
 # >>> insights: Insights per persona
+AREAS["insights"] = "kernel.insights_scorecard"   # what runs where, and play-tests (FR-INS2)
 # <<< insights
 # >>> data: Data and context
 AREAS["data"] = "kernel.data_scorecard"
@@ -123,6 +126,18 @@ AREAS["graph"] = "kernel.graph_score"   # is each project's knowledge captured (
 # >>> status: project status, board and set-up
 AREAS["status"] = "kernel.status_area"
 # <<< status
+# >>> decide: what waits on a decision, and batches on Jobs
+AREAS["decide"] = "kernel.decide_score"   # what waits on a person, what Rihma can settle, standing rules (FR-DEC1)
+# <<< decide
+# >>> connect: connected vs needed (IT): where it lives, code host, models, data integrations
+AREAS["connect"] = "kernel.connect_needs"   # FR-CNX1
+# <<< connect
+# >>> context: the coding agents' context: their rules, drift, who reads what
+AREAS["context"] = "kernel.agent_rules_score"   # FR-AGR1
+# <<< context
+# >>> govern: governance and delivery, now vs should per area (FR-GOV1)
+AREAS["govern"] = "kernel.govern_scorecard"
+# <<< govern
 
 _REGISTERED: dict[str, Provider] = {}
 _LOADED: set[str] = set()

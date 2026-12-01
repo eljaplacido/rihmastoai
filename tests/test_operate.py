@@ -40,8 +40,9 @@ class OperateTestCase(DeliveryTestCase):
         return self.project.path("envs", "production", "traffic.jsonl").read_text(encoding="utf-8")
 
     def traffic_lines(self, want: int, limit: float = 10.0) -> int:
-        """How many requests the production log holds, waiting up to ``limit`` seconds for ``want``: the product
-        records a request just after it answers it, so on a loaded machine the last line can land a moment late."""
+        """How many requests the production log holds, waiting up to ``limit`` seconds for ``want``. The product
+        records a request before it answers it (kernel/scaffold.py), so the count is whole at once; the wait stays
+        for a product built from an older template, which recorded just after answering."""
         end = time.monotonic() + limit
         while (n := len(self.traffic_log().splitlines())) < want and time.monotonic() < end:
             time.sleep(0.05)
@@ -58,7 +59,7 @@ class ShadowTest(OperateTestCase):
     def test_FR_H7_AC_1_shadow_reports_every_differing_response(self):
         self.deploy("production", "current", self.main(), 1)
         self.traffic()
-        self.assertEqual(self.traffic_lines(3), 3)          # the last line can land a moment after its answer
+        self.assertEqual(self.traffic_lines(3), 3)          # every answered request is in the log
         log_before = self.traffic_log()
         rev2 = self.commit_routes(UPPER_ROUTES, "Names come back upper-cased")
         self.deploy("production", "candidate", rev2, 2)

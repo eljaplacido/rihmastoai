@@ -12,6 +12,7 @@ Usage: ``python tools/ci_run.py --shards 2`` (one browser process and one other)
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -21,6 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 DRIVER = "test_ui_drive"
+SHARDS_ENV = "RIHMA_SUITE_SHARDS"
+SHARDS = [1]          # how many processes this run starts (main sets it)
 IMPORT = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.M)
 
 
@@ -64,8 +67,10 @@ def share(names: list[str], count: int) -> list[list[str]]:
 
 def run_one(index: int, names: list[str], results: dict[int, int]) -> None:
     results[index] = 1          # failed until the process says otherwise: a crash here must never read as a pass
+    # SHARDS_ENV tells a test that measures time that it shares the machine with the other processes.
     proc = subprocess.Popen([sys.executable, "-u", "-m", "unittest", "-v", *names], cwd=ROOT, text=True,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
+                            env={**os.environ, SHARDS_ENV: str(SHARDS[0])})
     assert proc.stdout is not None
     for line in proc.stdout:
         print(f"[{index}] {line.rstrip()}", flush=True)
@@ -90,6 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parts = plan(args.shards)
+    SHARDS[0] = len(parts)
     results: dict[int, int] = {}
     threads = [threading.Thread(target=run_one, args=(i, p, results)) for i, p in enumerate(parts)]
     for t in threads:

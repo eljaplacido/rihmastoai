@@ -119,6 +119,9 @@ def register() -> None:
     automation_hook.register(automations, automations_actions if loaded else types.SimpleNamespace(HANDLERS={}))
     gnomon_evals_auto.register(automations, automations_actions if loaded else types.SimpleNamespace(HANDLERS={}))
     itops_assess.register(automations, automations_actions if loaded else types.SimpleNamespace(HANDLERS={}))
+    from kernel import signal_sources   # collect: a connected source of what users say (FR-SIG1)
+
+    signal_sources.register(automations, automations_actions if loaded else types.SimpleNamespace(HANDLERS={}))
     automations.ACTIONS.update(ALIGN)
     automations.ACTIONS.update(DIGEST)       # the Review's morning digest (FR-REV1)
     automations._ACTION_FIELDS["review_digest"] = lambda factory, a: {
@@ -132,11 +135,12 @@ def register() -> None:
 
 def handlers() -> dict[str, Any]:
     """The handlers of the actions this module adds."""
-    from kernel import gnomon_evals_auto, itops_assess
+    from kernel import gnomon_evals_auto, itops_assess, signal_sources
     from kernel.checks import automation_hook
 
     return {"run_check": automation_hook.handle, "align_scan": align_scan, "review_digest": review_digest,
-            "run_eval": gnomon_evals_auto.handle, "run_assessment": itops_assess.handle}
+            "run_eval": gnomon_evals_auto.handle, "run_assessment": itops_assess.handle,
+            "collect": signal_sources.handle}
 
 
 def templates() -> list[dict[str, Any]]:

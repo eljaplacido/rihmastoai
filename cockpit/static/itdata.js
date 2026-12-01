@@ -6,16 +6,24 @@
    reach, and its credentials. The platform's page (#/connections): every connection, each project's integrations,
    the credentials and the factory home's data stores with retention. Check now, Turn off and a rotation reminder are
    signed with the person chip; Ask Rihma answers "what does this project connect to?" and "which data leaves the
-   machine?" by rule. What the kernel wrote (labels, notes, what is missing) is shown as its own words (data-ud). */
+   machine?" by rule. What the kernel wrote (labels, notes, what is missing) is shown as its own words (data-ud).
+
+   Both lead with what is connected and what is needed (connect.js, FR-CNX1): the counts, audit only or apply, the
+   matrix of every project against what it needs and what is needed first with its fix. Every connection says who
+   wrote it, when and where it is kept, and has its own Test and Disconnect (or IT's Turn off); its name opens it in
+   the drill drawer with its ledger record. */
 
 import { S, h, fill, icon, chip, api, act, say, signed, needPerson, button, ago, card, pageHead, plural, enc, empty } from "./core.js";
 import { datum, emptyState, pick } from "./words.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
 import { flowDiagram, legend } from "./itdata_flow.js";
 import { itopsCard, itopsPlatformCard } from "./itops.js";   // what IT checks (FR-ITO1)
+import { needsSection, connActions, openConnection, writtenLine } from "./connect.js";   // connected vs needed (FR-CNX1)
 
 const KIND_ICON = { model: "cpu", relay: "send", hook: "link", connector: "plug", registry: "package", road: "server",
-  chat: "message-square", integration: "layers" };
+  chat: "message-square", integration: "layers", agent: "bot", machine: "server", code_host: "code" };
+const TESTED = { passed: ["good", "check-circle", "Test passed"], failed: ["critical", "x-circle", "Test failed"],
+  "never tested": ["nm", "dashed", "Never tested"] };
 const STATE = { on: ["good", "check-circle", "On"], off: ["neutral", "dashed", "Off"], waiting: ["info", "clock", "Waiting"],
   failing: ["critical", "x-circle", "Failing"], "not set up": ["warning", "alert", "Not set up"] };
 const PLACE = { "this machine": ["neutral", "monitor", "This machine"], "your network": ["neutral", "server", "Your network"],
@@ -37,7 +45,7 @@ function askButton(question, key) {
 
 function healthLine(x) {
   const hh = x.health;
-  if (!hh) return line("pulse", "Not checked yet: press Check now.", "muted");
+  if (!hh) return line("pulse", "Not checked yet: press Test.", "muted");
   const parts = [hh.ok === true ? "Passed" : hh.ok === false ? "Failed" : "Nothing to measure",
     hh.latency_ms != null ? hh.latency_ms + " ms" : null, hh.failures ? plural(hh.failures, "failure") + " in a row" : null,
     hh.at ? ago(hh.at) : null].filter(Boolean);
@@ -75,38 +83,45 @@ function offForm(base, x, again) {
   return box;
 }
 
-function actions(base, x, again) {
-  const check = button("Check now", { icon: "refresh", kind: "small", key: "itd-check:" + x.id, "data-control": "itdata_check",
-    aria: "Check now: " + x.label });
-  check.addEventListener("click", () => act(row, () => runCheck(base, x.id, again)));
+function actions(base, x, again, kinds) {
   const off = x.disable && x.disable.how ? button("Turn off", { icon: "stop", kind: "small", key: "itd-off:" + x.id,
     "data-control": "itdata_disable", aria: "Turn off: " + x.label }) : null;
-  if (off) off.addEventListener("click", () => { if (!row.querySelector(".itd-off")) row.after(offForm(base, x, again)); });
+  if (off) off.addEventListener("click", () => { if (!row.parentElement.querySelector(".itd-off")) row.after(offForm(base, x, again)); });
   const open = x.open ? h("a", { class: "btn small quiet", href: x.open, "aria-label": "Open where " + x.label + " is set" },
     icon("arrow-right"), h("span", { class: "lbl" }, "Open")) : null;
-  const row = h("div", { class: "itd-acts" }, check, off, open);
+  // Test and Disconnect: one connection's own test kept with its result, and Rihmasto's own entries removed (FR-CNX1)
+  const row = h("div", { class: "itd-acts" }, connActions(x, { project: base.project, again, kinds }), off, open);
   return row;
 }
 
-function connCard(base, x, again) {
+function testedChip(x) {
+  const [t, i, w] = TESTED[x.tested] || ["neutral", "pulse", x.tested];
+  return chip(t, i, w, { "data-tested": x.tested });
+}
+
+function connCard(base, x, again, kinds) {
   const notes = [x.note ? line("info", datum(x.note), "muted") : null];
   const missing = x.missing.length ? h("ul", { class: "itd-missing", "aria-label": "What to do" },
     x.missing.map((m) => h("li", null, datum(m)))) : null;
   const classes = x.data_classes.map((d) => chip("neutral", "file-check", d));
   return h("li", { class: "itd-card", "data-id": x.id, "data-state": x.state, "data-key": "itd:" + x.id, tabindex: "-1" },
-    h("div", { class: "itd-top" }, h("b", { class: "itd-label", "data-ud": "" }, x.label), stateChip(x.state)),
+    h("div", { class: "itd-top" }, h("button", { type: "button", class: "dv-link itd-label", "data-ud": "", "data-key": "itd-open:" + x.id,
+      "aria-label": "Open " + x.label + ": who set it up, where it is kept, its last test", onclick: () => openConnection(x, { project: base.project, again, kinds }) }, x.label),
+    h("span", { class: "itd-states" }, stateChip(x.state), x.tested ? testedChip(x) : null)),
     h("div", { class: "itd-chips" }, placeChip(x.locality), chip("neutral", x.direction === "in" ? "download" : "upload", DIR[x.direction]),
       x.access ? chip("neutral", "key", x.access + " access") : null, x.scope === "project" ? null : chip("neutral", "layers", x.scope === "shared" ? "Shared with other projects" : "Platform-wide"),
       x.refused ? chip("good", "shield", "Never called for this project") : null),
     classes.length ? h("div", { class: "itd-chips", "aria-label": "Data it touches" }, classes) : null,
-    healthLine(x), credList(x), notes, missing, actions(base, x, again));
+    healthLine(x), credList(x), x.written ? writtenLine(x) : null,
+    (x.kept_in || []).length ? line("folder", ["Kept in ", datum(x.kept_in.join("; "))], "muted itd-kept") : null,
+    notes, missing, actions(base, x, again, kinds));
 }
 
 function connections(base, view, again, emptyHow) {
   const groups = Object.keys(view.kinds).map((k) => [k, view.items.filter((x) => x.kind === k)]).filter(([, l]) => l.length);
   const body = groups.length ? groups.map(([k, list]) => h("section", { class: "itd-group", "data-kind": k },
     h("h4", { class: "itd-gh" }, icon(KIND_ICON[k] || "plug"), h("span", null, view.kinds[k]), h("span", { class: "count" }, String(list.length))),
-    h("ul", { class: "itd-grid" }, list.map((x) => connCard(base, x, again)))))
+    h("ul", { class: "itd-grid" }, list.map((x) => connCard(base, x, again, view.kinds)))))
     : emptyState("itdata", askButton(ASK_CONNECT, "itd-ask-empty"), { icon: "plug", what: "No connection yet.", how: emptyHow });
   return card({ title: "Connections", icon: "plug", id: "itd-conns" }, h("div", { "data-control": "itdata_map" }, body));
 }
@@ -200,7 +215,7 @@ function head(view, base, again, title, sub) {
 // -- the project's view --------------------------------------------------------------------------------------
 
 async function drawProject(box, pid) {
-  const view = await api("GET", "/api/projects/" + enc(pid) + "/it-data");
+  const view = await api("GET", "/api/projects/" + enc(pid) + "/connect?persona=" + enc(S.persona || ""));
   if (!box.isConnected && box.dataset.drawn) return;
   box.dataset.drawn = "1";
   const again = () => drawProject(box, pid).catch((e) => say(e.message, "critical"));
@@ -211,6 +226,7 @@ async function drawProject(box, pid) {
     view.confidential && view.agents.some((a) => a.blocked) ? line("alert", ["Blocked until a local model is set: ",
       datum(view.agents.filter((a) => a.blocked).map((a) => a.label).join(", ")), ". ", h("a", { href: "#/models" }, "Open Models setup")]) : null,
     head(view, base, again, "project")),
+  needsSection(view, { project: pid, again }),
   flowCard(view), connections(base, view, again, "Connections appear here when the project declares a data integration, runs somewhere, or a channel carries its events: declare one in the Plan's Data integrations."),
   h("div", { class: "itd-two" }, agents(view), credentials(base, view, again)), itopsCard(pid));
 }
@@ -254,13 +270,14 @@ function storesCard(view) {
 export async function renderConnections(seq) {
   const main = document.getElementById("main");
   let view;
-  try { view = await api("GET", "/api/it-data"); } catch (e) { fill(main, empty("alert", e.message)); return; }
+  fill(main, h("p", { class: "muted", role: "status", "aria-busy": "true", "data-loading": "connections" }, "Reading every connection and what each project needs…"));
+  try { view = await api("GET", "/api/connect?persona=" + enc(S.persona || "")); } catch (e) { fill(main, empty("alert", e.message)); return; }
   if (seq !== S.seq) return;
   document.title = "Integrations and data · Rihmasto";
   const again = () => renderConnections(S.seq);
-  fill(main, pageHead("Integrations and data", "Every connection the platform has, where each one is, what each agent may reach, the credentials by name and the data the home keeps.",
+  fill(main, pageHead("Integrations and data", "What is connected and what each project needs: every connection with who set it up, its test and Disconnect, what each agent may reach, the credentials by name and the data the home keeps.",
     { icon: "plug", actions: [button("Refresh", { icon: "refresh", kind: "quiet", key: "itd-refresh", onclick: again })] }),
-  h("div", { class: "itd-view" }, head(view, {}, again, "platform"),
+  h("div", { class: "itd-view" }, head(view, {}, again, "platform"), needsSection(view, { again }),
     connections({}, view, again, "Connections appear here once a model is set, IT adds a relay channel or a webhook source, or a connector or registry is named."),
     h("div", { class: "itd-two" }, projectsCard(view), storesCard(view)),
     h("div", { class: "itd-two" }, agents(view), credentials({}, view, again)), itopsPlatformCard()));

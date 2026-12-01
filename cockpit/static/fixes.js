@@ -61,19 +61,25 @@ function row(fix, project, repaint) {
 }
 
 /* The panel: hidden while there is nothing to suggest, so a page never carries an empty box. opts.area keeps one
-   area's fixes only (the Data and context page shows the data area's). */
+   area's fixes only (the Data and context page shows the data area's); opts.onApplied redraws the page around it once
+   a fix is applied, so what the fix changed shows at once. */
 export function fixesPanel(opts = {}) {
   const project = opts.project || null;
   const area = opts.area || null;
   const box = h("section", { class: "panel fx-panel", "data-panel": "fixes", "data-control": "fixes_apply", hidden: true });
+  const applied = () => (opts.onApplied ? opts.onApplied() : paint());
   const paint = () => api("GET", "/api/fixes" + (project ? "?project=" + encodeURIComponent(project) : "")).then((out) => {
     const rows = (out.fixes || []).filter((f) => !area || f.area === area);
     box.hidden = !rows.length;
     if (!rows.length) { fill(box); return; }
+    const list = h("ol", { class: "plain fx-list" }, rows.slice(0, SHOWN).map((f) => row(f, project, applied)));
+    // the rest one press away, in place: every fix stays reachable from the page, not only through Ask Rihma
+    const more = rows.length > SHOWN ? h("p", { class: "small muted fx-more" }, (rows.length - SHOWN) + " more. ",
+      button("Show all " + rows.length, { icon: "chevron-down", kind: "small quiet", key: "fx-more", "data-control": "fixes_apply",
+        onclick: () => { rows.slice(SHOWN).forEach((f) => list.append(row(f, project, applied))); more.remove(); } })) : null;
     fill(box, h("h2", { class: "label-h" }, icon("sparkles"), " Rihma suggests"),
       h("p", { class: "small muted" }, plural(rows.length, "fix", "fixes") + (project ? " for this project" : " across your projects") + ", most important first."),
-      h("ol", { class: "plain fx-list" }, rows.slice(0, SHOWN).map((f) => row(f, project, paint))),
-      rows.length > SHOWN ? h("p", { class: "small muted" }, (rows.length - SHOWN) + " more: ask Rihma \"what should I fix first?\"") : null);
+      list, more);
   }).catch((e) => { if (!(e instanceof AuthError)) { box.hidden = true; fill(box); } });
   paint();
   return box;

@@ -30,6 +30,7 @@ import team_fakes  # noqa: E402  (the previews of teams and their words, FR-TM1)
 import gnomon_fakes  # noqa: E402  (the signed `rihmasto evals` commands, FR-EVL1)
 import gnomon_posture_fakes  # noqa: E402  (the signed `rihmasto gnomon-posture` command, FR-GNP1)
 import itops_fixture  # noqa: E402  (the signed `rihmasto itops` commands, FR-ITO1)
+import decide_fakes  # noqa: E402  (what waits on a decision, batches on Jobs, FR-DEC1)
 import observe_fakes  # noqa: E402  (where the sharer is, for guests following, FR-SHR1)
 import test_brief_ln as ln  # noqa: E402  (its FactoryApiTest builds the world every write route acts on)
 import test_cockpit  # noqa: E402
@@ -473,6 +474,7 @@ class EveryWriteRouteTest(EnforcedCockpitCase):
                 structure_fakes.preview_row(w),                                     # records nothing (FR-STR1)
                 *team_fakes.preview_rows(w),                                        # records nothing (FR-TM1)
                 observe_fakes.presence_row(w),                         # in memory: records nothing (FR-SHR1)
+                decide_fakes.cancel_row(w),                            # stop a running batch (FR-DEC1)
                 *self.scan_writes(src)]
 
     def scan_writes(self, src: Path) -> list:

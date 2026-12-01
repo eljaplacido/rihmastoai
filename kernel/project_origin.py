@@ -30,6 +30,7 @@ Git runs read-only (no fetch, no prompt, no optional locks) with a 5 second limi
 
 from __future__ import annotations
 
+import copy
 import os
 import re
 import socket
@@ -38,7 +39,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from kernel import machines, origin_files, origin_sessions, project_parts, wip
+from kernel import kept_answers, machines, origin_files, origin_sessions, project_parts, wip
 from kernel.local_agents import _norm
 from kernel.material_git import git as _git_read
 
@@ -49,11 +50,14 @@ DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 HOSTS = {"github.com": "github", "gitlab.com": "gitlab", "bitbucket.org": "bitbucket", "dev.azure.com": "azure_devops",
          "ssh.dev.azure.com": "azure_devops"}
 _cache: dict[tuple[str, ...], tuple[float, Any]] = {}
+_RESOLVED = kept_answers.Kept("where each project lives", size=256)
 
 
 def clear_cache() -> None:
-    """Forget the git answers and the folder index kept for CACHE_S seconds (a test, or after a change)."""
+    """Forget the git answers and the folder index kept for CACHE_S seconds, and every project resolved (a test, or
+    after a change)."""
     _cache.clear()
+    _RESOLVED.forget()
 
 
 def _kept(key: tuple[str, ...], make: Any, fresh: bool = False) -> Any:
@@ -188,7 +192,17 @@ def _candidates(project: Any, main: dict[str, Any] | None, mir: dict[str, Any] |
 
 def origin(project: Any, *, rows: list[dict[str, Any]] | None = None,
            found: list[dict[str, Any]] | None = None, mir: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Where the project's code comes from, classified, with the record it was read from."""
+    """Where the project's code comes from, classified, with the record it was read from. Asked with nothing
+    already read, it is kept as ``resolve`` is (Health's CI, the Square's issues and Connections all ask)."""
+    if rows is None and found is None and mir is None:
+        got = _RESOLVED.get((str(project.factory.home), project.pid, "origin"), kept_answers.project_mark(project),
+                            lambda: _origin(project, None, None, None))
+        return dict(got.value)
+    return _origin(project, rows, found, mir)
+
+
+def _origin(project: Any, rows: list[dict[str, Any]] | None, found: list[dict[str, Any]] | None,
+            mir: dict[str, Any] | None) -> dict[str, Any]:
     rows = machines.listed(project.factory) if rows is None else rows
     found = folders(project) if found is None else found
     main = next((f for f in found if f["role"] in ("main", "working_copy")), None)
@@ -278,7 +292,18 @@ def delivery(project: Any, found: list[dict[str, Any]], mir: dict[str, Any] | No
 
 def resolve(project: Any, *, home: Path | None = None, appdata: Path | None = None,
             files: bool = True, sessions: bool = True) -> dict[str, Any]:
-    """Everything above for one project, each thing read once."""
+    """Everything above for one project, each thing read once. Without its sessions it is kept while the project's
+    records, its folders' commits and the home's settings stand (kernel/kept_answers.py, FR-PRF1): Connections, the
+    scorecard, Governance and the fixes all ask, and walking a folder of sixty thousand files took seconds."""
+    if sessions or home is not None or appdata is not None:
+        return _resolve(project, home=home, appdata=appdata, files=files, sessions=sessions)
+    key = (str(project.factory.home), project.pid, files)
+    got = _RESOLVED.get(key, kept_answers.project_mark(project),
+                        lambda: _resolve(project, home=None, appdata=None, files=files, sessions=False))
+    return copy.deepcopy(got.value)
+
+
+def _resolve(project: Any, *, home: Path | None, appdata: Path | None, files: bool, sessions: bool) -> dict[str, Any]:
     rows = machines.listed(project.factory)
     found, mir = folders(project), mirror(project)
     org = origin(project, rows=rows, found=found, mir=mir)

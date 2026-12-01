@@ -13,7 +13,7 @@ from collections import Counter
 from typing import Any
 
 from kernel import agent_channel as ch
-from kernel import hitl, ide, judgement, local_agents, mycelium, path_guard, wip
+from kernel import hitl, ide, judgement, kept_answers, mycelium, path_guard, wip
 from kernel.learn import FACTORY_PID
 from kernel.projections import cell as cell_proj
 
@@ -26,10 +26,9 @@ def _safe_wip(project: Any) -> dict[str, Any]:
 
 
 def _safe_local(project: Any) -> dict[str, Any]:
-    try:
-        return local_agents.scan(project)
-    except (OSError, ValueError, RuntimeError):
-        return {"measured": False, "sessions": [], "cannot_see": ["local IDE traces could not be read"]}
+    from kernel import agent_sessions
+
+    return agent_sessions.project_view(project)      # the source the Swarm reads
 
 
 def _repo_ai_lists(project: Any) -> tuple[list[str], list[str]]:
@@ -198,22 +197,39 @@ def _project_alerts(project: Any) -> list[dict[str, Any]]:
     return _dev_ci_alerts(project, pid, title) + _hitl_lens_alerts(project, pid, title)
 
 
-def investigate_sync(factory: Any, project: Any | None = None) -> dict[str, Any]:
-    """Proactively investigate IDE-to-deploy sync, CI/CD health, HITL stalls, and missing lenses."""
-    targets = [project] if project is not None else [p for p in factory.projects() if p.pid != FACTORY_PID]
+_ALERTS = kept_answers.Kept("sync alerts", fresh_s=60.0, size=256)
+
+
+def _alerts(factory: Any, targets: list[Any], fresh: bool) -> tuple[list[dict[str, Any]], list[str]]:
+    """Every target's alerts (kept per project, or read now when ``fresh``) and when each project's were read."""
     alerts: list[dict[str, Any]] = []
+    home = kept_answers.home_mark(factory)
+    times = []
     for p in targets:
         try:
-            alerts.extend(_project_alerts(p))
+            got = _ALERTS.get((str(factory.home), p.pid), kept_answers.project_mark(p, home),
+                              lambda p=p: _project_alerts(p), fresh=fresh, stale_ok=True)
         except (OSError, ValueError, RuntimeError, KeyError):
             continue
+        alerts.extend(dict(a) for a in got.value)
+        times.append(got.measured_at)
+    return alerts, times
+
+
+def investigate_sync(factory: Any, project: Any | None = None, *, fresh: bool = True) -> dict[str, Any]:
+    """Proactively investigate IDE-to-deploy sync, CI/CD health, HITL stalls, and missing lenses. A page's read
+    (``fresh`` False) reuses each project's alerts for a minute while its records and commits stand, and past that
+    serves them while it reads them again in the background (FR-PRF1); ``at`` is when the oldest was read."""
+    targets = [project] if project is not None else [p for p in factory.projects() if p.pid != FACTORY_PID]
+    alerts, times = _alerts(factory, targets, fresh)
     order = {"critical": 0, "warning": 1, "info": 2}
     alerts.sort(key=lambda a: (order.get(a["severity"], 9), a["project"]))
     crit = sum(1 for a in alerts if a["severity"] == "critical")
     warn = sum(1 for a in alerts if a["severity"] == "warning")
     headline = (f"{crit} critical and {warn} attention alert(s) across {len(targets)} project(s)."
                 if (crit or warn) else f"All {len(targets)} project(s) look synced and calm right now.")
-    return {"at": factory.clock.stamp(), "scope": project.pid if project else "all",
+    at = min(times) if times and not fresh else factory.clock.stamp()
+    return {"at": at, "scope": project.pid if project else "all",
             "checked_projects": len(targets), "alert_count": len(alerts),
             "critical_count": crit, "warning_count": warn, "alerts": alerts[:30], "headline": headline}
 

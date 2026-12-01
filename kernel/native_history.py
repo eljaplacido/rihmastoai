@@ -57,7 +57,7 @@ def upstream_ref(project: Any) -> str:
 def fetch(project: Any, *, timeout: int = 120) -> dict[str, Any]:
     """Fetch an adopted project's upstream before its sources are read: whether it moved, or why it could not.
     An attached repository is read where it is: nothing to fetch."""
-    from kernel import adopt
+    from kernel import adopt, adopt_origin
     from kernel.repo_structure import _git
 
     if project.meta.get("source_kind") != "adopted" or not project.path("repo.git").exists():
@@ -76,6 +76,7 @@ def fetch(project: Any, *, timeout: int = 120) -> dict[str, Any]:
         project.log("native_sources_fetch_failed", {"error": why})
         return {"fetched": False, "moved": False, "why": why,
                 "line": f"the upstream could not be fetched ({why}): read from the revision fetched before"}
+    adopt_origin.refresh(project, timeout=timeout)    # its origin elsewhere: never back to what a stale clone holds
     after = head()
     moved = bool(after and after != before)
     return {"fetched": True, "moved": moved, "why": None, "revision": after[:12] or None,

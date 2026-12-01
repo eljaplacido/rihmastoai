@@ -68,7 +68,8 @@ def old_plan(rel: str) -> bool:
 # Status words to the Board's columns (the owner's organic board model): the project's own word is kept beside it.
 DONE = {"done", "complete", "completed", "closed", "merged", "shipped", "released", "delivered", "production",
         "in production", "fixed", "resolved", "supported", "approved", "passed", "pass", "wontfix", "won't fix",
-        "cancelled", "canceled", "superseded", "obsolete", "accepted", "finished"}
+        "cancelled", "canceled", "superseded", "obsolete", "accepted", "finished", "verified", "invalid", "duplicate",
+        "rejected"}
 REVIEW = {"review", "in review", "in_review", "reviewing", "testing", "test", "qa", "verify", "verifying",
           "validation", "validating", "awaiting review", "pr", "pr open", "ready for review", "staging"}
 DOING = {"in progress", "in_progress", "in-progress", "doing", "dev", "development", "active", "wip", "started",

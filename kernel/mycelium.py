@@ -11,7 +11,7 @@ import subprocess
 from typing import Any
 
 from kernel import agent_channel as ch
-from kernel import destinations, devboard, local_agents, native_sources, wip
+from kernel import agent_sessions, destinations, devboard, finding_state, native_sources, wip
 from kernel.canon import Canon, deciders_of
 
 PIPELINE_RULES: tuple[tuple[str, str, str], ...] = (
@@ -23,8 +23,11 @@ PIPELINE_RULES: tuple[tuple[str, str, str], ...] = (
     ("docker-compose", "Docker Compose", "Multi-container local/deploy composition"),
     (".bicep", "Azure Bicep", "Azure infrastructure-as-code"),
     (".tf", "Terraform", "Cloud infrastructure-as-code"),
+    ("netlify.toml", "Netlify", "Netlify site build and deploy"),
+    ("vercel.json", "Vercel", "Vercel deploy settings"),
+    ("fly.toml", "Fly.io", "Fly.io app deploy"),
+    ("render.yaml", "Render", "Render blueprint"),
 )
-CLOSED_FINDINGS = frozenset(("closed", "fixed", "resolved", "done", "wontfix"))
 
 
 def _repo_files(project: Any) -> list[str]:
@@ -102,10 +105,7 @@ def _agent_node(pid: str, h: str, s: dict[str, Any]) -> dict[str, Any]:
 
 
 def _soil_agents(project: Any, pid: str) -> list[dict[str, Any]]:
-    try:
-        la = local_agents.scan(project)
-    except (OSError, ValueError, RuntimeError):
-        la = {"measured": False, "sessions": [], "cannot_see": ["local IDE traces could not be read"]}
+    la = agent_sessions.project_view(project)      # the source the Swarm reads
     by_h: dict[str, dict[str, Any]] = {}
     for s in (la.get("sessions") or []):
         h = str(s.get("harness") or "agent")
@@ -132,7 +132,7 @@ def _soil_sources(project: Any, pid: str) -> dict[str, Any]:
                      ask="What roadmap, issue logs, or test files should I map from this repository?")
     last = native_sources.latest_read(project) or {}
     tasks = last.get("tasks") or []
-    open_f = [f for f in (last.get("findings") or []) if str(f.get("status") or "").lower() not in CLOSED_FINDINGS]
+    open_f = finding_state.open_of(last.get("findings"))
     sub = f"{len(mapped)} mapped · {len(tasks)} task(s) · {len(open_f)} open finding(s)"
     s_origins = [{"kind": "file", "label": s.get("kind") or "source", "ref": str(s.get("glob") or "")}
                  for s in mapped[:5] if s.get("glob")]

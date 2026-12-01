@@ -11,9 +11,13 @@ why instead.
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from kernel import context_parts as cp
+from kernel.kept_answers import Kept
+
+_KEPT = Kept("context packs", size=256)
 
 HOLDOUTS_OUT = {"what": "the holdout scenarios", "why": "they stay in the holdout custody, outside the project "
                                                         "folder; no builder, verifier or assistant is given them"}
@@ -238,10 +242,35 @@ def build(factory: Any, project: Any, pack_id: str, *, target: str | None = None
     return out
 
 
-def every(factory: Any, project: Any, *, persona: str | None = None) -> list[dict[str, Any]]:
+def every(factory: Any, project: Any, *, persona: str | None = None, fresh: bool = False) -> list[dict[str, Any]]:
     """Every pack of the project, in the order the work reaches them, or why one cannot be built yet."""
+    return copy.deepcopy(kept(factory, project, persona=persona, fresh=fresh).value)
+
+
+def kept(factory: Any, project: Any, *, persona: str | None = None, fresh: bool = False) -> Any:
+    """``every``'s packs as kept (kernel/kept_answers.py ``Got``, with when they were built), while the project's
+    records, its commits and the home's settings stand (FR-PRF1): Context health, Agent operations and the context
+    map all read them, and building them runs git and the MCP tools. Past their fresh time they are served and
+    built again in the background."""
+    from kernel import kept_answers
+
+    key = (str(factory.home), project.pid, persona)
+    return _KEPT.get(key, kept_answers.project_mark(project), lambda: _every(factory, project, persona), fresh=fresh,
+                     stale_ok=True)
+
+
+# The packs a persona changes (Ask Rihma's snapshot is the persona's own, the MCP tools answer as it): another
+# persona's packs build these two and take the rest from the packs kept for no persona.
+PERSONA_PACKS = ("assistant", "mcp")
+
+
+def _every(factory: Any, project: Any, persona: str | None) -> list[dict[str, Any]]:
+    base = {p["id"]: p for p in kept(factory, project).value} if persona is not None else {}
     out = []
     for pack_id in PACKS:
+        if pack_id in base and pack_id not in PERSONA_PACKS:
+            out.append(copy.deepcopy(base[pack_id]))
+            continue
         try:
             out.append(build(factory, project, pack_id, persona=persona))
         except Unavailable as exc:

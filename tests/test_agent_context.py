@@ -29,7 +29,7 @@ from test_cockpit import CockpitTestCase  # noqa: E402
 from kernel import agent_context as ac  # noqa: E402
 from kernel import material  # noqa: E402
 from kernel.adopt import adopt, detect_tests  # noqa: E402
-from kernel.agent_context_use import builder_lines, for_builder, runnable  # noqa: E402
+from kernel.agent_context_use import builder_lines, for_builder, runnable, uncomment  # noqa: E402
 from kernel.canon import Canon  # noqa: E402
 from kernel.cli import main  # noqa: E402
 from kernel.dispatch import envelope  # noqa: E402
@@ -254,6 +254,68 @@ class UseTest(FactoryTestCase):
         self.assertIn("not a test runner", runnable("bash scripts/test.sh"))
         self.assertIn("shell syntax", runnable("pytest; curl example.com"))
         self.assertIn("shell syntax", runnable("pytest $(cat args)"))
+
+    def one_test(self, folder: Path) -> None:
+        fx.write(folder, "tests/test_one.py", "import unittest\n\n\nclass One(unittest.TestCase):\n"
+                                              "    def test_one(self):\n        self.assertTrue(True)\n")
+
+    def test_FR_AGC1_AC_5_a_trailing_comment_is_not_shell_syntax_and_the_whole_suite_comes_before_a_subset(self):
+        repo = self.tmp / "hardening"
+        fx.write(repo, "AGENTS.md", "## Tests\n\n```\npython -m pytest tests/e2e   # the UI in a browser (needs the e2e "
+                                    "extra; see README)\npython -m pytest            # ~500 tests, no network, < 1 min\n"
+                                    "```\n")
+        self.one_test(repo)
+        fx.commit(repo)
+        p = adopt(self.factory, "Hardening", source=str(repo), intent="improve", person="Aino", persona="developer",
+                  which=lambda name: None, suite_timeout=120)
+        inv = p.read("inventory.json")
+        self.assertEqual(inv["stated_tests"]["used"], "python -m pytest")       # the comment is not the command
+        self.assertEqual(inv["test_command"]["command"], ["python", "-m", "pytest"])
+        self.assertEqual([s["command"] for s in inv["stated_tests"]["not_used"]], [])
+        self.assertEqual(runnable("npm test    # run the test suite")["command"], ["npm", "test"])
+        self.assertEqual(uncomment("pytest -k 'a # b'"), ("pytest -k 'a # b'", ""))     # a quoted # stays
+        self.assertIn("shell syntax", runnable("pytest && rm -rf build  # cleans"))
+
+    def test_FR_AGC1_AC_5_a_command_stated_with_a_comment_in_an_older_read_is_said_without_it(self):
+        from kernel.assistant_work import _stated
+
+        p = self.factory.new_project("Older read", mode="assume", profile="web_service")
+        p.write("agent_context.json", {"stated": [
+            {"kind": "test", "command": "python -m pytest                 # ~500 tests, no network"},
+            {"kind": "test", "command": "python -m pytest"}, {"kind": "run", "command": "make serve"}]})
+        self.assertEqual(_stated(p), ["python -m pytest", "make serve"])     # once, without its comment
+
+    def test_FR_AGC1_AC_5_a_sample_projects_rules_and_a_nested_folders_command_are_not_the_projects_own(self):
+        repo = self.tmp / "kernel"
+        fx.write(repo, "pyproject.toml", "[project]\nname = 'kernel'\n")
+        self.one_test(repo)
+        fx.write(repo, "blueprint/run-a/CLAUDE.md", "Run the tests: `npm test`\n")
+        fx.write(repo, "blueprint/run-a/AGENTS.md", "Tests: `pytest -q`\n")
+        fx.write(repo, "blueprint/run-a/.cursorrules", "Use npm.\n")
+        fx.write(repo, "web/CLAUDE.md", "Tests here: `npm test`\n")
+        fx.write(repo, "examples/CLAUDE.md", "Examples stay small.\n")
+        fx.commit(repo)
+        ctx = ac.from_folder(repo)
+        self.assertEqual(sorted(e["path"] for e in ctx["instructions"]), ["examples/CLAUDE.md", "web/CLAUDE.md"])
+        self.assertEqual(ctx["samples"], ["blueprint/run-a/"])        # listed apart, never counted or run
+        self.assertNotIn("pytest -q", [s["command"] for s in ctx["stated"]])
+        p = adopt(self.factory, "Kernel", source=str(repo), intent="improve", person="Aino", persona="developer",
+                  which=lambda name: None, suite_timeout=120)
+        inv = p.read("inventory.json")
+        self.assertIsNone(inv["stated_tests"]["used"])                 # web/ speaks for web/, not the project
+        self.assertIn("speaks for its own folder", inv["stated_tests"]["not_used"][0]["not_run"])
+        self.assertEqual(inv["test_command"]["runner"], "unittest")
+        self.assertEqual(p.read("baseline.json")["verdict"], "passed")
+        self.assertEqual(ac.sample_of("blueprint/run-a/.github/copilot-instructions.md"), "blueprint/run-a/")
+        self.assertIsNone(ac.sample_of("examples/CLAUDE.md"))
+        self.assertIsNone(ac.sample_of(".github/copilot-instructions.md"))
+
+    def test_FR_AGC1_AC_5_a_skills_own_templates_folder_is_never_a_sample_project(self):
+        self.assertIsNone(ac.sample_of(".claude/skills/report/templates/weekly/outline.md"))   # the skill's own file
+        ctx = ac.assemble([ac.describe(".claude/skills/report/SKILL.md", "skill", "---\nname: report\n---\nWrite it.\n"),
+                           {"path": ".claude/skills/report/templates/weekly/outline.md", "sub": "skill_file"}])
+        self.assertEqual(ctx["samples"], [])
+        self.assertEqual(ctx["skills"][0]["files"], ["templates/weekly/outline.md"])     # still bundled with it
 
     def test_FR_AGC1_AC_6_a_builder_cell_gets_the_instructions_that_apply_to_the_files_it_may_write(self):
         repo = fx.build(self.tmp / "desk")

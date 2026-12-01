@@ -246,6 +246,7 @@ class ChatTest(FixCase):
     def test_FR_ITO2_AC_5_a_phones_words_are_understood_and_a_persona_is_told_whose_it_is(self):
         tls = itops_chat.answer(self.factory, "run the TLS checks", self.project, "it")
         self.assertEqual(self.act(tls)[0]["args"]["target"], "family:tls", tls)
+        itops.apply(self.project, person=fx.PERSON[0], persona="it", only=["dns"])   # one on: something to run
         run = itops_chat.answer(self.factory, "run the it checks", self.project, "it")
         self.assertEqual(self.act(run)[0]["args"]["op"], "run_it_checks", run)
         ask = itops_chat.answer(self.factory, "what should it check for this project?", self.project, "it")

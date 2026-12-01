@@ -19,6 +19,7 @@ import { sparkline } from "./charts.js";
 import { openDrawer } from "./tracedrawer.js";
 import { strip } from "./scorecard.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
+import { isArchived } from "./archived.js";
 
 const CONF = { high: ["good", "Fresh: scanned today"], medium: ["warning", "Scanned this week"],
   low: ["serious", "Old: scanned over a week ago"], none: ["nm", "Never scanned"] };
@@ -35,6 +36,7 @@ export function confidenceChip(conf, at) {
 
 /* Scan this project: signed, then the caller repaints. The button says it is working while the folders are read. */
 export function scanButton(pid, after, opts) {
+  if (isArchived(pid)) return null;      // an archived project takes no scan: it would be refused (FR-SWO1)
   const o = opts || {};
   const b = button(o.label || "Scan this project", { icon: "search", kind: o.kind || "primary", key: o.key || "ps:scan",
     control: "project_scan", tip: "Reads the main folder and every part where they are, and the coding agents' to-dos; writes nothing into them",

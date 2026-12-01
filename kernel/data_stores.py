@@ -40,7 +40,9 @@ STORE_INFO: dict[str, tuple[str, str]] = {
     "exports": ("Exports", "evidence packs and outputs a person exported: kept until a person removes them"),
     "scans": ("Scans", "folder scans shown before anything is sent"),
     "relay": ("Relay", "deliveries to the systems the factory reaches, hash-chained"),
-    "_cockpit": ("Cockpit layouts", "each person's layout"), "cockpit": ("Cockpit state", "the cockpit's heads"),
+    "_cockpit": ("Cockpit layouts and kept views", "each person's layout, and the slow views kept between restarts "
+                                                    "(kept.json: written every 10 minutes, measured again at start)"),
+    "cockpit": ("Cockpit state", "the cockpit's heads"),
     "automations": ("Automations", "what runs on its own, and its history"),
     "review": ("Review digests", "since you last looked"), "factory": ("Factory settings", "default checks"),
     "_shape": ("Shape it in chat", "conversations that shape a need"),

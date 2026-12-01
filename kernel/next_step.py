@@ -108,6 +108,30 @@ def _paused(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
                             command=f"rihmasto resume {project.pid}")])
 
 
+def _archived(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """An archived project is read-only (kernel/archived_state.py): it waits for a person to restore it (FR-SWO1)."""
+    from kernel.project_archive import ARCHIVERS
+
+    got = project.meta.get("archived")
+    if not got:
+        return None
+    return _situation("archived", f"a person to restore it: archived by {got.get('by')}, read-only",
+                      [_act("restore", "Restore it (Projects, Archived)", ARCHIVERS, control="restore_project",
+                            page="projects", command=f"rihmasto project restore {project.pid} --person ... "
+                                                     "--persona ...")])
+
+
+def _own_canon(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """Rihmasto's own canon takes no material: it waits for decisions on its proposals, or for nothing (FR-SWO1)."""
+    if project.pid != "_factory":
+        return None
+    acts = _card_actions(ctx["canon"], project.pid)
+    if acts:
+        return _situation("decisions", f"{len(acts)} decision(s) on proposals to change Rihmasto itself", acts)
+    return _situation("ready", "nothing: proposals to change Rihmasto itself come as projects teach it lessons",
+                      [_act("ledger", "Read its record of events", EVERYONE, view="ledger")])
+
+
 def _not_own(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
     kind, pid = project.meta.get("source_kind"), project.pid
     if kind == "attached":
@@ -381,6 +405,8 @@ def next_step(project: Project, *, last: dict[str, Any] | None = None, running: 
     from kernel.heal_wiring import next_actions  # an open incident, with its Incidents view (FR-HEAL1)
 
     out = _next_step(project, last=last, running=running, last_started=last_started)
+    if out["state"] == "archived":
+        return out
     more = _paused_automations(project) + _runner_waiting(project) + next_actions(project)
     return dict(out, actions=out["actions"] + more) if more else out
 
@@ -391,7 +417,7 @@ def _next_step(project: Project, *, last: dict[str, Any] | None, running: bool,
     if last is not None and _stale(project, last_started):
         last = None
     ctx: dict[str, Any] = {"last": last, "running": running, "canon": canon}
-    for read in (_working, _paused, _not_own, _halted, _no_material, _panel_unusable, _again, _questions, _go_ahead,
+    for read in (_archived, _own_canon, _working, _paused, _not_own, _halted, _no_material, _panel_unusable, _again, _questions, _go_ahead,
                  _cards, _model_down, _capped):
         found = read(project, ctx)
         if found is not None:

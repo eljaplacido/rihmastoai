@@ -127,6 +127,18 @@ CLASSES: list[dict[str, Any]] = [
      "remedies": [_a("install_tool", "How to install it", "explain",
                      text="Install the tool on the machine the cockpit runs on (the check's own page names it), then "
                           "run the check again. Until then the check says not measured, never passed.")]},
+    # a check that could not say pass or fail is never "the project did not pass it" (a setup gap opens none at all)
+    {"id": "check_broke", "title": "A check on Health broke while measuring", "classification": "rihmasto bug",
+     "explain": "Rihmasto's own check failed while measuring: the project is not known to be wrong.",
+     "match": _match(r"itself broke", only=("check_failed",), wheres=("check:",)), "not_measured": True,
+     "remedies": [_a("open_check", "Read the check's evidence on Health", "link", href="#/p/{pid}/checks",
+                     why="What broke is in its last result; run it again once Rihmasto is updated."), INVESTIGATE]},
+    {"id": "check_not_measured", "title": "A check on Health could not measure", "classification": "unknown",
+     "explain": "The check could not say pass or fail, for a reason no rule names yet: its summary says why. "
+                "Nothing in the project is known to fail.",
+     "match": _match(r"^not measured", only=("check_failed",), wheres=("check:",)), "not_measured": True,
+     "remedies": [_a("open_check", "Read the check's evidence on Health", "link", href="#/p/{pid}/checks",
+                     why="Its summary says what it could not reach; do that, then Run now.")]},
     {"id": "check_failed", "title": "A check on Health failed", "classification": "project bug",
      "explain": "The check ran and the project did not pass it: its last result's evidence names what failed.",
      "match": _match(kinds=("check_failed",)),

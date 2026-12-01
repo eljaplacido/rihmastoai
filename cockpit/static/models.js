@@ -1,7 +1,12 @@
 /* Models setup (kernel/models_setup.py): which model answers for each of Rihmasto's roles, with a Test that
    sends a tiny prompt, and a form to point a role at an OpenAI-compatible endpoint. A key is given as the
    name of an environment variable or stored outside the repository; it is never shown again. Home shows a
-   "Set up a model" card while no model Rihma talks with is reachable. */
+   "Set up a model" card while no model Rihma talks with is reachable.
+
+   Each role says the preset it is on and its last Test (kept by kernel/model_status.py: when, by whom, how fast or
+   the error), and a role never tested, failed or tested long ago says so; "Not priced" lists each model whose runs
+   have no price with what Rihma fills in itself (mark it local, covered by its plan) on one signed click, or asks
+   for the two figures only a person knows (FR-CNX1, FB-0021). */
 
 import { S, $, h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, pageHead, skeleton, openModal, closeModal, segmented } from "./core.js";
 import { harnessCard, harnessChip, harnessHomeLine } from "./harness.js";
@@ -25,17 +30,36 @@ function keyChip(k) {
   return chip(k.set ? "good" : "warning", "key", word, { tip: "The key itself is never shown." });
 }
 
+const TEST_WORD = { answered: ["good", "check-circle"], failed: ["critical", "x-circle"], stale: ["warning", "clock"], untested: ["nm", "dashed"] };
+
+function testLine(st) {
+  if (!st) return null;
+  const [tone, ic] = TEST_WORD[st.state] || TEST_WORD.untested;
+  return h("p", { class: "mdl-last small", "data-key": "mdl-last:" + st.role, "data-state": st.state },
+    chip(tone, ic, st.state === "answered" ? "Last Test passed" : st.state === "failed" ? "Last Test failed" : st.state === "stale" ? "Tested long ago" : "Never tested"),
+    " ", h("span", { "data-ud": "" }, st.state === "untested" && !st.test ? "press Test: it sends the model a tiny prompt" : st.said), st.test && st.test.at ? h("span", { class: "muted" }, " · " + (st.test.by ? st.test.by + ", " : "") + new Date(st.test.at).toLocaleString()) : null,
+    st.preset ? [" · ", chip("accent", "sparkles", "Preset: " + st.preset.label.replace(/ \(.*\)$/, ""))] : st.plan ? [" · ", chip("neutral", "coins", st.plan)] : null);
+}
+
 function roleRow(r) {
   const st = READY[r.readiness.state] || READY.unknown;
+  const status = HOME.view && HOME.view.status ? Object.assign({ role: r.role }, HOME.view.status.roles[r.role] || {}) : null;
   const result = h("p", { class: "mdl-result muted small", id: "mdl-res-" + r.role, "aria-live": "polite" });
   const test = button("Test", { icon: "play", kind: "small", "data-control": "models_test", key: "mdl-test:" + r.role, aria: "Test the " + r.label.toLowerCase() + "'s model" });
   test.addEventListener("click", () => {
     if (!needPerson()) return;
     fill(result, icon("clock"), " Sending a tiny prompt…");
     act(test.parentNode, async () => {
-      const out = (await api("POST", "/api/models/" + enc(r.role) + "/test", signed())).test;
+      // through the connection's Test (FR-CNX1): the role's tiny prompt, its result kept and recorded
+      const got = await api("POST", "/api/connect/test", Object.assign({ item: "model:*", role: r.role }, signed()));
+      const out = Object.assign({ ok: got.ok, latency_ms: got.latency_ms, error: got.why }, got.probe || {});
+      got.kept = { ok: got.ok, latency_ms: got.latency_ms, error: out.error, at: got.at, by: got.person };
       fill(result, out.ok ? chip("good", "check-circle", "Answered in " + out.latency_ms + " ms") : chip("critical", "x-circle", "Failed"),
         " ", out.ok ? (out.reply ? "It said: " + out.reply : "") : out.error);
+      const last = document.querySelector('[data-key="mdl-last:' + r.role + '"]');
+      if (last && got.kept) last.replaceWith(testLine({ role: r.role, state: got.kept.ok ? "answered" : "failed", test: got.kept,
+        said: got.kept.ok ? "answered in " + got.kept.latency_ms + " ms" : "failed its last Test: " + (got.kept.error || "no answer"),
+        preset: status && status.preset, plan: status && status.plan }));
     });
   });
   const change = button("Change", { icon: "edit", kind: "small", "data-control": "models_set", key: "mdl-set:" + r.role, aria: "Change the " + r.label.toLowerCase() + "'s model", onclick: () => openSet(r) });
@@ -59,7 +83,7 @@ function roleRow(r) {
         h("span", { class: "mono" }, r.harness ? r.harness.label + " on this machine" : r.host || "(no host)"), r.fallback ? h("span", null, "fallback " + r.fallback.model + " at " + (r.fallback.host || "?")) : null),
       h("div", { class: "mdl-chips" }, chip(r.local ? "info" : "accent", r.local ? "server" : "globe", r.local ? "Local" : "Hosted"),
         harnessChip(r), r.harness ? null : keyChip(r.key), chip(st[0], st[1], st[2], { tip: r.readiness.why }), r.set_here ? chip("accent", "edit", "Set on this machine") : chip("neutral", "package", "Default", { tip: "The routing Rihmasto ships with" })),
-      result),
+      testLine(status), result),
     h("div", { class: "mdl-tools" }, test, change, back));
 }
 
@@ -181,11 +205,47 @@ function presetsCard(data) {
   h("div", { class: "chips mdl-presets", role: "group", "aria-label": "Presets" }, pickBtns), out, h("div", { class: "btns" }, testAll));
 }
 
+/* Not priced (FR-CNX1): each model whose runs have no price, and what Rihma fills in from where it runs. */
+function pricedCard(u) {
+  if (!u) return null;
+  const setPrice = (body, box, msg) => act(box, async () => {
+    if (!needPerson()) return;
+    await api("POST", "/api/agent-ops/prices", Object.assign({}, body, signed()));
+    say(msg, "good");
+    HOME.at = 0;
+    await renderModels(S.seq);
+  });
+  const priceForm = (m) => {
+    const inp = h("input", { type: "number", min: "0", step: "0.01", class: "input small mdl-price", "aria-label": "Input price per million tokens of " + m.model, placeholder: "input" });
+    const out = h("input", { type: "number", min: "0", step: "0.01", class: "input small mdl-price", "aria-label": "Output price per million tokens of " + m.model, placeholder: "output" });
+    const box = h("span", { class: "itd-rot" }, inp, out, h("span", { class: "small muted" }, u.currency + " per million tokens"));
+    box.append(button("Save the price", { icon: "check", kind: "small", key: "mdl-price-save:" + m.model, "data-control": "agent_ops_price",
+      onclick: () => setPrice({ model: m.model, input: inp.value, output: out.value }, box, m.model + " is priced: its runs have a cost from now on.") }));
+    return box;
+  };
+  const rows = u.models.map((m) => {
+    const s = m.suggest;
+    const box = h("div", { class: "itd-acts" });
+    if (s.args) box.append(button(s.label, { icon: s.kind === "local" ? "server" : "coins", kind: "small primary", key: "mdl-price:" + m.model, "data-control": "agent_ops_price",
+      onclick: () => setPrice(s.args, box, m.model + ": " + s.label.toLowerCase() + ".") }));
+    else if (s.kind === "ask") box.append(priceForm(m));
+    return h("li", { class: "mdl-row", "data-key": "mdl-unpriced:" + m.model },
+      h("div", { class: "mdl-main" }, h("b", { class: "mono" }, m.model), " ", chip("warning", "coins", m.unpriced + " of " + m.runs + " runs not priced"),
+        m.no_tokens ? chip("nm", "dashed", m.no_tokens + " recorded no tokens") : null,
+        h("p", { class: "small", "data-ud": "" }, s.said), box));
+  });
+  return card({ title: "Not priced", icon: "coins", id: "mdl-unpriced",
+    info: "A run without a price makes the cost not measured on Agent operations, Home's Spend and every agent's lane. Rihma fills in what it can tell from where the model runs; a hosted model's price per million tokens is the one thing only you know." },
+  h("p", { class: "small", "data-key": "mdl-unpriced-line" }, u.line),
+  rows.length ? h("ul", { class: "emb-list mdl-list" }, rows) : null,
+  h("p", { class: "small muted" }, h("a", { href: "#/agentops" }, "See every model's price on Agent operations")));
+}
+
 export async function renderModels(seq) {
   const main = $("#main");
   const done = skeleton(main, "the models");
   let data;
-  try { data = await api("GET", "/api/models"); } finally { done(); }
+  try { data = await api("GET", "/api/models?status=1"); } finally { done(); }
   if (seq !== S.seq) return;
   HOME.view = data;
   HOME.at = Date.now();
@@ -200,7 +260,9 @@ export async function renderModels(seq) {
       pick(", apart from the code.", ", outside the repository."))),
     presetsCard(data),                               // one click per provider, every role (FR-STA1)
     card({ title: "Roles", icon: "cpu", id: "mdl-roles", info: "The verifier must be another model family than the builder and its fallback; a change that breaks this is refused." },
+      data.status ? h("p", { class: "small", "data-key": "mdl-status-line" }, data.status.line) : null,
       h("ul", { class: "emb-list mdl-list" }, data.roles.map(roleRow))),
+    pricedCard(data.unpriced),                       // the runs with no price, and Rihma's fill-in (FR-CNX1)
     card({ title: "Use the coding agent you already have", icon: "terminal", id: "mdl-harness",
       info: "Claude Code, Codex or OpenCode answers the text roles, run headless with no tools; each call is recorded as run by it, not through Gnomon's lane." },
     harnessCard(data, async () => { HOME.at = 0; await renderModels(S.seq); })),

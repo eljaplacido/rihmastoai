@@ -64,6 +64,14 @@ WRONG: dict[str, tuple[int, str, Any]] = {
 IDE_ASKED = ("gate my code",)
 
 
+# An incident Rihmasto opened for a failure it saw (kernel/incidents.py) names itself, not a release it never had.
+HEALED = "{id} opened: {summary}"
+
+
+def _title(kind: str, template: str, pl: dict[str, Any]) -> str:
+    return said(HEALED if kind == "incident_opened" and pl.get("id") and not pl.get("release") else template, pl)
+
+
 class _Fields(dict[str, Any]):
     def __missing__(self, key: str) -> str:
         return "?"
@@ -159,7 +167,7 @@ class Pass:
         elif kind in WRONG:
             rank, title, when = WRONG[kind]
             if _is_wrong(when, pl):
-                self.items.append(self._wrong(kind, pl, at, seq, rank, said(title, pl)))
+                self.items.append(self._wrong(kind, pl, at, seq, rank, _title(kind, title, pl)))
 
     # -- shipped -------------------------------------------------------------------------------------
 
@@ -245,7 +253,9 @@ class Pass:
             links.insert(0, {"label": "Task", "href": href(pid, "tasks", str(pl["task"]))})
         if pl.get("card"):
             links.insert(0, {"label": "Card", "href": href(pid, "inbox", str(pl["card"]))})
-        if kind in ("release_failed", "rolled_back", "probe_failed", "incident_opened"):
+        if kind == "incident_opened" and pl.get("id") and not pl.get("release"):
+            links.insert(0, {"label": f"Incident {pl['id']}", "href": href(pid, "incidents", str(pl["id"]))})
+        elif kind in ("release_failed", "rolled_back", "probe_failed", "incident_opened"):
             links.insert(0, {"label": "Release", "href": href(pid, "releases")})
         if kind == "eval_ran":           # Gnomon's audits are under Health, Audits & evals (FR-EVL1)
             links.insert(0, {"label": "Audits & evals", "href": href(pid, "checks", "evals")})

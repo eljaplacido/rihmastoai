@@ -335,5 +335,12 @@ def live(key: str) -> Reporter | None:
         return _LIVE.get(key)
 
 
-__all__ = ["ENDS", "SCHEMA", "SILENT", "STATES", "Cancelled", "History", "Reporter", "group", "key_for", "live",
-           "register", "step"]
+def every() -> list[tuple[str, Reporter]]:
+    """Every registered reporter with its key: the jobs running now, and the last one of each kind and place (the
+    Jobs page lists them, FR-DEC1)."""
+    with _LIVE_LOCK:
+        return list(_LIVE.items())
+
+
+__all__ = ["ENDS", "SCHEMA", "SILENT", "STATES", "Cancelled", "History", "Reporter", "every", "group", "key_for",
+           "live", "register", "step"]

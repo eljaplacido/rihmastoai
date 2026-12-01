@@ -273,6 +273,8 @@ def _as_ask_rihma(project: Any, msg: dict[str, Any]) -> tuple[str, dict[str, Any
     except (ValueError, KeyError, OSError):
         return None
     asked = re.sub(r"^(\s*@\w+[,:]?)+\s*", "", msg["text"]).lower()
+    if out.get("no_record"):
+        return None     # no record answers it, only how the project stands: an agent asked something else (ASK1)
     if out.get("by") == "map" and not (out.get("matches") and WHERE_HOW.match(asked)):
         return None     # the map answers where something is or how to do it, never a judgement ("is it pleasant?")
     nav = out.get("navigate") or {}

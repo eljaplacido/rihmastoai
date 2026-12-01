@@ -64,7 +64,8 @@ def _scope(project: Any) -> str:
 
 
 def _line(x: dict[str, Any]) -> str:
-    return f"{x['label']} ({x['state']}, {x['locality']})"
+    state = "refused here: confidential" if x.get("refused") else x["state"]   # never called for it (SW-ask-15)
+    return f"{x['label']} ({state}, {x['locality']})"
 
 
 def connects(view: dict[str, Any], project: Any) -> str:
@@ -76,7 +77,9 @@ def connects(view: dict[str, Any], project: Any) -> str:
         mine = [x for x in items if x["kind"] == kind]
         if mine:
             parts.append(f"{label}: " + "; ".join(_line(x) for x in mine))
-    return f"{_scope(project)}: {view['summary']['line']} " + ". ".join(parts) + "."
+    blocked = _blocked(view).replace(" So ", " ", 1).strip()
+    lead = f"{blocked} Next: Use my local model for these roles (proposed below). " if blocked else ""
+    return f"{_scope(project)}: {lead}{view['summary']['line']} " + ". ".join(parts) + "."
 
 
 def _why_leaves(x: dict[str, Any]) -> str:
@@ -179,5 +182,15 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
                                 (not how_to and (_has(question, CONNECT) or bool(CONNECT_Q.search(question))),
                                  connects, VIEW_CONTROL)):
         if asked:
-            return _out(say(_view(factory, project), project), project, control)
+            view = _view(factory, project)
+            return _out(say(view, project), project, control, _local_offer(factory, view, project, persona))
     return None
+
+
+def _local_offer(factory: Any, view: dict[str, Any], project: Any, persona: str) -> list[dict[str, Any]]:
+    """Roles a confidential project blocks: Use my local model for them, proposed (connect_chat's use_local_model)."""
+    if not any(a.get("blocked") for a in view.get("agents") or []):
+        return []
+    from kernel import connect_chat
+
+    return [x for x in connect_chat.use_local(factory, project, persona)["propose"] if x.get("action") == "act"]

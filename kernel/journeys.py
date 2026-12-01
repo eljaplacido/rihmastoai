@@ -107,8 +107,9 @@ BROWNFIELD = Journey("brownfield", "Feed in an existing project", (
            business="See what it promises today"),
         _s("assess", "Run the assessment", (
             "It reads the repository from five perspectives (CI/CD, maintenance, security, compliance, architecture "
-            "and operations) and lists what to fix, each with its evidence. By rule it takes seconds and runs "
-            "nothing of the repository."), "an assessment version (AS-1 or later) is recorded", "assessed",
+            "and operations) and lists what to fix, each with its evidence. It works by rule and runs nothing of "
+            "the repository: a small one takes seconds, a large one a minute or more, with its progress shown."),
+           "an assessment version (AS-1 or later) is recorded", "assessed",
            "Run the assessment", control="run_assessment", view="assessment", do="assess", needs=("adopt",),
            command="rihmasto assess {pid} " + SIGN,
            if_fails="\"No repository\" means it is not adopted yet. If one is still running, wait for it. A check that "

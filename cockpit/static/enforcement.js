@@ -10,6 +10,7 @@ import { S, h, fill, icon, chip, api, enc, card, button, say, plural, signed, ne
   mayAct, mayChoose, heldPersonas, personaLabel, PROPOSALS } from "./core.js";
 import { placesCard, protectionLine, placedNote } from "./enforcement_places.js";
 import { pick, datum, emptyState, scopeWord as baseScopeWord } from "./words.js";
+import { governPanel } from "./govern.js";   // now vs should, audit or enforce (FR-GOV1)
 
 const ENVS = ["dev", "test", "prod"];
 const FAMILIES = ["quality", "security", "legal", "governance"];
@@ -275,7 +276,7 @@ async function draw(box, pid) {
   const again = () => draw(box, pid);
   if (!d.applies) { fill(box, head(), emptyState("enforcement", null, { what: d.why, how: "Open a project to set its own levels, or Settings for all projects." })); return; }
   const ed = editor(d, pid, again);
-  fill(box, head(), h("div", { class: "btns enf-summary" }, ENVS.map((e) => h("span", { "data-env": e }, ENV_WORD[e] + " ", levelChip(d.strictest[e])))),
+  fill(box, head(), governPanel(pid, "enforcement"), h("div", { class: "btns enf-summary" }, ENVS.map((e) => h("span", { "data-env": e }, ENV_WORD[e] + " ", levelChip(d.strictest[e])))),
     card({ title: pick("Levels for this project", "Levels"), icon: "shield", id: "enf-levels", dataId: "enforcement_levels",
       info: "Each cell says where it comes from: this project, all projects, or Rihmasto's default. Advise notes and nudges; ask for a review opens a card for the named role; hold until decided keeps the work waiting until they decide." },
     h("div", { "data-control": "enforcement_levels" }, ed.node)), reviewsCard(pid, d, again), pipelineCard(pid, d, ed, again), placesCard(pid, d, again),

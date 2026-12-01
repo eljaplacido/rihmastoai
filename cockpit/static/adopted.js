@@ -62,7 +62,10 @@ function stateCard(p) {
     h("div", null, h("dt", null, "used today"), h("dd", null, a.usage.said + " (maturity " + (a.usage.maturity || "?") + ")")),
     h("div", null, h("dt", null, "activity"), h("dd", null, datum(a.activity.line))),
     h("div", null, h("dt", null, "upstream"), h("dd", null, sync && sync.at ? "last look " + sync.at.slice(0, 10) + ": "
-      + n(sync.new_commits) + " new " + tw("commit", sync.new_commits) : "not looked at since adoption"))));
+      + n(sync.new_commits) + " new " + tw("commit", sync.new_commits) : "not looked at since adoption")),
+    a.origin_read ? h("div", { class: "adopted-origin" }, h("dt", null, "origin"), h("dd", null,
+      a.origin_read.state === "fetched" ? null : chip("warn", "alert", a.origin_read.state === "never" ? "local copy only" : "did not answer"),
+      " ", datum(a.origin_read.line))) : null));
 }
 
 function watchCard(p, rerender) {
@@ -155,6 +158,9 @@ export function adoptedSide(p) {
 
 export function adoptedOverview(p, rerender) {
   if (!p.adopted) return null;
+  if (p.meta.archived) {     // read-only (FR-SWO1): its state and areas, not a watch or a mapping it would refuse
+    return h("div", { class: "section adopted-sec" }, stateCard(p), p.adopted.has_areas ? areasCard(p) : null);
+  }
   return h("div", { class: "section adopted-sec" }, h("div", { class: "two" }, stateCard(p), watchCard(p, rerender)),
     statedCard(p, rerender), p.adopted.has_areas ? areasCard(p) : null);
 }

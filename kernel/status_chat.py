@@ -81,10 +81,9 @@ def scan_proposal(factory: Any, project: Any, persona: str) -> dict[str, Any] | 
 
 
 def _scan_answer(factory: Any, p: Any, persona: str) -> dict[str, Any]:
-    from kernel import project_origin
+    from kernel import project_scan
 
-    folders = project_origin.folders(p)
-    here = [f for f in folders if f["here"]]
+    here = project_scan.readable(p)   # its folders here, else Rihmasto's copy of its source, as the scan reads
     text = (f"I will read {_title(p)} where it is: {n(len(here), 'folder')} on this computer ("
             + ", ".join(f"{f['label']}" for f in here[:6]) + "), the to-do lists and memory of the coding-agent "
             "sessions that worked in them, its own task lists, epics, owners, decisions and deploy files. Nothing is "
@@ -127,8 +126,8 @@ def _board_answer(factory: Any, p: Any, persona: str) -> dict[str, Any]:
 
     b = organic_board.board(p)
     if not b["scanned"]:
-        return _out(b["empty"]["what"] + " " + b["empty"]["how"], f"#/p/{p.pid}/board", "project_scan",
-                    [scan_proposal(factory, p, persona)])
+        return _out(b["empty"]["what"] + " " + b["empty"]["how"] + _contract_tasks(p), f"#/p/{p.pid}/board",
+                    "project_scan", [scan_proposal(factory, p, persona)])
     c = b["counts"]
     doing = [x for x in b["cards"] if x["column"] == "in_progress"][:CARDS_SHOWN]
     lines = [f"{_title(p)}'s board (from scan {b['scan'].get('id')}, {b['scan'].get('confidence')} confidence): "
@@ -140,6 +139,15 @@ def _board_answer(factory: Any, p: Any, persona: str) -> dict[str, Any]:
     if len(groups) > 1:
         lines.append("By part: " + ", ".join(f"{g['key']} {g['total'] - g['counts']['done']} open" for g in groups))
     return _out("\n".join(lines), f"#/p/{p.pid}/board", "dev_filters")
+
+
+def _contract_tasks(p: Any) -> str:
+    """" Its tasks in Rihmasto meanwhile: T-001 done." from the tasks Rihmasto keeps, or nothing."""
+    tasks = p.read("tasks.json", {}) or {}
+    rows = [(t, s) for t, s in tasks.items() if isinstance(s, dict)]
+    said = [f"{t} {str(s.get('status') or 'open').replace('_', ' ')}" for t, s in rows[:6]]
+    more = f", and {len(rows) - 6} more (Tasks)" if len(rows) > 6 else ""
+    return f" Its tasks in Rihmasto meanwhile ({len(rows)}): {', '.join(said)}{more}." if said else ""
 
 
 def _handoff_answer(p: Any) -> dict[str, Any]:
@@ -213,16 +221,9 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
     named = p is not project
     if STATUS.search(q) or (named and re.search(r"\bstatus\b", q, re.I)):
         return _status_answer(factory, p, persona)
-    if BOARD.search(q) and re.search(r"\b(what|show|how many|which)\b", q, re.I) and _scanned(p):
-        return _board_answer(factory, p, persona)
+    if BOARD.search(q) and re.search(r"\b(what|show|how many|which)\b", q, re.I):
+        return _board_answer(factory, p, persona)   # never scanned: says so and proposes the scan (SW-ask-13)
     return None
-
-
-def _scanned(p: Any) -> bool:
-    """A board question is this area's once the project was scanned; before, the development board answers it."""
-    from kernel import project_scan
-
-    return project_scan.latest(p) is not None
 
 
 __all__ = ["OPS", "answer", "scan_proposal"]

@@ -34,6 +34,7 @@ TEST_KEYS = ("test", "tests", "mutant", "mutant_test", "mutation_test", "verifie
 STATUS_KEYS = ("status", "state", "done", "outcome")
 SEVERITY_KEYS = ("severity", "sev", "level", "priority", "impact")
 WHERE_KEYS = ("file", "path", "location", "loc", "where", "source")
+CLOSED_AT_KEYS = ("fixed_at", "closed_at", "resolved_at", "done_at", "updated_at")
 DONE = re.compile(r"(?i)^\s*(done|complete[d]?|closed|merged|shipped|passed|pass|green|fixed|resolved|finished|yes"
                   r"|ok|landed|\[x\]|x|✅|✓|✔|☑)\s*[.!]?\s*$")
 PASSED = ("pass", "passed", "ok", "success", "succeeded", "green", "true", "good")
@@ -299,8 +300,9 @@ def _finding(r: dict[str, Any], m: dict[str, str], path: str, n: int) -> dict[st
     title = _text(_field(r, m, "title")) or f"(no title) {_text(r)[:200]}"     # kept, never lost
     return {"id": _text(_field(r, m, "id")) or f"line {n}", "title": title[:300],
             "severity": (_text(_field(r, m, "severity")) or "not said").lower()[:20],
-            "status": (_text(_field(r, m, "status")) or "open").lower()[:30],
-            "where": _text(_field(r, m, "where"))[:200] or None, "path": path, "line": n}
+            "status": (_text(_field(r, m, "status")) or "not said").lower()[:30],
+            "where": _text(_field(r, m, "where"))[:200] or None, "path": path, "line": n,
+            "closed_at": next((_text(r[k])[:30] for k in CLOSED_AT_KEYS if r.get(k)), None)}
 
 
 # -- tasks: markdown tables and checklists ---------------------------------------------------------------

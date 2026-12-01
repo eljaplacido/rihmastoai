@@ -13,13 +13,14 @@ from typing import Any
 
 
 def lead(project: Any, step: dict[str, Any]) -> dict[str, Any]:
-    """The briefing's next step: the board's own, or Start here's first when the board is idle."""
-    if not step.get("idle"):
-        return step
-    from kernel import start_here
-
+    """The briefing's next step: the board's own, or Start here's first when the board is idle; a fix Health has
+    ready that keeps the project's checks from measuring it comes first either way (FR-SWO1)."""
     if project.pid.startswith("_"):
         return step
+    if not step.get("idle"):
+        return _health_first(project, step)
+    from kernel import start_here
+
     try:
         picked, _ = start_here.steps(project)
     except (OSError, ValueError, KeyError):
@@ -29,6 +30,18 @@ def lead(project: Any, step: dict[str, Any]) -> dict[str, Any]:
     s = picked[0]
     return {"title": s["label"], "why": f"{s['why']} (the first step of Start here above)", "task": None,
             "action": {"label": "Do this now", "route": s["route"], "control": s.get("control")},
+            "from": "start_here", "board": step["title"]}
+
+
+def _health_first(project: Any, step: dict[str, Any]) -> dict[str, Any]:
+    from kernel.start_here_facts import health_step
+
+    s = health_step(project, lambda sid, label, why, route, control, **_: {"label": label, "why": why,
+                                                                           "route": route, "control": control})
+    if s is None:
+        return step
+    return {"title": s["label"], "why": f"{s['why']} (before {step['title']})", "task": None,
+            "action": {"label": "Do this now", "route": s["route"], "control": s["control"]},
             "from": "start_here", "board": step["title"]}
 
 

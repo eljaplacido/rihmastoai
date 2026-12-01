@@ -166,7 +166,25 @@ def _changed(seen: Seen) -> tuple[bool, str] | str | None:
     if e is not None:
         return True, f"A change merged {seen.ago(e)}"
     e = seen.last("change_submitted", "change_triaged", "change_routed")
-    return f"A change is under way ({seen.ago(e)}): decide it, then it is built and gated" if e else None
+    if e is None:
+        return None
+    cards = _change_cards(seen)
+    if cards and not any(c["state"] == "open" for c in cards):     # every change decided: none waits (FR-ASK1)
+        accepted = sum(1 for c in cards if (c.get("decision") or {}).get("verdict") in ("accept", "approve"))
+        return True, f"{len(cards)} change(s) decided, {accepted} accepted and waiting to be built or applied"
+    return f"A change is under way ({seen.ago(e)}): decide it, then it is built and gated"
+
+
+def _change_cards(seen: Seen) -> list[dict[str, Any]]:
+    """The project's change cards, open or decided, as the Inbox keeps them."""
+    if seen.project is None:
+        return []
+    from kernel.canon import Canon
+
+    try:
+        return Canon(seen.project).cards(state=None, kind="change")
+    except (OSError, ValueError, KeyError):
+        return []
 
 
 def _deployed(seen: Seen) -> tuple[bool, str] | None:

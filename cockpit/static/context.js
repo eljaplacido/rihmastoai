@@ -8,6 +8,7 @@
 import { S, h, fill, icon, chip, button, api, enc, empty, fmtAt, card, num, nav } from "./core.js";
 import { dataTable } from "./charts.js";
 import { sourcesCard, recordsList, openSource, openTrail, renderDataPage } from "./data_view.js";   // FR-DAT1
+import { codingAgentsCard } from "./agentrules.js";   // what the coding agents are given (FR-AGR1)
 
 const STAB = { static: ["good", "the same in every call"], project: ["info", "the same for this project"],
   call: ["warning", "changes with each call"] };
@@ -119,7 +120,7 @@ export function viewContext(p) {
   const view = h("div", { class: "cx-view" },
     h("div", { class: "q" }, h("h2", { id: "view-title", tabindex: "-1" }, "Context"),
       h("p", null, "What Rihmasto knows about this project and where it came from, and what each of its agents is given right now.")),
-    sourcesCard(pid, () => nav.rerender && nav.rerender()), body);
+    sourcesCard(pid, () => nav.rerender && nav.rerender()), codingAgentsCard(pid), body);
   // a deep link opens its drawer: ?source=<id> (a scorecard cell) or ?trace=<id> (Ask Rihma's Take me there)
   const q = new URLSearchParams((location.hash.split("?")[1]) || "");
   if (q.get("source")) openSource(pid, q.get("source"));

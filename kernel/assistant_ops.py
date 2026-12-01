@@ -86,7 +86,7 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
     "record_agent_ops_audit": ("Record the Optimise audit", "POST", "/api/agent-ops/audit", (), ("project",),
                                "agent_ops_audit"),
     "set_model_price": ("Set a model's price", "POST", "/api/agent-ops/prices", ("model",),       # FR-AOP2
-                        ("model", "input", "output", "cached", "local"), "agent_ops_price"),
+                        ("model", "input", "output", "cached", "local", "plan"), "agent_ops_price"),
     # integrations and data (kernel/itdata_actions.py, FR-ITD1): the project the body names, else the platform's
     "check_integrations": ("Check the integrations now", "POST", "/api/it-data/check", (), ("project", "item"),
                            "itdata_check"),
@@ -136,12 +136,33 @@ OPS.update(_SWARM_OPS)
 from kernel.data_chat import OPS as _DATA_OPS  # noqa: E402  (Data and context: sync a project's code, FR-DAT1)
 
 OPS.update(_DATA_OPS)
+from kernel.insights_chat import OPS as _INSIGHTS_OPS  # noqa: E402  (Insights per persona: a play-test, FR-INS2)
+
+OPS.update(_INSIGHTS_OPS)
 from kernel.graph_chat import OPS as _GRAPH_OPS  # noqa: E402  (the knowledge graph's groups, changes, areas, FR-GRV2)
 
 OPS.update(_GRAPH_OPS)
 from kernel.status_chat import OPS as _STATUS_OPS  # noqa: E402  (scan, hand-offs, model presets, FR-STA1)
 
 OPS.update(_STATUS_OPS)
+from kernel.automation_chat import OPS as _AUTOMATION_OPS  # noqa: E402  (audit or apply on a project, FR-AUM1)
+
+OPS.update(_AUTOMATION_OPS)
+from kernel.signals_chat import OPS as _SIGNAL_OPS  # noqa: E402  (the Square: sources, themes, marks, FR-SIG1)
+
+OPS.update(_SIGNAL_OPS)
+from kernel.decide_chat import OPS as _DECIDE_OPS  # noqa: E402  (settle decisions, stop a batch, FR-DEC1)
+
+OPS.update(_DECIDE_OPS)
+from kernel.connect_chat import OPS as _CONNECT_OPS  # noqa: E402  (connected vs needed: test, disconnect, FR-CNX1)
+
+OPS.update(_CONNECT_OPS)
+from kernel.agent_rules_chat import OPS as _AGENT_RULES_OPS  # noqa: E402  (the agents' rules recorded, FR-AGR1)
+
+OPS.update(_AGENT_RULES_OPS)
+from kernel.govern_chat import OPS as _GOVERN_OPS  # noqa: E402  (audit or enforce, anchor, posture, levels, FR-GOV1)
+
+OPS.update(_GOVERN_OPS)
 # Operations that act on a project (their path names {pid}), and those an archived project still takes.
 ON_ARCHIVED = ("restore_project", "remove_project")
 _PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_:.-]{0,80}\Z")

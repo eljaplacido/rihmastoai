@@ -16,6 +16,7 @@ import { columns, bars, stack100, dataTable, SERIES, STATUS_MARK } from "./chart
 import { WIDGET_DEFS, SOURCES } from "./widgets.js";
 import { technical, insightWord, insightTab, leadLine, measureHow, pick } from "./words.js";
 import { workCard } from "./workbalance.js";   // where the work went, across projects (FR-STR1)
+import { drawLens } from "./insights_lens.js";   // Insights per persona: lenses, play-test, what runs where (FR-INS2)
 
 const STORE = "gf.insights";
 const WINDOW_LABEL = { "24h": "24 h", "7d": "7 days", "30d": "30 days", all: "All" };
@@ -303,24 +304,38 @@ async function drawInto(box, fixedPid) {
   return model;
 }
 
+// The figures under "All figures": the seven dimensions, opened when asked (pins and export as before); whether the
+// viewer keeps it open is remembered in this browser only.
+const FIGURES = "gf.insights.figures";
+function allFigures(pid) {
+  const box = h("div", { class: "ins", id: "insights" });
+  const fold = h("details", { class: "card ins-all", "data-panel": "all-figures", open: local.get(FIGURES) === "1" || null },
+    h("summary", null, icon("bar-chart"), " All figures: health, compliance, governance, security, context drift, QA and usage"), box);
+  const draw = () => { if (fold.open && !box.childElementCount) drawInto(box, pid).catch(() => {}); };
+  fold.addEventListener("toggle", () => { local.set(FIGURES, fold.open ? "1" : ""); draw(); });
+  draw();
+  return fold;
+}
+
 export async function renderInsights(seq) {
   const main = $("#main");
   if (!S.projects) { try { S.projects = await api("GET", "/api/projects"); } catch (e) { if (e instanceof AuthError) throw e; } }
   if (seq !== S.seq) return;
   document.title = "Insights · Rihmasto";
-  const box = h("div", { class: "ins", id: "insights" });
-  fill(main, pageHead("Insights", "Health, compliance, governance, security, context drift, QA and usage, counted from the "
-    + "records. Nothing is estimated: what has no record says not measured, and how to measure it.", { icon: "insight",
-    info: "Rihmasto is the system of record for decisions and evidence, not for telemetry (D-0017). Export saves these "
-      + "figures as JSON, CSV or OpenTelemetry JSON for your own observability tools; nothing is sent anywhere." }), workCard(null), box);
-  await drawInto(box, null);
+  const lens = h("div", { class: "lq-wrap", id: "insights-lens" });
+  fill(main, pageHead("Insights", "What each role wants to know, answered from the records: each answer with its impact "
+    + "and the one action that moves the needle most. Nothing is estimated: what has no record says so, and how to get it.", { icon: "insight",
+    info: "Rihmasto is the system of record for decisions and evidence, not for telemetry (D-0017). Export, under All figures, "
+      + "saves the figures as JSON, CSV or OpenTelemetry JSON for your own observability tools; nothing is sent anywhere." }),
+  lens, workCard(null), allFigures(null));
+  await drawLens(lens, null);
 }
 
-// A project's Insights tab: the same view, its scope fixed to the project.
+// A project's Insights tab: the same lenses, their scope fixed to the project.
 export function insightsView(pid) {
-  const box = h("div", { class: "ins", id: "insights" }, h("p", { class: "muted" }, "Reading the records…"));
-  drawInto(box, pid).catch(() => {});
-  return box;
+  const lens = h("div", { class: "lq-wrap", id: "insights-lens" }, h("p", { class: "muted" }, "Reading the records…"));
+  drawLens(lens, pid).catch(() => {});
+  return h("div", null, lens, allFigures(pid));
 }
 
 // -- the Insight widget on Home: one tile, pinned from here ------------------------------------------------

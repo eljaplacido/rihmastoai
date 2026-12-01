@@ -154,9 +154,9 @@ class ItDataUiTest(unittest.TestCase):
         self.assertTrue(b.eval("!!document.querySelector('[data-control=\"itdata_stores\"] .itd-store')"))
         self.assertTrue(b.eval("!!document.querySelector('.itd-proj a[href$=\"/itdata\"]')"))
         self.fits_and_named()
-        self.step("check the webhook relay")
-        b.click('[data-key="itd-check:relay:SUB-002"]', what="Check now on the webhook relay")
-        self.toast("Checked 1: 1 failing", "what the check found")
+        self.step("test the webhook relay")   # each connection's own Test (FR-CNX1), its result kept and recorded
+        b.click('[data-key="cn-test:relay:SUB-002"]', what="Test on the webhook relay")
+        self.toast("did not pass", "what the test found")
         b.wait("document.querySelector('.itd-card[data-id=\"relay:SUB-002\"]')?.dataset.state === 'failing'",
                "the relay failing")
         self.assertEqual(self.calls[-1], ("hooks.example.org", 443))

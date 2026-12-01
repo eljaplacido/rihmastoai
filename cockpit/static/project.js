@@ -6,7 +6,7 @@
 import {
   S, $, $$, h, fill, icon, chip, store, api, act, say, signed, needPerson, AuthError, nav, enc, link,
   personaLabel, decides, orList, stageName, bandOf, fmtAt, short, cap, plural, num, pct, fmtMoney, fmtCost,
-  fmtMinutes, sepList, personBadge, agentBadge, actorBadge, linkIds, evChip, nowChip, healthChip,
+  fmtMinutes, sepList, personBadge, agentBadge, linkIds, evChip, nowChip, healthChip,
   KIND_LABEL, KIND_ICON, VERDICT_LABEL, CLASS_LABEL, PERSPECTIVE_LABEL, EVIDENCE, EVIDENCE_ORDER, HEALTH, BRAND,
   FACTORY_PID, FACTORY_VIEWS, STAGE_VIEW, STAGE_ICON, VIEWS, button, iconButton, infoButton, card, segmented,
   pageHead, empty, skeleton, viewChoice, setViewChoice, attachTip, openModal, closeModal, avatar, ago, download,
@@ -27,6 +27,7 @@ import { openAssistant, send as askRihma } from "./assistant.js";       // a fai
 import { handoffButton } from "./goal.js";                                     // hand off to an agent (FR-BRG1)
 import { fixesPanel } from "./fixes.js";                                     // Rihma suggests (FR-FIX1)
 import { statusCard } from "./projectstatus.js";   // Scan this project, now vs should, hand-offs (FR-STA1)
+import { overviewStrip } from "./nowshould.js";   // now vs should across every area, Set it up for me (FR-INS2)
 import { startHerePanel } from "./starthere.js";                               // Start here (FR-LND1)
 import { wipCard } from "./wip.js";                                           // work in progress (FR-WIP1)
 import { tasksTop, taskShown, taskCardExtra } from "./tasklive.js";            // tasks you open, live (FR-LND1)
@@ -36,6 +37,7 @@ import { assuranceChip } from "./runners.js";
 import { viewAssessment } from "./assessment.js";
 import { overviewCard, jobStrip } from "./progress.js";
 import { aiTools } from "./aitools.js";
+import { agentRulesSection } from "./agentrules.js";   // which coding agent reads which rules, now vs should (FR-AGR1)
 import { kindChip, adoptedLine, adoptedOverview, adoptedSide } from "./adopted.js";
 import { viewAutomations } from "./automations.js";
 import { viewConsole } from "./console.js";
@@ -63,6 +65,10 @@ import { viewIncidents, notRunning } from "./heal.js";   // incidents, and the w
 import { briefAfterAdvance } from "./devadvance.js";   // a developer's Advance opens the developer briefing (FR-DEV2)
 import { heldBox, nowGo } from "./hitl_held.js";   // required answers that hold delivery (FR-HITL2)
 import { bringInButton } from "./bringin.js";   // unified People-in-the-loop sharing modal
+import { tryBuildPanel } from "./try_build.js";   // Try it per build: what to test, what is known, your reports (FR-SIG1)
+import { decideQueue } from "./decidequeue.js";   // what waits on a decision, by cause and age (FR-DEC1)
+import { batchesSection } from "./batches.js";   // batches across projects on Jobs, item by item (FR-DEC1)
+import { governPanel, tracePanel, ledgerPanel } from "./govern.js";   // now vs should, the trace, the record (FR-GOV1)
 
 // -- shims the views were written against: a state is a chip with an icon and a word ---------------
 
@@ -716,6 +722,7 @@ async function drawJobs(main, seq, done) {
     main.replaceChildren(
       oldHead("Rihma · cockpit", "Jobs", pick("A job is a background task started by Rihmasto — bringing in a project, assessing it, moving it on, or running checks. Each keeps its log so you can inspect what happened.",
         "A job is any background run started by Rihmasto — Adopt, Assess, Advance/Build, Console commands, or Autopilot. Each streams live output and keeps its log under jobs/.")),
+      batchesSection(),   // Rihma's fixes, decisions and scans across projects, item by item (FR-DEC1)
       jobs.length ? h("div", { class: "btns", "data-key": "jobs:filters" }, projSel, stateSel) : "",
       jobsSection(shown, JOBS_FILTER.project ? "Jobs for " + pTitle(JOBS_FILTER.project) + " (" + shown.length + ")" : "All jobs (" + shown.length + ")"));
   };
@@ -1047,6 +1054,7 @@ VIEW_FN.overview = function viewOverview(p, inbox, ctx) {
     setupCard(p),                               // Set up this project (FR-SET1)
     statusCard(p),                              // Project status: scan, folders, own work, deploy, hand-offs (FR-STA1)
     nextStrip(p),
+    overviewStrip(meta.id),                     // now vs should across every area, Set it up for me (FR-INS2)
     fixesPanel({ project: meta.id }),           // what Rihma suggests to fix here first (FR-FIX1)
     nav.journey ? nav.journey.card(p) : null,   // where it is on its journey, and the next step (FR-JRN1)
     agentsStrip(p),
@@ -1259,7 +1267,8 @@ function fillLive(el, lv, err) {
 // -- inbox
 
 VIEW_FN.inbox = function viewInbox(p, inbox, ctx) {
-  const out = [viewHead("Inbox", word("inbox.lede")), elsewhereNote(inbox.elsewhere)];   // FR-ENF2
+  const out = [viewHead("Inbox", word("inbox.lede")), elsewhereNote(inbox.elsewhere),   // FR-ENF2
+    decideQueue({ project: p.meta.id, compact: true })];   // what waits, by cause and age, and Rihma's batch (FR-DEC1)
   const held = heldBox(p.meta.id, p.now);   // what holds delivery for a person's answer (hitl_held.js, FR-HITL2)
   if (held) out.push(held);
   if (!inbox.cards.length) {
@@ -2234,6 +2243,7 @@ function reportForm(pid, it, id) {
 VIEW_FN.try = function viewTry(p, inbox, ctx) {
   const pid = p.meta.id;
   const out = [viewHead("Try it", "Does the running release do what was agreed? Try each check, then report what you saw.")];
+  out.push(tryBuildPanel(pid));
   out.push(tryPanel(pid, ctx.tryIt, { report: true, where: "tv" }));
   out.push(h("p", { class: "muted small section" }, "Each report goes to ", h("a", { href: link(pid, "changes") }, "Changes"),
     ", where you can follow it. " + BRAND + " sends it back to the stage that can fix it."));
@@ -2538,6 +2548,7 @@ VIEW_FN.ledger = function viewLedger(p) {
     viewHead(viewWord("ledger", "Ledger"), pick("Can the record be trusted? Every decision and event is added in order and can never be edited.",
       "Can the record be trusted? Every transition is appended and hash-chained.")),
     verdict,
+    governPanel(p.meta.id, "ledger"),
     h("dl", { class: "kv section" },
       h("div", null, h("dt", null, pick("entries", "records")), h("dd", null, String(l.records))),
       technical() ? h("div", null, h("dt", null, "head"), h("dd", { class: "mono" }, "seq " + l.head.seq + " · " + short(l.head.hash))) : null,
@@ -2546,11 +2557,7 @@ VIEW_FN.ledger = function viewLedger(p) {
     actorLegend(),
     h("section", { class: "section", "aria-labelledby": "dc-h" }, h("h3", { id: "dc-h" }, "Decisions"),
       p.decisions.length ? decisionsTable(p.decisions) : emptyState("ledger")),
-    h("section", { class: "section", "aria-labelledby": "ev-h" }, h("h3", { id: "ev-h" }, "Recent events"),
-      h("div", { class: "tbl" }, h("table", null,
-        h("thead", null, h("tr", null, [pick("No.", "Seq"), "Event", "Who acted", "At"].map((t) => h("th", { scope: "col" }, t)))),
-        h("tbody", null, l.recent.slice().reverse().map((e) => h("tr", null, h("td", { class: "num" }, String(e.seq)),
-          h("td", { class: "mono" }, e.kind), h("td", null, actorBadge(e.actor)), h("td", { class: "num" }, fmtAt(e.at)))))))));
+    ledgerPanel(p.meta.id));   // every record filterable, each opening what it names; the anchors (FR-GOV1)
 };
 
 // -- the brief: a small, safe markdown renderer (text nodes only) ------------------------------
@@ -3097,6 +3104,7 @@ function packCard(pk, pid) {
 VIEW_FN.releases = function viewReleases(p, inbox, ctx) {
   const out = h("div", null, viewHead("Releases", pick("What was delivered where, through which steps, and did the hidden tests and the trial with a few users hold?",
     "What was delivered where, through which steps, and did the holdouts, shadow and canary hold?")));
+  out.append(tracePanel(p.meta.id), governPanel(p.meta.id, p.meta.id === FACTORY_PID ? "ledger" : "delivery"));   // FR-GOV1
   if (p.meta.id !== FACTORY_PID) out.append(deployCard(p.meta.id));   // where each environment deploys (roads.js)
   if (!p.releases.length) {
     out.append(emptyState("releases", null, { icon: "package", how: emptyHow("releases") + (p.meta.maturity === "explore"
@@ -3185,6 +3193,7 @@ VIEW_FN.evidence = function viewEvidence(p, inbox, ctx) {
       ["shield", "The hidden tests' scores, without the tests themselves"], ["user", "Every decision with the person who made it and their role"]];
   return h("div", null,
     head,
+    governPanel(pid, "ledger"),
     h("div", { class: "ev-grid" },
       card({ title: pick("What the proof shows", "Attestation"), icon: "shield", cls: "attest", info: pick("The proof package is for a reviewer or "
         + "auditor to judge. It says whether the records hold up; it never claims the project meets a standard.",
@@ -3231,13 +3240,19 @@ VIEW_FN.console = (p) => viewConsole(p);
 VIEW_FN.checks = (p) => viewChecks(p);
 VIEW_FN.review = viewReview;    // since you last looked, for this project (review.js)
 // The AI tools the team uses in this repository, and working on it from an IDE (aitools.js), in the Agents capsule.
-VIEW_FN.aitools = (p) => h("div", null, viewHead("AI tools", technical()
-  ? "How the repository's AI coding tools are set up, and the MCP configuration to work on it from your IDE."
-  : "Which AI assistants the team uses on this project, and how to connect yours."),
-aiTools(p) || emptyState("aitools", null, { icon: "sparkles", what: pick("This project is built by Rihmasto itself, so it has no AI tools of its own.",
-  "This project is built by Rihmasto itself: no repository AI tool configuration to show."),
-how: pick("Bring in existing code (Projects, New project, adopt or attach) to see how that team's AI tools are set up here.",
-  "Adopt or attach a repository (Projects, New project) to see its CLAUDE.md, AGENTS.md, rules, skills, hooks and MCP servers here.") }));
+VIEW_FN.aitools = (p) => {
+  // the "built by Rihmasto itself" note only where the agents' rules do not apply (a folder brought in has them)
+  const tools = aiTools(p);
+  const otherwise = tools ? null : emptyState("aitools", null, { icon: "sparkles", what: pick("This project is built by Rihmasto itself, so it has no AI tools of its own.",
+    "This project is built by Rihmasto itself: no repository AI tool configuration to show."),
+  how: pick("Bring in existing code (Projects, New project, adopt or attach) to see how that team's AI tools are set up here.",
+    "Adopt or attach a repository (Projects, New project) to see its CLAUDE.md, AGENTS.md, rules, skills, hooks and MCP servers here.") });
+  if (otherwise) otherwise.hidden = true;
+  return h("div", null, viewHead("AI tools", technical()
+    ? "How the repository's AI coding tools are set up, and the MCP configuration to work on it from your IDE."
+    : "Which AI assistants the team uses on this project, and how to connect yours."),
+  agentRulesSection(p.meta.id, { otherwise }), tools || otherwise);
+};
 VIEW_FN.destinations = (p) => viewDestinations(p);   // where the capability goes (destinations.js, FR-DST1)
 // -- agent sessions: what the IDE agents did, from the team's own hub (cockpit/static/agentobs.js, FR-OBS1)
 VIEW_FN.agent_sessions = (p) => viewAgentSessions(p);

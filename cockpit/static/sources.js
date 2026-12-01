@@ -39,8 +39,16 @@ async function write(box, pid, o, path, body, said) {
   const out = await act(box, () => api("POST", base(pid) + path, Object.assign({}, body || {}, signed())));
   if (!out) return;
   if (said) say(typeof said === "function" ? said(out) : said, "good");
-  draw(box, pid, out.mapped ? out : await api("GET", base(pid)), o);
-  if (o.onChange) o.onChange();
+  await drawAgain(box, pid, o, out.mapped ? out : null);
+}
+
+// After a write: when the view draws again (onChange), its new panel is the one shown, and this one is not drawn
+// first, so a control a person opens next is never on a panel about to be replaced (FR-SRC2). Otherwise this
+// panel draws itself again.
+async function drawAgain(box, pid, o, v) {
+  const again = o.onChange ? o.onChange() : null;
+  if (again && typeof again.then === "function") return again;
+  draw(box, pid, v || await api("GET", base(pid)), o);
 }
 
 function ask(question) { openAssistant(); askRihma(question); }
@@ -104,8 +112,7 @@ async function setUpWatch(box, pid, o) {
   const out = await act(box, () => api("POST", "/api/projects/" + enc(pid) + "/watch", signed()));
   if (!out) return;
   say(out.watch.line, "good");
-  draw(box, pid, await api("GET", base(pid)), o);
-  if (o.onChange) o.onChange();
+  await drawAgain(box, pid, o, null);
 }
 
 function doStep(box, pid, v, o, step, anchor) {

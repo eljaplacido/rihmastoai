@@ -1,0 +1,78 @@
+/* Governance and delivery (FR-GOV1, govern.js): now against what it should be per area, the mode switch, the delivery
+   trace as a row of hops and the record of events. Status meanings as status.css and scorecard.css: critical a real
+   failure, warning needs a look, dashed missing or not measured. Classes only (the CSP). */
+
+.gvn-panel { display: grid; gap: var(--s3); margin-bottom: var(--s3); }
+.gv-area, .gv-trace, .gv-ledger, .gv-cat { display: grid; gap: var(--s2); min-width: 0; }
+.gv-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); justify-content: space-between; }
+.gv-head h3, .gv-head h4 { margin: 0; display: inline-flex; align-items: center; gap: 4px; }
+
+.gv-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.gvn-mode { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--r-md); overflow: hidden; }
+.gv-mode-b { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 0; background: var(--surface);
+  color: var(--text-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; min-height: 32px; }
+.gv-mode-b + .gv-mode-b { border-left: 1px solid var(--border-strong); }
+.gv-mode-b.on { background: var(--accent-subtle); color: var(--accent-text); font-weight: 600; }
+.gv-mode-b[aria-disabled="true"] { cursor: not-allowed; }
+.gv-mode-b:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.gv-mode-said { margin: 0; flex: 1 1 18rem; }
+
+.gv-items { display: grid; gap: 4px; margin: 0; padding: 0; min-width: 0; }
+.gv-item { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--s2);
+  padding: 6px var(--s2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.gv-item.s-failing { border-color: var(--critical-mark); }
+.gv-item.s-look { border-color: var(--warning-border); }
+.gv-item.s-gap, .gv-item.s-not_measured, .gv-item.s-suggested { border-style: dashed; }
+.gv-item .nvs-cell { justify-self: start; }
+.gv-item-b { display: grid; gap: 2px; text-align: left; border: 0; background: transparent; color: var(--text); font: inherit;
+  padding: 0; cursor: pointer; min-width: 0; }
+.gv-item-b:hover .gv-item-t { text-decoration: underline; }
+.gv-item-b:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.gv-now { overflow-wrap: anywhere; }
+.gv-should { overflow-wrap: anywhere; }
+.gv-acts { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.gv-facts dd { overflow-wrap: anywhere; }
+
+.gv-hops { display: grid; grid-template-columns: repeat(6, minmax(9rem, 1fr)); gap: var(--s2); margin: 0; padding: 0;
+  list-style: none; counter-reset: hop; overflow-x: auto; }
+.gv-hop { display: grid; gap: 4px; align-content: start; position: relative; }
+.gv-hop-b { display: grid; gap: 4px; align-content: start; text-align: left; padding: var(--s2); min-height: 100%;
+  border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); color: var(--text); font: inherit;
+  cursor: pointer; }
+.gv-hop-b:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.gv-hop.s-ok .gv-hop-b { border-color: var(--good-border); }
+.gv-hop.s-failing .gv-hop-b { border-color: var(--critical-mark); }
+.gv-hop.s-look .gv-hop-b { border-color: var(--warning-border); }
+.gv-hop.s-gap .gv-hop-b, .gv-hop.s-not_measured .gv-hop-b { border-style: dashed; }
+.gv-hop.is-gap .gv-hop-b { box-shadow: 0 0 0 2px var(--warning-border); }
+.gv-hop-n { font-size: var(--fs-xs); color: var(--text-3); }
+.gv-hop-t { font-weight: 600; }
+.gv-hop-said { color: var(--text-2); overflow-wrap: anywhere; }
+.gv-hop .chip { justify-self: start; }
+.gv-hop + .gv-hop::before { content: "›"; position: absolute; left: calc(-1 * var(--s2)); top: 1.2rem; width: var(--s2);
+  text-align: center; color: var(--text-3); }
+
+.gv-anchors { display: grid; gap: 4px; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-md); }
+.gv-anchor-list { margin: 0; padding: 0; }
+.gv-led-t td { vertical-align: top; }
+.gv-ref { margin-right: 4px; }
+
+.gv-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--s2); margin: 0; padding: 0; }
+.gv-strip-i { display: grid; gap: 4px; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--surface); min-width: 0; }
+.gv-cat-list { display: grid; gap: 4px; margin: 0; padding: 0; }
+.gv-cat-row { display: grid; grid-template-columns: minmax(8rem, 14rem) auto minmax(0, 1fr); gap: var(--s2); align-items: center; }
+
+@media (max-width: 900px) {
+  .gv-hops { grid-template-columns: repeat(3, minmax(8rem, 1fr)); }
+}
+@media (max-width: 640px) {
+  .gv-item { grid-template-columns: minmax(0, 1fr); }
+  .gv-acts { justify-content: flex-start; }
+  .gv-hops { grid-template-columns: 1fr; }
+  .gv-hop + .gv-hop::before { content: none; }
+  .gv-cat-row { grid-template-columns: 1fr; }
+}
+.gv-acts .btn { max-width: 100%; height: auto; white-space: normal; text-align: left; }   /* fits 390 px */
+.gv-hop > .btn { max-width: 100%; white-space: normal; text-align: left; height: auto; }
+.gv-hop > .btn .lbl { overflow-wrap: anywhere; }

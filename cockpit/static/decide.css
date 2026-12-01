@@ -1,0 +1,98 @@
+/* What waits on a decision (decidequeue.js) and batches across projects on Jobs (batches.js), FR-DEC1.
+   Tones come from status.css (.st-good, .st-warning, .st-critical set --st); sizes through the CSSOM (--w, --t). */
+
+.dq { display: grid; gap: var(--s4); min-width: 0; }
+.dq-said { margin: 0; overflow-wrap: anywhere; }
+
+/* the numbers, each a filter */
+.dq-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--s2); }
+.dq-tile { display: grid; gap: 2px; text-align: left; padding: var(--s2) var(--s3); border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; min-width: 0; }
+.dq-tile:hover, .dq-tile:focus-visible { border-color: var(--border-strong); background: var(--hover); }
+.dq-tile[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.dq-tile[class*="st-"] { border-left: 4px solid var(--st); }
+.dq-n { font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.dq-tl { font-size: 0.82rem; color: var(--text-2); overflow-wrap: anywhere; }
+
+/* Rihma's proposals and what is missing */
+.dq-settle { display: grid; gap: var(--s2); }
+.dq-settle p { margin: 0; overflow-wrap: anywhere; }
+.dq-missing { display: grid; gap: var(--s2); }
+.dq-missing .note { margin: 0; }
+.dq-missing .note ul { margin: 0 0 var(--s1); padding: 0; }
+
+/* the wait-age chart */
+.dq-chart { display: grid; gap: var(--s4); min-width: 0; }
+.dq-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; }
+.dq-sw { display: inline-block; width: 12px; height: 8px; border-radius: 2px; }
+.dq-group { display: grid; gap: var(--s1); min-width: 0; }
+.dq-gh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; font-size: 0.98rem; }
+.dq-gh .count { font-variant-numeric: tabular-nums; color: var(--text-2); font-weight: 500; }
+.dq-why { margin: 0 0 var(--s1); overflow-wrap: anywhere; }
+.dq-rows { display: grid; gap: 2px; margin: 0; padding: 0; }
+.dq-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, 14rem); gap: var(--s2); align-items: center;
+  border-radius: 6px; padding: 2px; }
+.dq-row.is-blocking { box-shadow: inset 3px 0 0 var(--warning-mark); }
+.dq-open { display: grid; grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr) minmax(5rem, 9rem) 4.5rem; gap: var(--s2);
+  align-items: center; width: 100%; min-width: 0; text-align: left; padding: 6px var(--s2); border: 1px solid transparent;
+  border-radius: 6px; background: none; color: var(--text); cursor: pointer; font: inherit; }
+.dq-open:hover, .dq-open:focus-visible { background: var(--hover); border-color: var(--border); }
+.dq-who { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.dq-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dq-who .ic { width: 14px; height: 14px; flex: none; }
+.dq-who .mono { white-space: nowrap; flex: none; }
+.dq-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dq-bar-w { position: relative; height: 10px; background: var(--sunken); border-radius: 3px; }
+.dq-bar { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w, 0%); border-radius: 3px; }
+.dq-target { position: absolute; top: -3px; bottom: -3px; left: var(--t, 0%); width: 2px; background: var(--text-2); }
+.dq-age { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dq-prop { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.dq-prop .ic { width: 13px; height: 13px; flex: none; }
+.dq-yes { cursor: pointer; }
+.dq-confirm-list > li { margin-bottom: var(--s2); overflow-wrap: anywhere; }
+.dq-result { display: grid; gap: var(--s1); margin: var(--s2) 0; overflow-wrap: anywhere; }
+.dq-result .ic { width: 13px; height: 13px; }
+.dq-facts dd { overflow-wrap: anywhere; }
+.dq-link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
+
+/* the standing rules */
+.dq-rules { display: grid; gap: var(--s2); }
+.dq-rules p { margin: 0; overflow-wrap: anywhere; }
+.dq-rule-list { display: grid; gap: var(--s2); margin: 0; padding: 0; }
+.dq-rule-list li { overflow-wrap: anywhere; }
+
+/* the Inbox's strip: fewer columns */
+.dq-compact .dq-open { grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr) minmax(4rem, 7rem) 4rem; }
+
+@media (max-width: 720px) {
+  .dq-row { grid-template-columns: minmax(0, 1fr); }
+  .dq-open, .dq-compact .dq-open { grid-template-columns: minmax(0, 1fr) 4rem; grid-template-areas: "who age" "t t" "bar bar"; }
+  .dq-who { grid-area: who; }
+  .dq-t { grid-area: t; white-space: normal; }
+  .dq-bar-w { grid-area: bar; }
+  .dq-age { grid-area: age; }
+  .dq-prop { padding-left: var(--s2); }
+}
+
+/* batches on Jobs */
+.bt-section { display: grid; gap: var(--s3); }
+.bt-list { display: grid; gap: var(--s3); }
+.bt-card { display: grid; gap: var(--s2); min-width: 0; }
+.bt-card p { margin: 0; overflow-wrap: anywhere; }
+.bt-meter { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--sunken); }
+.bt-seg { width: var(--w, 0%); }
+.bt-now .ic { width: 13px; height: 13px; }
+.bt-items { display: grid; gap: 2px; margin: 0; padding: 0; max-height: 28rem; overflow-y: auto; }
+.bt-item { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: var(--s2); align-items: start; padding: 4px 2px;
+  border-bottom: 1px solid var(--border); }
+.bt-glyph .ic { width: 15px; height: 15px; color: var(--st-text, var(--text-2)); }
+.bt-b { min-width: 0; overflow-wrap: anywhere; }
+.bt-why { color: var(--critical); }
+.bt-state { white-space: nowrap; color: var(--text-2); }
+.bt-past { display: grid; gap: var(--s1); margin: 0; padding: 0; }
+.bt-past li { overflow-wrap: anywhere; }
+.bt-past-b h4 { margin: var(--s2) 0 var(--s1); }
+@media (prefers-reduced-motion: no-preference) {
+  .bt-item[data-state="running"] .bt-glyph .ic { animation: bt-turn 1.2s linear infinite; }
+}
+@keyframes bt-turn { to { transform: rotate(360deg); } }

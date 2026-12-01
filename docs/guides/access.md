@@ -393,9 +393,22 @@ the two lists above, so each area adds to its own lists only and areas built sid
 
 <!-- >>> automations -->
 
+<!-- Automations' map, coverage and runs (FR-AUM1) add no command. Its one new write is a project's mode, audit and
+trace only or enforce and apply (PUT /api/projects/<pid>/automations/mode), signed by a business owner, product
+owner, developer, IT or operations granted on the project; a suggestion is set up through Rihma's fixes
+(apply_fixes), each project's own accept route checking its own rights. What runs where, the run timeline and a
+run's trace only read and sign nothing. -->
+
 <!-- <<< automations -->
 
 <!-- >>> signals -->
+
+<!-- The Square's signals (FR-SIG1) add no command. Their writes are the cockpit's Collect it, Read now and Stop on a
+project's source (POST /api/projects/<pid>/signal-sources, .../<source>/read, .../<source>/stop), Make a change from a
+theme (POST /api/projects/<pid>/signal-themes/change) and a signal marked noise (POST /api/signals/mark): any persona
+the person holds on the project, signed, writing Rihmasto's own records only; collecting a find on many projects goes
+through Rihma's fixes (apply_fixes), each project's own route checking its own rights. A source that needs a secret
+(a form host's webhook, a Telegram group) is set by IT; Rihma gives the steps and never sets it. -->
 
 <!-- <<< signals -->
 
@@ -404,6 +417,12 @@ the two lists above, so each area adds to its own lists only and areas built sid
 <!-- <<< swarm -->
 
 <!-- >>> insights -->
+
+<!-- Insights per persona (FR-INS2) adds no command. Its one new write is "Record a play-test"
+(POST /api/projects/<pid>/playtest), signed by a tester (end user), product owner, developer, business owner or
+concept evaluator granted on the project, kept in the project's ledger (playtest_recorded) and never in its folder.
+"Set it up for me" applies Rihma's fixes (POST /api/fixes/apply), each project's own route checking its own rights.
+Its reads (a lens, a now-vs-should cell, the play-test map, what a project runs) sign nothing. -->
 
 <!-- <<< insights -->
 
@@ -427,6 +446,48 @@ checking its own rights. Its reads (sources and freshness, a record's trail, a s
 <!-- >>> fixes -->
 
 <!-- <<< fixes -->
+
+<!-- >>> decide -->
+
+<!-- Decide what matters and batches on Jobs (FR-DEC1) add no command. Its writes are the cockpit's: Settle
+(POST /api/decide/apply), signed once and then item by item with the persona each needs among those the person is
+granted on that item's project, each refused where it is not granted; and Stop the batch
+(POST /api/jobs/batches/cancel), any persona held. Its reads (the queue, one row's record and trail, the batches)
+sign nothing. -->
+
+<!-- <<< decide -->
+
+<!-- >>> connect -->
+
+<!-- Connected vs needed (FR-CNX1) adds no command. Its writes are signed in the cockpit or through Ask Rihma:
+Test (POST /api/connect/test) by any persona the person holds, its result kept; Disconnect
+(POST /api/connect/disconnect) by a developer or IT, IT alone for a connection turned off through its own rule;
+Register the machine (POST /api/connect/machine) by a developer or IT, as the machines list; audit only or apply
+(PUT /api/connect/mode) by IT, a developer or a business owner. Each is granted on the project the body names,
+else on the platform. Its reads (GET /api/connect, a project's connect view) sign nothing. Ask Rihma's "use my local
+model for the blocked roles" proposes Models setup's own POST /api/models/use-local, IT's as before. -->
+
+<!-- <<< connect -->
+
+<!-- >>> context -->
+
+<!-- The coding agents' context (FR-AGR1) adds no command. Its one new write is the cockpit's "Record the rules"
+(POST /api/projects/<pid>/agent-rules/record), signed by any persona held on the project: it reads the code where it
+is and writes only Rihmasto's own agent_context.json. Its other fixes hand a coding agent the change to make in the
+project's own rule files through the swarm's nudge (apply_fixes, each project's route checking its own rights). Its
+reads (each agent's rules, the drift, who did what) sign nothing. -->
+
+<!-- <<< context -->
+
+<!-- >>> govern -->
+
+<!-- Governance and delivery (FR-GOV1) adds no command. Its two writes are the cockpit's: "Audit or enforce" per
+area (POST /api/govern/mode), signed by a business owner, IT, compliance or a developer granted on the project
+(or on Rihmasto's own records for the platform's default), and "Anchor the ledger now"
+(POST /api/projects/<pid>/ledger/anchor), signed by compliance, IT, a developer, operations or a business owner.
+Its fixes go through apply_fixes, each project's own route checking its own rights; its reads sign nothing. -->
+
+<!-- <<< govern -->
 
 ## Isolation
 

@@ -11,6 +11,49 @@ templates and the lines that run them without the cockpit. The code is `kernel/a
 parts, signed), `kernel/automations_run.py` (the tick), `kernel/automations_actions.py` (the actions)
 and `cockpit/automation_routes.py` (the page and the scheduler).
 
+## What runs where, and why
+
+The Automations page (and each project's Automations tab) shows everything that runs by itself, not only
+Rihmasto's own automations (FR-AUM1, the owner's feedback FB-0014):
+
+- **The numbers** at the top: automations, checks on a schedule, CI workflows and git hooks, and how many are
+  failing, not measured, waiting for a first run, paused or needing a look. Each number opens the list of what is
+  behind it. An automation whose projects were all archived or removed since needs a look: it never runs, and
+  its drawer says which project went and to pause it or point it at the project that took the work over.
+- **Rihma suggests**, ranked by evidence: what each project's records call for (commits nothing watches, a check
+  failing for a real reason with no one told, a release in production nothing probes) first, improvements after.
+  Apply to all sets the suggestion up on every project it fits, signed once; any project can be left out.
+- **Coverage**: every project against the jobs it should have done by itself (watch new changes, tests on each
+  change, scheduled tests, secret scan, its own automatic checks read, alignment on change, a failure reaches a
+  person, a weekly summary). A cell says what covers the job now (an automation, or Health's check), what Rihma
+  suggests, what it needs first, or why it does not apply. Health owns its checks: their state, cause and fix are
+  Health's here too (`kernel/automation_score.py`).
+- **Where it runs**: one band per place, a column per what starts it. This computer (with the automations scheduler
+  and the checks ticker), each machine in Settings > Machines (a self-hosted CI runner is placed on the machine
+  whose labels name it; one no machine carries says so, with how to place it), GitHub's cloud runners, and the
+  machines sources are only read from over ssh, where nothing runs. A pill opens why it exists (the suggestion
+  accepted, the watch, the builder), where it runs, what it reads, its last result and its controls
+  (`kernel/automation_map.py`).
+- **Runs, the last two weeks**: one lane per automation and scheduled check (one per project across them), each
+  run a mark, the runs a schedule expected as faint ticks and a missed one in warning, the cadence in words. A
+  mark opens its **trace**: why it exists, what fired it, its guard and limits, whose rights, where it ran and
+  what it read, its outcome and verdict, the records it wrote (each opens as itself, with its ledger record), who
+  was told and the
+  next step (`kernel/automation_runs.py`, `kernel/automation_trace.py`). A link with `?run=<id>` or
+  `?item=<id>` opens it directly.
+
+**Audit and trace only, or enforce and apply.** On a project's tab, "What the automations may do here" chooses
+for that project: in audit only, each automation that reaches it records what it would do and changes nothing
+there (`kernel/automation_mode.py`, PUT `/api/projects/<pid>/automations/mode`, signed by a business owner,
+product owner, developer, IT or operations; others are refused). A run that only recorded what it would do says
+why in its trace (audit only here, or a dry run) and how to let it act. Health's scheduled checks only read, so
+they keep running.
+
+Ask Rihma answers the same: "what runs where?", "what runs on the build server?", "trace AU-003-12", "why did
+AU-005 run?", "where does the nightly gates workflow run?", "what does AU-010 do?", "which automations
+failed?", "what should I automate?", "did the automations miss a run this week?", and "only audit the
+automations on <project>" (proposed, confirmed, signed).
+
 ## The parts
 
 **Trigger**, one of:

@@ -50,6 +50,9 @@ DEFAULT_FETCH = "+refs/heads/*:refs/remotes/origin/*"
 GITLINK = b"160000 "
 # What a cell could leave in .git to change which commits the kernel's git sees (a clone has none of them).
 SEEN_AS_OTHER = ("info/grafts", "shallow", "objects/info/alternates", "objects/info/http-alternates")
+# A config's KEPT keys by its exact bytes (``_kept``), the oldest dropped first past _PARSED_MAX.
+_PARSED: dict[bytes, tuple[tuple[str, str], ...]] = {}
+_PARSED_MAX = 256
 
 
 class Tampered(RuntimeError):
@@ -93,7 +96,16 @@ def _quote(value: str) -> str:
 
 
 def _kept(config: Path) -> list[tuple[str, str]]:
-    """The KEPT keys of ``config``, read by git itself (a file it is given: no include is followed)."""
+    """The KEPT keys of ``config``, read by git itself (a file it is given: no include is followed).
+
+    Git's reading of a file it is given depends on the file's bytes alone, so the answer is kept by those
+    bytes: after the first scrub a lane's config is the kernel's own rewrite, and every later scrub of it
+    (one before each kernel git call there) reads it without starting git again, the slow part of a scrub
+    on Windows. An answer for a file that changed while git read it is never kept."""
+    before = config.read_bytes()
+    known = _PARSED.get(before)
+    if known is not None:
+        return list(known)
     proc = subprocess.run(["git", "config", "--file", str(config), "--list", "-z"], cwd=_no_hooks(),
                           capture_output=True, stdin=subprocess.DEVNULL, check=False)
     if proc.returncode != 0:
@@ -104,6 +116,10 @@ def _kept(config: Path) -> list[tuple[str, str]]:
         value = value if given else "true"           # a bare key is a boolean true
         if key and KEPT.fullmatch(key):
             out.append((key, value))
+    if config.read_bytes() == before:
+        if len(_PARSED) >= _PARSED_MAX:
+            _PARSED.pop(next(iter(_PARSED)))
+        _PARSED[before] = tuple(out)
     return out
 
 

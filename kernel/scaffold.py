@@ -230,6 +230,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = raw.decode("utf-8", "replace")
         status, payload, ctype, extra = respond(self.command, self.path, body, _headers(self.headers), raw)
         data = payload.encode("utf-8") if isinstance(payload, str) else json.dumps(payload).encode("utf-8")
+        _record(self.command, self.path, body, status)   # before the answer: whoever got it finds it in the log
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
@@ -240,7 +241,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header(key, value)
         self.end_headers()
         self.wfile.write(data)
-        _record(self.command, self.path, body, status)
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = _serve
 

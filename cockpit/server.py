@@ -76,6 +76,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import threading
@@ -209,6 +210,17 @@ from cockpit.swarm_routes import SwarmRoutes
 from cockpit.status_routes import ROUTES as STATUS_ROUTES   # project status, organic board, presets (FR-STA1)
 from cockpit.status_routes import UNLOCKED as STATUS_UNLOCKED
 from cockpit.status_routes import StatusRoutes
+from cockpit.signal_routes import ROUTES as SIGNAL_ROUTES   # the Square's signals and their sources (FR-SIG1)
+from cockpit.signal_routes import UNLOCKED as SIGNAL_UNLOCKED
+from cockpit.signal_routes import SignalRoutes
+from cockpit.decide_routes import ROUTES as DECIDE_ROUTES   # what waits on a decision, batches on Jobs (FR-DEC1)
+from cockpit.decide_routes import UNLOCKED as DECIDE_UNLOCKED
+from cockpit.decide_routes import DecideRoutes
+from cockpit.connect_routes import ROUTES as CONNECT_ROUTES   # connected vs needed, IT's one view (FR-CNX1)
+from cockpit.connect_routes import UNLOCKED as CONNECT_UNLOCKED
+from cockpit.connect_routes import ConnectRoutes
+from cockpit.govern_routes import ROUTES as GOVERN_ROUTES   # governance and delivery (FR-GOV1)
+from cockpit.govern_routes import GovernRoutes
 from kernel import observe_page as kobserve_page   # the guest's page at /o/ (FR-SHR1)
 from kernel import telegram_bot as ktelegram_bot   # opt-in 2-way Telegram webhook at /t/webhook/<pid>
 from kernel import access as kaccess
@@ -585,6 +597,13 @@ UNLOCKED |= ASK_UNLOCKED
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in FIXES_ROUTES]    # fixes, batch apply (F2)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in SWARM_ROUTES]    # the agent swarm (FR-SWM1)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in STATUS_ROUTES]   # project status (FR-STA1)
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in SIGNAL_ROUTES]   # the Square's signals (FR-SIG1)
+UNLOCKED |= SIGNAL_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in DECIDE_ROUTES]   # decisions, batches (FR-DEC1)
+UNLOCKED |= DECIDE_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in CONNECT_ROUTES]  # connected vs needed (FR-CNX1)
+UNLOCKED |= CONNECT_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in GOVERN_ROUTES]   # governance (FR-GOV1)
 
 
 class FileResponse:
@@ -704,6 +723,7 @@ class CockpitServer(ThreadingHTTPServer):
         self.cockpit_dir = factory.home / "_cockpit"
         self.layouts_dir = self.cockpit_dir / "layouts"
         self.exports_dir = self.cockpit_dir / "exports"
+        self.kept: set = set()       # the connections pages keep open for their reads (CockpitHandler)
         super().__init__((LOOPBACK, int(port)), CockpitHandler)
         host, real_port = self.server_address[:2]
         if host != LOOPBACK:
@@ -726,6 +746,14 @@ class CockpitServer(ThreadingHTTPServer):
         kconsole_run.JOBS.at_least(kjob_registry.highest(self.jobs, "C-"))
         if hasattr(self.runner, "at_least"):
             self.runner.at_least(kjob_registry.highest(self.jobs, "J-"))
+
+    def server_close(self) -> None:
+        """Closed with the connections the pages kept open: no handler of a closed cockpit answers again, and a page's
+        next read reaches whichever cockpit listens now."""
+        super().server_close()
+        for conn in list(self.kept):
+            with contextlib.suppress(OSError):
+                conn.shutdown(socket.SHUT_RDWR)
 
     # sign-in
 
@@ -1092,6 +1120,40 @@ class CockpitHandler(BaseHTTPRequestHandler):
     server: CockpitServer
     server_version = "RihmaCockpit/1"
     sys_version = ""
+    # A read keeps its connection open for the next one (HTTP/1.1): the page loads some ninety modules and polls its
+    # reads, and a new connection for each ran a busy Windows machine out of ports (a refused or reset read, then a
+    # page saying the server stopped). A write, or a request with a body, still closes its connection when
+    # answered. An idle kept connection is closed after two minutes.
+    protocol_version = "HTTP/1.1"
+    timeout = 120
+
+    def end_headers(self) -> None:
+        if not self.close_connection and (self.command != "GET" or self.headers.get("Content-Length", "0") != "0"
+                                          or "Transfer-Encoding" in self.headers):
+            self.send_header("Connection", "close")
+        super().end_headers()
+
+    def setup(self) -> None:
+        super().setup()
+        self.server.kept.add(self.connection)
+
+    def finish(self) -> None:
+        self.server.kept.discard(self.connection)
+        super().finish()
+
+    def send_response(self, code: int, message: str | None = None) -> None:
+        self.answered = True
+        super().send_response(code, message)
+
+    def handle_one_request(self) -> None:
+        self.answered = False
+        try:
+            super().handle_one_request()
+        except ConnectionError:        # the browser closed the connection, or gave up on the answer: nothing to say
+            self.close_connection = True
+            return
+        if not self.answered:          # nothing was sent: the client is never left waiting on a kept connection
+            self.close_connection = True
 
     def log_message(self, fmt, *args):
         kincidents.LOG.add(f"{self.log_date_time_string()} - {fmt % args}")   # an incident keeps the lines around it
@@ -1487,7 +1549,7 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
           AboutRoutes, NeverLostRoutes, AgentOpsRoutes, DevRoutes, EnforcementRoutes, HitlRoutes,
           ItOpsRoutes, AlignTriageRoutes, StructureRoutes, ObserveRoutes, AssessPreciseRoutes, LandingRoutes,
           TeamRoutes, AskRoutes, EvolutionRoutes, ScorecardRoutes, FixesRoutes,
-          SwarmRoutes, StatusRoutes):
+          SwarmRoutes, StatusRoutes, SignalRoutes, DecideRoutes, ConnectRoutes, GovernRoutes):
     def __init__(self, server: CockpitServer, access: kaccess.Access | None = None,
                  identity: Identity | None = None):
         self.server = server
@@ -2995,6 +3057,7 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
                 production.append({"project": p.pid, "title": p.meta.get("title"), "now": self._status(now, p),
                                    "health": self._status(health, p),
                                    "profile": p.meta.get("profile") or kprofiles.DEFAULT_PROFILE})
+        listed = ksignals.said_gone(f, listed)   # a signal whose project was archived says so (FR-SIG1)
         return 200, {**self._square_counts(sq, feedback), "signals_list": listed, "signals_shown": shown,
                      "signals_all": every or len(listed) == len(newest_first), "concepts": concepts,
                      "feedback": feedback[:40], "production": production, "people": self._people_by_corner(),

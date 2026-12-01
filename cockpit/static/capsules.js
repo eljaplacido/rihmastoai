@@ -116,15 +116,19 @@ registerView({ id: "agentops", capsule: "agents", order: 5, personas: ["ai_archi
 // Organic three-layer live mycelium map (mycelium.js): dev/IDE soil <-> Rihmasto core <-> deploy canopy.
 registerView({ id: "map", capsule: "agents", order: 7, personas: ["developer", "operations", "business_owner"],
   label: "Live map", icon: "graph", module: "mycelium.js" });
+// The agent swarm (swarm.js, FR-SWM1): every agent as a lane, nudge any of them, see it arrive. The Agents capsule's first view,
+// after Agent operations for the AI architect (FR-AOP1).
+registerView({ id: "swarm", capsule: "agents", order: 6, personas: ["developer", "ai_architect", "it", "operations", "business_owner", "product_owner"],
+  label: "Swarm", icon: "bot", module: "swarm.js" });
 
 // Focused view sets per lens: optional role-based tab filter so users can declutter without losing any view.
 const LENS_FOCUS = {
-  business: ["overview", "inbox", "triage", "review", "spec", "changes", "destinations", "outputs", "track", "loop", "map", "agents"],
-  concept: ["overview", "inbox", "questions", "plan", "spec", "assumptions", "changes", "align", "destinations", "try", "loop", "evidence", "map", "agents"],
-  delivery: ["overview", "inbox", "review", "board", "tasks", "spec", "console", "align", "destinations", "checks", "releases", "gnomon_posture", "track", "map", "trace", "agents", "aitools"],
-  operations: ["overview", "inbox", "board", "console", "destinations", "releases", "checks", "itops", "itdata", "incidents", "enforcement", "gnomon_posture", "map", "trace", "agents"],
-  compliance: ["overview", "inbox", "triage", "spec", "assessment", "destinations", "releases", "checks", "evidence", "enforcement", "loop", "ledger", "map", "who"],
-  insight: ["overview", "inbox", "review", "board", "graph", "destinations", "checks", "insights", "track", "map", "agentops", "trace", "context", "agents"],
+  business: ["overview", "inbox", "triage", "review", "spec", "changes", "destinations", "outputs", "track", "loop", "map", "swarm", "agents"],
+  concept: ["overview", "inbox", "questions", "plan", "spec", "assumptions", "changes", "align", "destinations", "try", "loop", "evidence", "map", "swarm", "agents"],
+  delivery: ["overview", "inbox", "review", "board", "tasks", "spec", "console", "align", "destinations", "checks", "releases", "gnomon_posture", "track", "map", "swarm", "trace", "agents", "aitools"],
+  operations: ["overview", "inbox", "board", "console", "destinations", "releases", "checks", "itops", "itdata", "incidents", "enforcement", "gnomon_posture", "map", "swarm", "trace", "agents"],
+  compliance: ["overview", "inbox", "triage", "spec", "assessment", "destinations", "releases", "checks", "evidence", "enforcement", "loop", "ledger", "map", "swarm", "who"],
+  insight: ["overview", "inbox", "review", "board", "graph", "destinations", "checks", "insights", "track", "map", "swarm", "agentops", "trace", "context", "agents"],
 };
 function lensFocusOn() { return local.get("gf.tabFocus") === "1"; }
 function setLensFocus(on) { local.set("gf.tabFocus", on ? "1" : "0"); }

@@ -1865,3 +1865,19 @@ html.inspect-mode * { cursor: crosshair !important; }
   text-decoration: none; vertical-align: baseline;
 }
 .ans-ref:hover { filter: brightness(0.95); text-decoration: underline; }
+
+/* Live sync alerts: filtered by project and kind, grouped under each project */
+.alrt-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; }
+.alrt-pick select { margin-left: 6px; max-width: 100%; }
+.alrt-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.alrt-groups { display: flex; flex-direction: column; gap: 14px; }
+.alrt-group-h { margin: 0 0 6px; font-size: 0.95rem; }
+
+/* Your feedback (FR-FBL1) */
+.fbl-counts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.fbl-form { padding: 12px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.fbl-new { width: 100%; }
+.fbl-list { display: flex; flex-direction: column; gap: 8px; }
+.fbl-row { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--raised); display: grid; gap: 4px; }
+.fbl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fbl-words { margin: 0; white-space: pre-wrap; }

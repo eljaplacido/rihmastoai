@@ -145,7 +145,8 @@ def _agents_line(project: Any) -> list[str]:
     return [said + (f"; {waiting} agent proposal(s) wait on a person in the Agent channel." if waiting else ".")]
 
 
-def resolve(factory: Any, question: str, project_id: str | None) -> tuple[Any, dict[str, Any] | None]:
+def resolve(factory: Any, question: str, project_id: str | None,
+            persona: str = "developer") -> tuple[Any, dict[str, Any] | None]:
     """The project a question is about (the open one, else one whose cockpit link is pasted in it), and,
     when the link alone names it and the question asks to do nothing, the answer about that project. How to
     work on it in a terminal or an IDE is kernel/assistant_work.py's, by rule, model or not."""
@@ -157,7 +158,7 @@ def resolve(factory: Any, question: str, project_id: str | None) -> tuple[Any, d
     pid = project_id or linked
     project = factory.project(pid) if pid else None
     acting = asks_for_action(question)
-    ruled = None if acting else _by_rule(factory, project, question)
+    ruled = None if acting else _by_rule(factory, project, question, persona)
     if ruled is not None:
         return project, ruled
     where = chat_answer(project, question) if project is not None and not acting else None   # FR-SET1 and kin
@@ -167,11 +168,15 @@ def resolve(factory: Any, question: str, project_id: str | None) -> tuple[Any, d
     return project, running or (status_answer(project, question) if linked and not acting else None)
 
 
-def _by_rule(factory: Any, project: Any, question: str) -> dict[str, Any] | None:
-    """Answers that need no model: what to fix first (an assessment), what Rihmasto understood of the project, and
-    why a job failed with what to do (from its own log)."""
-    from kernel import assess_priority, job_words, understanding
+def _by_rule(factory: Any, project: Any, question: str, persona: str = "developer") -> dict[str, Any] | None:
+    """Answers that need no model: what to fix first (every area's suggested fixes, then an assessment's findings,
+    kernel/fixes_chat.py), what Rihmasto understood of the project, and why a job failed with what to do (from its
+    own log)."""
+    from kernel import assess_priority, fixes_chat, job_words, understanding
 
+    fixes = fixes_chat.answer(factory, project, question, persona)   # across projects or within one (FR-FIX1)
+    if fixes is not None:
+        return fixes
     if project is not None and assess_priority.asks_priorities(question):
         return assess_priority.answer(project)
     if project is not None and understanding.asks(question):

@@ -7,6 +7,8 @@ import { S, h, icon, chip, button } from "./core.js";
 import { shapeOf } from "./graph_draw.js";
 
 const STATE = { open: ["info", "clock", "Open"], closed: ["neutral", "check", "Closed"], superseded: ["nm", "dashed", "Superseded"] };
+const LAYER = { governed: "Rihmasto's records", native: "The project's own rules and findings", areas: "Areas and documents",
+  assessment: "Latest assessment", groups: "Named groups", gaps: "What is missing (dashed)" };
 const WINDOW = { all: "All records", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days" };
 
 export function stateChip(state) {
@@ -57,16 +59,19 @@ export function graphPanel(st, set) {
     Object.entries(WINDOW).map(([v, l]) => h("option", { value: v, selected: (f.window || "all") === v || null }, l)));
   win.addEventListener("change", () => set(st, { window: win.value }));
   const issues = box("Only nodes with an issue", f.issues === true || f.issues === "1", "gvi", (e) => set(st, { issues: e.target.checked }));
+  const layers = h("fieldset", { class: "gv-fs" }, h("legend", null, "Layers"),
+    (m.layers || []).map((l) => box(LAYER[l] || l, has(f.layers, l), "gvl:" + l, () => set(st, { layers: picked(root, "gvl:") }))),
+    h("p", { class: "muted small" }, "What the project holds besides Rihmasto's records: its own rules, areas, assessment, groups, and what is missing."));
   const projects = m.scope === "factory" ? h("fieldset", { class: "gv-fs" }, h("legend", null, "Projects"),
     (S.projects || []).map((p) => box(p.title, has(f.projects, p.id), "gvp:" + p.id, () => set(st, { projects: picked(root, "gvp:") })))) : null;
-  root.append(...[h("fieldset", { class: "gv-fs" }, h("legend", null, "Kinds"), families), rels, states,
+  root.append(...[layers, h("fieldset", { class: "gv-fs" }, h("legend", null, "Kinds"), families), rels, states,
     h("label", { class: "gv-win" }, h("span", null, "Time"), win), issues, projects,
     button("Reset filters", { kind: "small quiet", icon: "undo", onclick: () => { st.f = { hops: "1" }; set(st, {}); } })]
     .filter(Boolean));            // a filter that does not apply here (Projects, inside one project) adds nothing
   return root;
 }
 
-export function legend(m) {
+export function legend(m, mode) {
   const present = new Set(m.nodes.map((n) => n.kind));
   const label = (id) => (m.kinds.find((k) => k.id === id) || {}).label || id;
   return h("figure", { class: "gv-legend", "aria-label": "Legend" },
@@ -74,8 +79,11 @@ export function legend(m) {
       h("span", null, h("b", null, fam.label), ": " + fam.kinds.filter((k) => present.has(k)).map(label).join(", "))))),
     h("ul", { class: "legend" }, h("li", null, h("span", { class: "gv-ring-sw warning", "aria-hidden": "true" }), icon("alert"), h("span", null, "Ring: needs a look (no test, a test without a requirement)")),
       h("li", null, h("span", { class: "gv-ring-sw critical", "aria-hidden": "true" }), icon("x-circle"), h("span", null, "Ring: a contradiction (overturned, refuted, broken)")),
-      h("li", null, h("span", { class: "gv-dash-sw", "aria-hidden": "true" }), h("span", null, "Dashed link: a model's proposal no person decided"))),
+      h("li", null, h("span", { class: "gv-dash-sw", "aria-hidden": "true" }), h("span", null, "Dashed link: a model's proposal no person decided")),
+      mode === "graph" ? h("li", null, h("span", { class: "gv-ghost-sw", "aria-hidden": "true" }), h("span", null, "Dashed node: what is missing, with Rihma's fix")) : null,
+      mode === "graph" ? h("li", null, h("span", { class: "gv-dot-sw", "aria-hidden": "true" }), h("span", null, "Dotted link: placed by rule (a path), not by a person")) : null,
+      mode === "graph" ? h("li", null, h("span", { class: "gc-sw c-1", "aria-hidden": "true" }), h("span", null, "Tinted area: a cluster, its name on top; click the name")) : null),
     m.vocabulary && m.vocabulary.changed ? h("p", { class: "small muted", "data-key": "gv-words" }, chip("info", "book", m.vocabulary.project ? "This project's words" : "This team's words"),
       " " + m.vocabulary.changed + " term" + (m.vocabulary.changed === 1 ? "" : "s") + " read in your words, not Rihmasto's; no record is changed (Vocabulary).") : null,
-    h("figcaption", { class: "muted small" }, "Drag to pan; Ctrl and the wheel, or the buttons, zoom; the arrow keys move between nodes and Enter opens one."));
+    h("figcaption", { class: "muted small" }, "Drag to pan; Ctrl and the wheel, or the buttons, zoom; the arrow keys move between nodes" + (mode === "graph" ? ", [ and ] between clusters," : "") + " and Enter opens one."));
 }

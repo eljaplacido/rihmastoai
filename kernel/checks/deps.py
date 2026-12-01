@@ -3,7 +3,9 @@
 Each ecosystem the workspace holds is audited by its own tool when it is installed: ``pip-audit`` for Python
 requirements (``requirements*.txt``, else the project in ``pyproject.toml``), ``npm audit`` for a
 ``package-lock.json``, ``cargo audit`` for a ``Cargo.lock``; ``osv-scanner`` audits any lockfile when it is
-installed and the ecosystem's own tool is not. Rihmasto installs nothing. An ecosystem with no tool here is
+installed and the ecosystem's own tool is not. Each package folder is audited in its own folder: the repository's
+root and every folder up to three levels down that holds a manifest (a monorepo's backend, game server, tools),
+never installed packages or build output (FR-HLT1). Rihmasto installs nothing. An ecosystem with no tool here is
 not measured, and says which tool would measure it; so is a run whose output cannot be read.
 """
 
@@ -65,40 +67,75 @@ def _ecosystems(root: Path) -> list[tuple[str, list[str], str, Any]]:
     return found
 
 
-def _audit(ctx: Ctx, eco: str, argv: list[str], tool: str, count: Any) -> dict[str, Any]:
+def _audit(ctx: Ctx, eco: str, argv: list[str], tool: str, count: Any, cwd: str = "") -> dict[str, Any]:
+    where = f"{eco} in {cwd}" if cwd else eco
     if tool == "cargo-audit" and not ctx.which("cargo-audit"):
         tool = ""
     if not tool or not ctx.which(argv[0]):
         if ctx.which("osv-scanner"):
             argv, tool, count = ["osv-scanner", "--format", "json", "-r", "."], "osv-scanner", _count_osv
         else:
-            return not_measured(f"{eco}: {argv[0] if eco != 'rust' else 'cargo-audit'} (or osv-scanner) is not "
-                                "installed; Rihmasto installs nothing")
-    ran = run_tool(ctx, argv)
+            return not_measured(f"{where}: {argv[0] if eco != 'rust' else 'cargo-audit'} (or osv-scanner) is not "
+                                "installed; Rihmasto installs nothing", cause="tool_missing")
+    ran = run_tool(ctx, argv, cwd=cwd)
     if ran.code is None:
-        return not_measured(f"{eco}: {ran.why}")
+        return not_measured(f"{where}: {ran.why}")
     n = count(json_of(ran.out))
     if n is None:
-        return not_measured(f"{eco}: {tool} exited {ran.code} with output that could not be read", ran.tail(3))
-    line = f"{eco}: {tool} found {n} known vulnerabilit{'y' if n == 1 else 'ies'}"
+        return not_measured(f"{where}: {tool} exited {ran.code} with output that could not be read", ran.tail(3))
+    line = f"{where}: {tool} found {n} known vulnerabilit{'y' if n == 1 else 'ies'}"
     return result("failed" if n else "passed", line, [line])
+
+
+# Folders a package's manifest is never looked for in: installed packages, build output, archives.
+NOT_PACKAGES = frozenset((".git", "node_modules", ".venv", "venv", "env", "output", "outputs", "archive", "dist",
+                          "build", "target", "__pycache__", "site-packages", ".tox", "vendor"))
+DEPTH = 3
+
+
+def packages(root: Path, depth: int = DEPTH) -> list[str]:
+    """The folders that hold a package's own manifest or lockfile: the repository's root first, then each package
+    folder up to ``depth`` levels down (a monorepo's backend, its game server, its tools), as relative paths."""
+    out = [""] if _ecosystems(root) else []
+    level = [root]
+    for _ in range(depth):
+        nxt = []
+        for folder in level:
+            try:
+                subs = sorted(p for p in folder.iterdir() if p.is_dir() and p.name not in NOT_PACKAGES
+                              and not p.name.startswith("."))
+            except OSError:
+                continue
+            for sub in subs:
+                if _ecosystems(sub):
+                    out.append(sub.relative_to(root).as_posix())
+                nxt.append(sub)
+        level = nxt[:500]
+    return out[:20]
 
 
 def dependencies(ctx: Ctx) -> dict[str, Any]:
     root, _ = ctx.workspace()
-    ecos = _ecosystems(Path(root))
+    folders = packages(Path(root))
+    ecos = [(*eco, cwd) for cwd in folders for eco in _ecosystems(Path(root) / cwd)]
     if not ecos and first_found(ctx, "osv-scanner") and any(Path(root).glob("*.lock")):
-        ecos = [("lockfiles", ["osv-scanner", "--format", "json", "-r", "."], "osv-scanner", _count_osv)]
+        ecos = [("lockfiles", ["osv-scanner", "--format", "json", "-r", "."], "osv-scanner", _count_osv, "")]
     if not ecos:
-        return not_measured("no dependency manifest or lockfile was found (requirements*.txt, pyproject.toml, "
-                            "package-lock.json, Cargo.lock)")
-    parts = [_audit(ctx, *eco) for eco in ecos]
+        return not_measured(f"no dependency manifest or lockfile was found in the repository or its package folders "
+                            f"(up to {DEPTH} levels down: requirements*.txt, pyproject.toml, package-lock.json, "
+                            "Cargo.lock)", cause="deps_no_manifest")
+    return _combined([_audit(ctx, *eco) for eco in ecos], {"packages": [cwd or "." for cwd in folders]})
+
+
+def _combined(parts: list[dict[str, Any]], seen: dict[str, Any]) -> dict[str, Any]:
+    """Every package's audit as one result, with the cause of the first that could not measure."""
     verdict = combine_verdicts([p["verdict"] for p in parts])
     summary = "; ".join(p["summary"].removeprefix("not measured: ") for p in parts)
     evidence = [e for p in parts for e in (p["evidence"] or [p["summary"]])]
     if verdict == "not measured":
-        return not_measured(summary, evidence)
-    return result(verdict, summary, evidence)
+        cause = next((p["cause"] for p in parts if p.get("cause")), None)
+        return not_measured(summary, evidence, **seen, **({"cause": cause} if cause else {}))
+    return result(verdict, summary, evidence, **seen, **({"cause": "deps_vulnerable"} if verdict == "failed" else {}))
 
 
 CHECKS = (Check("dependencies", "Dependency audit", "known vulnerabilities in the dependencies: pip-audit, npm audit, "

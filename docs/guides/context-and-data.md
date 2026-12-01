@@ -9,6 +9,12 @@ Nothing on these pages asks a model or writes a record, except a clean-up a pers
 
 ## The Context view of a project
 
+At the top, **Where its knowledge comes from** lists the project's sources, each with what it holds, when it was
+read and how fresh it is; a row opens the drill drawer. In **Records** every count is a button: it opens the
+records behind it (questions by state, decisions, cards, requirements, tasks), and each of those opens the
+record with its file and every ledger step that names it. A link `#/p/<project>/context?source=<source>` or
+`?trace=<id>` opens that drawer directly.
+
 Open a project and choose **Context** (`#/p/<project>/context`). It has three parts.
 
 **What Rihmasto knows**, the context map (`kernel/context_map.py`):
@@ -92,14 +98,37 @@ prompt, that is the same in every project, which a prompt cache reuses:
 | The verifier's prompt, shared | 80% | 92% |
 | Goal help's prompt, shared (and its rule-based steps fitted by whole steps, never sliced) | 25% | 62% |
 
+Since then the catalogue names the controls by id under the view or page they are on, one line per view, with a
+label only where the id does not say what the person sees (`kernel/assistant_catalogue.py`). That keeps about
+3,000 characters free under the ceiling the test pins (half the prompt before FR-CTX1), so new views and
+controls fit; a control that matches the question still comes with its label, where it is and what it does.
+
 Still open, and flagged by the audit: the builder's envelope starts with the task and its base revision, so the
 static rules after them are not a shared prefix. The envelope's first line is read by other runners, so moving
 it is a change for the owner's review.
 
 ## The Data and context page
 
-**Data and context** in the sidebar (`#/data`, `rihmasto data`, `kernel/data_stores.py`) is factory-wide:
+**Data and context** in the sidebar (`#/data`, `rihmasto data`, `kernel/data_stores.py`) is factory-wide. Every
+card starts with one sentence of what it tells and what to do, built from its own numbers, and every number and
+row opens the drill drawer: what it is, the file it is kept in, who read or changed it and when (its ledger
+steps, each a link to the ledger record), the record itself, and what to do (FR-DAT1).
 
+- **Where each project's knowledge comes from** (`kernel/data_sources.py`, the scorecard's `data` area): one row
+  per project, one column per source: where it came from, its code, what its code holds (the structure scan),
+  its own plans and results, the code review (the assessment) and its record of events. A cell says how fresh
+  the source is: **fresh** (read within a day), **recent** (within a week), **old** (more than a week ago) or
+  **missing** (never read); **behind** when it was read before a sync that brought new code; **none mapped** when
+  none of the project's own plans is mapped yet. Press a cell: the drawer shows the file, who read it and when,
+  and the button that reads it again, signed (sync its code, read its structure, read its own plans, assess
+  it). For own plans not mapped yet, the drawer reads the repository once and lists what Rihma finds to map, each
+  with **Map it**. Under the grid, **Rihma suggests** lists the data area's fixes (`kernel/data_scorecard.py`):
+  each old or missing source kind once, on every project it fits, applied with one signed confirmation.
+- **What this home keeps**: every place of the home as a ranked bar, each named with how long it is kept (one
+  not named yet is flagged). Press a bar for its largest entries (a project by its title) and what of it can be
+  cleaned now. The incidents are counted where they are kept (`heal/incidents`), with a link to Incidents.
+- **Each project's record of events**: every project's ledger, the archived ones too (flagged), each hash chain
+  verified now and its records per day over the last two weeks. Press a row for its latest records.
 - **Context health**: per agent role, the average and largest pack, the budget, how many are over it, and the
   share a prompt cache reuses; what was compressed; the findings across every project.
 - **Stores**: every folder and file of the factory home, named, with bytes and files and how long it is kept,
@@ -122,7 +151,16 @@ records what was removed (`data_cleanup_applied`). In the cockpit: **Propose a c
 
 ## Ask Rihma
 
-Ask in a project, in your words:
+Anywhere, in your words (`kernel/data_chat.py`, FR-DAT1):
+
+- "How fresh is the data?", "How fresh is the data of Home office?", "What is old in Loans?", "Which projects does
+  Rihma understand least?": each source with when it was read, the old or missing ones first, and Rihma's fixes
+  proposed to confirm;
+- "Trace C-0060", "Where did D-0012 come from?": the record, the file it is kept in and its last steps with who
+  took them, and Take me there to its drawer (a confidential project's record text is not quoted);
+- "What takes the most disk?", "What can be cleaned?": the largest places and what can go safely now.
+
+In a project, also:
 
 - "What does the verifier get for T-003?", "What is the builder given?", "What context does Ask Rihma have?":
   the pack's size against its budget, its largest parts, what was compressed and left out, and Take me there to

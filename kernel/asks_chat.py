@@ -7,8 +7,8 @@
 - "ask the agent on laptop to run git status", "ask codex on build-server whether the tests pass": a proposal
   (``ask_put``) the person confirms, signed; the answer comes back into the agent channel;
 - "the answer to AK-0002 is …": a proposal (``ask_answer``) to file it; "withdraw AK-0002": ``ask_withdraw``;
-- "add the machine laptop, reached by ssh laptop, windows": ``machine_add``; "remove the machine laptop":
-  ``machine_remove``.
+- "add the machine laptop, reached by ssh laptop, windows": ``machine_add`` (", also known as dgx", ", runner label
+  build-box" give its other names and its CI runner's labels); "remove the machine laptop": ``machine_remove``.
 
 Copying an ask for the other agent and making a reply link stay clicks beside the ask (the clipboard is the person's,
 and a reply link is shown once): Ask Rihma takes the person there. It writes nothing itself.
@@ -38,6 +38,11 @@ ANSWER = re.compile(r"\b(?:the\s+)?answer\s+(?:to|for)\s+(?P<aid>AK-\d{4,6})\s*(
 WITHDRAW = re.compile(r"\b(?:withdraw|cancel|drop)\s+(?:the\s+ask\s+)?(?P<aid>AK-\d{4,6})\b", re.I)
 ADD = re.compile(r"\badd\s+(?:a\s+|the\s+)?machine\s+(?:called\s+|named\s+)?(?P<name>[a-z0-9][\w.-]*)"
                  r"(?:.*?\b(?:ssh|alias)\s+(?P<address>[\w.@\\-]+))?(?:.*?\b(?P<os>windows|linux|macos|mac)\b)?", re.I)
+# "…, also known as builder and dgx", "…, runner label build-box": a machine's other names and its CI runner labels.
+_LIST = r"(?P<v>[a-z0-9][\w.-]*(?:\s*(?:,|\band\b)\s*[a-z0-9][\w.-]*)*)"
+KNOWN_AS = re.compile(r"\b(?:also\s+)?known\s+as\s+" + _LIST, re.I)
+LABELS = re.compile(r"\brunner\s+labels?\s+" + _LIST, re.I)
+NOT_A_NAME = {"windows", "linux", "macos", "mac", "runner", "reached", "ssh", "also", "known", "with", "its"}
 REMOVE = re.compile(r"\b(?:remove|delete)\s+(?:the\s+)?machine\s+(?P<name>[a-z0-9][\w.-]*)", re.I)
 GENERIC_AGENT = {"the", "an", "a", "my", "agent", "coding"}
 
@@ -63,6 +68,8 @@ def _machines(factory: Any) -> dict[str, Any]:
         return _out(machines.describe(factory)["said"], nav={"route": "#/settings", "control": "machines_page"})
     lines = [f"{m['name']}: by {m['reach']}{' (' + m['address'] + ')' if m.get('address') else ''}, "
              f"{m.get('os', 'unknown')}{', agents ' + ', '.join(m['agents']) if m.get('agents') else ''}"
+             f"{', also known as ' + ', '.join(m['aliases']) if m.get('aliases') else ''}"
+             f"{', CI runner labels ' + ', '.join(m['labels']) if m.get('labels') else ''}"
              for m in rows]
     return _out("Your machines (all projects share them): " + "; ".join(lines) + ".",
                 nav={"route": "#/settings", "control": "machines_page"})
@@ -132,11 +139,25 @@ def _withdraw(project: Any, m: re.Match[str], persona: str) -> dict[str, Any] | 
     return _out(f"I'll withdraw {aid}. Confirm it, signed with your name.", propose=[prop])
 
 
+def _words(pattern: re.Pattern[str], text: str) -> list[str] | None:
+    """The names a phrase lists, up to the first word that starts another part of the sentence ("…, linux")."""
+    found = pattern.search(text)
+    if not found:
+        return None
+    out = []
+    for w in (x.lower() for x in re.split(r"\s*(?:,|\band\b)\s*", found.group("v")) if x):
+        if w in NOT_A_NAME:
+            break
+        out.append(w)
+    return out or None
+
+
 def _machine_add(factory: Any, m: re.Match[str], persona: str) -> dict[str, Any]:
     name = m.group("name").lower()
     address, said_os = m.group("address"), (m.group("os") or "").lower()
     system = {"mac": "macos"}.get(said_os, said_os)
-    args = {"name": name, "reach": "ssh" if address else "hand", "address": address, "os": system or None}
+    args = {"name": name, "reach": "ssh" if address else "hand", "address": address, "os": system or None,
+            "aliases": _words(KNOWN_AS, m.string), "labels": _words(LABELS, m.string)}
     prop = {"action": "machine_add", "why": f"Add the machine {name}.", "persona": persona, "project": None,
             "args": {k: v for k, v in args.items() if v}}
     who = " or ".join(machines.editors(factory))

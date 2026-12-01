@@ -1,5 +1,7 @@
 """Health (FR-CHK1): each enabled check's last result, its trend and when it last ran, per project and across
-the factory; and what feeds What's next ("2 checks failing: Dependency audit, CI/CD status") and Home.
+the factory; and what feeds What's next ("2 checks failing: Dependency audit, CI/CD status") and Home. Each row
+carries its cause (FR-HLT1, kernel/health_causes.py), and the factory's view its cause board and a headline split
+by realness ("1 real failure · 2 values need a look · 20 setup gaps (18 Rihma can fix)").
 
 Read only: nothing here runs a check or writes a file. A check that never ran is "not run yet", and a
 not measured result is shown as not measured with why, never as passed.
@@ -38,11 +40,19 @@ def counts(rows: list[dict[str, Any]]) -> dict[str, int]:
     return out
 
 
+def _caused(project: Project, row: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
+    """A check's row with its cause (what it means, whether it is real, its fix: kernel/health_causes.py)."""
+    from kernel import health_causes
+
+    got = health_causes.check_row(project, row["check"], entry)
+    return row | {"cause": got["cause"], "now": got["state"], "judged": got["judged"]}
+
+
 def project_health(project: Project) -> dict[str, Any]:
     from kernel.checks.recommend import for_project
 
     on = cstore.enabled(project)
-    rows = [_row(project, key, entry) for key, entry in sorted(on.items())]
+    rows = [_caused(project, _row(project, key, entry), entry) for key, entry in sorted(on.items())]
     failing = [r["label"] for r in rows if r["state"] == "failed"]
     return {"project": project.pid, "title": project.meta.get("title"), "checks": rows, "counts": counts(rows),
             "failing": failing, "line": line(rows), "catalogue": public(), "recommended": for_project(project, on)}
@@ -70,9 +80,12 @@ def factory_health(factory: Factory) -> dict[str, Any]:
         projects.append({k: h[k] for k in ("project", "title", "checks", "counts", "failing", "line")})
     rows = [r for p in projects for r in p["checks"]]
     failing = [f"{p['project']}: {label}" for p in projects for label in p["failing"]]
+    from kernel import health_causes
+
+    causes = health_causes.board(factory)
+    head = health_causes.headline(causes)
     return {"projects": projects, "counts": counts(rows), "failing": failing, "catalogue": public(),
-            "line": (f"{len(failing)} check{'s' if len(failing) != 1 else ''} failing across the factory"
-                     if failing else line(rows))}
+            "causes": causes, "headline": head, "line": head["line"] if rows else line(rows)}
 
 
 def next_action(project: Project) -> dict[str, Any] | None:

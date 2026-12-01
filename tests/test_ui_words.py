@@ -32,6 +32,7 @@ import test_ui_drive as drive  # noqa: E402  (the module, so its TestCase is not
 PERSON = drive.PERSON
 WORDS_JS = Path(__file__).resolve().parent.parent / "cockpit" / "static" / "words.js"
 PAGES = ["home", "square", "catalogue", "projects", "inbox", "insights", "floor", "jobs", "automations", "health", "review",
+         "data",   # Data and context (FR-DAT1)
          "agents", "settings", "models", "runners"]
 VIEWS = ["overview", "inbox", "review", "questions", "plan", "spec", "tasks", "changes", "align", "console", "assumptions",
          "assessment", "cell", "releases", "outputs", "checks", "automations", "try", "evidence", "track", "insights", "ledger",

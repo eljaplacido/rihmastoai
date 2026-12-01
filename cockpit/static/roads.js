@@ -251,7 +251,7 @@ function pipelineRail(pid, envs) {
   };
   return h("div", { class: "pipe-rail", "data-key": "deploy-rail" },
     stop(1, "Code & Board", "good", "Work & recent updates", link(pid, "board")),
-    stop(2, pick("Health & checks", "Health & CI"), "info", "360° checks & audits", link(pid, "health")),
+    stop(2, pick("Health & checks", "Health & CI"), "info", "360° checks & audits", link(pid, "checks")),
     stop(3, "Local Preview", "good", pick("Try it locally", "Run live in Console"), link(pid, "console")),
     stop(4, "Staging", staging ? (staging.ready ? "good" : "warn") : "idle",
       staging ? (staging.ready ? "Ready" : (staging.missing.length + " missing")) : "Not mapped",

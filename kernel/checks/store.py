@@ -5,7 +5,8 @@
   and who enabled it (person, persona and, with access enforced, the verified identity).
 - ``checks/results.json`` keeps each check's last results (50), with their evidence.
 - The ledger has ``check_enabled``, ``check_disabled`` and ``check_ran`` (the verdict and a one-line summary,
-  never a tool's whole output), each with who; a scheduled run names the person who enabled it.
+  never a tool's whole output), each with who; a scheduled run names the person who enabled it. A run also says
+  how long it took, on which machine, its cause id when one is named (``cause_of``) and the commit it saw (F6).
 
 Who: a check that runs the project's own code (tests, custom, repo gate) is enabled and run by a persona the
 console allows on the project (kernel/console.py); any other by a developer, IT, operations, compliance or a
@@ -34,6 +35,9 @@ EVERY = re.compile(r"(\d{1,4})([mhd])\Z")
 ON_FAIL = ("signal", "change")
 MAX_RESULTS = 50
 MAX_TEXT = 2000
+# Who names a result's cause (``module:function``, called with the project and the result's row); a module that is
+# not there names none. Health's causes (kernel/health_causes.py) classify setup causes such as ci_repo_unknown.
+CAUSES = ("kernel.health_causes:classify",)
 _RUNNING: set[tuple[str, str]] = set()
 _LOCK = threading.Lock()
 
@@ -229,16 +233,46 @@ def run(project: Project, key: str, *, person: str, persona: str, via: str = "pe
                   seconds=(dt.datetime.now(dt.UTC) - started).total_seconds())
 
 
+def cause_of(project: Project, row: dict[str, Any]) -> str | None:
+    """Why a result is what it is, as a cause id (F6): the one the check gave, else the first classifier in CAUSES
+    that names one (Health's, when it is there). A classifier that breaks names none."""
+    import importlib
+
+    if isinstance(row.get("cause"), str) and row["cause"]:
+        return row["cause"]
+    for name in CAUSES:
+        module, _, fn = name.partition(":")
+        try:
+            classify = getattr(importlib.import_module(module), fn)
+            cause = classify(project, row)
+        except (ImportError, AttributeError, LookupError, TypeError, ValueError):
+            continue
+        if isinstance(cause, str) and cause:
+            return cause
+    return None
+
+
+def _traced(row: dict[str, Any]) -> dict[str, Any]:
+    """What a run's record carries for its trace (F6): its seconds and machine, its cause and the commit it saw."""
+    keep = {"seconds": row["seconds"], "machine": row["machine"]}
+    return keep | {k: str(row[k])[:80] for k in ("cause", "commit") if row.get(k)}
+
+
 def record(project: Project, key: str, entry: dict[str, Any], out: dict[str, Any], *, person: str, persona: str,
            via: str, seconds: float = 0.0) -> dict[str, Any]:
+    from kernel.run_events import this_machine
+
     before = (results(project, key, 1) or [{}])[-1].get("verdict")
     row = {**out, "check": key, "kind": entry["kind"], "at": project.factory.clock.stamp(),
-           "seconds": round(seconds, 2), "by": {"person": person, "persona": persona}, "via": via}
+           "seconds": round(seconds, 2), "by": {"person": person, "persona": persona}, "via": via,
+           "machine": this_machine()}
+    if cause := cause_of(project, row):
+        row["cause"] = cause
     _keep(project, key, row)
     row["on_fail"] = _on_fail(project, key, entry, row, before)
     project.log("check_ran", {"check": key, "kind": entry["kind"], "verdict": row["verdict"],
                               "summary": row["summary"][:300], "person": person, "persona": persona, "via": via,
-                              **({"on_fail": row["on_fail"]} if row["on_fail"] else {})})
+                              **_traced(row), **({"on_fail": row["on_fail"]} if row["on_fail"] else {})})
     from kernel import itops_heal  # a failing infrastructure check opens its incident with its evidence (FR-ITO1)
 
     incident = itops_heal.on_result(project, key, entry, row, before)

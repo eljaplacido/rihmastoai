@@ -17,6 +17,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import time
 import unittest
@@ -266,6 +267,7 @@ class AuditTest(ContextCase):
         self.assertLess(a["chars"], context_audit.FIXES[0]["before"]["chars"] / 2)
         hints = next(x for x in a["parts"] if x["name"].startswith("Map entries"))
         self.assertIn('"does"', hints["content"])
+        self.assertIn('"id": "pause"', hints["content"])                      # the matched control, in full
         # the reordered prompts: no stable-prefix violation, and the shared prefix as measured
         after = {f["where"].split()[0]: f["after"] for f in context_audit.FIXES}
         for pack_id, where in (("spec", "kernel/spec.py"), ("holdout_author", "kernel/compile.py"),
@@ -277,6 +279,31 @@ class AuditTest(ContextCase):
         self.assertTrue(any(f["kind"] == "stable_prefix" and f["where"] == "builder" for f in doc["findings"]))
         # every command an agent reads was measured
         self.assertTrue(all(c["measured"] for c in doc["projects"][0]["commands"]), doc["projects"][0]["commands"])
+
+    def test_FR_CTX1_AC_4_the_catalogue_names_every_control_under_its_view_and_a_label_only_where_needed(self):
+        from kernel.assistant_catalogue import ANYWHERE
+        from kernel.assistant_rules import ui_map, words
+        from kernel.modules import hidden_ids
+        from kernel.parity import READS
+
+        a = self.pack("assistant", question="How do I pause the project?")
+        content = next(x for x in a["parts"] if x["name"].startswith("The cockpit's controls"))["content"]
+        lines = dict(ln[2:].split(": ", 1) for ln in content.splitlines()[1:] if ln)
+        listed = {m.group(1): (where, m.group(0)) for where, names in lines.items()
+                  for m in re.finditer(r"([a-z0-9_]+)(?: \([^)]*\))?(?=, |$)", names)}
+        hidden = hidden_ids(self.p)
+        for c in ui_map()["controls"]:
+            if c["id"] in READS or c["id"] in hidden:
+                self.assertNotIn(c["id"], listed)                                 # a read-only control: left out
+                continue
+            where, named = listed[c["id"]]                                        # nothing else is lost
+            self.assertEqual(where, c["view"] or c["page"] or ANYWHERE, c["id"])
+            said = words(f"{c['id']} {where}".replace("_", " "))                 # a label only where the id
+            self.assertEqual(named, c["id"] if words(c["label"]) & said else f"{c['id']} ({c['label']})")
+        self.assertEqual(listed["pause"], ("overview", "pause"))                  # "Pause" only repeats the id
+        self.assertEqual(listed["decide"][1], "decide (Verdict buttons)")         # the id does not say it
+        self.assertLess(len(content), sum(len(f"- {c['id']}: {c['label']}\n") for c in ui_map()["controls"]
+                                          if c["id"] not in READS) * 0.65)        # vs one line per id and label
 
     def test_FR_CTX1_AC_4_a_long_view_purpose_is_cut_in_the_catalogue_and_given_whole_when_it_matches(self):
         from kernel.assistant_rules import CATALOGUE_PURPOSE, hint, ui_map

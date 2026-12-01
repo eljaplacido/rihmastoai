@@ -143,6 +143,8 @@ export function openHandoff(pid, opts) {
         if (!needPerson()) return;
         await copy(data.markdown, "The brief");
         await record("copy");
+        // a copied brief has no delivery of its own: the Swarm follows whether an agent picks it up (FR-SWM1)
+        say("The brief is copied: paste it into your agent. Agents, then Swarm, shows whether it was picked up, and sends it live if not.", "good");
       }) }),
       button("Download it", { icon: "download", kind: "small", key: "ho-download", onclick: () => act(acts, async () => {
         if (!needPerson()) return;

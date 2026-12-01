@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import datetime as dt
 import shutil
+import time
 from pathlib import Path
 from typing import Any
 
 from kernel.canon import DecisionRefused
 from kernel.context_map import ledger_state, size_of
+from kernel.data_sources import plural as _n
 from kernel.ledgerstore import LedgerStore
 from kernel.people import PERSONAS, is_person
 from kernel.store import read_json, write_json
@@ -46,7 +48,43 @@ STORE_INFO: dict[str, tuple[str, str]] = {
     "_data": ("Clean-up proposals", "each proposal and what it removed"),
     "paved_roads.json": ("Paved roads", "IT's road settings"),
     "itdata": ("Connection checks", "each connection's last check and the rotation reminders, replaced as they change"),
+    # FR-DAT1: every entry of a real home is named, so none reads "not named" (FB-0018)
+    "heal": ("Incidents and feedback", "each incident and each piece of feedback with what was done: kept until "
+                                      "a person removes it"),
+    "existing": ("Brought-in folders", "copies of folders brought in as a whole, as they were: kept with their project"),
+    "lanes": ("Lanes (inside the home)", "the agents' working copies, one per run: prepared again when needed"),
+    "_archived": ("Archived projects", "projects put away with their records and ledgers: kept until restored or "
+                                       "removed"),
+    "_journeys": ("Guided journeys", "where each person is in a guided journey"),
+    "bin": ("The rihmasto command", "the command that knows this home, for hooks and shells"),
+    "demo.json": ("Demo marker", "says this home was built as a demo: models show as the demo model and lanes stay "
+                                 "inside the home"),
+    "README.md": ("About this home", "what this folder is"),
 }
+TOP = 10     # a store's largest entries shown in its drawer
+SIZE_TTL = 300    # seconds a large folder's count is reused: walking tens of thousands of files on every read is slow
+BIG = 5000        # a folder with fewer files is always counted afresh
+_SIZES: dict[str, tuple[float, tuple[int, int], str]] = {}
+
+
+def _sized(path: Path) -> tuple[int, int, str | None]:
+    """A store's bytes and files. A large one (``BIG`` files or more) is counted at most every ``SIZE_TTL`` seconds
+    and says when it was counted (UTC); a small one is counted now (no time given)."""
+    key, now = str(path.resolve()), time.monotonic()
+    hit = _SIZES.get(key)
+    if hit is not None and now - hit[0] <= SIZE_TTL:
+        return hit[1][0], hit[1][1], hit[2]
+    b, n = size_of(path)
+    if n < BIG:
+        _SIZES.pop(key, None)
+        return b, n, None
+    _SIZES[key] = (now, (b, n), dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    return b, n, _SIZES[key][2]
+
+
+def forget_sizes() -> None:
+    """Count every store afresh on the next read (after a clean-up removed files)."""
+    _SIZES.clear()
 
 
 def _now(factory: Any) -> dt.datetime:
@@ -58,13 +96,33 @@ def _mtime(path: Path) -> dt.datetime:
     return dt.datetime.fromtimestamp(path.stat().st_mtime, dt.UTC)
 
 
-def ledgers(factory: Any) -> list[dict[str, Any]]:
-    """Every ledger of the home, its hash chain verified now."""
+def _daily(records: list[Any], now: dt.datetime, days: int = 14) -> list[int]:
+    """How many records each of the last ``days`` days holds, oldest first (today last)."""
+    counts = [0] * days
+    today = now.date()
+    for r in records:
+        at = r.get("event", {}).get("at") if isinstance(r, dict) and isinstance(r.get("event"), dict) else None
+        try:
+            day = dt.date.fromisoformat(str(at)[:10])
+        except ValueError:
+            continue
+        back = (today - day).days
+        if 0 <= back < days:
+            counts[days - 1 - back] += 1
+    return counts
+
+
+def ledgers(factory: Any, archived: bool = True) -> list[dict[str, Any]]:
+    """Every ledger of the home, its hash chain verified now; an archived project's too, flagged (its ledger is kept
+    and still verified). Each with its records per day over the last two weeks."""
     out = []
-    for p in factory.projects():
+    now = _now(factory)
+    for p in factory.projects(archived=archived):
         led = p.ledger()
+        records = led.records()
         out.append({"ledger": f"projects/{p.pid}/ledger.jsonl", "project": p.pid,
-                    "title": p.meta.get("title")} | ledger_state(led.path, led.records()))
+                    "title": p.meta.get("title"), "archived": bool(p.meta.get("archived")),
+                    "daily": _daily(records, now)} | ledger_state(led.path, records))
     relay = Path(factory.home) / "relay" / "deliveries.jsonl"
     if relay.exists():
         led = LedgerStore(relay)
@@ -73,31 +131,36 @@ def ledgers(factory: Any) -> list[dict[str, Any]]:
     return out
 
 
-def _incidents(factory: Any) -> int:
-    total = 0
-    for p in factory.projects():
-        doc = read_json(p.path("ops", "incidents.json"), [])
-        total += len(doc.get("incidents", []) if isinstance(doc, dict) else doc or [])
-    return total
+def _incidents(factory: Any) -> dict[str, int]:
+    """The incidents the home keeps (heal/incidents, kernel/incidents.py): all of them, and those still open."""
+    from kernel import incidents as kinc
+
+    rows = kinc.incidents(factory, limit=100000)
+    return {"total": len(rows), "open": sum(1 for i in rows if i.get("state") not in kinc.DONE)}
 
 
-def stores(factory: Any) -> list[dict[str, Any]]:
-    """Every top-level folder and file of the home, named, with its size; and the lanes folder outside it."""
+def stores(factory: Any, *, outside: bool = True, only: str | None = None) -> list[dict[str, Any]]:
+    """Every top-level folder and file of the home, named, with its size; and the lanes folder outside it (unless
+    ``outside`` is False). ``only`` sizes that one store alone (a large lanes folder is not walked for another)."""
     from kernel.lanes import lanes_root
 
     home = Path(factory.home)
     rows = []
     for entry in sorted(home.iterdir()) if home.is_dir() else []:
-        b, n = size_of(entry)
-        label, keep = STORE_INFO.get(entry.name, (entry.name, "not named by the kernel: kept"))
+        if only is not None and entry.name != only:
+            continue
+        b, n, counted = _sized(entry)
+        label, keep = STORE_INFO.get(entry.name, (entry.name, "not named yet: kept until a person removes it"))
         rows.append({"store": entry.name, "label": label, "bytes": b, "files": n, "retention": keep,
-                     "custody": entry.name == "holdouts"})
+                     "custody": entry.name == "holdouts", "unnamed": entry.name not in STORE_INFO}
+                    | ({"counted_at": counted} if counted else {}))
     lanes = lanes_root()
-    if lanes.is_dir() and not (home / "demo.json").is_file():     # a demo home has no lanes of its own
-        b, n = size_of(lanes)
+    demo = (home / "demo.json").is_file()      # a demo home has no lanes of its own
+    if outside and only in (None, "lanes") and lanes.is_dir() and not (home / "lanes").is_dir() and not demo:
+        b, n, counted = _sized(lanes)
         rows.append({"store": "lanes", "label": "Lanes (outside the home)", "bytes": b, "files": n,
                      "retention": "the lanes' working copies: prepared again when needed", "custody": False,
-                     "outside": True})
+                     "outside": True} | ({"counted_at": counted} if counted else {}))
     return rows
 
 
@@ -128,18 +191,83 @@ def proposals(factory: Any) -> list[dict[str, Any]]:
     return [read_json(p) for p in sorted(folder.glob("CU-*.json"))] if folder.is_dir() else []
 
 
+def kb(n: int) -> str:
+    """Bytes in the largest unit that keeps them readable."""
+    for unit, size in (("GB", 1 << 30), ("MB", 1 << 20), ("KB", 1 << 10)):
+        if n >= size:
+            return f"{n / size:.1f} {unit}"
+    return f"{n} B"
+
+
+def explain(d: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """For each card of the Data page: what it tells a person and what to do, in plain words from its numbers."""
+    rows = sorted(d["stores"], key=lambda r: -r["bytes"])
+    big = ", ".join(f"{r['label'].lower()} {kb(r['bytes'])}" for r in rows[:3])
+    unnamed = [r["store"] for r in d["stores"] if r.get("unnamed")]
+    stores_ = {"tells": f"What this home keeps on disk: {kb(d['bytes'])} in {len(rows)} places; the largest are "
+                        f"{big}.",
+               "do": (f"{_n(len(unnamed), 'place')} not named yet ({', '.join(unnamed[:4])}): open one to see "
+                      "what it holds. " if unnamed else "") + "Press a bar to see what is inside and how long it "
+                                                              "is kept."}
+    integ, arch = d["integrity"], sum(1 for c in d["ledgers"] if c.get("archived"))
+    ledgers_ = {"tells": f"Whether every project's record of events still holds: {integ['intact']} of "
+                         f"{integ['ledgers']} intact" + (f", {arch} of them archived projects'" if arch else "")
+                         + ".",
+                "do": (f"{len(integ['broken'])} broken: open it to see the record where it breaks, and restore that "
+                       "file from a backup." if integ["broken"] else "Nothing to do. Press a row to see its "
+                                                                      "latest events.")}
+    can = d["cleanable"]
+    clean = {"tells": f"What can go safely now: {_n(len(can['items']), 'item')}, {kb(can['bytes'])}. Job logs are kept "
+                      f"{d['retain_days']} days; snapshots while a project names them.",
+             "do": "Propose a clean-up (IT or operations applies it)." if can["items"] else
+                   "Nothing can go safely today: no action needed."}
+    inc = d["incidents"]
+    incidents = {"tells": f"{_n(inc['total'], 'incident')} recorded, {inc['open']} still open.",
+                 "do": "Open Incidents to see each one and what fixes it." if inc["open"] else "Nothing open."}
+    return {"stores": stores_, "ledgers": ledgers_, "clean": clean, "incidents": incidents}
+
+
 def view(factory: Any) -> dict[str, Any]:
-    """The Data view: stores, ledgers and their integrity, retention, what can be cleaned and the proposals."""
+    """The Data view: stores, ledgers and their integrity, retention, what can be cleaned and the proposals, with
+    the sentence each card starts with."""
     rows, chains, can = stores(factory), ledgers(factory), candidates(factory)
     broken = [c["ledger"] for c in chains if not c["intact"]]
-    return {"home": "the factory home", "stores": rows, "bytes": sum(r["bytes"] for r in rows if not r.get("outside")),
-            "ledgers": chains, "integrity": {"ledgers": len(chains), "intact": len(chains) - len(broken),
-                                             "broken": broken},
-            "incidents": _incidents(factory), "projects": len([p for p in factory.projects()
-                                                               if not p.pid.startswith("_")]),
-            "retain_days": RETAIN_DAYS, "cleanable": {"items": can, "bytes": sum(c["bytes"] for c in can)},
-            "proposals": proposals(factory), "cleaners": list(CLEANERS),
-            "never_cleaned": "ledgers, the canon, specs, contracts, releases and the holdout custody"}
+    active = [p for p in factory.projects() if not p.pid.startswith("_")]
+    out = {"home": "the factory home", "stores": rows, "bytes": sum(r["bytes"] for r in rows if not r.get("outside")),
+           "ledgers": chains, "integrity": {"ledgers": len(chains), "intact": len(chains) - len(broken),
+                                            "broken": broken},
+           "incidents": _incidents(factory), "projects": len(active),
+           "archived": sum(1 for c in chains if c.get("archived")),
+           "demo": (Path(factory.home) / "demo.json").is_file(),
+           "retain_days": RETAIN_DAYS, "cleanable": {"items": can, "bytes": sum(c["bytes"] for c in can)},
+           "proposals": proposals(factory), "cleaners": list(CLEANERS),
+           "never_cleaned": "ledgers, the canon, specs, contracts, releases and the holdout custody"}
+    return out | {"explain": explain(out)}
+
+
+def store_detail(factory: Any, store: str) -> dict[str, Any]:
+    """One store of the home: its largest entries (a project's by its title), its retention, and what of it can be
+    cleaned now with why. KeyError for a name that is not a store of the home."""
+    from kernel.lanes import lanes_root
+
+    row = next(iter(stores(factory, only=store)), None)
+    if row is None:
+        raise KeyError(f"no store {store!r} in this home")
+    path = lanes_root() if row.get("outside") else Path(factory.home) / row["store"]
+    titles = {p.pid: p.meta.get("title") or p.pid for p in factory.projects(archived=True)}
+    entries = []
+    if path.is_dir() and not row.get("custody"):
+        for child in path.iterdir():
+            b, n = size_of(child)
+            entries.append({"name": child.name, "title": titles.get(child.name), "bytes": b, "files": n,
+                            "href": f"#/p/{child.name}/context" if store == "projects" and child.name in titles
+                            else None})
+    entries.sort(key=lambda e: -e["bytes"])
+    can = [c for c in candidates(factory) if c["path"].split("/", 1)[0] == store]
+    href = {"heal": "#/incidents", "projects": "#/projects", "_archived": "#/projects"}.get(store)
+    return {**row, "entries": entries[:TOP], "more": max(0, len(entries) - TOP), "cleanable": can, "href": href,
+            "said": f"{row['label']}: {kb(row['bytes'])} in {_n(row['files'], 'file')}. Kept: {row['retention']}."
+                    + (f" {_n(len(can), 'item')} can be cleaned now." if can else " Nothing here can be cleaned now.")}
 
 
 def _signed(person: str, persona: str) -> None:
@@ -196,6 +324,7 @@ def apply_cleanup(factory: Any, cid: str, *, person: str, persona: str) -> dict[
     doc.update(state="applied", applied_by=person, applied_persona=persona, applied_at=factory.clock.stamp(),
                removed=removed, kept=kept)
     write_json(path, doc)
+    forget_sizes()
     freed = sum(i["bytes"] for i in doc["items"] if i["path"] in removed)
     factory_project(factory).log("data_cleanup_applied", {"id": cid, "removed": removed,
                                                           "kept": [k["path"] for k in kept], "bytes": freed,

@@ -41,6 +41,7 @@ import { renderIncidents, incidentPanel, wireErrors, afterRender, actionError, i
 import { wireNeverLost } from "./neverlost.js";   // never lost, who acted, decision triage (FR-NVL1)
 import { renderDecide } from "./triage.js";   // decision triage across projects (FR-NVL2)
 import { renderShare } from "./share.js";   // observer links (FR-SHR1)
+import { renderFeedback } from "./feedback_loop.js";   // your feedback, tracked until fixed (FR-FBL1)
 import { followRoute } from "./observe_follow.js";   // following, while sharing (FR-SHR1)
 import { renderRunLog } from "./runlog.js";   // a run's whole log at #/jobs/<id> (FR-LND1)
 import { wireInspectAsk } from "./inspect_ask.js";   // universal Point & Ask UI highlighter
@@ -349,6 +350,8 @@ NAV_ORDER.push("agentops_all");                     // Agent operations, the AI 
 PAGE_ROUTE.agentops_all = "#/agentops";
 NAV_ORDER.push("share");                            // observer links, a read-only view shared (share.js, FR-SHR1)
 PAGE_ROUTE.share = "#/share";
+NAV_ORDER.push("feedback");                         // your feedback, tracked until fixed and live (FR-FBL1)
+PAGE_ROUTE.feedback = "#/feedback";
 const IN_PROJECT_PAGES = NAV_ORDER;   // the factory's pages stay reachable from inside a project, under "Factory"
 
 /* A page in the sidebar. Its label is hidden in the icon rail, where the tooltip carries it and what its
@@ -597,6 +600,7 @@ RENDER.incidents_all = renderIncidents;
 RENDER.decide = renderDecide;
 RENDER.agentops_all = renderAgentOps;
 RENDER.share = renderShare;   // observer links (FR-SHR1)
+RENDER.feedback = renderFeedback;   // your feedback (FR-FBL1)
 RENDER.jobs = (seq) => (S.route && S.route.id ? renderRunLog(seq, S.route.id) : renderJobs(seq));   // FR-LND1
 void PAGE_ROUTES;
 

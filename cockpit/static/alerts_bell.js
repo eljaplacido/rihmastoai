@@ -48,6 +48,57 @@ function alertRow(a) {
       } })));
 }
 
+// The alerts across projects, filtered by project and kind and grouped under each project, most severe first:
+// one long row of every project's alerts says too little (the owner, 2026-11-30).
+const SEV_RANK = { critical: 0, warning: 1, info: 2 };
+const filters = { project: "all", category: "all" };     // kept while the cockpit is open
+
+function alertsBrowser(alerts, acrossProjects) {
+  const wrap = h("div", { class: "alrt-browse", "data-key": "alerts-browser" });
+  const projects = new Map();
+  for (const a of alerts) {
+    const p = projects.get(a.project) || { title: a.project_title || a.project, n: 0, worst: 9 };
+    p.n += 1; p.worst = Math.min(p.worst, SEV_RANK[a.severity] ?? 3);
+    projects.set(a.project, p);
+  }
+  if (filters.project !== "all" && !projects.has(filters.project)) filters.project = "all";
+  const paint = () => {
+    const shown = alerts.filter((a) => (filters.project === "all" || a.project === filters.project)
+      && (filters.category === "all" || a.category === filters.category));
+    const cats = new Map();
+    for (const a of alerts.filter((x) => filters.project === "all" || x.project === filters.project)) {
+      cats.set(a.category, (cats.get(a.category) || 0) + 1);
+    }
+    const pick = acrossProjects && projects.size > 1 ? h("label", { class: "alrt-pick small" }, "Project ",
+      h("select", { "data-key": "alrt-project", "aria-label": "Show the alerts of one project",
+        onchange: (e) => { filters.project = e.target.value; paint(); } },
+      h("option", { value: "all", selected: filters.project === "all" || null }, "All projects (" + alerts.length + ")"),
+      [...projects.entries()].sort((x, y) => x[1].worst - y[1].worst || y[1].n - x[1].n || x[1].title.localeCompare(y[1].title))
+        .map(([id, p]) => h("option", { value: id, selected: filters.project === id || null }, p.title + " (" + p.n + ")")))) : null;
+    const chips = h("div", { class: "alrt-cats", role: "group", "aria-label": "Show one kind of alert" },
+      [["all", "All kinds", [...cats.values()].reduce((x, y) => x + y, 0)], ...[...cats.entries()].map(([c, n]) => [c, CAT[c] || c, n])]
+        .map(([c, label, n]) => h("button", { type: "button", class: "btn tiny" + (filters.category === c ? " primary" : " quiet"),
+          "aria-pressed": String(filters.category === c), "data-key": "alrt-cat:" + c,
+          onclick: () => { filters.category = c; paint(); } }, label + " (" + n + ")")));
+    const groups = new Map();
+    for (const a of [...shown].sort((x, y) => (SEV_RANK[x.severity] ?? 3) - (SEV_RANK[y.severity] ?? 3))) {
+      if (!groups.has(a.project)) groups.set(a.project, []);
+      groups.get(a.project).push(a);
+    }
+    const list = shown.length ? h("div", { class: "alrt-groups" }, [...groups.entries()]
+      .sort((x, y) => (projects.get(x[0]).worst - projects.get(y[0]).worst) || (y[1].length - x[1].length))
+      .map(([id, rows]) => h("section", { class: "alrt-group", "data-key": "alrt-group:" + id },
+        acrossProjects ? h("h4", { class: "alrt-group-h" },
+          h("a", { href: "#/p/" + enc(id) + "/overview", onclick: () => closeModal() }, projects.get(id).title),
+          h("span", { class: "muted small" }, " · " + rows.length + (rows.length === 1 ? " alert" : " alerts"))) : null,
+        h("ul", { class: "plain alrt-list" }, rows.map(alertRow)))))
+      : h("p", { class: "note small" }, "No alerts of this kind here.");
+    fill(wrap, h("div", { class: "alrt-filters" }, pick, chips), list);
+  };
+  paint();
+  return wrap;
+}
+
 function openAlertsModal() {
   const pid = S.route && S.route.name === "project" ? S.route.pid : null;
   const body = h("div", { class: "au-body", "data-key": "alerts-modal" });
@@ -79,8 +130,7 @@ function openAlertsModal() {
     fill(body,
       h("div", { class: "hd" }, h("p", { class: "small" }, (data && data.headline) || "Checking dev-to-deploy sync…"), runBtn),
       prog,
-      alerts.length
-        ? h("ul", { class: "plain alrt-list" }, alerts.map(alertRow))
+      alerts.length ? alertsBrowser(alerts, !pid)
         : h("p", { class: "note" }, icon("check-circle"), h("span", null, "Everything looks synced and calm right now.")));
   };
   openModal("Live sync alerts & investigations", body, { icon: "bell", wide: true });

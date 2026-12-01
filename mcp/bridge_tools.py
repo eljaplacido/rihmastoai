@@ -142,6 +142,21 @@ def register(ns: dict[str, Any]) -> None:
                                  "description": "Queue a risky or external agent action for a human to review, edit, "
                                                 "or reject in the cockpit before executing it. Poll "
                                                 "rihma_action_status for the signed human verdict."},
+        "rihma_feedback_open": {"title": "Open feedback on Rihmasto", "read": True, "params": {},
+                                "description": "What people reported about Rihmasto itself that is not fixed yet, and "
+                                               "what is fixed but not running here: the feedback loop (FR-FBL1). "
+                                               "Work on Rihmasto's own repository takes these first."},
+        "rihma_feedback_fixed": {"title": "Report progress on feedback", "read": False,
+                                 "params": {"pid": pid_arg,
+                                            "id": p("The feedback, such as FB-0012.", limit=12),
+                                            "state": p("Where it stands.", limit=16, enum=["being fixed", "fixed"]),
+                                            "commit": p("The commit that fixes it (needed for fixed).",
+                                                        required=False, limit=64),
+                                            "summary": p("What changed, in plain words.", required=False,
+                                                         limit=600), **agent_args},
+                                 "description": "Say you took a piece of feedback on Rihmasto, or fixed it in a commit. "
+                                                "The person who reported it sees it in Your feedback, and whether "
+                                                "the fix runs in their cockpit yet. pid is the Rihmasto project."},
         "rihma_action_status": {"title": "Check pending action status", "read": True,
                                 "params": {"pid": pid_arg,
                                            "request_id": p("Optional: the action request id (ACT-0001).",
@@ -152,6 +167,7 @@ def register(ns: dict[str, Any]) -> None:
     ns["WRITE_ROUTES"].update({n: "post_channel" for n in ("rihma_progress", "rihma_propose_answer",
                                                           "rihma_request_gate", "rihma_channel_post",
                                                           "rihma_ask_rihma", "rihma_request_action")})
+    ns["WRITE_ROUTES"]["rihma_feedback_fixed"] = "post_feedback_loop_item"     # FR-FBL1
     cls, tool_error = ns["RihmaMCP"], ns["ToolError"]
 
     def refused(fn):
@@ -303,7 +319,25 @@ def _handlers(ns: dict[str, Any]) -> dict[str, Any]:
             return {"request": action_gate.get(project, request_id)}
         return {"project": pid, "requests": action_gate.list_requests(project)}
 
+    def feedback_open(self) -> dict:
+        from kernel import feedback_loop
+
+        rows = [r for r in feedback_loop.items(self.kernel_factory)
+                if r["state"] in ("received", "being fixed") or (r["state"] == "fixed" and r.get("live") is False)]
+        return {"open": rows, "note": "Take one with rihma_feedback_fixed state 'being fixed'; when it is committed, "
+                                      "report state 'fixed' with the commit and a plain summary."}
+
+    def feedback_fixed(self, pid: str, id: str, state: str, commit: str | None = None, summary: str | None = None,
+                       agent: str | None = None, harness: str | None = None) -> dict:
+        from kernel import feedback_loop
+
+        writing(self, "rihma_feedback_fixed", pid)
+        who = f"{(agent or 'agent').lower()} for {self.person}"
+        return {"feedback": feedback_loop.update(self.kernel_factory, id, state=state, by=who, commit=commit or "",
+                                                 summary=summary or "")}
+
     return {"next": next_, "plan": plan, "questions": questions, "handoff": handoff, "feedback": feedback,
+            "feedback_open": feedback_open, "feedback_fixed": feedback_fixed,
             "insights": insights, "alignment": alignment, "health": health, "channel_read": channel_read,
             "progress": progress, "propose_answer": propose_answer, "request_gate": request_gate,
             "channel_post": channel_post, "ask_rihma": ask_rihma,

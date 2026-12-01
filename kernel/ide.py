@@ -243,6 +243,10 @@ def add_parsers(sub: Any) -> None:
     p.add_argument("--section", action="store_true",
                    help="only the text to paste into AGENTS.md or CLAUDE.md yourself")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--connect", choices=("claude", "cursor"),
+                   help="connect it for you: Rihmasto's MCP server and, for Claude Code, the session-start hook, in "
+                        "the project's folder (kernel/ide_connect.py); needs --name, a person")
+    p.add_argument("--folder", help="with --connect: the folder you work in (default: the project's own)")
 
 
 def handlers(emit: Callable[[Any], None]) -> dict[str, Callable[[Any, Any], Any]]:
@@ -252,6 +256,12 @@ def handlers(emit: Callable[[Any], None]) -> dict[str, Callable[[Any, Any], Any]
         if args.persona not in PERSONAS:
             raise ValueError(f"persona must be one of {', '.join(PERSONAS)}")
         project = factory.project(args.pid)
+        if args.connect:
+            from kernel import ide_connect
+
+            emit(ide_connect.connect(project, tool=args.connect, person=args.name or "", persona=args.persona,
+                                     folder=args.folder))
+            return 0
         if args.section:
             sys.stdout.write(section(project))
             return 0

@@ -52,3 +52,11 @@
 .dst-reach { margin-bottom: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .dst-reach h3 { margin: 0; font-size: 0.98rem; display: flex; align-items: center; gap: 6px; }
 .tab-focus-btn { margin-left: auto; }
+
+/* What needs you, in words, beside the picture */
+.myc-attn { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.myc-attn h3 { margin: 0; font-size: 1rem; }
+.myc-attn-list { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.myc-attn-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid var(--border); border-left: 3px solid var(--warning); border-radius: 8px; }
+.myc-attn-txt { min-width: 0; flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; }

@@ -1,0 +1,37 @@
+/* What a status colour means, the same on every chart, grid, tile and drawer (F5). A component puts one class
+   st-<tone> on a mark and paints with var(--st) (its fill or edge) and var(--st-text) (words on the page); the
+   hatch and the dashed edge are part of the meaning, not decoration. The colours are tokens.css's, so light and
+   dark both hold. Never colour alone: every state also carries an icon or a word (charts.TONE_WORD).
+
+     critical   a real failure
+     serious    stuck or late
+     warning    needs a look
+     good       passed, fine
+     neutral    nothing to judge
+     info       a plain fact
+     nm         not measured: hatched, never drawn as zero
+     suggested  a step not taken yet: a dashed edge
+     gap        a missing piece: a dashed edge */
+
+.st-critical { --st: var(--critical-mark); --st-text: var(--critical); }
+.st-serious { --st: var(--serious-mark); --st-text: var(--serious); }
+.st-warning { --st: var(--warning-mark); --st-text: var(--warning); }
+.st-good { --st: var(--good-mark); --st-text: var(--good); }
+.st-neutral { --st: var(--neutral-mark); --st-text: var(--text-2); }
+.st-info { --st: var(--accent); --st-text: var(--accent-text); }
+.st-nm { --st: var(--hatch); --st-text: var(--text-3); }
+.st-suggested, .st-gap { --st: var(--border-strong); --st-text: var(--text-2); }
+
+/* the same meanings as fills for HTML marks and SVG shapes that opt in */
+.st-fill { background: var(--st); }
+.st-fill.st-nm { background: repeating-linear-gradient(135deg, var(--hatch) 0 2px, transparent 2px 5px); }
+.st-fill.st-suggested, .st-fill.st-gap { background: transparent; border: 1px dashed var(--st); }
+.st-svg { fill: var(--st); }
+.st-svg.st-nm { fill: url(#vk-hatch); }
+.st-svg.st-suggested, .st-svg.st-gap { fill: none; stroke: var(--st); stroke-dasharray: 3 2; }
+
+/* the page's one set of SVG patterns (charts.vizDefs): out of sight, still rendered */
+.vk-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.vk-hatch-bg { fill: transparent; }
+.vk-hatch-l { stroke: var(--hatch); stroke-width: 2.5; }
+.vk-arrow-p { fill: var(--chart-axis); }

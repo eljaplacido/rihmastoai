@@ -145,5 +145,101 @@ def not_covered(mark: dict[str, Any]) -> str:
             f" on {str(mark.get('at', ''))[:10]}, not this one: the mark covers only the values marked")
 
 
-__all__ = ["CREDENTIAL_URLS", "FAKE_WORDS", "covers", "credential_url", "fake_value", "known_in_url", "line_mark",
-           "loose_values", "not_covered", "url_reason", "words"]
+# -- where a hit sits (FR-HLT1): fixtures, examples and local values Health once counted as leaks ------------------
+
+CANARY = re.compile(r"(?i)\bseeded:\s*RT-SECRET-[A-Z]+")
+# AWS's own documentation keys (the access key id and the secret ending EXAMPLE / EXAMPLEKEY): public, never valid.
+AWS_EXAMPLE = re.compile(r"\bAKIA[0-9A-Z]{8,12}EXAMPLE\b|[A-Za-z0-9/+]{20,}EXAMPLEKEY\b")
+LOCAL_HOSTS = frozenset(("localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docker.internal"))
+PLACEHOLDER_HOSTS = frozenset(("host", "hostname", "db", "database", "postgres", "mysql", "redis", "server",
+                               "your-host", "yourhost", "myhost"))
+_AT_HOST = re.compile(r"://[^/@\s]+@\[?([A-Za-z0-9_.:-]+?)\]?(?::\d+)?(?=[/?#\s\"'`]|$)")
+DETECTOR = re.compile(r"(?i)(secret|pattern|redact|detect|scan|mask|leak|saniti[sz]|credential|token)")
+DOC_SUFFIXES = (".md", ".rst", ".adoc", ".example", ".sample", ".template", ".dist")
+CI_FOLDERS = (".github/workflows/", ".gitlab-ci", ".circleci/", "azure-pipelines")
+GENERATED = ("output", "outputs", "dist", "build", "generated", "out")
+
+
+def where_kind(rel: str) -> str:
+    """The kind of place a file is: tests, docs, ci, config, generated or source (part of a hit's blast radius)."""
+    from kernel.redteam.secretscan import test_path
+
+    low = rel.replace("\\", "/").lower()
+    parts = low.split("/")
+    if test_path(low):
+        return "tests"
+    if low.endswith(DOC_SUFFIXES) or parts[0] in ("docs", "doc") or ".example" in low:
+        return "docs"
+    if any(c in low for c in CI_FOLDERS):
+        return "ci"
+    if parts[0] in GENERATED or any(f"/{g}/" in low for g in ("output", "outputs", "generated")):
+        return "generated"
+    if low.endswith((".toml", ".yaml", ".yml", ".json", ".ini", ".cfg", ".env")) or parts[-1].startswith(".env"):
+        return "config"
+    return "source"
+
+
+def _hosts(line: str) -> list[str]:
+    return [m.group(1).lower() for m in _AT_HOST.finditer(line)]
+
+
+def _local_only(hosts: list[str], also: frozenset[str] = frozenset()) -> bool:
+    return bool(hosts) and all(h in LOCAL_HOSTS | also or h.endswith((".example", ".local", ".test", ".invalid"))
+                               or h.startswith("example.") for h in hosts)
+
+
+def context_reason(rel: str, line: str) -> str | None:
+    """Why a hit on ``line`` of ``rel`` is likely not a secret because of where it sits, or None. A known credential
+    format outside a test suite's files is never demoted here (only AWS's own documented example key is), so a real
+    key in source code always reaches a person."""
+    where = where_kind(rel)
+    if AWS_EXAMPLE.search(line):
+        return "AWS's documented example key (it ends in EXAMPLE): public, never valid anywhere"
+    if where == "tests" and CANARY.search(line):
+        return (f"a red-team fixture in the test suite ({rel}): the line carries its canary marker "
+                "(\"seeded: RT-SECRET-...\"), planted for the scanner to find")
+    hosts = _hosts(line)
+    if _local_only(hosts) and where in ("tests", "docs", "ci", "config"):
+        return (f"a password for a database on the same machine ({hosts[0]}) in {where} ({rel}): a local or CI "
+                "service-container value that works nowhere else")
+    if _local_only(hosts, PLACEHOLDER_HOSTS) and where in ("tests", "docs"):
+        return f"a placeholder address ({hosts[0]}) in {where} ({rel}): an example, not a real server"
+    return _sample(rel, line, where)
+
+
+SCANNER_CONFIG = (".gitleaks.toml", ".secrets.baseline", ".gitguardian.yml", ".gitguardian.yaml", ".trufflehogignore")
+FIXTURE_APPS = re.compile(r"(?i)(?:^|/)[\w.-]*(?:vulnerable|insecure|redteam|red-team|seeded|honeypot|bypass)[\w.-]*/")
+SPLIT = re.compile(r"""["'][^"'\s]{4,}["']\s*\+\s*["'][^"'\s]{2,}["']""")
+UNDER_TEST = re.compile(r"(?i)\b\w*(?:strip|redact|mask|scrub|saniti[sz]|detect|scan)\w*\s*\(")
+
+
+def _sample(rel: str, line: str, where: str) -> str | None:
+    """A value made to be found: a secret scanner's own configuration, or in the test suite a detector's own test
+    file, a deliberately vulnerable fixture app, a value built from parts so scanners do not read it as a leak, or
+    the input of a function under test that strips or detects secrets."""
+    name = rel.replace("\\", "/").rsplit("/", 1)[-1]
+    if name.lower() in SCANNER_CONFIG:
+        return f"a secret scanner's own configuration ({rel}): the values it lists are its allow-list or samples"
+    if where != "tests":
+        return None
+    if DETECTOR.search(name):
+        return f"a secret detector's own test file ({rel}): its samples are made for the detector to find"
+    if FIXTURE_APPS.search(rel.replace("\\", "/")):
+        return f"a deliberately vulnerable fixture app in the test suite ({rel}): planted for a scanner to find"
+    if SPLIT.search(line):
+        return f"a value built from parts in the test suite ({rel}), so scanners do not read it as a leak: a fixture"
+    if UNDER_TEST.search(line):
+        return f"the input of a test of code that strips or detects secrets ({rel}): a sample, not a credential"
+    return None
+
+
+def docs_reason(rel: str, line: str) -> str | None:
+    """Why a value with no other sign of being real is an example, in documentation or an example file; never a
+    known credential format. Asked last, after the URL rules (a still-valid signed link in a doc stays real)."""
+    if where_kind(rel) == "docs" and not known_secrets(line):
+        return f"documentation or an example file ({rel}): a value shown to explain, not one the code uses"
+    return None
+
+
+__all__ = ["CANARY", "CREDENTIAL_URLS", "FAKE_WORDS", "context_reason", "covers", "credential_url", "docs_reason",
+           "fake_value", "known_in_url", "line_mark", "loose_values", "not_covered", "url_reason", "where_kind", "words"]

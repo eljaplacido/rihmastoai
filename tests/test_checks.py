@@ -284,6 +284,14 @@ class RecordsTest(ChecksCase):
         (self.repo / "verdict.txt").write_text("0", encoding="utf-8")
         self.assertEqual(cstore.run(self.p, "custom:gate", person=PERSON, persona="developer")["verdict"], "passed")
 
+    def test_FR_CHK1_AC_8_a_run_where_no_test_ran_is_not_a_pass_even_at_exit_0(self):
+        self.only_bin()   # Python before 3.12: unittest finds nothing, says OK and exits 0
+        fake_tool(self.bin, "old-unittest", "import sys\nsys.stderr.write('\\nRan 0 tests in 0.000s\\n\\nOK\\n')\n")
+        cstore.enable(self.p, "tests", person=PERSON, persona="developer", config={"command": "old-unittest"})
+        row = cstore.run(self.p, "tests", person=PERSON, persona="developer")
+        self.assertEqual(row["verdict"], "not measured", row)
+        self.assertIn("no test ran", row["summary"])
+
     def test_FR_CHK1_AC_8_a_schedule_runs_what_is_due_with_the_enablers_rights(self):
         cstore.enable(self.p, "secrets", person=PERSON, persona="developer", every="1h")
         cstore.enable(self.p, "sbom", person=PERSON, persona="developer")            # on demand only
@@ -347,7 +355,8 @@ class HealthTest(ChecksCase):
         self.assertEqual(nxt["actions"][-1]["view"], "checks")
         f = chealth.factory_health(self.factory)
         self.assertEqual(f["failing"], [f"{self.p.pid}: Custom check (smoke)"])
-        self.assertEqual(f["line"], "1 check failing across the factory")
+        self.assertTrue(f["line"].startswith("1 real failure"), f["line"])   # split by realness (FR-HLT1)
+        self.assertEqual(f["headline"]["real"], 1)
 
 
 if __name__ == "__main__":

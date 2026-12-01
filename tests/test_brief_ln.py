@@ -32,6 +32,8 @@ import landing_fakes  # noqa: E402  (Start here and the tasks you open, FR-LND1)
 import team_fakes  # noqa: E402  (teams and their words, FR-TM1, FR-TM2)
 import ask_fakes  # noqa: E402  (machines and asks between agents, FR-XAG1)
 import walkthrough_fakes  # noqa: E402  (walkthroughs, FR-WLK1)
+import fixes_fakes  # noqa: E402  (fixes and batch apply, F2, FR-FIX1)
+import data_fixture  # noqa: E402  (Data and context: an adopted project to sync, FR-DAT1)
 from console_fakes import write_routes as console_writes  # noqa: E402  (FR-CON1, FR-CHK1)
 from context_fakes import write_routes as context_writes  # noqa: E402  (FR-CTX1)
 from destinations_fixture import write_routes as destination_writes  # noqa: E402  (FR-DST1)
@@ -299,6 +301,26 @@ RECORD_NOTHING |= {"post_structure_preview"}   # what a change of Rihmasto's str
 RECORD_NOTHING |= {"post_teams_preview", "post_vocabulary_preview"}   # what a team or a words change would do (FR-TM1)
 RECORD_NOTHING |= {"post_observe_presence"}   # where the sharer is, for guests following: in memory (FR-SHR1)
 RECORD_NOTHING |= ask_fakes.RECORD_NOTHING   # Test connection: one read-only test, nothing kept (FR-RCH1)
+# Per-area registration blocks (F0): an area's write routes that record nothing (a preview, a dry run) go between
+# its own two markers, as RECORD_NOTHING |= {...} with the reason; nothing outside its block.
+# >>> health
+# <<< health
+# >>> automations
+# <<< automations
+# >>> signals
+# <<< signals
+# >>> swarm
+# <<< swarm
+# >>> insights
+# <<< insights
+# >>> data
+# <<< data
+# >>> graph
+# <<< graph
+# >>> status
+# <<< status
+# >>> fixes
+# <<< fixes
 # An automation the write routes set (kernel/automations.py): a change proposal when a release is done.
 AUTOMATION = {"name": "When a release is done", "trigger": {"kind": "event", "types": ["release_done"]},
               "action": {"kind": "change", "text": "{project} released: check the docs"}}
@@ -339,9 +361,10 @@ def alignment_writes(case) -> list:
     ]
 
 
-def evolution_writes(w: dict) -> list:
+def evolution_writes(w: dict, case=None) -> list:
     """The signed writes of cockpit/evolution_routes.py: sync investigation, research, the Telegram channel, quorum
-    and endorsement, the path guard and the agent action queue. Each logs who signed it."""
+    and endorsement, the path guard and the agent action queue, then each area's own block (F0). Each logs who
+    signed it. ``case`` is the test case, for an area whose writes need a fixture of its own."""
     b = w["built"].pid
     p = lambda persona: (lambda who, got: {"person": who, "persona": persona})   # noqa: E731
     return [
@@ -365,6 +388,16 @@ def evolution_writes(w: dict) -> list:
         ("put_approval_rules", "PUT", f"/api/projects/{b}/approval-rules",
          lambda who, got: {"preset": "balanced", "days": 7, "reason": "routine asks", "person": who,
                            "persona": "developer"}),
+        ("post_ide_connect", "POST", f"/api/projects/{b}/ide/connect",     # FR-IDE2: Claude Code not found here
+         lambda who, got: {"tool": "claude", "folder": str(w["built"].path(".")), "person": who,
+                           "persona": "developer"}),
+        ("post_feedback_loop", "POST", "/api/feedback/loop",              # FR-FBL1: reported, tracked until fixed
+         lambda who, got: {"words": "the map shows nothing", "person": who, "persona": "business_owner"}),
+        ("post_feedback_loop_item", "POST", lambda got: f"/api/feedback/loop/{got['post_feedback_loop']['id']}",
+         lambda who, got: {"state": "being fixed", "person": who, "persona": "developer"}),
+        ("post_parts", "POST", f"/api/projects/{b}/parts",                 # FR-PRT1: a folder the project is made of
+         lambda who, got: {"path": str(w["built"].path(".")), "label": "its folder", "person": who,
+                           "persona": "developer"}),
         ("put_telegram", "PUT", "/api/telegram",
          lambda who, got: {"token_env": "TELEGRAM_BOT_TOKEN", "chat_id": "-1001234567890",
                            "webhook_secret_env": "TELEGRAM_WEBHOOK_SECRET", "person": who, "persona": "it"}),
@@ -375,6 +408,34 @@ def evolution_writes(w: dict) -> list:
         ("post_research_propose", "POST",
          lambda got: f"/api/projects/{b}/research/{got['post_research']['report']['id']}/propose",
          lambda who, got: {"index": 0, "person": who, "persona": "product_owner"}),
+        # Per-area registration blocks (F0): each area appends its signed writes between its own two markers, as
+        # (route name, method, path, body) rows like the ones above, or *its_fakes.write_rows(case, w) when it needs
+        # a fixture of its own; nothing outside its block, so areas built side by side merge without conflicts.
+        # >>> health: Health and incidents
+        *__import__("health_fakes").write_rows(case, w),   # a secret-scan hit marked a fixture (FR-HLT1)
+        # <<< health
+        # >>> automations: Automations
+        # <<< automations
+        # >>> signals: the Delivery square's signals and their sources
+        # <<< signals
+        # >>> swarm: the agent swarm
+        *__import__("swarm_fakes").write_rows(case, w),   # nudge an agent, withdraw it (FR-SWM1)
+        # <<< swarm
+        # >>> insights: Insights per persona
+        # <<< insights
+        # >>> data: Data and context
+        *data_fixture.write_rows(case, w),   # an adopted project's code synced from where it lives (FR-DAT1)
+        # <<< data
+        # >>> graph: the Knowledge graph
+        ("post_project_graph_groups", "POST", f"/api/projects/{b}/graph/groups",   # FR-GRV2: a named group
+         lambda who, got: {"name": "Loans core", "members": ["R-1"], "person": who, "persona": "developer"}),
+        # <<< graph
+        # >>> status: project status, board and set-up, the scorecard (F1)
+        *__import__("status_fakes").write_rows(case, w),   # scan, a hand-off's reply, a model preset (FR-STA1)
+        # <<< status
+        # >>> fixes: fixes and batch apply (F2)
+        *fixes_fakes.write_rows(case, w),
+        # <<< fixes
     ]
 
 
@@ -432,7 +493,7 @@ class FactoryApiTest(CockpitTestCase):
 
         use_agent(self, "claude-code", fake_agent(self.tmp / "agents", "claude-code"))
         return [
-            *evolution_writes(w),           # lenses, quorum, path guard, research, Telegram, action gate (before any decide)
+            *evolution_writes(w, self),     # lenses, quorum, path guard, research, Telegram, action gate (before any decide)
             *console_writes(self, w),       # the console and the checks (tests/console_fakes.py; FR-CON1, FR-CHK1)
             *destination_writes(self, w),   # destinations and publishing (tests/destinations_fixture.py; FR-DST1)
             *itdata_writes(self, w),        # check, rotation reminder, turn off (tests/itdata_fixture.py; FR-ITD1)
@@ -758,6 +819,9 @@ class FactoryApiTest(CockpitTestCase):
         return {p.pid: p.ledger().records() for p in self.factory.projects()}
 
     def test_FR_N1_AC_2_every_write_that_records_state_is_signed_by_a_named_person(self):
+        from unittest import mock
+
+        self.enterContext(mock.patch("kernel.ide_connect._find", return_value=None))   # no real `claude mcp add`
         w = self.world()
         home = self.factory.home
         routes = [*self.writes(w), *FactoryApiTest.people_writes(w)]     # People and access last (FR-PPL1)

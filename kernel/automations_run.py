@@ -108,6 +108,9 @@ def armed(factory: Factory, a: dict[str, Any], *, keep: bool = False) -> None:
              "cursors": heads(factory) if a["trigger"]["kind"] in ("event", "hook") else {},
              "next_at": _stamp(next_slot(a["trigger"], now)) if a["trigger"]["kind"] == "schedule" else None}
     with updating_json(_path(factory, STATE), {}) as st:
+        was = st.get(a["id"])                          # its run numbers go on across versions (F6)
+        if was is None or "count" in was:
+            fresh["count"] = int((was or {}).get("count") or 0)
         st[a["id"]] = fresh
 
 
@@ -340,8 +343,12 @@ def over_limit(a: dict[str, Any], s: dict[str, Any], now: float) -> bool:
 # -- one automation in one tick ------------------------------------------------------------------------------
 
 def _record(factory: Factory, a: dict[str, Any], f: dict[str, Any], result: dict[str, Any]) -> None:
+    """``automation_ran``, with its run id, when it started, the ledger range it wrote and where it ran (F6)."""
+    from kernel.run_events import this_machine
+
     ev = f.get("event") or {}
-    payload = {"id": a["id"], "trigger": f["trigger"], "project": f.get("project"), "event": ev.get("kind"),
+    payload = {"id": a["id"], "run": f.get("run"), "started": result.get("started"), "wrote": result.get("wrote"),
+               "machine": this_machine(), "trigger": f["trigger"], "project": f.get("project"), "event": ev.get("kind"),
                "event_seq": ev.get("seq"), "action": a["action"]["kind"], "outcome": result["outcome"],
                "verdict": result.get("verdict"), "detail": str(result.get("detail") or "")[:300],
                "refs": result.get("refs") or {}, "person": a["owner"]["person"], "persona": a["owner"]["persona"],
@@ -358,8 +365,8 @@ def _after(factory: Factory, a: dict[str, Any], s: dict[str, Any], f: dict[str, 
 
     _record(factory, a, f, result)
     _enable_probing(factory, a, s, f, result)
-    s["last"] = {"at": factory.clock.stamp(), "outcome": result["outcome"], "project": f.get("project"),
-                 "detail": str(result.get("detail") or "")[:300]}
+    s["last"] = {"at": factory.clock.stamp(), "outcome": result["outcome"], "verdict": result.get("verdict"),
+                 "run": f.get("run"), "project": f.get("project"), "detail": str(result.get("detail") or "")[:300]}
     failed = result["outcome"] in FAILED or result.get("verdict") == "failed"
     notify = a.get("notify")
     if notify and result["outcome"] != "would" and (notify["when"] == "always" or failed):
@@ -380,12 +387,24 @@ def _after(factory: Factory, a: dict[str, Any], s: dict[str, Any], f: dict[str, 
 def _act(factory: Factory, a: dict[str, Any], s: dict[str, Any], f: dict[str, Any], tools: Tools) -> dict:
     from kernel import automations_actions as acts
 
+    from kernel.run_events import watching
+
     if a["limits"]["dry_run"]:
         return acts.plan(factory, a, f)
     before = _lengths(factory, a)
-    result = acts.run(factory, a, f, tools)
+    with watching(factory, f.get("project")) as span:      # when it started and what it wrote (F6)
+        result = acts.run(factory, a, f, tools)
     _mark_own(factory, a, s, before)
-    return result
+    return {**result, **span}
+
+
+def _run_id(factory: Factory, aid: str, s: dict[str, Any]) -> str:
+    """The next run's id: the automation's id and its run's number (``AU-003-12``), counted in its state, going on
+    from the runs it recorded before run ids."""
+    from kernel.run_events import runs_so_far
+
+    s["count"] = int(s["count"] if "count" in s else runs_so_far(factory, aid)) + 1
+    return f"{aid}-{s['count']}"
 
 
 def _one(factory: Factory, a: dict[str, Any], tools: Tools, now: dt.datetime) -> dict[str, Any]:
@@ -414,10 +433,12 @@ def _one(factory: Factory, a: dict[str, Any], tools: Tools, now: dt.datetime) ->
             break
         s["queue"].pop(0)
         s["runs"].append(now.timestamp())
-        _save(factory, a["id"], s)                 # taken before it runs: never twice
+        f["run"] = _run_id(factory, a["id"], s)
+        _save(factory, a["id"], s)                 # taken before it runs: never twice, nor its run id
         result = _act(factory, a, s, f, tools)
         paused = _after(factory, a, s, f, result, tools)
-        out["ran"].append({"project": f.get("project"), "outcome": result["outcome"], "detail": result.get("detail")})
+        out["ran"].append({"project": f.get("project"), "run": f["run"], "outcome": result["outcome"],
+                           "detail": result.get("detail")})
     _save(factory, a["id"], s)
     out.setdefault("state", "paused by the circuit breaker" if paused else "up to date")
     return out

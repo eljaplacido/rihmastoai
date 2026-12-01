@@ -276,7 +276,7 @@ class GraphUiTest(unittest.TestCase):
             self.assertTrue(b.eval(FITS))
             b.key("Escape", 27)
             b.wait("!document.querySelector('#modal').open", "the sheet closed")
-            b.click('#graph [data-control="graph_mode"] .seg-b', text="Graph", what="Graph")
+            b.click('#graph [data-control="graph_mode"] .seg-b', text="Map", what="Map")      # the organic map (FR-GRV2)
             b.wait("!!document.querySelector('#graph .gv-svg .gv-n')", "the graph on a phone")
             self.readable("390 graph", mode)
             self.shot(f"{mode}-390-graph")

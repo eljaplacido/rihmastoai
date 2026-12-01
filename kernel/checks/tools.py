@@ -3,9 +3,11 @@ enforced (kernel/console_run.py), its output read back for the check and never r
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from kernel import console_run as crun
@@ -26,27 +28,43 @@ class Ran:
         return [line for line in self.out.strip().splitlines() if line.strip()][-n:]
 
 
-def run_tool(ctx: Ctx, argv: list[str], *, timeout: int | None = None, shell: bool = False) -> Ran:
-    """``argv`` in the workspace, stdin closed; every process it starts is stopped at its end."""
+def _python(argv: list[str]) -> list[str]:
+    """``python``, ``python3`` or ``py`` as this interpreter; the launcher's own version flag (``py -3``) goes."""
+    if argv[0] not in ("python", "python3", "py"):
+        return argv
+    rest = argv[1:]
+    if argv[0] == "py" and rest and re.fullmatch(r"-\d+(\.\d+)?(-(32|64))?", rest[0]):
+        rest = rest[1:]
+    return [sys.executable, *rest]
+
+
+def run_tool(ctx: Ctx, argv: list[str], *, timeout: int | None = None, shell: bool = False, cwd: str = "") -> Ran:
+    """``argv`` in the workspace (in its folder ``cwd`` when one is named), stdin closed; every process it starts
+    is stopped at its end."""
     from kernel.access_isolation import IsolationRequired
     from kernel.adopt import _run
     from kernel.console import _env
 
-    cwd, kind = ctx.workspace()
+    top, kind = ctx.workspace()
+    folder = Path(top) / cwd if cwd else Path(top)
+    if cwd and (Path(top).resolve() not in folder.resolve().parents or not folder.is_dir()):
+        return Ran(None, "", f"not measured: {cwd} is not a folder of the project's workspace")
     env = _env(ctx.project)
     env["PATH"] = ctx.environ.get("PATH", env.get("PATH", ""))
     if shell:
         from kernel.console import command_plan
 
-        plan = command_plan(ctx.project, argv[0], cwd, kind, shell=True)
+        plan = command_plan(ctx.project, argv[0], folder, kind, shell=True)
         plan.env = env
     else:
-        argv = [sys.executable if argv[0] in ("python", "python3", "py") else argv[0], *argv[1:]]
-        plan = crun.Plan(argv=list(argv), cwd=cwd, env=env, display=" ".join(argv), workspace=kind)
+        argv = _python(argv)
+        plan = crun.Plan(argv=list(argv), cwd=folder, env=env, display=" ".join(argv), workspace=kind)
     try:
         plan = crun.isolate(plan)
     except IsolationRequired as exc:
         return Ran(None, "", f"not measured: {exc}")
+    if plan.scrub is not None:
+        plan.scrub = Path(top)        # a run in a folder of the workspace: the workspace's own git is scrubbed
     limit = timeout or ctx.timeout
     try:
         code, out, err = _run(plan.argv, cwd=plan.cwd, env=plan.env, timeout=limit)

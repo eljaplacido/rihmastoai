@@ -4,6 +4,7 @@ Governed External Research, Opt-In 2-Way Telegram Bot, Multi-Lens Quorum, Path G
 
 from __future__ import annotations
 
+import subprocess
 from typing import Any
 
 from kernel import action_gate as kaction
@@ -48,6 +49,12 @@ ROUTES = [
     ("GET", rf"/api/projects/{PID}/approval-rules", "get_approval_rules"),
     ("PUT", rf"/api/projects/{PID}/approval-rules", "put_approval_rules"),
     ("GET", rf"/api/projects/{PID}/approval-load", "get_approval_load"),
+    ("POST", rf"/api/projects/{PID}/ide/connect", "post_ide_connect"),
+    ("GET", rf"/api/projects/{PID}/parts", "get_parts"),
+    ("POST", rf"/api/projects/{PID}/parts", "post_parts"),
+    ("GET", r"/api/feedback/loop", "get_feedback_loop"),
+    ("POST", r"/api/feedback/loop", "post_feedback_loop"),
+    ("POST", r"/api/feedback/loop/(?P<fid>FB-\d{1,6})", "post_feedback_loop_item"),
 ]
 UNLOCKED: set[str] = {"post_investigate_sync", "post_research", "post_telegram_send"}
 Reply = tuple[int, dict[str, Any]]
@@ -259,3 +266,58 @@ class EvolutionRoutes:
     def get_approval_load(self, pid: str, **_: object) -> Reply:
         from kernel import approval_rules
         return 200, approval_rules.load(self._project(pid))  # type: ignore[attr-defined]
+
+    def post_ide_connect(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        """Connect Claude Code or Cursor in the project's folder to Rihmasto, for the signer (FR-IDE2)."""
+        from kernel import ide_connect
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        try:
+            return 200, ide_connect.connect(project, tool=str(body.get("tool") or "claude"), person=person,
+                                            persona=persona, folder=body.get("folder") or None)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise _error(400, str(exc)) from None
+
+    def get_parts(self, pid: str, **_: object) -> Reply:
+        from kernel import project_parts
+        return 200, {"parts": project_parts.status(self._project(pid))}  # type: ignore[attr-defined]
+
+    def get_feedback_loop(self, **_: object) -> Reply:
+        from kernel import feedback_loop
+        return 200, {"items": feedback_loop.items(self.factory),  # type: ignore[attr-defined]
+                     "counts": feedback_loop.counts(self.factory)}  # type: ignore[attr-defined]
+
+    def post_feedback_loop(self, body: dict[str, Any], **_: object) -> Reply:
+        """What a person reports, tracked until it is fixed and running here (FR-FBL1)."""
+        from kernel import feedback_loop
+        person, persona = self._signer(body, "_factory")  # type: ignore[attr-defined]
+        try:
+            return 200, feedback_loop.report(self.factory, words=str(body.get("words") or ""),  # type: ignore[attr-defined]
+                                             person=person, persona=persona, source=str(body.get("source") or "cockpit"),
+                                             where=body.get("where") if isinstance(body.get("where"), dict) else None,
+                                             project=body.get("project") or None)
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+
+    def post_feedback_loop_item(self, fid: str, body: dict[str, Any], **_: object) -> Reply:
+        from kernel import feedback_loop
+        person, persona = self._signer(body, "_factory")  # type: ignore[attr-defined]
+        try:
+            return 200, feedback_loop.update(self.factory, fid, state=str(body.get("state") or ""),  # type: ignore[attr-defined]
+                                             by=person, persona=persona, commit=str(body.get("commit") or ""),
+                                             summary=str(body.get("summary") or ""), note=str(body.get("note") or ""))
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+
+    def post_parts(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        """Add or remove a part of the project, signed (FR-PRT1)."""
+        from kernel import project_parts
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
+        try:
+            if body.get("remove"):
+                return 200, project_parts.remove(project, str(body["remove"]), person=person, persona=persona)
+            return 200, project_parts.add(project, str(body.get("path") or ""), label=str(body.get("label") or ""),
+                                          person=person, persona=persona)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise _error(400, str(exc)) from None

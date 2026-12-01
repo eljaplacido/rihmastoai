@@ -1457,6 +1457,13 @@
             "kind": "test"
           },
           "then": "when the page's code cannot load (a module refused or dropped on a busy machine), the cockpit never sits on a blank page: it reloads once by itself, then says it didn't finish loading with a Reload button; once the server answers again, Reload signs in with the same unused one-use link; the server queues enough connections for the page's modules"
+        },
+        {
+          "id": "FR-T1-AC-19",
+          "check": {
+            "kind": "test"
+          },
+          "then": "every link inside the cockpit names a view it has and every icon a symbol it has: a link to a view that does not exist would open the default view without a word (the Visual map button once opened Overview)"
         }
       ]
     },
@@ -8995,6 +9002,80 @@
       ]
     },
     {
+      "id": "FR-GRV2",
+      "group": "KG. Knowledge graph",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "The Knowledge graph is a map a person can explore, per project and across all: it draws what each project already holds beside Rihmasto's own records (its areas of code and documents, the rules and open findings its own files state, its latest assessment's checks, the groups people named), clusters the records organically by area, by their links, by time, by kind, by project, by named group or by who decided, the same picture for the same view, shows each cluster's coverage (what is tested, its issues, what changed in 30 days, failed checks, what is missing) compared biggest gap first, draws what is missing as a placeholder with the fix Rihma proposes and applies it on a signed confirmation, opens a node in depth (every link, what it rests on, what rests on it, its history, its source) and a cluster with why its records are together, lets a person formalize a cluster as a named group or a change, and answers the map's questions in Ask Rihma from the records.",
+      "notes": "The owner (2026-11-30, FB-0019): the Knowledge graph was rows; he wants organic clustering and ways to explore it, per project and across all. The owner's bar: every view actionable, populated for every project, missing data said with its fix. kernel/graph_context.py, kernel/graph_cluster.py, kernel/graph_gaps.py, kernel/graph_node.py, kernel/graph_groups.py, kernel/graph_score.py, kernel/graph_chat.py, cockpit/graph_routes.py, cockpit/static/graph_map.js, graph_layout.js, graph_compare.js, graph_formalize.js.",
+      "acceptance": [
+        {
+          "id": "FR-GRV2-AC-1",
+          "given": "a project whose code, own rules and findings, and assessment were read",
+          "when": "its knowledge graph is read",
+          "then": "its areas, documents, own rules (each placed in its area and linked to the test files it names), open findings (a fixed one is not drawn) and assessment checks (a failed one open with its issue, linked to its evidence's areas) are nodes beside Rihmasto's records, placement by rule marked as a convention; the layers choose what is drawn and an unknown layer or grouping is refused; titles are cleaned like every label and nothing is written",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-GRV2-AC-2",
+          "given": "a project's graph, or every project's",
+          "when": "it is grouped by area, links, time, kind, project, named group or who decided",
+          "then": "each node carries its cluster and each cluster its size, kinds, tested and testable, issues, missing pieces, changes in 30 days, failed checks, gap score and a reason in words; the same view gives the same clusters on every read; people and hubs never swallow the communities; time buckets fit the span; across projects each project is a cluster and its depth by layer is given, a project on starter records only marked",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-GRV2-AC-3",
+          "given": "a project with something missing (an area that changed with nothing captured, only the starter records, its code never read by area, never assessed, its own sources mapped and unread)",
+          "when": "its graph, the fixes or the scorecard are read",
+          "then": "a dashed placeholder labelled Missing carries the fix that fills it, never drawn without the gaps layer; the graph area offers the same fixes in Rihma suggests (one change per project for all its busy areas) through operations a person confirms; the scorecard's Knowledge columns read the same rules with the fix and a link into the map",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-GRV2-AC-4",
+          "given": "a node of the graph",
+          "when": "its detail is read",
+          "then": "every link it has (not only those drawn), what it rests on and what rests on it, its history in the ledger from the record it began at, and its source file and line are given; a node that does not exist is said, not an error",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-GRV2-AC-5",
+          "given": "a cluster a person recognises",
+          "when": "it is named as a group",
+          "then": "the group is kept in the project, signed by a named person and recorded as group_named (the same name again: group_changed); a member that is not a node is refused; the map then groups by it",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-GRV2-AC-6",
+          "given": "Ask Rihma",
+          "when": "a person asks to group the graph, which area is least covered, what is missing, or to formalize a cluster",
+          "then": "the answer comes from the records with Take me there to the map in that grouping, the fixes proposed as apply_fixes, and a named group and a change proposed for a cluster, each confirmed by the person",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-GRV2-AC-7",
+          "given": "a product owner in the cockpit",
+          "when": "they open each project's map and the page across projects",
+          "then": "the map is populated with named clusters and the coverage strip, what is missing is said with its fix, the fix is applied after one confirmation, a strip row opens its cluster, a node opens in depth with its record, a cluster is named as a group, and each project's depth shows across projects, with no console error, failed request or CSP violation",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
       "id": "FR-CTX1",
       "group": "Z. Prompts and context",
       "provenance": "customer-confirmed",
@@ -13109,6 +13190,582 @@
           }
         }
       ]
+    },
+    {
+      "id": "FR-RUN1",
+      "group": "M. Cockpit and observation",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Every timeline reads the same runs, attributed truly: an automation's run records its run id, when it started, the machine it ran on and the ledger range it wrote; who acted names the automation (with the person whose rights it ran with as its operator), never that person as if they acted; a check's result and the incident it opens carry the cause id that explains it; and every ledger record reads in one shape (who, kind, project, part, machine, started, ended, outcome, refs) without rewriting what was recorded, so a report can be followed to the commit that fixed it, the CI run on that commit and its release.",
+      "notes": "The owner's design review of 2026-11-30 (shared foundation F6: run and attribution fidelity), which the swarm lanes, the automations' run timeline and trace, the health trend and the signals' operations source build on. The feedback loop (FR-FBL) is its first reader. kernel/run_events.py, automations_run.py, devtrace.py, checks/store.py, incidents.py, heal_wiring.py.",
+      "acceptance": [
+        {
+          "id": "FR-RUN1-AC-1",
+          "given": "an automation that opens a change, run now on a project",
+          "when": "the tick runs it, then runs it again after its trigger is edited",
+          "then": "automation_ran carries the run id AU-xxx-1 then AU-xxx-2 (the numbers go on across versions, and from the runs recorded before run ids), when it started, the machine and the range of the project's ledger it wrote, which reads back the card it opened and not the run record itself; the automation's state says the last run's id and verdict",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-RUN1-AC-2",
+          "given": "records of an automation's run, of what its action recorded, of a check it started and of a check's own schedule",
+          "when": "who acted is asked (the trace, its who filter)",
+          "then": "each is the automation's (kind automation, named by its id or the check's schedule) with the person whose rights it ran with as operator; a person accepting a suggestion or running a check by hand is still that person; the trace line names the run id",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-RUN1-AC-3",
+          "given": "a check result that a cause classifier explains, and one it does not",
+          "when": "the result is recorded and the ledger sweep opens its incident",
+          "then": "the result row, its check_ran record and the incident (and incident_opened) carry the cause id; check_ran also says its seconds, machine and the commit it saw; a classifier that is missing or breaks names no cause and never stops the record",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-RUN1-AC-4",
+          "given": "a project ledger with an older automation run (no run id), a check run and a decision, and the factory's copy of the run",
+          "when": "the records are read in the one shape, for the project and across the home",
+          "then": "every record has who, kind, project, part, machine, started, ended, outcome and refs; the older run says no machine and starts when it ended, a check run's start is its seconds counted back; outcomes are words every timeline shares; the factory's copy is not counted twice; the ledger is unchanged",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-RUN1-AC-5",
+          "given": "a report fixed by a commit, a CI run on that commit and releases of that and another commit",
+          "when": "the report is followed",
+          "then": "the report, its fix, the CI run and the release of that commit are found in order, matched on the commit by a prefix of seven or more characters, and the other commit's release is not",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-VIZ1",
+      "group": "T. Cockpit for every party",
+      "provenance": "vendor-proposed",
+      "statement": "The cockpit has one chart and drawer kit every view builds on: swim lanes over a time window (marks by shape and status, a now rule, expected-slot ticks, spans cut by the window marked, lanes that are not connected hatched and saying so, links between lanes, a table twin), a layered flow graph that aggregates past a size and lays out the same every time it opens, small multiples on one shared scale, columns with a hatched not-measured series, and a drill drawer that shows one thing in depth (what it is, where it lives, its trail with links, its record and its actions). Status colours mean the same everywhere (critical a real failure, serious stuck or late, warning needs a look, hatch not measured, dashed suggested or missing), always with a word or an icon; everything is CSS classes and the CSSOM under the Content-Security-Policy, in light and dark, keyboard reachable with one tab stop per chart. A project's Trace is its first use: its items as lanes above the list, each mark opening the drawer.",
+      "notes": "Shared foundation F5 of the area designs (Swarm lanes and agent drawer, Automations run timeline and run trace, Square signal trace, Health timeline and explain drawer, Insights). cockpit/static/timelanes.js, dag.js, tracedrawer.js, charts.js, status.css, vizkit.css; the first use in devtrace_lanes.js.",
+      "acceptance": [
+        {
+          "id": "FR-VIZ1-AC-1",
+          "given": "a developer on a project's Trace in a real browser, dark and light at 1440 and 390 pixels wide",
+          "when": "they read the lanes above the list, move between marks with the arrow keys, open a mark with Enter or a click, and close the drawer",
+          "then": "every item of the window is one mark in its actor's lane and nothing else is, with a now rule and one tab stop; a failed gate is a critical mark in the critical colour, named failing; the drawer shows the item, the trail of its task with the item marked, its record, Open the task and Show in the list; Escape gives the focus back to the mark; the drawer is at the side on a wide screen and a sheet from the bottom on a phone; nothing scrolls sideways and no step leaves a console error, a failed request or a CSP violation",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-VIZ1-AC-2",
+          "given": "the kit's modules on a cockpit page",
+          "when": "lanes, a flow of thirty nodes with a cycle, small multiples and columns with a not-measured series are drawn",
+          "then": "a mark outside the window is not drawn and a span cut by its start says so; expected slots show, a missed one apart; a lane not connected is hatched and says so; the table twin lists the window's marks and that lane; the flow is aggregated into its groups and says so, its cycle's closing edge drawn back, and its layout is the same however its input is ordered, or folds the least connected nodes into one '+N more'; one tab stop and the arrow keys move between nodes; a tile with too few points says so instead of drawing a line; the not-measured series is hatched; the page holds one set of SVG patterns",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-TRN1",
+      "group": "B. Brownfield adoption",
+      "provenance": "vendor-proposed",
+      "statement": "Each project has one test-runner record, read from every place its test command is said or found: the console's stated test command, the tests check's own command, the test roots mapped in its own sources, the runner mapped for the assessment, and, found rather than said, the commands its CI workflows state (with the folder each runs in and the file and line that say so), the one its instructions state and the ones found by rule. The record names the roots (each a folder of the repository and the command run there), the folder and command of the first, whether Rihmasto's tests check runs it here or reads results produced elsewhere, its source of truth in words, the other places and whether the ones people said agree, and the last result of any run; a person's word wins over what was found, and among people's words the newest wins. map_runner, extended with roots, a folder and where it runs, writes it, signed, in the cockpit, the command line and Ask Rihma alike; the tests check runs each root in its own folder; a home made before the record reads the same from its old places; and what the project's own CI states is proposed when Rihmasto runs something else.",
+      "notes": "Shared foundation F4 of the area designs (2026-11-30): the test runner was set in four places that disagreed (the console's stated command, assessments/runner.json, the tests check's config.command, and Health's proposed roots), and a project whose tests import from a nested folder failed every run from the repository's root while its own CI ran them in that folder. Health (the tests check and its causes), Insights (the QA runner) and Automations (tests on commit) read this record. kernel/runner_record.py, kernel/runner_ci.py, kernel/assess_measure.py, kernel/checks/suite.py, kernel/checks/tools.py, cockpit/assess_precise_routes.py.",
+      "acceptance": [
+        {
+          "id": "FR-TRN1-AC-1",
+          "given": "an attached project whose CI workflow runs its tests in a folder of their own, then a stated console command, a runner mapped to run here in that folder, a command on the tests check and the console again, each a minute apart; and a home whose only runner is an old assessments/runner.json",
+          "when": "its test-runner record is read after each",
+          "then": "before any person's word it names the CI's command and folder with 'stated in .github/workflows/<file>:<line>' and proposes mapping it to run here; after each it names the newest person's word, the other places and whether they agree; the old home's record reads its runner from the old file, unchanged on disk, and the CI comes before the instructions and the rule",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-TRN1-AC-2",
+          "given": "a project whose tests fail to be found from the repository's root",
+          "when": "a runner is mapped to run here in the tests' own folder, and the tests check runs; and mappings with a folder outside the repository, shell syntax, an unknown 'runs' or a persona that maps no runner are tried",
+          "then": "the tests check runs the command in that folder and passes, saying the folder; a folder that does not exist reads not measured; every refused mapping keeps nothing; the record's last result is the tests check's",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-TRN1-AC-3",
+          "given": "a workflow with a workflow-wide default folder, a step's own folder, an expression for a folder, cd lines in a run block and a list inside a step",
+          "when": "it is read by rule",
+          "then": "each test line is kept with the folder it runs in and its line number; a folder made of an expression or outside the repository keeps nothing",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-TRN1-AC-4",
+          "given": "an attached project in the cockpit",
+          "when": "its record is read at GET /api/projects/<pid>/test-runner and with rihmasto assessment test-runner, and a runner is mapped with roots and 'here' through the cockpit, with --cwd and --runs on the command line, and as Ask Rihma's map_runner proposal",
+          "then": "each reads the same record and proposal; a bad folder is a 400 and a persona that maps no runner a 403; the cockpit answers with the record and the next step; Ask Rihma's proposal carries the roots",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-WHR1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Rihmasto knows where each project lives: its folders and parts and the machine each is on, where its code comes from (GitHub, a machine over ssh, a folder), its default branch, its CI and on which machines it runs, the deploy targets its files declare, and the Claude Code and Cursor sessions that worked in it, read only and said with what it cannot see.",
+      "notes": "Shared foundation F3 of the 2026-11-30 platform design: Health's CI check (20 of 20 projects not measured because the remote was a local folder), Automations' where-it-runs, the agent swarm's session matching, Square's issue detection and Insights' deployment map all need the same answer. The owner's organic board model matches agent sessions to a project by the cwd recorded on every transcript row, for the main folder and every part. kernel/project_origin.py, origin_files.py, origin_sessions.py, machines.py.",
+      "acceptance": [
+        {
+          "id": "FR-WHR1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a project's folders are its main source, the working copy Rihmasto reads and every part, each said with whether it is on this computer (a part elsewhere names its machine); a project adopted from an address is read from Rihmasto's own mirror of it"
+        },
+        {
+          "id": "FR-WHR1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "its origin is the one recorded at adoption, else the address it was adopted from, else its folder's origin remote followed one step through a local folder, else the mirror's upstream; it is classified as GitHub, GitLab, Bitbucket or Azure DevOps with owner/name, a machine over ssh (resolved to a registered machine, or said as one to add), another remote, a folder with no remote, or none; the default branch is read from the origin's HEAD beside the branch adopted and the current one, and checks get the GitHub repository or why there is none"
+        },
+        {
+          "id": "FR-WHR1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a machine keeps the other names it goes by and the labels only its self-hosted CI runner has, through the cockpit, the command line and Ask Rihma, signed; it is found by its name, any alias or label, or its ssh address's host; a label every runner of a kind has, or a name another machine already answers to, is refused with why; the ledger names the fields changed, never an address"
+        },
+        {
+          "id": "FR-WHR1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "CI is read by rule from the files (GitHub Actions, GitLab CI, Azure Pipelines, CircleCI, Jenkins, Bitbucket): each GitHub workflow's name, triggers, jobs, runners (a self-hosted runner resolved to a machine by its label, or said with the label to give), deploy jobs and environments; deploy targets are read from infrastructure as code (Terraform providers, environments and modules; CDK; SAM and CloudFormation; Bicep; Pulumi; Dockerfiles and Compose; Helm; platform files) and deployment notes, leaving out dependencies, build output, test fixtures, examples and archives"
+        },
+        {
+          "id": "FR-WHR1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the Claude Code session folders of the main folder and every part are found by the cwd their sessions record (the same folder, inside one, or one or two levels above, said as a parent), never by the folder's encoded name alone, and Cursor's workspaces and transcript folders by the folder they opened; with no sessions, it says so"
+        },
+        {
+          "id": "FR-WHR1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "any folder on this computer finds the project it belongs to, the most specific folder first (a part inside another project's folder wins); every answer is read only: git runs without fetching, prompting or locks with a 5 second limit, and neither the home nor any project folder changes"
+        }
+      ]
+    },
+    {
+      "id": "FR-FIX1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Every area of the cockpit says what it suggests to fix in one shape, and a person sees one ranked list of fixes, across projects or in one, each with its impact and its evidence, and applies a fix to every project it fits with one signed confirmation, from the page or from Ask Rihma; each project is checked and recorded on its own, any project can be left out, and a critical fix is never applied in a batch.",
+      "notes": "The owner (2026-11-30): set-up is led from the chat, every feature is doable in the UI and through Ask Rihma, and approval fatigue is the top worry: batch, with gates that step aside when not needed. The critique of the eight area designs found 8+ batch operations and five competing 'Rihma suggests' lists; this is the one generic apply and the one suggestion hub the areas register into (F2). kernel/fixes.py, kernel/fixes_hub.py, kernel/fixes_chat.py, cockpit/fixes_routes.py, cockpit/static/fixes.js.",
+      "acceptance": [
+        {
+          "id": "FR-FIX1-AC-1",
+          "given": "every area that knows what is missing or failing in its records registers a provider of fixes",
+          "when": "the fixes are listed",
+          "then": "they come in one list, one fix per project and cause (the first in rank keeps the project), ranked by priority (P1 a real failure, P2 a gap that hides one, P3 an improvement) and then by how many projects it mends, each with its impact in words and its evidence with numbers; a provider that fails is named and never hides the others' fixes, and a fix whose operation is not a project's cockpit write is not offered",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FIX1-AC-2",
+          "given": "a fix that fits several projects",
+          "when": "a named person applies it",
+          "then": "it is signed once; each project's operation runs and is recorded in that project's ledger (fix_applied), the batch once in the factory's (fixes_applied); a project the person left out is not touched; a project that refuses (no right there, archived) is said with why while the others go on; a non-person, an unknown persona or a fix no provider says any more is refused and nothing is written; each item is a step of a live progress",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FIX1-AC-3",
+          "given": "a critical fix",
+          "when": "it is applied with others or to several projects at once",
+          "then": "it is held back and said: a critical fix is applied on its own, one project at a time, never in a batch (the rule of a batch of agent actions)",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FIX1-AC-4",
+          "given": "the cockpit: Projects, a project's Overview, Ask Rihma",
+          "when": "a person presses Apply or Apply to all under Rihma suggests and confirms the projects listed with what each writes",
+          "then": "POST /api/fixes/apply runs each project's operation through that operation's own cockpit route and its checks (modules, archive, the persona that route needs among those the person holds on that project), and GET /api/fixes reads the ranked list, writing nothing",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FIX1-AC-5",
+          "given": "Ask Rihma, across projects or in one",
+          "when": "a person asks what to fix first",
+          "then": "Rihma answers by rule with the ranked fixes, their impact and evidence, and proposes the first ones as apply_fixes for one confirmation (a critical one for one project only); in a project its assessment's findings to fix first follow, and with no fix to suggest there the assessment's answer is the whole answer",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-SCO1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Every project is compared, area by area, against what it should have, in one vocabulary: each area of the cockpit says for its own columns whether a project is ok, failing, needs a look, is not measured, is missing something, has a suggestion, is paused, cannot have it here or does not need it, with the number, the reason, where the evidence is and the fix; one grid shows it across projects or for one, by one area or every area at once.",
+      "notes": "The owner asked to compare how things are now against what should be improved, in which area and how. Five area designs drew that as five matrices with five vocabularies (the Health map, the Automations coverage, the Square's sources, the swarm's reach, Insights' Now vs should); the shared foundation (F1) makes them one model and one renderer. kernel/scorecard.py, kernel/scorecard_checks.py, cockpit/scorecard_routes.py, cockpit/static/scorecard.js.",
+      "acceptance": [
+        {
+          "id": "FR-SCO1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a scorecard cell has one of nine states (failing, needs a look, not measured, missing, suggested, paused, unavailable, ok, not applicable), a count that is a whole number or none, a reason, a cockpit link to its evidence and the id of the fix that would move it; anything else is refused, and the worst state of a set is read by one fixed order"
+        },
+        {
+          "id": "FR-SCO1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "an area registers a provider (its columns on a project, its cells there) and the grid reads every visible project, or one, by that area's columns: a column with no cell reads not measured with why, never ok; a column the area has elsewhere but not on this project reads not applicable; rows come worst first and Rihmasto's own records last; a project the area cannot read shows as unavailable with why and the other projects still show"
+        },
+        {
+          "id": "FR-SCO1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "with no area named, each area is one column and its cell is the worst of that area's own cells on the project, with how many, which, the area's own page as evidence and the first fix among them, so Insights, the projects list, Overview and Home read the areas' verdicts and never compute a second one; the persona's columns lead"
+        },
+        {
+          "id": "FR-SCO1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Health's provider reads each project's checks records: a kind enabled reads its last verdict (passed ok, failed failing, not measured or not run yet as not measured), a kind suggested for the project's type and not enabled is missing with the fix that enables it, and each cell's evidence names a view the cockpit has; reading writes nothing"
+        },
+        {
+          "id": "FR-SCO1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "GET /api/scorecard serves the grid by area, project and persona to a signed-in person, refuses an unknown area (400) and an unknown project (404), and records nothing"
+        },
+        {
+          "id": "FR-SCO1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "one renderer (cockpit/static/scorecard.js) draws a matrix, a one-project strip, a legend and a table twin from the grid, each state with its own class, icon and word, styled by classes only (scorecard.css), never an inline style attribute"
+        }
+      ]
+    },
+    {
+      "id": "FR-STA1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "A person scans a project with one button or one sentence: Rihmasto reads its main folder and every part where they are, its own work structures and its coding agents' to-dos, writes nothing there, and shows an exact, current status per project (now against what it should have, where the work happens, where it is delivered, what is missing and how to get it, every hand-off's state) and an organic Board that scales, every number and card leading to its source; model presets point every role at a provider in one click.",
+      "notes": "The owner's feedback FB-0020 (a simple button to scan the project, understand its status and feed the task board; tasks do not scale in lanes), FB-0021 (model setup much easier: presets for OpenCode Go, OpenRouter, local, a network GPU machine), FB-0023 (recognise a project's own work structure: board artifacts, epics, items and owners, linked to what is handled where), FB-0024 (hand-off states on the board) and FB-0014 (Overview and Board). Area 'status' of the 2026-11-30 build. kernel/project_scan.py, work_structures.py, session_work.py, organic_board.py, handoff_state.py, status_area.py, status_chat.py, models_presets.py, cockpit/status_routes.py, cockpit/static/projectstatus.js, organicboard.js.",
+      "acceptance": [
+        {
+          "id": "FR-STA1-AC-1",
+          "given": "a person scans a project that lives in a main folder and parts, with Claude Code sessions that ran there",
+          "when": "Scan this project runs (a button on the Overview and the Board, or Ask Rihma's \"scan <project>\"), signed",
+          "then": "it reads the main folder and every part where they are: each folder's activity per day over 14 days (commits by their UTC day for git, file dates for a plain folder), its last change and what is not committed, with git's optional locks off; the project's own work lists (JSON and JSON-lines backlogs, task manifests, story catalogues, Markdown check-boxes and code tables), epics, a board kept outside git named in a skill or document, CODEOWNERS and team folders, decision ids and hand-over notes, contracts, skills, hooks and rules, a run's checkpoint phases, delivery documents, the item codes its branches carry and the deploy targets its files declare; and the open to-dos of the Claude Code sessions matched by cwd and the next steps in their memory notes. Nothing is written into the project's folders (not even git's index); the result is kept as scans/SCAN-n.json with what is missing and how to get it and a confidence (high under a day, medium under a week, low beyond, none), and the ledger records project_scanned with the person; a non-person is refused",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-STA1-AC-2",
+          "given": "a scanned project",
+          "when": "its Board is opened",
+          "then": "the project's own work is on top in four columns (Backlog, In progress, Review, Done), each card in the column its own status word puts it in with that word kept, its owner, epic, blocked reason, the branches carrying its code, its source (file and line, session or memory note) and its freshness; one card per title; groups by part, owner, epic or source with counts per column, the default part when the work comes from more than one folder; an approved or supported finding of a mapped source is not open work; Rihmasto's own tasks and checks stay a separate lane below; never scanned, it says so and offers the scan",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-STA1-AC-3",
+          "given": "projects with folders, scanned or not",
+          "when": "the scorecard's status area is read and Rihma suggests fixes",
+          "then": "each project shows Scanned, Own work, Owners, Decisions, Deploy target, Agent sessions and Hand-offs now against what it should have, from its latest scan only; never scanned, or scanned over a week ago, is not measured with the fix status.scan, offered once for every such project (op scan_project) and applied to all of them with one signature through apply_fixes; structure the project lacks is a gap that says how to add it; an idea with no folder has none of these",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-STA1-AC-4",
+          "given": "work handed to a coding agent",
+          "when": "the hand-offs are read",
+          "then": "each hand-off shows its steps (copied, picked up, working, answered, done) with times: copies to the same agent for the same task within ten minutes are one hand-off with their count; a reply naming the task is a certain answer, the same harness's first post within two hours an inferred one that never moves the task by itself; a person links a reply to make it certain (signed, handoff_linked); nothing back after thirty minutes (two hours while working) is stale, said in words with the next steps: copy again, launch it in the Console, ask the agent",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-STA1-AC-5",
+          "given": "a person setting up models",
+          "when": "they pick a preset (OpenCode Go or Zen, OpenRouter, Ollama, llama.cpp, LM Studio, a GPU machine on your network) on Models setup or ask Rihma to use one for every role",
+          "then": "Find models lists the endpoint's own models with the key found as Test finds it and sent only to that host, never echoed (a refused key says so, an unreachable host says so); Use for all roles points every role at the preset in one signed change checked as a whole, the builder and analyst on its main model and the verifier and hidden-test writer on another family, else they keep what they have and the answer says so; the ledger records the preset, host and models, never a key; the network GPU machine preset takes its address from the machines list",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-STA1-AC-6",
+          "given": "a person asks Ask Rihma about a project's status",
+          "when": "they ask to scan it, its status, what is on the board, whether a hand-off worked, or to use a model preset",
+          "then": "Rihma answers by rule from the records: a scan proposal naming the folders it reads; the latest scan's folders, activity, deploy targets, what is missing with how and its freshness (never scanned: the scan proposed); the board's counts and the cards in progress; each hand-off's steps and next step; a preset proposal with each role's model; nothing is written until the person confirms",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-STA1-AC-7",
+          "given": "a fixture home with a project made of a main folder and a part",
+          "when": "a person drives the cockpit in Chrome",
+          "then": "the Overview's Project status card offers Scan this project when never scanned and scans on a click; then it shows its scorecard row, one row per folder that opens the folder's details in the drill drawer, its own way of working, its deploy targets and what is missing with Ask Rihma; the Board shows the project's own work grouped by part with counts and a card opens its source, status and owner in the drill drawer; with no console error, failed request or CSP violation and nothing wider than the screen",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-DAT1",
+      "group": "Z. Prompts and context",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Every number and row of Data and context drills to its records: for every project, each source of Rihma's knowledge (where it came from, its code, what its code holds, its own plans, the code review, its record of events, and what was read of its folder) says what it holds, the file it is kept in, when it was read and who read it, how fresh it is (high within a day, medium within a week, low beyond, none never) and whether the code moved on since; an old, behind or missing source is a fix Rihma proposes and carries out on a signed confirmation; a record opens by its id with its file and its ledger trail; every place of the home is named with its retention; each card starts with what it tells and what to do; and Ask Rihma answers the same from the records.",
+      "notes": "The owner's feedback FB-0018 (Data and context: tables cannot be clicked or traced; it does not say what they tell me) and FB-0014 for Data. Design: build-2026-11-30 design-data.json. kernel/data_sources.py, kernel/data_scorecard.py, kernel/record_trail.py, kernel/data_stores.py, kernel/data_chat.py, cockpit/context_routes.py, cockpit/static/data_view.js, cockpit/static/context.js.",
+      "acceptance": [
+        {
+          "id": "FR-DAT1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "each source of a project says what it holds in numbers (the real alignment scan's tasks, architecture notes, CI files and proposed items, never 0 for a scan that holds them), the file it is kept in, when it was read, a freshness of high, medium, low or none, behind when it was read before a sync that brought new code, its scorecard state and the fix and signed operation that read it again; an adopted project's origin names where it was brought in from; the summary says in one sentence what it tells and what to do, from its own numbers"
+        },
+        {
+          "id": "FR-DAT1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the data area is on the scorecard with one column per source, each cell's evidence the project's Context view with that source open; a source missing or old is a fix of the data area (read it again, or for the first time) on every project it fits, whose operation is the source's own"
+        },
+        {
+          "id": "FR-DAT1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a record opens by its id (a question, assumption, decision, card, task, requirement, own source, assessment or ledger record) with the file it is kept in and every ledger record that names it, each with who acted and without holdout detail; the records behind a count are listed; an id that names nothing says what ids look like; reading writes nothing"
+        },
+        {
+          "id": "FR-DAT1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "every top-level place of the home is named with how long it is kept, or flagged as not named; incidents are counted where they are kept; an archived project's ledger is verified and flagged; each ledger carries its records per day for two weeks; a store opens its largest entries with their projects and what can be cleaned; each card starts with what it tells and what to do"
+        },
+        {
+          "id": "FR-DAT1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Ask Rihma answers how fresh the data is (across projects or of one it names), which projects it understands least, where a record came from and what takes the disk, by rule, with Take me there and Rihma's fixes proposed; the routes serve every drill; an adopted project's code is synced on a signed request and recorded with who asked, refused unsigned and for a project built here; a fix applied through Rihma's suggestions reads the source again"
+        },
+        {
+          "id": "FR-DAT1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "in a browser the Data and context page has a row per project, each card says what it tells, a cell opens the drawer with the file, who read it and the fix, the fix read signed makes the cell ok, a store and a ledger open their contents, and on a project's Context view a count opens its records and a record its trail; nothing scrolls sideways at 390 pixels and no console error or CSP violation happens"
+        }
+      ]
+    },
+    {
+      "id": "FR-SWM1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Every agent that works on a project is visible as its own lane (each coding agent session in the project's folders and parts, Rihma's agents, automations, CI), with what it is doing, its own to-do list and its context; a person can nudge any of them and sees the nudge go from sent to delivered to answered, a hand-off from handed to picked up to answered; each agent says honestly whether it can hear a nudge and offers Connect it where it cannot, done on confirmation.",
+      "notes": "The owner (2026-11-30, FB-0012, FB-0013, FB-0024): nudge any agent per project, and set up the MCP when it cannot be reached; robust visualizations of agent workflows and context per project, not chat logs; a hand-off whose outcome could not be followed. Measured: nudges never reached a running session; forty-six sessions of one run collapsed to one node. kernel/agent_sessions.py, kernel/nudge.py, kernel/agent_hook.py, kernel/agent_hook_fast.py, kernel/swarm_reach.py, kernel/swarm.py, kernel/scorecard_swarm.py, kernel/swarm_chat.py, cockpit/swarm_routes.py, cockpit/static/swarm.js.",
+      "acceptance": [
+        {
+          "id": "FR-SWM1-AC-1",
+          "given": "a project worked on by coding agents in its main folder, in its parts and in the folder that holds it",
+          "when": "its swarm is read",
+          "then": "every Claude Code session is its own lane keyed by its tool and its id (forty-six sessions are forty-six lanes, never one node), with its title, what it is doing now (its last tool call), its own to-do list (TodoWrite, or the tasks it made), the files it touched and how full its context was at its last turn, read from the session's first rows and its tail only; a session of the folder above counts only when it touched a file of the project and says it was matched by the parent folder; each Cursor workspace and Codex session is a lane too; a model whose window is not known is said in tokens, never as a guessed percentage",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SWM1-AC-2",
+          "given": "a named person nudges a coding agent, one session or any session of a tool",
+          "when": "the session's hook asks for what waits",
+          "then": "the nudge is posted in the agent channel, kept in the project's mailbox as sent and delivered once, under a lock, to the session it names (never to another session, never twice, never once withdrawn); its answer is the agent's reply to its message; the ledger keeps its ids and who, never its text; a non-person, an unknown persona, an unknown tool, or the same nudge again within ten minutes is refused",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SWM1-AC-3",
+          "given": "Rihmasto's hooks in a running Claude Code session",
+          "when": "a prompt, a tool call, a stop, a notice, a start or an end happens",
+          "then": "the hook keeps the session's presence (its last event, waiting on the person after a notice) and, when a nudge waits, puts its text with how to answer into the session: additionalContext at a start, a prompt or a tool call, a block with the text as the reason at a stop, only when it claimed a nudge in that very call, so a stop is never held twice and never loops; with nothing waiting it imports no kernel module and writes nothing to stdout; a broken home or an unknown project exits 0 and never stands in the agent's way",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SWM1-AC-4",
+          "given": "a person connects Claude Code in a project's folder (Connect it, the swarm's fix, Ask Rihma)",
+          "when": "it is confirmed",
+          "then": "Rihmasto's live hooks for that project are added to the folder's git-ignored .claude/settings.local.json beside the owner's own hooks, which stay; a second Connect adds nothing; Disconnect removes only Rihmasto's; each session's reach is said honestly: live when its hook was heard or it started after the hooks, next session when it started before them (Claude Code reads hooks at a session's start) or only the start hook is there, on read when only the MCP server is set up, copy only when nothing is, unreachable when its folder is not on this computer, each with its fix",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SWM1-AC-5",
+          "given": "a project's swarm over 24 hours, 7 or 30 days",
+          "when": "it is opened",
+          "then": "it shows people, each coding agent session, Rihma's agents with their cost and the pipelines as lanes on one time axis with a now rule; a tool installed with no session, a folder on another computer, a band with no work, each said in its lane with what to do; the tracker follows every nudge (sent, delivered to which session by which hook, answered), every question put to an agent in the channel (never delivered by a hook, said with why) and every hand-off (handed, picked up, answered; the same brief given again within ten minutes is one item said x3; a copied brief nobody picked up within two hours is stalled with Send it live); what needs a person is listed first with its fix; reading writes nothing",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SWM1-AC-6",
+          "given": "every project",
+          "when": "the scorecard's swarm area is read",
+          "then": "each project has its Claude Code, Cursor, nudges and hand-offs now against what it should be (ok, needs a look, suggested, unavailable with why), each cell leading to the project's swarm; Connect it is a fix (P2 where sessions cannot hear, P3 before a first session) applied through apply_fixes, listing the folder's file and the setting it writes, once for every project it fits",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SWM1-AC-7",
+          "given": "a person asks Rihma about the swarm",
+          "when": "they ask what the agents are doing, whether an agent got their question, to nudge one, or to withdraw a nudge",
+          "then": "Rihma answers by rule from the swarm itself: each active lane with what it does and whether it hears you, what needs the person; the newest nudge or hand-off step by step with why it stalled and Connect it proposed; nudge_agent proposed with where and when it will arrive; withdraw_nudge proposed; asking a coding agent through the channel becomes a nudge too, so the tracker follows it",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SWM1-AC-8",
+          "given": "the cockpit's routes",
+          "when": "the swarm is read and a nudge is sent, withdrawn, or a hand-off is given twice",
+          "then": "the swarm, a lane and the lanes are read with no write; a nudge and its withdrawal are signed by a named person or refused unchanged; the same hand-off to the same agent the same way within ten minutes is refused with the one already given",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SWM1-AC-9",
+          "given": "a person in the cockpit",
+          "when": "they open a project's Swarm",
+          "then": "the session is its own lane and roster row with what it does, its to-dos, its context and whether it hears you; the row opens its drawer with its to-do list; Connect it lists what it writes and does it; a nudge goes from sent to delivered (by the session's hook) to answered on the page; a project whose folder is not on this computer says so with what to do; the Agent activity page shows every project's reach as one grid; with no console error, failed request or CSP violation, dark and light, wide and narrow",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-HLT1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Health says, for every failing or unmeasured check of every project, what it means, whether it is real, how far it reaches and its one fix, which Rihma applies on a confirmation: secret-scan hits are judged by rule and by people's marks, CI is read from the GitHub repository behind a local folder, tests run where the project's own CI runs them, and setup gaps open no incident.",
+      "notes": "Owner feedback FB-0016 (Health listed failing checks such as secret scans without saying what they mean, whether real, or how to fix) and FB-0014 for Health. kernel/health_causes.py, kernel/health_fixes.py, kernel/checks/secret_hits.py, kernel/checks/ci.py, kernel/checks/suite.py, kernel/checks/deps.py, kernel/assess_secret_context.py, kernel/health_chat.py, cockpit/health_routes.py, cockpit/static/health.js, cockpit/static/health_explain.js.",
+      "acceptance": [
+        {
+          "id": "FR-HLT1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "each secret-scan hit is judged by rule on its own line (a red-team fixture's canary marker in the test suite, AWS's documented example key, a local or placeholder database address in tests, docs, CI or config, a secret detector's own test file, documentation) and by people's marks; a real-shaped key in source code stays possibly real; the check fails only on hits that are real or need a look, every judged hit is kept whole with masked evidence, and a mark given on Health (a fixture needs a reason, by a persona that judges secrets) is kept with the Assessment's marks, covers only the lines marked and moves Health's cell at once"
+        },
+        {
+          "id": "FR-HLT1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the CI check reads the GitHub repository behind the project by following its local folder to its origin, keeps the runs it read for others to read, and when there is no GitHub repository (an ssh origin, no remote) is not measured saying why, with the cause ci_repo_unknown, never guessed"
+        },
+        {
+          "id": "FR-HLT1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "tests that could not be collected and ran no test are not measured, with the cause tests_wrong_folder (the project's own package is in a nested folder) or tests_missing_deps (a package not installed here); the dependency audit reads each package folder up to three levels down, skipping installed packages and build output"
+        },
+        {
+          "id": "FR-HLT1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "every recorded result has a cause with what it means, whether it is real (real, needs a look, setup gap, judged not real) and its fix; a setup gap or judged noise opens no incident; the causes Rihma can fix (CI read from GitHub, secret hits judged again, the project's own test runner, tests run again, checks never run, suggested checks enabled) are Health's fixes, applied with one signature to every project they fit"
+        },
+        {
+          "id": "FR-HLT1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the factory's causes are grouped across projects, worst realness first, each with the projects it reaches (each linking to that check's Explain) and the GitHub repositories several projects share, whose hits are counted once; one headline says it by realness"
+        },
+        {
+          "id": "FR-HLT1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "GET /api/projects/{pid}/checks/explain?check={key} gives one check in depth: what it means, whether it is real, how far it reaches, the hits by file, where the tests run, how it ran and the fixes that fit; a suggested check not enabled is explained as a gap with the fix that enables it"
+        },
+        {
+          "id": "FR-HLT1-AC-7",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the Health page shows the headline by realness, the cause board with each cause's fix button and its projects, and the Health map with a cell for every project and suggested check; a cell opens the Explain drawer, a mark there moves the hits, a missing check says so with Rihma's fix, and a project's Health tab shows its now-vs-target strip and opens Explain from its link"
+        },
+        {
+          "id": "FR-HLT1-AC-8",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Ask Rihma answers why a check is failing and whether it is real from the causes, on a project and across every project, proposes Health's fixes to apply, and proposes a mark on the files a person names"
+        }
+      ]
     }
   ],
   "tasks": [
@@ -14148,7 +14805,8 @@
         "FR-I1-AC-4",
         "FR-T1-AC-16",
         "FR-T1-AC-17",
-        "FR-T1-AC-18"
+        "FR-T1-AC-18",
+        "FR-T1-AC-19"
       ],
       "scope": {
         "write": [
@@ -17301,6 +17959,61 @@
       }
     },
     {
+      "id": "GRV-02",
+      "title": "The Knowledge graph as an organic map: what a project holds, clusters and their coverage, gaps with their fixes, a node in depth, Formalize, Ask Rihma",
+      "criteria": [
+        "FR-GRV2-AC-1",
+        "FR-GRV2-AC-2",
+        "FR-GRV2-AC-3",
+        "FR-GRV2-AC-4",
+        "FR-GRV2-AC-5",
+        "FR-GRV2-AC-6",
+        "FR-GRV2-AC-7"
+      ],
+      "depends_on": [
+        "GRV-01",
+        "SCO-01",
+        "FIX-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/graph_context.py",
+          "kernel/graph_cluster.py",
+          "kernel/graph_gaps.py",
+          "kernel/graph_node.py",
+          "kernel/graph_groups.py",
+          "kernel/graph_score.py",
+          "kernel/graph_chat.py",
+          "kernel/graph_view.py",
+          "kernel/graph_assist.py",
+          "kernel/assistant_chain.py",
+          "kernel/assistant_ops.py",
+          "kernel/copilot.py",
+          "kernel/fixes.py",
+          "kernel/scorecard.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/graph_routes.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/graph.js",
+          "cockpit/static/graph_map.js",
+          "cockpit/static/graph_layout.js",
+          "cockpit/static/graph_compare.js",
+          "cockpit/static/graph_formalize.js",
+          "cockpit/static/graph_panel.js",
+          "cockpit/static/graph_draw.js",
+          "cockpit/static/graph.css",
+          "docs/guides/knowledge-graph.md",
+          "tests/test_graph_map.py",
+          "tests/graph_map_fixture.py",
+          "tests/test_ui_graph_map.py",
+          "tests/test_ui_graph.py",
+          "tests/test_brief_ln.py"
+        ]
+      }
+    },
+    {
       "id": "DST-01",
       "title": "Destinations: where a capability goes, publishing to registries, and feedback from destinations",
       "depends_on": [],
@@ -19520,6 +20233,384 @@
           "cockpit/static/teams.js",
           "tests/test_ui_teamfix.py",
           "tests/test_scope_truth.py"
+        ]
+      }
+    },
+    {
+      "id": "SCO-01",
+      "title": "The scorecard: now against what it should be, one cell vocabulary, a provider per area, one grid and one renderer",
+      "criteria": [
+        "FR-SCO1-AC-1",
+        "FR-SCO1-AC-2",
+        "FR-SCO1-AC-3",
+        "FR-SCO1-AC-4",
+        "FR-SCO1-AC-5",
+        "FR-SCO1-AC-6"
+      ],
+      "depends_on": [],
+      "scope": {
+        "write": [
+          "kernel/scorecard.py",
+          "kernel/scorecard_checks.py",
+          "cockpit/scorecard_routes.py",
+          "cockpit/server.py",
+          "cockpit/static/scorecard.js",
+          "cockpit/static/scorecard.css",
+          "cockpit/static/index.html",
+          "tests/test_scorecard.py",
+          "docs/cockpit.md",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "FIX-01",
+      "title": "Fixes and batch apply: one shape for every area's fixes, one ranked list, one signed apply to many projects, Ask Rihma's what to fix first",
+      "criteria": [
+        "FR-FIX1-AC-1",
+        "FR-FIX1-AC-2",
+        "FR-FIX1-AC-3",
+        "FR-FIX1-AC-4",
+        "FR-FIX1-AC-5"
+      ],
+      "depends_on": [
+        "XAG-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/fixes.py",
+          "kernel/fixes_hub.py",
+          "kernel/fixes_chat.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_status.py",
+          "kernel/assistant.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/fixes_routes.py",
+          "cockpit/server.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/fixes.js",
+          "cockpit/static/fixes.css",
+          "cockpit/static/index.html",
+          "cockpit/static/screens.js",
+          "cockpit/static/project.js",
+          "tests/test_fixes.py",
+          "tests/fixes_fakes.py",
+          "tests/test_brief_ln.py",
+          "tests/test_ui_fixes.py"
+        ]
+      }
+    },
+    {
+      "id": "WHR-01",
+      "title": "Where a project lives: folders, origin, machines, CI, deploy targets and agent sessions, read by rule",
+      "criteria": [
+        "FR-WHR1-AC-1",
+        "FR-WHR1-AC-2",
+        "FR-WHR1-AC-3",
+        "FR-WHR1-AC-4",
+        "FR-WHR1-AC-5",
+        "FR-WHR1-AC-6"
+      ],
+      "depends_on": [
+        "XAG-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/project_origin.py",
+          "kernel/origin_files.py",
+          "kernel/origin_sessions.py",
+          "kernel/machines.py",
+          "kernel/checks/repo_of.py",
+          "kernel/asks_chat.py",
+          "kernel/asks_cli.py",
+          "cockpit/ask_routes.py",
+          "cockpit/static/asks.js",
+          "docs/guides/machines-and-asks.md",
+          "tests/test_project_origin.py",
+          "CHANGELOG.md"
+        ]
+      }
+    },
+    {
+      "id": "TRN-01",
+      "title": "One test-runner record per project: read from every place, written by map_runner, run by the tests check in its folders",
+      "criteria": [
+        "FR-TRN1-AC-1",
+        "FR-TRN1-AC-2",
+        "FR-TRN1-AC-3",
+        "FR-TRN1-AC-4"
+      ],
+      "depends_on": [
+        "ASP-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/runner_record.py",
+          "kernel/runner_ci.py",
+          "kernel/assess_measure.py",
+          "kernel/checks/suite.py",
+          "kernel/checks/tools.py",
+          "kernel/assess_cli.py",
+          "kernel/assistant_ops.py",
+          "cockpit/assess_precise_routes.py",
+          "docs/guides/access.md",
+          "tests/test_runner_record.py"
+        ]
+      }
+    },
+    {
+      "id": "VIZ-01",
+      "title": "The chart and drawer kit: swim lanes, a layered flow, small multiples, the drill drawer and one status vocabulary, first used on the Trace",
+      "criteria": [
+        "FR-VIZ1-AC-1",
+        "FR-VIZ1-AC-2"
+      ],
+      "depends_on": [
+        "DEV-01"
+      ],
+      "scope": {
+        "write": [
+          "cockpit/static/charts.js",
+          "cockpit/static/timelanes.js",
+          "cockpit/static/dag.js",
+          "cockpit/static/tracedrawer.js",
+          "cockpit/static/status.css",
+          "cockpit/static/vizkit.css",
+          "cockpit/static/index.html",
+          "cockpit/static/devtrace.js",
+          "cockpit/static/devtrace_lanes.js",
+          "kernel/devtrace.py",
+          "tests/test_ui_vizkit.py"
+        ]
+      }
+    },
+    {
+      "id": "RUN-01",
+      "title": "Run and attribution fidelity shared by every timeline: run ids and written ranges, automations as who acted, cause ids on results and incidents, one event shape and following a report to its release",
+      "criteria": [
+        "FR-RUN1-AC-1",
+        "FR-RUN1-AC-2",
+        "FR-RUN1-AC-3",
+        "FR-RUN1-AC-4",
+        "FR-RUN1-AC-5"
+      ],
+      "depends_on": [
+        "DEV-02"
+      ],
+      "scope": {
+        "write": [
+          "kernel/run_events.py",
+          "kernel/automations_run.py",
+          "kernel/devtrace.py",
+          "kernel/checks/store.py",
+          "kernel/checks/ci.py",
+          "kernel/incidents.py",
+          "kernel/heal_wiring.py",
+          "kernel/itops_heal.py",
+          "tests/test_run_events.py"
+        ]
+      }
+    },
+    {
+      "id": "HLT-01",
+      "title": "Health by cause: each failure's meaning, realness, blast radius and fix; secret hits judged; CI read from GitHub; tests in the project's own folder; the Health map and the cause board",
+      "criteria": [
+        "FR-HLT1-AC-1",
+        "FR-HLT1-AC-2",
+        "FR-HLT1-AC-3",
+        "FR-HLT1-AC-4",
+        "FR-HLT1-AC-5",
+        "FR-HLT1-AC-6",
+        "FR-HLT1-AC-7",
+        "FR-HLT1-AC-8"
+      ],
+      "depends_on": [
+        "SCO-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/health_causes.py",
+          "kernel/health_fixes.py",
+          "kernel/checks/secret_hits.py",
+          "kernel/checks/scans.py",
+          "kernel/checks/ci.py",
+          "kernel/checks/suite.py",
+          "kernel/checks/deps.py",
+          "kernel/checks/health.py",
+          "kernel/scorecard_checks.py",
+          "kernel/assess_secret_context.py",
+          "kernel/assess_precise.py",
+          "kernel/itops_heal.py",
+          "kernel/health_chat.py",
+          "kernel/assistant_ops.py",
+          "kernel/fixes.py",
+          "cockpit/health_routes.py",
+          "cockpit/static/health.js",
+          "cockpit/static/health_explain.js",
+          "cockpit/static/health.css",
+          "cockpit/static/fixes.js",
+          "cockpit/static/index.html",
+          "cockpit/ui_map.json",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/solo_routes.py",
+          "tests/test_health_causes.py",
+          "tests/test_ui_health_causes.py",
+          "tests/health_fakes.py",
+          "docs/guides/health.md"
+        ]
+      }
+    },
+    {
+      "id": "SWM-01",
+      "title": "The agent swarm: every session a lane, nudges delivered into running sessions by hooks, reach said honestly with Connect it, hand-offs followed, Ask Rihma",
+      "criteria": [
+        "FR-SWM1-AC-1",
+        "FR-SWM1-AC-2",
+        "FR-SWM1-AC-3",
+        "FR-SWM1-AC-4",
+        "FR-SWM1-AC-5",
+        "FR-SWM1-AC-6",
+        "FR-SWM1-AC-7",
+        "FR-SWM1-AC-8",
+        "FR-SWM1-AC-9"
+      ],
+      "depends_on": [
+        "FIX-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/agent_sessions.py",
+          "kernel/nudge.py",
+          "kernel/agent_hook.py",
+          "kernel/agent_hook_fast.py",
+          "kernel/swarm_reach.py",
+          "kernel/swarm.py",
+          "kernel/scorecard_swarm.py",
+          "kernel/swarm_chat.py",
+          "kernel/ide_connect.py",
+          "kernel/channel_consult.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/scorecard.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/swarm_routes.py",
+          "cockpit/bridge_routes.py",
+          "cockpit/server.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/swarm.js",
+          "cockpit/static/swarm.css",
+          "cockpit/static/capsules.js",
+          "cockpit/static/agents.js",
+          "cockpit/static/index.html",
+          "docs/guides/agent-swarm.md",
+          "docs/guides/access.md",
+          "tests/test_swarm.py",
+          "tests/swarm_fixture.py",
+          "tests/swarm_fakes.py",
+          "tests/test_brief_ln.py",
+          "tests/test_ui_swarm.py",
+          "kernel/swarm_tracker.py",
+          "cockpit/static/core.js",
+          "cockpit/static/goal.js"
+        ]
+      }
+    },
+    {
+      "id": "DAT-01",
+      "title": "Data and context, every number traced: sources and freshness per project, the data scorecard and its fixes, record trails, named stores, the Data page and Context view rebuilt, Ask Rihma answers",
+      "criteria": [
+        "FR-DAT1-AC-1",
+        "FR-DAT1-AC-2",
+        "FR-DAT1-AC-3",
+        "FR-DAT1-AC-4",
+        "FR-DAT1-AC-5",
+        "FR-DAT1-AC-6"
+      ],
+      "depends_on": [
+        "CTX-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/data_sources.py",
+          "kernel/data_scorecard.py",
+          "kernel/record_trail.py",
+          "kernel/data_stores.py",
+          "kernel/data_chat.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/scorecard.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/context_routes.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/data_view.js",
+          "cockpit/static/context.js",
+          "cockpit/static/context.css",
+          "cockpit/static/fixes.js",
+          "tests/test_data_sources.py",
+          "tests/test_ui_data.py",
+          "tests/data_fixture.py",
+          "tests/test_brief_ln.py",
+          "tests/test_ui_context.py",
+          "docs/guides/context-and-data.md",
+          "docs/guides/access.md"
+        ]
+      }
+    },
+    {
+      "id": "STA-01",
+      "title": "Project status: Scan this project, the organic board that scales, hand-off states, the status scorecard and its fix, one-click model presets, Ask Rihma's answers",
+      "criteria": [
+        "FR-STA1-AC-1",
+        "FR-STA1-AC-2",
+        "FR-STA1-AC-3",
+        "FR-STA1-AC-4",
+        "FR-STA1-AC-5",
+        "FR-STA1-AC-6",
+        "FR-STA1-AC-7"
+      ],
+      "depends_on": [
+        "FIX-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/project_scan.py",
+          "kernel/work_structures.py",
+          "kernel/session_work.py",
+          "kernel/organic_board.py",
+          "kernel/handoff_state.py",
+          "kernel/status_area.py",
+          "kernel/status_chat.py",
+          "kernel/models_presets.py",
+          "kernel/models_setup.py",
+          "kernel/project_parts.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "kernel/scorecard.py",
+          "cockpit/status_routes.py",
+          "cockpit/server.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/projectstatus.js",
+          "cockpit/static/organicboard.js",
+          "cockpit/static/projectstatus.css",
+          "cockpit/static/devboard.js",
+          "cockpit/static/project.js",
+          "cockpit/static/models.js",
+          "cockpit/static/index.html",
+          "docs/guides/project-status.md",
+          "tests/test_project_status.py",
+          "tests/test_ui_status.py",
+          "tests/status_fakes.py",
+          "tests/test_brief_ln.py"
         ]
       }
     }

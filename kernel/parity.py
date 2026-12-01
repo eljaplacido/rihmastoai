@@ -366,14 +366,29 @@ CLI_ROUTES.update({"machines add": "post_machine", "machines remove": "post_mach
 CHAT["health_secret_mark"] = ("op", "mark_check_secret")
 # <<< health
 # >>> automations: Automations: runs, coverage, suggestions
+# What runs where, the run timeline and a run's trace only read (FR-AUM1); a suggestion is set up through Rihma's
+# fixes (apply_fixes), and a project's audit-or-apply mode is proposed by rule (kernel/automation_chat.py), signed.
+CHAT["automations_mode"] = ("op", "set_automation_mode")
 # <<< automations
 # >>> signals: the Delivery square's signals and their sources
+# FR-SIG1: where users talk, connected on a confirmation and collected every morning; a theme made a change; a signal
+# marked (kernel/signals_chat.py). Coverage, a signal's drawer and Try it per build only read.
+CHAT.update({"signal_collect": ("op", "connect_signal_source"), "signal_read": ("op", "read_signal_source"),
+             "signal_stop": ("op", "stop_signal_source"), "signal_theme_change": ("op", "theme_to_change"),
+             "signal_mark": ("op", "mark_signal")})
+READS = READS | frozenset({"square_coverage", "signal_trace", "try_build"})
 # <<< signals
 # >>> swarm: the agent swarm: sessions, reach, nudges
 # Nudge any coding agent and take a nudge back (FR-SWM1): proposed by rule (kernel/swarm_chat.py), signed on Confirm.
 CHAT.update({"swarm_nudge": ("op", "nudge_agent"), "swarm_withdraw": ("op", "withdraw_nudge")})
 # <<< swarm
 # >>> insights: Insights per persona
+# A lens, a now-vs-should cell and the play-test map only read (FR-INS2); a play-test is recorded, signed, and "Set it
+# up for me" applies Rihma's fixes (apply_fixes) for the project in one signed batch.
+READS = READS | frozenset({"insights_cell", "playtest_map"})
+CHAT["insights_lens"] = ("chat", "kernel.insights_chat:lens_answer")
+CHAT["playtest_record"] = ("op", "record_playtest")
+CHAT["set_up_for_me"] = ("op", "apply_fixes")
 # <<< insights
 # >>> data: Data and context
 # Sources and their freshness, a record's trail and a store's contents only read (FR-DAT1); a source is read again
@@ -398,3 +413,31 @@ READS = READS | frozenset({"models_list", "board_group"})   # Find models, and t
 # >>> fixes: fixes and batch apply (F2)
 CHAT["fixes_apply"] = ("op", "apply_fixes")   # what to fix first, applied to every project it fits (FR-FIX1)
 # <<< fixes
+# >>> decide: what waits on a decision, and batches on Jobs
+# Rihma's proposed decisions settled in one signed batch, a running batch stopped (FR-DEC1, kernel/decide_chat.py);
+# a row's drill drawer only reads.
+CHAT.update({"decide_apply": ("op", "apply_decisions"), "batch_cancel": ("op", "cancel_batch")})
+READS = READS | frozenset({"decide_row"})
+# <<< decide
+# >>> connect: connected vs needed, IT's one view (FR-CNX1)
+# Test, Disconnect, Register the machine and audit only or apply: proposed by rule (kernel/connect_chat.py), signed.
+CHAT.update({"connect_test": ("op", "test_connection"), "connect_disconnect": ("op", "disconnect_connection"),
+             "connect_machine": ("op", "register_machine"), "connect_mode": ("op", "set_connect_mode")})
+# Use my local model: Ask Rihma now proposes the change itself ("use my local model for the blocked roles"), signed.
+CHAT["use_local_model"] = ("op", "use_local_model")
+# <<< connect
+# >>> context: the coding agents' context: their rules, drift, who reads what
+# Rihmasto records the agents' rules from the code, signed (kernel/agent_rules_chat.py, FR-AGR1); the other fixes
+# (an agent handed the change to its rule files) are apply_fixes. Who did what only reads.
+CHAT["agent_rules_record"] = ("op", "record_agent_rules")
+READS = READS | frozenset({"who_did"})
+# <<< context
+# >>> govern: governance and delivery: now vs should per area, the delivery trace, the ledger as evidence
+# Audit or enforce an area, and anchor the ledger: proposed by rule (kernel/govern_chat.py), confirmed and signed
+# (FR-GOV1); the panels, the trace and the ledger's records only read, and a fix is apply_fixes (fixes_apply).
+CHAT.update({"govern_mode": ("op", "set_govern_mode"), "ledger_anchor": ("op", "anchor_ledger")})
+# Filing a Gnomon setting and a project's levels preset are now also done from the chat, as Rihma's governance fixes
+# (kernel/govern_scorecard.py) or proposed by rule: the same signed routes as these two controls.
+CHAT.update({"gnomon_posture_propose": ("op", "file_posture_suggestion"),
+             "enforcement_levels": ("op", "set_enforcement_preset")})
+# <<< govern

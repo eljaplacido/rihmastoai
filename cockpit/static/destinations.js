@@ -6,6 +6,7 @@
 
 import { h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, empty, ago, link, nav } from "./core.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
+import { tracePanel } from "./govern.js";   // from report to running (FR-GOV1)
 
 // The interface overhaul's capsules: this view belongs in "Run". A capsule registry, when one is loaded, takes it
 // from nav.capsuleViews; until then it is a project view (core.js VIEWS, project.js VIEW_FN).
@@ -164,7 +165,7 @@ async function draw(box, pid) {
   if (!box.isConnected && box.dataset.drawn) return;
   const again = () => draw(box, pid).catch((e) => say(e.message, "critical"));
   box.dataset.drawn = "1";
-  fill(box, head(view, pid, again), reachCard(pid, view, myc), h("div", { class: "dst-map", "data-control": "destinations_map" },
+  fill(box, head(view, pid, again), tracePanel(pid), reachCard(pid, view, myc), h("div", { class: "dst-map", "data-control": "destinations_map" },
     ["deployed", "data", "channels", "published"].map((g) => groupSection(pid, view, g, again))));
 }
 

@@ -152,8 +152,17 @@ class ChatRoutes:
 
     # models
 
-    def get_models(self, **_: object) -> Reply:
-        return 200, {**kmodels.models_view(), "chat_model": getattr(self.server, "shape_model", None) is not None}
+    def get_models(self, query: dict[str, Any] | None = None, **_: object) -> Reply:
+        """Every role, with its preset and its last Test; with ``?status=1`` (the Models page) also the models whose
+        runs have no price, which reads every project's runs (FR-CNX1)."""
+        from kernel import model_status
+
+        view = kmodels.models_view()
+        out = {**view, "chat_model": getattr(self.server, "shape_model", None) is not None,
+               "status": model_status.summary(self.factory, view)}
+        if (query or {}).get("status"):
+            out["unpriced"] = model_status.unpriced(self.factory)
+        return 200, out
 
     def _chat_refresh(self) -> None:
         """A chat model that compiles its lane (kernel.models_setup.LaneModel) takes the new routing at once."""

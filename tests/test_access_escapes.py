@@ -220,6 +220,32 @@ class LaneEscapeTest(FactoryTestCase):
         self.assertEqual(gate._passing_at(lane2.path, "HEAD", [], {}), ({}, {}))
         self.assertEqual(self.ran(), [])
 
+    def test_FR_ID4_AC_2_a_config_git_already_read_is_not_read_again_and_a_planted_one_always_is(self):
+        """A scrub reads the lane's config with git once for each content: the kernel's own rewrite is read
+        again from memory (one git process fewer before every kernel git call), and any change a cell makes
+        to the file is read by git and scrubbed as before."""
+        lane = Lane(self.tmp / "lanes" / "lane-1")
+        lane.checkout(self.product, "cell/T-1")
+        real, reads = subprocess.run, []
+
+        def counted(cmd, *args, **kwargs):
+            if list(cmd[:3]) == ["git", "config", "--file"]:
+                reads.append(cmd[3])
+            return real(cmd, *args, **kwargs)
+
+        with mock.patch.object(git_guard.subprocess, "run", counted):
+            git_guard.scrub(lane.path)
+            reads.clear()
+            for _ in range(3):
+                git_guard.scrub(lane.path)
+            self.assertEqual(reads, [])                                       # the kernel's own rewrite, known
+            self.poison(lane)
+            git_guard.scrub(lane.path)
+        self.assertEqual(len(reads), 1)                                       # what the cell wrote: read by git
+        config = (lane.path / ".git" / "config").read_text(encoding="utf-8")
+        for gone in ("hooksPath", "fsmonitor", "filter", "gpg"):
+            self.assertNotIn(gone, config)
+
     def test_FR_ID4_AC_2_a_lane_whose_git_was_replaced_is_cloned_anew(self):
         lane = Lane(self.tmp / "lanes" / "lane-1")
         lane.checkout(self.product, "cell/T-1")

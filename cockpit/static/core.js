@@ -37,7 +37,8 @@ export const PAGE_ROUTES = {
   "itops": "#/p/{pid}/itops",
   "gnomon_posture": "#/p/{pid}/gnomon_posture",
   "share": "#/share",
-  "feedback": "#/feedback"
+  "feedback": "#/feedback",
+  "govern_all": "#/govern"
 };
 export const TOP_PAGES = Object.keys(PAGE_ROUTES).filter((k) => !PAGE_ROUTES[k].includes("{pid}"));
 export const PROJECT_VIEWS = Object.keys(PAGE_ROUTES).filter((k) => PAGE_ROUTES[k].includes("{pid}"));
@@ -68,6 +69,7 @@ export const PAGES = {
   agentops_all: { label: "Agent operations", icon: "gauge" },   // the AI architect's view (agentops.js, FR-AOP1)
   share: { label: "Share", icon: "eye" },   // observer links: a read-only view of your work (share.js, FR-SHR1)
   feedback: { label: "Your feedback", icon: "check-circle" },   // what you reported, until it is fixed (FR-FBL1)
+  govern_all: { label: "Governance and delivery", icon: "shield" },   // now vs should per project and area (govern.js, FR-GOV1)
 };
 export const VIEWS = {
   overview: { label: "Overview", icon: "home" },
@@ -485,12 +487,17 @@ export async function api(method, path, body, again = true) {
     opts.body = JSON.stringify(body || {});
   }
   let res;
-  try {
-    res = await fetch(path, opts);
-  } catch (e) {
-    const down = new Error("The cockpit server did not answer: it may have stopped. Start it again, then try again.");
-    down.down = true;   // nothing to report while it is down: the page says so instead of offering Report it
-    throw down;
+  for (let tries = 1; !res; tries++) {
+    try {
+      res = await fetch(path, opts);
+    } catch (e) {
+      // A read the machine dropped (a busy computer refuses or resets a connection now and then) is asked again
+      // twice before the page says the server is down. A write is never sent twice.
+      if (method === "GET" && tries < 3) { await new Promise((done) => setTimeout(done, 400 * tries)); continue; }
+      const down = new Error("The cockpit server did not answer: it may have stopped. Start it again, then try again.");
+      down.down = true;   // nothing to report while it is down: the page says so instead of offering Report it
+      throw down;
+    }
   }
   let data = null;
   try { data = await res.json(); } catch (e) { data = null; }

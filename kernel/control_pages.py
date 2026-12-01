@@ -261,13 +261,21 @@ CONTROL_PAGES.update({
 CONTROL_PAGES.update({"health_secret_mark": ("checks", "health_all")})   # in the Explain drawer, both places (FR-HLT1)
 # <<< health
 # >>> automations: Automations: runs, coverage, suggestions
+CONTROL_PAGES.update({"automations_mode": ("automations", None)})   # audit or apply, a project's tab (FR-AUM1)
 # <<< automations
 # >>> signals: the Delivery square's signals and their sources
+CONTROL_PAGES.update({c: (None, "square") for c in (
+    "square_coverage", "signal_collect", "signal_read", "signal_stop", "signal_theme_change", "signal_mark",
+    "signal_trace")})   # the Square (cockpit/static/square.js, FR-SIG1)
+CONTROL_PAGES["try_build"] = ("try", None)   # Try it per build (cockpit/static/try_build.js)
 # <<< signals
 # >>> swarm: the agent swarm: sessions, reach, nudges
 CONTROL_PAGES.update({"swarm_nudge": ("swarm", None), "swarm_withdraw": ("swarm", None)})   # swarm.js (FR-SWM1)
 # <<< swarm
 # >>> insights: Insights per persona
+CONTROL_PAGES.update({"insights_lens": (None, "insights_all"), "insights_cell": (None, "insights_all"),
+                      "playtest_map": ("insights", "insights_all"), "playtest_record": (None, "insights_all"),
+                      "set_up_for_me": (None, "insights_all")})
 # <<< insights
 # >>> data: Data and context
 CONTROL_PAGES.update({"data_sources": ("context", "data_all"), "record_trail": ("context", "data_all"),
@@ -285,3 +293,17 @@ CONTROL_PAGES.update({"project_scan": ("overview", "projects"), "board_group": (
 # >>> fixes: fixes and batch apply (F2)
 CONTROL_PAGES.update({"fixes_apply": ("overview", "projects")})   # Rihma suggests (cockpit/static/fixes.js)
 # <<< fixes
+# >>> decide: what waits on a decision, and batches on Jobs
+CONTROL_PAGES.update({"decide_apply": ("triage", "decide"), "decide_row": ("triage", "decide"),
+                      "batch_cancel": (None, "jobs")})   # cockpit/static/decidequeue.js, batches.js (FR-DEC1)
+# <<< decide
+# >>> connect: connected vs needed, IT's one view (FR-CNX1)
+CONTROL_PAGES.update({c: ("itdata", "connections") for c in (
+    "connect_test", "connect_disconnect", "connect_machine", "connect_mode")})   # connect.js, itdata.js
+# <<< connect
+# >>> context: the coding agents' context: their rules, drift, who reads what
+CONTROL_PAGES.update({"agent_rules_record": ("aitools", "agentops_all"), "who_did": ("who", None)})   # FR-AGR1
+# <<< context
+# >>> govern: governance and delivery (FR-GOV1)
+CONTROL_PAGES.update({"govern_mode": ("enforcement", "govern_all"), "ledger_anchor": ("ledger", None)})   # govern.js
+# <<< govern

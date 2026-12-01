@@ -29,7 +29,8 @@ from kernel.store import Factory, Project, updating_json
 FILE = "automation_suggestions.json"
 Facts = dict[str, Any]
 # The words a profile id is read by: a profile of this build, or one another stream adds (game, knowledge).
-GAME, ML, KNOWLEDGE = ("game",), ("ml", "ml_pipeline", "machine_learning"), ("knowledge", "knowledge_base", "docs")
+GAME, ML = ("game", "game_dev"), ("ml", "ml_pipeline", "machine_learning", "ml_experiment")
+KNOWLEDGE = ("knowledge", "knowledge_base", "docs", "knowledge_tooling")
 
 
 def _kinds(project: Project) -> set[str]:
@@ -84,10 +85,11 @@ def facts(project: Project) -> Facts:
 
 
 def _it_facts(project: Project) -> Facts:
-    """What IT's rules read (kernel/itops_suggest.py, FR-ITO1): the solution types and what was found."""
-    from kernel import itops_suggest
+    """What IT's rules read (kernel/itops_suggest.py, FR-ITO1) and the evidence rules' (commits, real failing
+    streaks: kernel/automation_suggest_more.py, FR-AUM1)."""
+    from kernel import automation_suggest_more, itops_suggest
 
-    return itops_suggest.facts(project)
+    return {**itops_suggest.facts(project), **automation_suggest_more.facts(project)}
 
 
 def _folder(project: Project) -> str | None:
@@ -251,10 +253,12 @@ RULES: tuple[Callable[[Facts, str | None], dict[str, Any] | None], ...] = (
 
 
 def _it_rules() -> tuple[Callable[[Facts, str | None], dict[str, Any] | None], ...]:
-    """IT's own suggestions from the infrastructure context (kernel/itops_suggest.py, FR-ITO1)."""
+    """IT's own suggestions from the infrastructure context (kernel/itops_suggest.py, FR-ITO1), and those its
+    recorded evidence calls for (kernel/automation_suggest_more.py, FR-AUM1)."""
+    from kernel.automation_suggest_more import RULES as MORE_RULES
     from kernel.itops_suggest import RULES as IT_RULES
 
-    return IT_RULES
+    return (*MORE_RULES, *IT_RULES)
 
 
 # -- the scan, and its state --------------------------------------------------------------------------------
@@ -278,6 +282,9 @@ def _set_up(factory: Factory, project: Project, draft: dict[str, Any]) -> str | 
     for a in au.automations(factory):
         reaches = au.in_scope(project, a["scope"]) or a["action"].get("project") == project.pid
         same = all(a["action"].get(k) == v for k, v in draft["action"].items() if k in ("check", "target", "eval"))
+        # an event trigger is the same only when it reacts to one of the same records (FR-AUM1)
+        same = same and (draft["trigger"]["kind"] != "event"
+                         or bool(set(a["trigger"].get("types") or []) & set(draft["trigger"].get("types") or [])))
         if reaches and same and a["action"]["kind"] == draft["action"]["kind"] \
                 and a["trigger"]["kind"] == draft["trigger"]["kind"]:
             return str(a["id"])

@@ -8,6 +8,7 @@
 import { S, h, fill, icon, chip, api, enc, card, button, say, plural, signed, needPerson, act, empty } from "./core.js";
 import { bars, SERIES } from "./charts.js";
 import { datum } from "./words.js";
+import { governPanel } from "./govern.js";   // now vs should, audit or enforce (FR-GOV1)
 
 const base = (pid) => "/api/projects/" + enc(pid) + "/gnomon-posture";
 const TONE = { high: "critical", medium: "warning", low: "neutral" };
@@ -49,7 +50,7 @@ async function draw(box, pid) {
   const v = await api("GET", base(pid) + "?persona=" + enc(S.persona));
   if (!box.isConnected && box.dataset.drawn) return;
   box.dataset.drawn = "1";
-  fill(box, h("div", { class: "gp-cards" }, postureCard(pid, v, again),
+  fill(box, governPanel(pid, "posture"), h("div", { class: "gp-cards" }, postureCard(pid, v, again),
     h("p", { class: "small muted" }, icon("info"), " Computed from the project's own Gnomon files when this view opens; nothing is kept, nothing is applied.")));
 }
 

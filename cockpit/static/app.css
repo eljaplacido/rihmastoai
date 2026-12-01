@@ -924,7 +924,7 @@ dialog::backdrop { background: var(--backdrop); }
 .card-t { font-size: var(--fs-base); }
 article.card > .card-t { white-space: normal; margin-bottom: var(--s2); font-size: var(--fs-lg); }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-sm); color: var(--text-3); margin: var(--s2) 0; }
-.body { white-space: pre-wrap; color: var(--text-2); margin: var(--s2) 0; }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); margin: var(--s2) 0; }
 .card.decision { border-left: 3px solid var(--accent); }
 .decide { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--border); }
 .gwt dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: var(--s2) 0; }

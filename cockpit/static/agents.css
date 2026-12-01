@@ -39,6 +39,9 @@
   background: var(--overlay); border: 1px solid var(--border-strong); border-radius: var(--r-xl); box-shadow: var(--e3);
   padding: var(--s3); display: flex; flex-direction: column; gap: var(--s2); overflow: hidden; }
 .agent-aside .aa-head { display: flex; justify-content: space-between; align-items: center; }
+/* A toast never sits on the channel's head while it is open (on a narrow screen it would cover Close and Expand):
+   the toasts come just below the head instead. */
+body:has(> #agent-aside) .toasts { top: calc(72px + 60px); }
 .agent-aside .ch-panel { flex: 1; min-height: 0; grid-template-rows: auto auto 1fr auto; }
 /* the channel's head: what to expect, who is connected, and a Rihma answer's next steps (FR-CHN2) */
 .ch-expect { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 2px; color: var(--text-2); }
@@ -70,3 +73,38 @@
   background: var(--sunken); border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px; margin: 0; }
 .ho-how code, .goal-step code { overflow-wrap: anywhere; }
 .dc textarea { width: 100%; box-sizing: border-box; }
+
+/* What each coding agent is given, now against what it should be (agentrules.js, FR-AGR1), and who did what
+   (whoacted.js). */
+.agr { display: grid; gap: var(--s3); min-width: 0; }
+.agr-lede .btns { margin-top: 4px; }
+.agr-grid { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); min-width: 0; }
+.agr-tbl { overflow-x: auto; max-width: 100%; }
+.agr-tbl table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.agr-tbl th, .agr-tbl td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.agr-tbl .num { text-align: right; }
+.agr-tbl tr.agr-gap th { color: var(--warning-text, var(--text)); }
+.agr-zero { color: var(--text-3, var(--text-2)); }
+.agr-files, .agr-src, .agr-drift, .agr-lanes { display: grid; gap: var(--s2); min-width: 0; }
+.agr-files li, .agr-src li, .agr-drift li { overflow-wrap: anywhere; min-width: 0; }
+.agr-src > li, .agr-drift > li { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.agr-src p, .agr-drift p { margin: 2px 0; }
+.agr-cmd { margin-right: 6px; overflow-wrap: anywhere; }
+.agr-paths { max-height: 30vh; overflow-y: auto; }
+.agr-bars { display: grid; gap: 6px; margin: var(--s2) 0; }
+.agr-bar-row { display: grid; grid-template-columns: minmax(7rem, max-content) 1fr 3rem; gap: var(--s2); align-items: center; }
+.agr-bar-l { font-size: var(--fs-sm); color: var(--text-2); }
+.agr-bar { display: block; height: 10px; border-radius: 5px; background: var(--sunken); border: 1px solid var(--border); overflow: hidden; min-width: 40px; }
+.agr-bar-f { display: block; height: 100%; }
+.agr-bar-f.rec { background: var(--series-2, var(--accent)); }
+.agr-bar-f.now { background: var(--series-1, var(--accent)); }
+.who-rows { display: grid; gap: 6px; min-width: 0; }
+.who-row { display: grid; grid-template-columns: minmax(10rem, 1.2fr) minmax(60px, 1fr) max-content; gap: var(--s2); align-items: center; }
+.who-kinds { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.who-name { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .who-row { grid-template-columns: 1fr max-content; }
+  .who-bar { grid-column: 1 / -1; grid-row: 2; }
+  .agr-bar-row { grid-template-columns: 1fr 3rem; }
+  .agr-bar-row .agr-bar { grid-column: 1 / -1; grid-row: 2; }
+}

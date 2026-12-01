@@ -1,0 +1,54 @@
+/* What runs by itself, and where (FR-AUM1): the numbers, the place bands with their pills, the runs card and a run's
+   changed records. The status meanings are status.css's (st-<tone>: critical a real failure, warning needs a look,
+   nm not measured and hatched, neutral nothing to judge); every pill and tile also carries an icon and a word.
+   Classes only (the CSP); light and dark through tokens.css. */
+
+.amp-overview { display: grid; gap: var(--s4); margin-bottom: var(--s4); }
+.amp-said { margin: 0 0 var(--s2); color: var(--text-2); }
+
+.amp-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--s2); }
+.amp-kpi { display: grid; gap: 2px; text-align: left; padding: var(--s2) var(--s3); background: var(--surface);
+  border: 1px solid var(--border); border-left: 4px solid var(--st); border-radius: var(--r-md); color: inherit;
+  cursor: pointer; font: inherit; }
+.amp-kpi b { font-size: var(--fs-xl, 1.4rem); line-height: 1.1; }
+.amp-kpi span { color: var(--text-2); font-size: var(--fs-sm); }
+.amp-kpi.st-nm { border-left-style: dashed; }
+.amp-kpi:hover { background: var(--sunken); }
+.amp-kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* the place bands: a row per place, a column per what starts it; the grid scrolls inside its box, never the page */
+.amp-wrap { overflow-x: auto; max-width: 100%; }
+.amp-grid { display: grid; min-width: 44rem; }
+.amp-r { display: grid; grid-template-columns: minmax(13rem, 1.3fr) repeat(5, minmax(6rem, 1fr)); gap: var(--s2);
+  padding: var(--s2) 0; border-bottom: 1px solid var(--border); align-items: start; }
+.amp-hr { font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; border-bottom: 2px solid var(--border); }
+.amp-bhead { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
+.amp-bhead b { flex: 1 0 100%; }
+.amp-note { flex: 1 0 100%; margin: var(--s1) 0 0; color: var(--text-2); }
+.amp-band.k-runner .amp-c0, .amp-band.k-unknown .amp-c0 { border-left: 3px dashed var(--warning-mark); padding-left: var(--s2); }
+.amp-band.k-machine .amp-c0 { border-left: 3px solid var(--border-strong); padding-left: var(--s2); }
+.amp-cell { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.amp-pill { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px var(--s2) 2px 6px;
+  border: 1px solid var(--border); border-left: 3px solid var(--st); border-radius: var(--r-sm); background: var(--surface);
+  color: inherit; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.amp-pill.st-nm { border-left-style: dashed; }
+.amp-pill:hover { background: var(--sunken); }
+.amp-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.amp-pill-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
+.amp-legend { margin-top: var(--s2); }
+.amp-list li { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; padding: 2px 0; }
+
+.amr { display: grid; gap: var(--s2); }
+.amr-said { margin: 0; color: var(--text-2); }
+.amt-changed li { display: flex; gap: var(--s2); align-items: baseline; padding: 2px 0; font-size: var(--fs-sm); }
+.amn-mode { margin-bottom: var(--s2); }
+
+/* a phone: the bands read as a list, each column's label above its pills */
+@media (max-width: 640px) {
+  .amp-grid { min-width: 0; }
+  .amp-hr { display: none; }
+  .amp-r { grid-template-columns: 1fr; }
+  .amp-cc:empty, .amp-cc:has(.amp-cell:empty) { display: none; }
+  .amp-cc::before { content: attr(data-label); display: block; font-size: var(--fs-sm); color: var(--text-2); }
+  .amp-pill-n { max-width: 70vw; }
+}

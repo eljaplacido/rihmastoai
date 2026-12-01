@@ -197,7 +197,11 @@ class FigureProvenanceTest(RedesignTestCase):
                    verifier_runner=no_findings, max_rounds=1)
         k2 = self.kpis()["kpis"]
         self.assertEqual((k2["first_round"]["num"], k2["first_round"]["of"], k2["first_round"]["value"]), (1, 2, 0.5))
-        self.assertEqual(k2["decisions"]["value"], k["decisions"]["value"] + 1)   # the escalation now waits too
+        d2 = self.kpis()
+        # the escalation now waits too, and so does the assumption its failed task holds up (Decide counts it, FR-SWO1)
+        self.assertEqual({x["kind"] for x in d2["decisions"]} - {x["kind"] for x in d["decisions"]},
+                         {"escalation", "assumption"})
+        self.assertEqual(k2["decisions"]["value"], len(d2["decisions"]))
 
     def test_FR_M4_AC_2_a_derived_figure_with_nothing_to_count_is_null_never_zero(self):
         k = self.kpis()["kpis"]                                                 # an empty factory

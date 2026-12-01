@@ -63,6 +63,18 @@ def _dev_step(project: Any, persona: str | None) -> dict[str, Any] | None:
     return next_step(board(project), persona)
 
 
+def _health_lead(project: Any, persona: str | None) -> dict[str, Any] | None:
+    """A fix Health has ready that keeps the project's checks from measuring it comes first (FR-SWO1): a task whose
+    criteria the tests check cannot be judged before its tests run."""
+    if persona not in (*BUILDERS, "it"):
+        return None
+    from kernel.start_here_facts import health_step
+
+    got = health_step(project, lambda sid, label, why, route, control, **_: {
+        "title": label, "why": why, "action": {"route": route, "control": control}})
+    return got
+
+
 def _now(step: dict[str, Any] | None, mine: list[dict[str, Any]]) -> list[str]:
     """What the person can do now: the board's step (unless it waits on someone else), then their own decisions."""
     now = [f"{step['title']} ({step['why']})"] if step is not None and not step.get("waits_for") else []
@@ -85,15 +97,17 @@ def guide(project: Any, persona: str | None) -> dict[str, Any]:
     cards = Canon(project).cards(state="open")
     mine = [c for c in cards if may_decide(persona, list(deciders_of(c)))]
     others = [c for c in cards if c not in mine]
-    step = _dev_step(project, persona)
-    now = _now(step, mine)
+    lead, step = _health_lead(project, persona), _dev_step(project, persona)
+    now = ([f"{lead['title']}, first ({lead['why'].rstrip('.')})"] if lead else []) + _now(step, mine)
+    step = lead or step
     title = project.meta.get("title") or project.pid
     text = f"As {_label(persona)} on {title}: " + (
         "you can " + "; then ".join(now) + "." if now else "nothing waits on you right now.")
     if others:
         text += (" Who else must act: " + "; ".join(_others(others)) + ". Nudge them, or switch persona in the "
                  "person menu if you work alone.")
-    return {"answer": text, "navigate": {"route": _route(project.pid, step, mine), "control": None}, "propose": [],
+    control = step["action"].get("control") if step is not None and not step.get("waits_for") else None
+    return {"answer": text, "navigate": {"route": _route(project.pid, step, mine), "control": control}, "propose": [],
             "dropped": [], "sources": [], "by": "map", "matches": ["next", "guide"],
             "guide": {"mine": [c["id"] for c in mine], "others": [c["id"] for c in others],
                       "step": step["title"] if step else None}}

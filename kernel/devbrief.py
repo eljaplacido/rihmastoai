@@ -29,7 +29,8 @@ from kernel.devtrace import since_of, trace
 from kernel.start_here_lead import lead
 
 DEFAULT_WINDOW = "7d"
-SESSION_KINDS = ("cell_ran", "dev_session_recorded", "mcp_write", "workspace_opened", "agent_handoff")
+SESSION_KINDS = ("cell_ran", "dev_session_recorded", "mcp_write", "workspace_opened", "agent_handoff",
+                 "local_agent_session")      # a coding agent's session on this machine, as the Swarm sees it
 SHOWN = 10
 
 
@@ -220,13 +221,15 @@ def briefing(project: Any, *, person: str | None = None, persona: str | None = N
     items = trace(project, window=since, limit=2000)["items"]
     shown, by = _sessions(items)
     b = board(project)
+    from kernel.archived_state import step as archived_step
     from kernel.assess_context import briefing_line, landing_step
 
     line = briefing_line(project)        # an adopted project's assessment, on the landing (FR-ASP2)
     # Findings worth acting on are work, like a task's step: the assessment leads (FR-ASP2). Otherwise Start here's
     # first step when the board is idle (FR-LND2), else the assessment to run when nothing is left.
     acts = bool(line and line["assessed"] and (line["act_ids"] or line.get("gaps")))
-    step = landing_step(project, next_step(b, persona) if acts else lead(project, next_step(b, persona)), line)
+    step = (archived_step(project)     # archived: read-only, its one step is restoring it (FR-SWO1)
+            or landing_step(project, next_step(b, persona) if acts else lead(project, next_step(b, persona)), line))
     return {"assessment": line, "project": project.pid, "title": b["title"], "person": person, "since": since,
             "since_basis": basis,
             "sessions": shown, "by_harness": by, "changed": _changed(project, items), "next": step,

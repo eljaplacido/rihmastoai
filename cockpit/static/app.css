@@ -7,6 +7,7 @@ html { font-size: 14px; -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 400 1rem/1.5 var(--font-sans);
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  overflow-wrap: break-word;   /* a path or link longer than its line breaks there, never widens the page; no box gets narrower */
 }
 a { color: var(--accent-text); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -18,7 +19,7 @@ p { margin: 0 0 var(--s2); }
 p:last-child { margin-bottom: 0; }
 ul, ol { margin: 0; padding: 0; }
 code, kbd, pre, .mono { font-family: var(--font-mono); font-size: 0.9em; }
-code { background: var(--sunken); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0 4px; }
+code { background: var(--sunken); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0 4px; overflow-wrap: anywhere; }
 kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: var(--r-sm); padding: 0 5px; font-size: var(--fs-xs); color: var(--text-2); background: var(--raised); }
 pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 pre.code, pre.json { background: var(--sunken); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s3); font-size: var(--fs-sm); max-height: 420px; overflow: auto; }
@@ -84,6 +85,12 @@ select { padding-right: 28px; }
 label { font-size: var(--fs-md); font-weight: 500; color: var(--text-2); }
 .field { display: grid; gap: 6px; margin-bottom: var(--s3); }
 .btns { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s3); }
+/* a button longer than its row (a fix's title on a phone) wraps its words inside the row, never past it */
+.btns > .btn, .card-tools .btn { max-width: 100%; height: auto; padding-top: 4px; padding-bottom: 4px; line-height: 1.25; white-space: normal; text-align: left; }
+/* their heights as minimums, weightless (:where) so a phone's 40 px touch targets (shell.css) still win */
+:where(.btns > .btn, .card-tools .btn) { min-height: var(--ctl); }
+:where(.btns > .btn.small, .card-tools .btn.small) { min-height: 28px; }
+:where(.btns > .btn.tiny, .card-tools .btn.tiny) { min-height: 24px; }
 fieldset { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s3); margin: 0 0 var(--s3); min-width: 0; }
 legend { font-size: var(--fs-md); font-weight: 600; padding: 0 4px; color: var(--text-2); }
 .seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--sunken); }
@@ -343,6 +350,16 @@ html.drawer-open .fab { display: none; }
 .card-ic.big .ic { width: 22px; height: 22px; }
 .card-t { font-size: var(--fs-base); font-weight: 600; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-tools { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex: none; }
+/* on a phone a card's tools go under its title when both do not fit, and wrap there, never past the card */
+@media (max-width: 760px) {
+  .card-head { flex-wrap: wrap; row-gap: var(--s1); }
+  .card-tools { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 4px 6px; min-width: 0; max-width: 100%; }
+  /* a long title is cut beside its icon and its ⓘ, never pushed onto a line of its own away from them */
+  /* (an icon is 16 px, an ⓘ a 40 px touch target, each with an 8 px gap) */
+  .card-head:has(> .card-ic) > .card-t { max-width: calc(100% - 26px); }
+  .card-head:has(> .info-btn) > .card-t { max-width: calc(100% - 50px); }
+  .card-head:has(> .card-ic):has(> .info-btn) > .card-t { max-width: calc(100% - 74px); }
+}
 .info-btn { width: 24px; height: 24px; color: var(--text-3); }
 .info-btn .ic { width: 15px; height: 15px; }
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
@@ -912,6 +929,8 @@ dialog::backdrop { background: var(--backdrop); }
 .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s3); margin: var(--s3) 0; }
 .panel > h3, .panel > .label-h { margin-bottom: var(--s2); }
 .plain { list-style: none; display: grid; gap: 6px; }
+/* a list item never widens its list: a long path or an unbroken word in it wraps (a grid item's auto minimum would) */
+.plain > li { min-width: 0; overflow-wrap: anywhere; }
 .callout { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; margin: 0 0 var(--gap); border-radius: var(--r-md); border: 1px solid var(--accent-border); background: var(--accent-subtle); }
 .callout-go { margin-left: auto; font-weight: 600; }
 .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s3) var(--s4); margin: var(--s3) 0; }
@@ -924,7 +943,7 @@ dialog::backdrop { background: var(--backdrop); }
 .card-t { font-size: var(--fs-base); }
 article.card > .card-t { white-space: normal; margin-bottom: var(--s2); font-size: var(--fs-lg); }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-sm); color: var(--text-3); margin: var(--s2) 0; }
-.body { white-space: pre-wrap; color: var(--text-2); margin: var(--s2) 0; }
+.body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); margin: var(--s2) 0; }
 .card.decision { border-left: 3px solid var(--accent); }
 .decide { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--border); }
 .gwt dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: var(--s2) 0; }
@@ -982,6 +1001,7 @@ article.card > .card-t { white-space: normal; margin-bottom: var(--s2); font-siz
 .try-h { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .try-url { overflow-wrap: anywhere; }
 .trylist { list-style: none; display: grid; gap: var(--s2); counter-reset: t; }
+.trypanel > *, .trylist > li, .try-row label { min-width: 0; }   /* a long criterion or report line wraps, never widens the panel */
 .tryitem { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--raised); }
 .try-row { display: flex; align-items: flex-start; gap: 10px; }
 .try-row label { flex: 1; color: var(--text); font-weight: 400; }
@@ -1025,6 +1045,8 @@ article.card > .card-t { white-space: normal; margin-bottom: var(--s2); font-siz
 .val dd { margin: 0; overflow-wrap: anywhere; }
 .val ul { margin-left: 16px; }
 details > summary { cursor: pointer; }
+/* written text from a project (its plan, its notes) wraps a long path or link inside its box */
+.md { min-width: 0; overflow-wrap: anywhere; }
 .md h3, .md h4, .md h5 { margin: var(--s3) 0 var(--s1); }
 .md ul { margin: 0 0 var(--s2) 18px; }
 .md li.sub { margin-left: 16px; }

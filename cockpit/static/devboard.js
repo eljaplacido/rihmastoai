@@ -47,7 +47,8 @@ function sessionsList(b) {
   return h("div", null, h("div", { class: "chips dv-by" }, by),
     h("ul", { class: "plain dv-sess" }, b.sessions.map((s) => h("li", null,
       h("span", { class: "dv-at" }, localDateTime(s.at)), " ", chip("neutral", "bot", harnessWord(s.harness || s.who)), " ",
-      ud(s.what), s.task ? h("span", { class: "muted" }, " · " + s.task) : null))));
+      ud(s.what), s.task ? h("span", { class: "muted" }, " · " + s.task) : null,
+      /^M-\d+$/.test(s.ref || "") ? h("a", { class: "small", href: "#/p/" + enc(b.project) + "/agents/" + enc(s.ref) }, " Open " + s.ref) : null))));
 }
 
 function changedLine(c) {

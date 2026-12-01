@@ -32,6 +32,7 @@ from kernel.assess import (
     load,
     summary,
 )
+from kernel import suite_latest
 from kernel.assess_repo import PERSPECTIVES, SEVERITIES
 from kernel.store import read_json, updating_json
 
@@ -171,7 +172,8 @@ def view(project: Any) -> dict[str, Any]:
     out = {"project": project.pid, "adopted": is_adopted(project), "has_repo": project.path("repo.git").is_dir(),
            "perspectives": PERSPECTIVES, "severities": list(SEVERITIES),
            "history": checked(project),
-           "latest": overlay(project, latest), "problem": problem, "filed": filed(project), "runner": runner(project)}
+           "latest": overlay(project, latest), "problem": problem, "filed": filed(project), "runner": runner(project),
+           "suite": suite_latest.latest(project)}
     out |= {"priority": ranked(out)}        # which open findings to fix first, and why (by rule)
     return out | {"headline": headline(out)}     # what is worth acting on now, and what is probably noise (FR-ASP1)
 

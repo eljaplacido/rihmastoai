@@ -46,7 +46,7 @@ def triage_answer(factory: Any, project: Any, persona: str | None = None) -> dic
 
     if project is None:
         t = triage_all.across(factory, persona)
-        return _shape(t["said"], "triage", "#/triage", "triage_assume", triage_all=t)
+        return _shape(t["said"], "triage", "#/decide", "triage_assume", triage_all=t)   # the page (FR-DEC1)
     t = triage.triage(project, persona)
     return _shape(t["said"], "triage", _project_route(project, "triage"), "triage_assume", triage=t)
 

@@ -89,8 +89,11 @@ def setup_answer(factory: Any, project: Any, persona: str) -> dict[str, Any]:
 def suggest_answer(factory: Any, project: Any, persona: str) -> dict[str, Any]:
     from kernel.automation_suggest import scan
 
+    from kernel.automation_score import rank
+
     s = scan(factory, project.pid)
-    offered = [x for x in s["suggestions"] if x["state"] == "offered"]
+    offered = sorted((x for x in s["suggestions"] if x["state"] == "offered"),   # by evidence first (FR-AUM1)
+                     key=lambda x: rank(project, x, s["facts"])[0])
     proposals = [ops.proposal(factory, "accept_suggestion", {"suggestion": x["id"]}, persona=persona, project=project,
                               summary=f"{x['label']}: {x['reason']}") for x in offered[:6]]
     text = (f"For {s['title']} I suggest {plural(len(offered), 'automation')} from its shape and state: "

@@ -70,6 +70,9 @@ class StatusUiTest(test_hitl_ui.LoopUiTest):
         said = b.eval("document.querySelector('.ps-card').textContent")
         self.assertIn("Not scanned yet", said)
         self.assertIn("Never scanned", said)
+        b.wait("!!document.querySelector('.fx-panel:not([hidden]) .fx-list')", "Rihma suggests")
+        if b.eval("!document.querySelector('[data-key=\"fx:status.scan\"]') && !!document.querySelector('[data-key=\"fx-more\"]')"):
+            b.click('[data-key="fx-more"]', what="Show all of Rihma's fixes")   # other areas' fixes rank first here
         b.wait("!!document.querySelector('.fx-panel:not([hidden]) [data-key=\"fx:status.scan\"]')",
                "Rihma suggests the scan")
         self.fits()

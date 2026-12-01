@@ -41,15 +41,13 @@ from typing import Any
 
 from kernel.canon import CARD_DECIDERS, Canon, DecisionRefused
 from kernel.people import PERSONAS, is_person
+from kernel.triage import holds_work
 from kernel.store import STAGES, Project, updating_json
 
 FILE = "tracking.json"
 STATES = ("on_track", "at_risk", "off_track", "not_measured")
 THRESHOLDS = {"blocking_risk_hours": 72, "blocking_off_hours": 168, "scope_changes_risk": 3, "trend_drop": 0.25,
               "trend_min_tasks": 4, "budget_risk_share": 0.8}
-# Cards that hold the run whether or not they are marked blocking.
-HOLDING_KINDS = ("approval", "go_ahead", "validation", "deploy_gate", "escalation", "holdout_ruling", "road", "trust",
-                 "incident")
 # Open cards that say the work fell short of its plan: at risk whatever their age.
 FAILING_KINDS = ("escalation", "holdout_ruling", "incident")
 SETTERS = CARD_DECIDERS["approval"]                     # who sets checkpoints and the budget: the plan's owners
@@ -145,7 +143,7 @@ def blocking(project: Project) -> dict[str, Any]:
     now = project.factory.clock.now()
     rows = []
     for c in Canon(project).cards():
-        if c.get("blocking") or c["kind"] in HOLDING_KINDS:
+        if holds_work(c):       # the rule Decide uses (kernel/triage.py): one answer in both views
             made = _when(c.get("created"))
             rows.append({"card": c["id"], "kind": c["kind"], "title": str(c.get("title", ""))[:100],
                          "age_hours": round((now - made).total_seconds() / 3600, 1) if made else None})

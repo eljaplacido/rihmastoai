@@ -176,12 +176,14 @@ def summary(rel: dict) -> dict:
 
 
 def in_production(project: Project) -> bool:
-    """Whether the project runs in production: its production slot holds a current release, or it
-    is an adopted solution the factory monitors where it already runs."""
+    """Whether the project is live, the one definition every count of live reads (Home, the Square's counter and its
+    In production list, the catalogue; FR-SWO1): its production slot holds a current release, or it is an adopted
+    solution that already runs, one the factory monitors where it runs or one its owner says is in production."""
     if slot_state(project, "production", "current"):
         return True
     meta = project.meta
-    return meta.get("source_kind") == "adopted" and meta.get("intent") == "monitor"
+    return meta.get("source_kind") == "adopted" and (meta.get("intent") == "monitor"
+                                                     or meta.get("maturity") == "production")
 
 
 def release_reach(rel: dict) -> str | None:

@@ -26,6 +26,7 @@ from typing import Any
 from kernel import agent_skills, journey_chat, model_usage, rule_propose, vocab_say
 from kernel import agentops_chat as agentops_q
 from kernel import assistant_chain as chain_q  # the by-rule answerers tried first
+from kernel import ask_state as state_q
 from kernel import assistant_help as help_q
 from kernel import assistant_status as status_q
 from kernel import assistant_work as work_q
@@ -65,6 +66,7 @@ from kernel.assistant_snapshot import (
     snapshot,
 )
 from kernel.confidential import assistant_kept_local, require_local
+from kernel.control_words import said as control_said
 from kernel.confidential import confidential as is_confidential
 from kernel.filelock import LockHeld
 from kernel.model import Model, ModelError, extract_json
@@ -268,21 +270,6 @@ _LAYOUT_WORDS = {"widget", "wide", "wider", "bigger", "smaller", "larger", "tabl
                  "dashboard"}
 
 
-def _control_answer(c: dict) -> str:
-    where, does, plural = c["where"], c["does"], c["label"].endswith("s") and not c["label"].endswith("ss")
-    if where.split(" ", 1)[0].lower() not in ("the", "a", "an") and not (" " not in where and where[:1].isupper()):
-        where = "the " + where
-    if plural:
-        does = re.sub(r"^(\w+?)(?:(?<=ch|sh|ss)es|(?<=x)es|s)\b", r"\1", does)
-    return f"{c['label']} {'are' if plural else 'is'} in {where}: {'they' if plural else 'it'} {does}."
-
-
-def _status_line(project: Any) -> str:
-    from kernel.status import health, now
-
-    line = now(project)["line"]
-    return (f"{project.meta.get('title')}: {line}{'' if line.endswith(('.', '!', '?')) else '.'} Health: "
-            f"{health(project)['status'].replace('_', ' ')}.")
 
 
 def _reshape(question: str, controls: dict) -> list | None:
@@ -329,6 +316,7 @@ def from_map(question: str, project: Any, *, hidden: Collection[str] = (), later
         return early
     views, controls = _by_id()
     hits, off = _map_hits(question, act, controls, hidden, later)
+    hits, weak = state_q.strong(question, hits, act)   # a state question is never answered by a view's description
     if off is not None:
         return _not_enabled(off)
     nav, proposed = None, list[dict]()
@@ -336,14 +324,14 @@ def from_map(question: str, project: Any, *, hidden: Collection[str] = (), later
         top = hits[0]
         route, note = _target(top, project, views)
         answer = status_q.with_pid((f"{top['label']} shows {top['purpose']}." if top["kind"] == "view"
-                                    else _control_answer(top)) + note, project, FACTORY_PID)
+                                    else control_said(top)) + note, project, FACTORY_PID)
         control = top["id"] if top["kind"] == "control" and not note else None   # not on the page it opens
         nav = {"route": route, "control": control} if route or control else None
         if act:      # a plain request is proposed by rule, to confirm; any other only points the way
             proposed, why = rule_propose.offered(factory, project, persona, question, hits)
             answer = rule_propose.lead(proposed, why) + answer
-    elif project is not None:
-        answer = _status_line(project)
+    elif project is not None:     # how it stands, with its next step (FR-ASK1)
+        return state_q.from_state(project, weak)
     else:
         answer = "I could not match that to a view or a control. Try the palette (Ctrl+K) or name the view."
     return {"answer": work_q.for_project(answer, project), "navigate": nav, "propose": proposed, "dropped": [],
@@ -445,6 +433,7 @@ def ask(factory: Any, question: str, *, persona: str, project_id: str | None = N
     them is answered as it, not refused for the persona the page last named."""
     if not question.strip():
         raise ValueError("the question is empty")
+    state_q.MODEL.set(model is not None)      # a decision asked of a model is the model's to propose (FR-ASK1)
     from kernel.modules import hidden_ids
 
     project, about = status_q.resolve(factory, question, project_id, persona)   # a pasted link names the project

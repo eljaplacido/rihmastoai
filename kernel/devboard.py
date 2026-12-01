@@ -304,13 +304,10 @@ def _sessions_open(project: Any) -> list[dict[str, Any]]:
 
 
 def _local_session_cards(project: Any) -> list[dict[str, Any]]:
-    """Active local IDE/terminal coding-agent sessions discovered on this machine (kernel/local_agents.py)."""
-    from kernel import local_agents
+    """Active coding-agent sessions on this machine, from the source the Swarm reads (kernel/agent_sessions.py)."""
+    from kernel import agent_sessions
 
-    try:
-        found = local_agents.scan(project)
-    except (OSError, ValueError, RuntimeError):
-        return []
+    found = agent_sessions.project_view(project)
     out = []
     for s in (found.get("sessions") or []):
         if not s.get("active"):
@@ -346,15 +343,14 @@ def _native_finding_card(pid: str, f: dict[str, Any], read_at: Any) -> dict[str,
 
 def _native_cards(project: Any) -> list[dict[str, Any]]:
     """Tasks and open findings from the project's own mapped sources (FR-SRC1), shown directly on the board."""
-    from kernel import native_sources
+    from kernel import finding_state, native_sources
 
     if not native_sources.applies(project) or not native_sources.active(project):
         return []
     last = native_sources.latest_read(project) or {}
     read_at = last.get("at")
-    closed = {"closed", "fixed", "resolved", "done", "wontfix"}
     cards = [_native_task_card(project.pid, t, i, read_at) for i, t in enumerate((last.get("tasks") or [])[:40], 1)]
-    open_f = [f for f in (last.get("findings") or []) if str(f.get("status") or "").lower() not in closed]
+    open_f = finding_state.open_of(last.get("findings"))
     cards.extend(_native_finding_card(project.pid, f, read_at) for f in open_f[: max(0, 60 - len(cards))])
     return cards
 

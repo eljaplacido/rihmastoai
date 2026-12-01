@@ -16,13 +16,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from kernel import finding_state
 from kernel import native_detect as nd
 from kernel import native_sources as ns
 from kernel import native_tests as nt
 
 OWN = "project's own source"
 RESULTS = ("passed", "failed", "not run", "no test named")
-CLOSED = ("closed", "fixed", "resolved", "done", "wontfix")
 RUN_KEYS = ("id", "from", "root", "name", "command", "verdict", "counts", "at", "produced_at", "machine", "reason")
 ORDER = {"requirements": 0, "tasks": 1, "findings": 2, "results": 3, "tests": 4}
 
@@ -242,7 +242,7 @@ def _run_line(project: Any) -> str | None:
 
 def _native(mapped: list[dict[str, Any]], last: dict[str, Any], tr: dict[str, Any]) -> dict[str, Any]:
     from kernel.native_guide import finding_place
-    findings = [f for f in last.get("findings") or [] if f.get("status") not in CLOSED]
+    findings = finding_state.open_of(last.get("findings"))
     tasks = last.get("tasks") or []
     done = sum(1 for t in tasks if t["done"])
     return {"mapped": len(mapped), "read_at": last.get("at"), "trace": tr["line"],

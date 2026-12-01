@@ -16,7 +16,8 @@ This module reads, for one project, every source its knowledge rests on and says
   operation that reads it again now, for the drawer's button).
 
 ``SOURCES`` lists them; a source that does not apply to a project (an own-plans reader on a project built here) is
-left out. Reading writes nothing and runs nothing: no git, no scan, only the project's own records.
+left out. Reading writes nothing and runs nothing: no scan, only the project's own records (and the agent rules of a
+project's parts, read as its AI tools view reads them, kernel/data_conventions.py).
 """
 
 from __future__ import annotations
@@ -125,8 +126,21 @@ def _repository(project: Any, ctx: dict[str, Any]) -> dict[str, Any]:
     else:
         detail = f"not synced since it was brought in on {str(a.get('at') or '')[:10]} at {_short(a.get('baseline'))}"
     seq = _last(ctx["idx"], ("upstream_synced", "adopted"))[0]
-    return {"present": True, "file": "adopted.json, repo.git", "at": at, "seq": seq,
+    at, detail, stale = _from_origin(project, at, detail)
+    return {"present": True, "file": "adopted.json, repo.git", "at": at, "seq": seq, "stale": stale,
             "revision": a.get("last_upstream") or a.get("baseline"), "detail": detail}
+
+
+def _from_origin(project: Any, at: str | None, detail: str) -> tuple[str | None, str, bool]:
+    """Its code read from an origin elsewhere (kernel/adopt_origin.py): as old as its last fetch from there, never
+    as fresh as a look at the local copy alone (stale: a look for a person), and said."""
+    from kernel import adopt_origin
+
+    origin = adopt_origin.said(project)
+    if origin is None:
+        return at, detail, False
+    stale = origin["state"] != "fetched"
+    return (origin.get("at") if stale else at), f"{detail}; {origin['line'].rstrip('.')}", stale
 
 
 def _material(project: Any, ctx: dict[str, Any]) -> dict[str, Any]:
@@ -145,19 +159,9 @@ def _material(project: Any, ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 def _conventions(project: Any, ctx: dict[str, Any]) -> dict[str, Any]:
-    mp = project.read("material.json", None) or {}
-    doc = mp.get("agent_context") if isinstance(mp.get("agent_context"), dict) else \
-        project.read("agent_context.json", None)
-    if not isinstance(doc, dict):
-        return {"present": False, "file": "agent_context.json", "detail": "no instructions for AI tools were found"}
-    n = {k: len(doc.get(k) or []) for k in ("instructions", "stated", "skills", "mcp")}
-    seq, at = _last(ctx["idx"], ("agent_context_read", "material_scanned", "adopted"))
-    found = bool(n["instructions"] or n["stated"] or n["skills"])
-    return {"present": found, "file": "agent_context.json", "at": at or _mtime(project.path("agent_context.json")),
-            "seq": seq, "taken_once": True,
-            "detail": f"{_n(n['instructions'], 'instruction file')}, {_n(n['stated'], 'stated command')}, "
-                      f"{_n(n['skills'], 'skill')}, {_n(n['mcp'], 'tool server')}" if found else
-                      "the code holds no instructions for AI tools (no AGENTS.md, CLAUDE.md, rules or skills)"}
+    from kernel.data_conventions import conventions
+
+    return conventions(project, ctx)
 
 
 def _structure(project: Any, ctx: dict[str, Any]) -> dict[str, Any]:
@@ -337,6 +341,14 @@ def _state(src: Source, row: dict[str, Any]) -> tuple[str, str]:
         return "ok", "built here" if row.get("built_here") else "recorded"
     if row.get("behind") and not row.get("taken_once"):
         return "look", "behind"
+    return _aged(row)
+
+
+def _aged(row: dict[str, Any]) -> tuple[str, str]:
+    """The state by age: old is a look (as taken, for a source taken once), and code whose origin elsewhere was not
+    read is a look too, never as fresh as the local copy's look."""
+    if row.get("stale"):
+        return "look", LEVELS[row["level"]] if row.get("at") else "only a local copy"
     if row["level"] == "low":
         return ("ok", "as taken") if row.get("taken_once") else ("look", "old")
     return "ok", LEVELS[row["level"]]

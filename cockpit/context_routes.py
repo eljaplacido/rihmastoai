@@ -32,6 +32,7 @@ Writes are signed by a person and persona as the other write routes are, and rec
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from kernel import context_audit, context_map, context_packs, context_parts, data_sources, data_stores, record_trail
@@ -91,9 +92,10 @@ class ContextRoutes:
     def get_context_map(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)
         persona = self._viewer(query, pid)
-        rows = [p if "unavailable" in p else context_parts.summary(p)
-                for p in context_packs.every(self.factory, project, persona=persona)]
-        return 200, {"map": context_map.context_map(self.factory, project), "packs": rows, "persona": persona}
+        got = context_packs.kept(self.factory, project, persona=persona)
+        rows = [p if "unavailable" in p else context_parts.summary(p) for p in copy.deepcopy(got.value)]
+        return 200, {"map": context_map.context_map(self.factory, project), "packs": rows, "persona": persona,
+                     "measured_at": got.measured_at}
 
     def get_context_pack(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         from kernel.custody import held_strings
@@ -120,7 +122,8 @@ class ContextRoutes:
 
     def get_context_health(self, **_: object) -> Reply:
         doc = context_audit.audit(self.factory, commands=False)
-        return 200, {k: doc[k] for k in ("health", "findings", "counts", "fixes", "tokens")} | {
+        return 200, {k: doc[k] for k in ("health", "findings", "counts", "fixes", "tokens", "measured_at",
+                                         "refreshing")} | {
             "projects": [{k: p[k] for k in ("project", "title")} for p in doc["projects"]]}
 
     def get_data(self, **_: object) -> Reply:

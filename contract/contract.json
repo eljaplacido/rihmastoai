@@ -1464,6 +1464,20 @@
             "kind": "test"
           },
           "then": "every link inside the cockpit names a view it has and every icon a symbol it has: a link to a view that does not exist would open the default view without a word (the Visual map button once opened Overview)"
+        },
+        {
+          "id": "FR-T1-AC-20",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the Windows CI runner (tools/ci_run.py) passes a run whose only failures are at most five browser tests that pass when run again alone after everything else has finished, and its log names each of them; a browser test that fails alone too, any failure outside the browser process, or more browser failures than that, fails the run"
+        },
+        {
+          "id": "FR-T1-AC-21",
+          "check": {
+            "kind": "test"
+          },
+          "then": "every module parses on Python 3.11, the oldest supported: no f-string holds a backslash, a comment, a line break or a string in its own quote inside an expression (allowed only from Python 3.12), checked by a test on 3.12 and later before CI runs 3.11"
         }
       ]
     },
@@ -5429,6 +5443,15 @@
           "check": {
             "kind": "test"
           }
+        },
+        {
+          "id": "FR-AP3-AC-6",
+          "given": "a project with an IT infrastructure change's road card not marked blocking and five days old, and later a release road card marked blocking",
+          "when": "Track and Decide say what holds the work",
+          "then": "both use one rule (marked blocking, or of a kind work waits on, as Decide classes it): the infrastructure road card holds nothing and gives Track no blocking reason, the release road card holds the run in both",
+          "check": {
+            "kind": "test"
+          }
         }
       ]
     },
@@ -6644,6 +6667,15 @@
           "check": {
             "kind": "test"
           }
+        },
+        {
+          "id": "FR-BRG1-AC-5",
+          "given": "a change a person accepted that a hand-off filed for the builder cell, whose amendment changes nothing, and later one carried into the spec whose run was then refused",
+          "when": "runs advance the project and the Board, the Swarm and the posture rows are read",
+          "then": "the run records change_not_applied in the ledger once per card and reason (a run from before that is read from its own job log); the hand-off leaves In progress: blocked as accepted but not applied with the next steps (hand it to a coding agent where the code is, change it there, or close the change), planned while it waits for the next run, blocked with the refusal and its fix when the run after it was refused (a refusal of the console or Ask is not the run's), in review once a builder cell ran on it and done once it was merged; a posture row filed as that change says the same, not only Filed as",
+          "check": {
+            "kind": "test"
+          }
         }
       ]
     },
@@ -6936,7 +6968,7 @@
           "id": "FR-REV1-AC-8",
           "given": "a project whose ledger holds a failed automation run, a failed check, a failed console command, a task a cell runner refused and a confidential refusal, and the factory's ledger an automation the circuit breaker paused",
           "when": "the Review is read",
-          "then": "each shows under Went wrong by the record kind the stream really writes (automation_ran with a failed or refused outcome, check_ran with the verdict failed, console_ran failed, timed out or not started, runner_refused, confidential_refused, automation_paused); a passing run says nothing, an automation run is said once, and no guessed kind is read",
+          "then": "each shows under Went wrong by the record kind the stream really writes (automation_ran with a failed or refused outcome, check_ran with the verdict failed, console_ran failed, timed out or not started, runner_refused, confidential_refused, automation_paused); a passing run says nothing, an automation run is said once, and no guessed kind is read; an incident Rihmasto opened names itself and what it is about and links to it, never a release it never had, and a check run whose cause is a setup gap is not said to have gone wrong",
           "check": {
             "kind": "test"
           }
@@ -7313,7 +7345,7 @@
           "id": "FR-CHK1-AC-5",
           "given": "a workspace with a planted credential, lockfiles with a copyleft, an unknown and permissive licences",
           "when": "the secret scan, the licence check and the SBOM run",
-          "then": "the secret scan fails with masked evidence, the copyleft fails the licence check, an unknown licence makes it not measured, permissive ones pass, and a CycloneDX SBOM of the pinned components is kept with the project",
+          "then": "the secret scan fails with masked evidence, the copyleft fails the licence check, an unknown licence makes it not measured, permissive ones pass, and a CycloneDX SBOM of the pinned components is kept with the project. The secret scan reads the workspace and every part of the project on this machine, each hit named with its part.",
           "check": {
             "kind": "test"
           }
@@ -7753,7 +7785,7 @@
           "id": "FR-AGC1-AC-5",
           "given": "a repository whose CLAUDE.md states a test command that detection by rule would not find, and another whose stated command uses shell syntax",
           "when": "each is adopted",
-          "then": "the first baseline runs the stated command and passes, with the inventory and the brief naming the file and line it came from; the second falls back to the command found by rule, and the inventory says the stated one was not run and why",
+          "then": "the first baseline runs the stated command and passes, with the inventory and the brief naming the file and line it came from; the second falls back to the command found by rule, and the inventory says the stated one was not run and why. A trailing # comment is not part of a stated command, the whole suite comes before a subset of it, and a command a nested folder's file states, or a sample, template or fixture project's own files, is never the baseline: those files are listed apart. A command an older read kept with its comment is said without it, once.",
           "check": {
             "kind": "test"
           }
@@ -8170,7 +8202,7 @@
           "id": "FR-RPJ1-AC-9",
           "given": "a project shaped like a game, an ML experiment or model, a knowledge or tooling project, a library or CLI, or a data pipeline",
           "when": "its kind of work is proposed",
-          "then": "each has a work profile with its panel focus, questions and gates, recognised by rule from its words and from its files (a game engine's project files, assets beside lore and world documents; training scripts, datasets and evaluation results; a notes vault; DAGs and dbt), the Which kind of work question offers them, and the header shows Kind: not chosen yet while no kind is chosen",
+          "then": "each has a work profile with its panel focus, questions and gates, recognised by rule from its words and from its files (a game engine's project files, assets beside lore and world documents; training scripts, datasets and evaluation results; a notes vault; DAGs and dbt), the Which kind of work question offers them, and the header shows Kind: not chosen yet while no kind is chosen. A kind is read from strong evidence only: evaluation files, notebooks or a notes folder in a code base alone are one word, and many HTTP routes keep its files from settling another kind alone, so a person is asked.",
           "check": {
             "kind": "test"
           }
@@ -8206,7 +8238,7 @@
           "id": "FR-RPJ1-AC-13",
           "given": "a project adopted to monitor or maintain",
           "when": "a person sets up the watch it offers",
-          "then": "new commits upstream become a summary in Review and the timeline, the activity by area is summed up weekly and failed checks notify a channel, through the automations engine in that person's name (else the upstream polling), and the project says Watching: ...",
+          "then": "new commits upstream become a summary in Review and the timeline, the activity by area is summed up weekly and failed checks notify a channel, through the automations engine in that person's name (else the upstream polling), and the project says Watching: ... A project adopted from a local clone whose origin is elsewhere (a machine over ssh, a hosted repository) has Rihmasto's mirror fetched from that origin too, read-only, its upstream moved forward to it; its state, Data and context, the automations map and Ask Rihma say when it was last fetched, that only the local copy was read, or that the origin did not answer (when and why), never calling a read fresh; no read of its own sources moves its code back to the local copy.",
           "check": {
             "kind": "test"
           }
@@ -8534,7 +8566,7 @@
           "id": "FR-HEAL1-AC-9",
           "given": "open incidents and recorded failures",
           "when": "a person looks at What's next, Insights or Ask Rihma",
-          "then": "an open incident is a What's next action to its Incidents view, Insights counts incidents open, the median time to resolve and learned remedies used, Ask Rihma's proposals to report, investigate, take a remedy and give feedback are checked like a click, and a failure the ledgers recorded (a check, an automation, a model endpoint) becomes an incident on the next sweep, once",
+          "then": "an open incident is a What's next action to its Incidents view, Insights counts incidents open, the median time to resolve and learned remedies used, Ask Rihma's proposals to report, investigate, take a remedy and give feedback are checked like a click, and a failure the ledgers recorded (a check, an automation, a model endpoint) becomes an incident on the next sweep, once; an archived project's incidents are left out of every list and count (Home, Incidents, Ask Rihma) and read only by naming that project; an incident closed by rule where there was no failure to fix is left out of the median time to resolve and is never learned",
           "check": {
             "kind": "test"
           }
@@ -8902,7 +8934,7 @@
           "id": "FR-DST1-AC-4",
           "given": "the cockpit in a browser, dark and light, 1440 and 390 px wide, and Ask Rihma",
           "when": "a person follows Where this goes from the overview to Destinations, checks the destinations and publishes, and asks \"where is this running?\"",
-          "then": "the map shows its four groups with a state word and icon on every card and no console error, CSP violation, unnamed control or overflow; the round's and the publish's results are said; Ask Rihma answers from the destinations with Take me there and proposes opening Destinations to deliver or publish, doing nothing itself",
+          "then": "the map shows its four groups with a state word and icon on every card and no console error, CSP violation, unnamed control or overflow; the round's and the publish's results are said; Ask Rihma answers from the destinations with Take me there and proposes opening Destinations to deliver or publish, doing nothing itself. A host its files declare (Netlify, a container), read as IT checks and Insights read them and never from a sample project, is named where it would otherwise run nowhere, with the way to probe its address, and \"is it deployed anywhere?\" is answered from the destinations.",
           "check": {
             "kind": "test"
           }
@@ -9353,7 +9385,7 @@
         },
         {
           "id": "FR-UXO1-AC-7",
-          "given": "every top-level page and every capsule, in dark and light, at 1440 and 390 px",
+          "given": "every top-level page and every capsule, in dark and light, at 1440 and 390 px, with a wide fallback font and a project whose paths, file names and fix titles are long and unbroken",
           "when": "a person opens it, as a business owner or a developer",
           "then": "there is no console error, no failed request and no sideways scroll; on a phone the five capsules fit one row, a capsule's views scroll as chips, a project's header is compact outside its Overview, dialogs are sheets, tables are stacked rows and touch targets are at least 40 px; and labels, empty states and the Inbox's meanings are worded for the persona: plain business words for a business owner, precise technical terms for a developer, IT and operations, the same meaning in both",
           "check": {
@@ -9392,6 +9424,15 @@
           "given": "a person who customizes views (sections hidden, moved or resized, tabs hidden or pinned) and works on another computer",
           "when": "they sign in there, reset a view, or open the cockpit after an earlier version kept their layouts in that browser",
           "then": "the layouts are kept on the server per person (GET and PUT /api/view-layouts, in the factory home's _cockpit/view-layouts/, outside every ledger) and the other computer's browser shows them; Reset clears them for every computer; layouts an earlier version kept in a browser move to the server on first load and the browser's copy is forgotten; Ask Rihma's layout change is saved only when kept; a bad view key, a size outside its set, too many sections and a non-person are refused",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-UXO1-AC-12",
+          "given": "a card, a control or a line whose title or label is made of an element (a glossary term, a chip), such as a card titled by a glossary term or the graph's contradictions on Context",
+          "when": "a person reads it, opens its ⓘ or uses a screen reader",
+          "then": "it reads the element's words and never \"[object ...]\": the ⓘ is named \"About <the title's words>\", its explanation is named by them and the card keeps its heading; an attribute given an element reads its words; the graph's contradictions are a chip that links to the graph with only its issues shown",
           "check": {
             "kind": "test"
           }
@@ -10083,6 +10124,15 @@
           "given": "a developer and a business owner in the cockpit at 1440 and 390 pixels wide, in the dark and the light theme",
           "when": "they open a project's Board (Build) and Trace (Agents), filter them and expand a card and a record",
           "then": "the Board is the developer's first view in Build and shows the briefing above the lanes; the Trace shows the timeline, its filters and the session hooks; every empty state says what would appear and how, with Ask Rihma why; the words follow the reader (a business owner meets no unexplained jargon); no console error and nothing scrolls sideways",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-DEV1-AC-7",
+          "given": "a coding agent posts a JSON object (a title and a list of findings with severities) to the project's channel",
+          "when": "the developer briefing's latest sessions, the Trace and Ask read it",
+          "then": "it is said in words, its title and what its lists hold with every severity level, the worst first, with the message's id to open the full post, never the raw JSON",
           "check": {
             "kind": "test"
           }
@@ -11513,7 +11563,7 @@
       "provenance": "customer-confirmed",
       "decided_by": "owner",
       "decided_on": "2026-11-26",
-      "statement": "A project's own sources are said truly: an old plan is found by the real commits to the code since it changed, root-level handoff notes and gates' run reports are found; a requirement's test takes only its own verdict and every mapped root must pass before the root-level baseline stops counting; Read again fetches the latest revision first and a commit-read source says when it is not watched; mapped requirements and tasks lead to their review in Alignment and the project's own findings show in Health; the panel stays open while next steps remain; stopped sources are listed with Resume; its own tests replace the root's baseline wherever its state is said; and Ask Rihma reads results words, says what is mapped already, what is not an old plan, resumes a source and draws its answer line by line.",
+      "statement": "A project's own sources are said truly: an old plan is found by the real commits to the code since it changed, root-level handoff notes and gates' run reports are found; a requirement's test takes only its own verdict and every mapped root must pass before the root-level baseline stops counting; Read again fetches the latest revision first and a commit-read source says when it is not watched; mapped requirements and tasks lead to their review in Alignment and the project's own findings show in Health; the panel stays open while next steps remain; stopped sources are listed with Resume; its own tests replace the root's baseline wherever its state is said; and Ask Rihma reads results words, says what is mapped already, what is not an old plan, resumes a source and draws its answer line by line; one rule says which of its own findings are open, and records with no status are not open work.",
       "notes": "The owner (2026-11-26): \"Im still not happy with clarity, when I jump into [an adopted project] its not clear what should I do and claude code in IDE didnt find most of insights relevant\". An independent check of FR-SRC1 on an adopted project found where it still misled: an old task list offered first because the code changed in few files, a requirement taking a near-named test's verdict, a baseline cleared with a root never run, Read again reading a stale upstream under 'read again on every new commit', mapped sources never reaching the Board or Health, the fold closing after the first Map, 'test results' read as test roots, the root's 'not measured' baseline still in the header and the suggested automation, root-level handoff notes and gates/ reports not found, issue_id and sev not guessed, unreadable JSONL lines dropped silently, stopped sources gone with no Resume, a run-on chat answer, a relative home breaking runs and a trace off-screen on a phone. Built for any adopted or attached project. kernel/native_history.py, kernel/native_guide.py, and small edits to the FR-SRC1 modules, kernel/adopted_state.py, kernel/automation_suggest.py, kernel/automations_actions.py, cockpit/eval_routes.py, cockpit/static/sources.js, project.js, evals.js, adopted.js and assistant.js.",
       "acceptance": [
         {
@@ -11593,6 +11643,15 @@
           "given": "a developer in a real browser, dark at 1440 px and light at 390 px",
           "when": "they map, stop and resume a source, ask Rihma, open Health, import results and open the review step",
           "then": "the panel stays open with its next steps after a map, the toast says the review that comes next, Stopped shows Resume, Rihma's answer is drawn line by line, Health shows the project's own findings, the header says its own tests, the review step opens Alignment, and at 390 px each trace row stacks with its result first with no sideways scroll; no console error, failed request or CSP violation, every control named, nothing wider than the screen",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SRC2-AC-10",
+          "given": "a project whose mapped findings sources hold a claims log with supported and superseded claims, an issues log with revisions, and a change log whose records keep no status",
+          "when": "Health, the Board, the scan and the understanding count its open findings",
+          "then": "one rule says what is open (a status the Board puts in Done is closed, and so is supported or superseded), the latest revision of an id decides, a record that says no status is not open work and is never a Backlog card, and Health says how many records of which source said none so a status field can be mapped",
           "check": {
             "kind": "test"
           }
@@ -12222,7 +12281,7 @@
           "id": "FR-ITO1-AC-2",
           "given": "a web service declaring databases and an integration, and a documents-only project",
           "when": "its check set is read, IT changes a platform default and the project's override, and the set is turned on and run",
-          "then": "the types come from the profile and what was found, each with why; each check says why it is there and its scope (platform default, changed by IT, or this project's override); a documents-only project has no check and says so plainly; apply turns on what is not on with its schedule and run runs the infrastructure checks, each signed; a persona that may not is refused",
+          "then": "the types come from the profile and what was found, each with why; each check says why it is there and its scope (platform default, changed by IT, or this project's override); a documents-only project has no check and says so plainly; apply turns on what is not on with its schedule and run runs the infrastructure checks, each signed; a persona that may not is refused. The types also come from what the project's own deploy files declare (a container, services run together, a cloud host), each named with its file; the default is said only when nothing was found.",
           "check": {
             "kind": "test"
           }
@@ -13412,7 +13471,7 @@
           "id": "FR-FIX1-AC-4",
           "given": "the cockpit: Projects, a project's Overview, Ask Rihma",
           "when": "a person presses Apply or Apply to all under Rihma suggests and confirms the projects listed with what each writes",
-          "then": "POST /api/fixes/apply runs each project's operation through that operation's own cockpit route and its checks (modules, archive, the persona that route needs among those the person holds on that project), and GET /api/fixes reads the ranked list, writing nothing",
+          "then": "POST /api/fixes/apply runs each project's operation through that operation's own cockpit route and its checks (modules, archive, the persona that route needs among those the person holds on that project), and GET /api/fixes reads the ranked list, writing nothing; a list of one area's fixes, or of a lens's, is numbered 1, 2, 3 as it is shown",
           "check": {
             "kind": "test"
           }
@@ -13478,6 +13537,80 @@
             "kind": "test"
           },
           "then": "one renderer (cockpit/static/scorecard.js) draws a matrix, a one-project strip, a legend and a table twin from the grid, each state with its own class, icon and word, styled by classes only (scorecard.css), never an inline style attribute"
+        },
+        {
+          "id": "FR-SCO1-AC-7",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the scorecard's one sentence counts each project once, by its worst problem (failing, then needs a look, then not measured, then missing), and the projects with none as having no problem found, so the parts add up to the number of projects it names; each count agrees with its verb (1 needs a look, 2 need a look)"
+        }
+      ]
+    },
+    {
+      "id": "FR-PRF1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Every page of the cockpit is usable within a few seconds on a real home of many projects, cold after a restart too: what is slow to measure is kept per project while what it was read from stands (the project's records, its commits, the home's settings), one project's change measures that project again and no other, a kept answer past its fresh time is served with when it was measured while it is measured again in the background, and the slow read models are measured in the background when the cockpit starts. A kept answer is never shown as measured now.",
+      "notes": "The owner's sweep of the real home (2026-12-01, findings SW-perf-1 to SW-perf-8): the scorecard took 14 to 72 s cold and was measured again after a minute or any ledger write, Context health 17 to 90 s, Connections 4 to 21 s, the fixes 5 to 24 s and Apply 15 to 23 s, Agent operations 7 to 39 s, a project's context map and console 6 to 31 s, Insights 8 to 45 s, and every page waited on the fixes and the sync alerts. kernel/kept_answers.py, kernel/scorecard_kept.py, kernel/git_batch.py, cockpit/warm.py; kernel/scorecard.py, fixes.py, fixes_hub.py, project_origin.py, origin_files.py, context_packs.py, agent_context.py, ide.py, feedback_loop.py, console_offers.py, insights_lens.py, insights_playtest.py, connect_view.py, connect_needs.py, agent_drift.py.",
+      "acceptance": [
+        {
+          "id": "FR-PRF1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a page's scorecard keeps each area's cells on each project with that project's mark (the size and time of what is at the top of its folder, the commits of its mirror and main folder, the home's settings, which automations are set among them): reading it again, for another persona or for every area measures nothing again; a signed write to one project measures that project's cells again and no other's; setting, editing or pausing an automation (its file, never the minute's tick) measures them again; fresh measures every cell now; a cell past its fresh time is served with the time it was measured (measured_at is the oldest cell's) and refreshing, and is measured again in the background"
+        },
+        {
+          "id": "FR-PRF1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "where a project lives (its folders, origin, CI and deploy targets) is kept while its records, its folders' commits and the home's settings stand, so its folders are not walked again for Connections, the scorecard, Governance and the fixes; a commit in its folder reads it again; deploy targets are matched by name only on the few files whose name can be one, never every rule on every file of the tree"
+        },
+        {
+          "id": "FR-PRF1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the suggested fixes (GET /api/fixes, and what Insights, Ask Rihma and every page read) are kept while every project they cover stands and say when they were measured; a write to a few projects reads those projects' fixes now in place of their old ones, so an applied fix is gone at once, and the whole list again in the background, the answer keeping its older time until then; applying fixes on named projects reads the fixes of those projects only, never every project's"
+        },
+        {
+          "id": "FR-PRF1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a project's context packs are built once for Context health, Agent operations and its context map while its records, commits and the home's settings stand, and Context health and the context map say when they were built; another persona's packs build only the two a persona changes (Ask Rihma and the MCP tools); a change to the project builds them again; the agent context of a commit reads every file it needs with one git process, and is read once per commit of main"
+        },
+        {
+          "id": "FR-PRF1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the commands the console offers from a repository's last commit are read with one git process for the files and kept by the commit's id, so a second view of the console reads nothing again"
+        },
+        {
+          "id": "FR-PRF1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Insights reads the kept scorecard and the kept fixes, so a second lens, or another persona's, measures no area and asks no area for its fixes again; the page's lens for a persona and where the work went are kept while every project they read stands and say when they were measured; a project's change reads them again"
+        },
+        {
+          "id": "FR-PRF1-AC-7",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a page's sync alerts (GET /api/investigate/sync) are kept per project for a minute while its records and commits stand, and past that are served with when they were read while they are read again in the background; the signed investigation (POST) reads every project now"
+        },
+        {
+          "id": "FR-PRF1-AC-8",
+          "check": {
+            "kind": "test"
+          },
+          "then": "when the cockpit starts it measures, in the background and a few projects side by side, the sync alerts, the scorecard, the fixes and every project's context audit, so the first page reads what was warmed; a page opened meanwhile waits for the same measure, never starts a second; what it keeps is written to the home's _cockpit/kept.json (a context pack's sizes, never its text) and read back at the next start, so after a restart a project whose mark is unchanged is served at once, saying when it was measured, while it is measured again, and a project that changed is measured when asked; only the cockpit process writes the file, the Data page's stores name it, and RIHMA_NO_WARM=1 turns it off"
         }
       ]
     },
@@ -13487,7 +13620,7 @@
       "provenance": "customer-confirmed",
       "decided_by": "owner",
       "decided_on": "2026-11-30",
-      "statement": "A person scans a project with one button or one sentence: Rihmasto reads its main folder and every part where they are, its own work structures and its coding agents' to-dos, writes nothing there, and shows an exact, current status per project (now against what it should have, where the work happens, where it is delivered, what is missing and how to get it, every hand-off's state) and an organic Board that scales, every number and card leading to its source; model presets point every role at a provider in one click.",
+      "statement": "A person scans a project with one button or one sentence: Rihmasto reads its main folder and every part where they are, its own work structures and its coding agents' to-dos, writes nothing there, and shows an exact, current status per project (now against what it should have, where the work happens, where it is delivered, what is missing and how to get it, every hand-off's state) and an organic Board that scales, every number and card leading to its source; model presets point every role at a provider in one click; the Board shows organic current work: a plan that is old and already built is an old plan, not Backlog.",
       "notes": "The owner's feedback FB-0020 (a simple button to scan the project, understand its status and feed the task board; tasks do not scale in lanes), FB-0021 (model setup much easier: presets for OpenCode Go, OpenRouter, local, a network GPU machine), FB-0023 (recognise a project's own work structure: board artifacts, epics, items and owners, linked to what is handled where), FB-0024 (hand-off states on the board) and FB-0014 (Overview and Board). Area 'status' of the 2026-11-30 build. kernel/project_scan.py, work_structures.py, session_work.py, organic_board.py, handoff_state.py, status_area.py, status_chat.py, models_presets.py, cockpit/status_routes.py, cockpit/static/projectstatus.js, organicboard.js.",
       "acceptance": [
         {
@@ -13552,6 +13685,42 @@
           "check": {
             "kind": "test"
           }
+        },
+        {
+          "id": "FR-STA1-AC-8",
+          "given": "a project that keeps its open work in an in-repo tracker inside a dot-folder (.beads/issues.jsonl)",
+          "when": "its folders are scanned",
+          "then": "the tracker's records are read as the project's own work list, each in the column its status puts it in, as the Assessment and the signal detector read the same tracker; other dot-folders stay unread",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-STA1-AC-9",
+          "given": "a project with a HANDOVER.md at its root, a Claude Code session started in the folder that holds it which edited its files, a memory note whose line says Pending:, and an issues log whose records were fixed within the scan's window",
+          "when": "it is scanned",
+          "then": "the root hand-over note counts as a hand-over (no 'no hand-over notes'), the session of the folder above is read because it touched the project's files (one that touched none is left out and the scan says so), the Pending line is a next step on the Board (a memory note there that names another session it came from is not this project's and is left out), findings closed within the window are Done cards with their own word and when they closed (their record's closing time, else the commit that wrote their line), and when sessions give no to-do or next step the scan says which session folders were read and why nothing was taken",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-STA1-AC-10",
+          "given": "a scanned project whose work lists include a plan that came in one import commit with the code its items name and ticks none of them, a plan last changed far before the folder's latest commit, an old issue tracker, and a plan changed lately",
+          "when": "its Board is opened",
+          "then": "the built plan and the far older plan are old plans, each with why (likely built: came with the code in one import, ticks none of its items and most name parts the code has; or last changed N days before the latest commit, or N commits to the code since), left out of the Board unless shown, and the Board names each and why even when nothing current is left; the tracker's open issues and the lately changed plan stay current work",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-STA1-AC-11",
+          "given": "a brief copied for Claude Code, and later a Claude Code session in the project's folders that started after it and, in a prompt, holds the brief's heading",
+          "when": "the Board's hand-off states and the Swarm's tracker are read",
+          "then": "both say whether an agent took it up from the sessions and hook records Rihmasto has: picked up and working, inferred while the session only started after the copy, certain once a prompt there holds the brief's heading, with the session and when; the Swarm reads the Board's rule, so both say the same",
+          "check": {
+            "kind": "test"
+          }
         }
       ]
     },
@@ -13569,7 +13738,7 @@
           "check": {
             "kind": "test"
           },
-          "then": "each source of a project says what it holds in numbers (the real alignment scan's tasks, architecture notes, CI files and proposed items, never 0 for a scan that holds them), the file it is kept in, when it was read, a freshness of high, medium, low or none, behind when it was read before a sync that brought new code, its scorecard state and the fix and signed operation that read it again; an adopted project's origin names where it was brought in from; the summary says in one sentence what it tells and what to do, from its own numbers"
+          "then": "each source of a project says what it holds in numbers (the real alignment scan's tasks, architecture notes, CI files and proposed items, never 0 for a scan that holds them), the file it is kept in, when it was read, a freshness of high, medium, low or none, behind when it was read before a sync that brought new code, its scorecard state and the fix and signed operation that read it again; an adopted project's origin names where it was brought in from; the summary says in one sentence what it tells and what to do, from its own numbers; the AI tool conventions row counts the parts' files as the AI tools view does, never a sample project's"
         },
         {
           "id": "FR-DAT1-AC-2",
@@ -13697,6 +13866,15 @@
           "check": {
             "kind": "test"
           }
+        },
+        {
+          "id": "FR-SWM1-AC-10",
+          "given": "a project whose coding-agent sessions ran only in a part and in the folder that holds it (one touched its files)",
+          "when": "the Swarm, the Trace, the developer briefing, the live map and Ask's agents answer are read",
+          "then": "each reads the one source the Swarm reads and counts the same sessions; Ask blames missing session hooks only when that source found no session and nothing is out of sight, else it names the newest session or what cannot be seen",
+          "check": {
+            "kind": "test"
+          }
         }
       ]
     },
@@ -13764,6 +13942,813 @@
             "kind": "test"
           },
           "then": "Ask Rihma answers why a check is failing and whether it is real from the causes, on a project and across every project, proposes Health's fixes to apply, and proposes a mark on the files a person names"
+        },
+        {
+          "id": "FR-HLT1-AC-9",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a check's incident follows its latest run: a re-run that still fails counts on the one open incident of that check and says the latest run's words; a run that passes, or says only what is missing (a setup gap, judged by the same rules for records written before runs logged their cause), closes it by rule and says why, with nothing learned from it; an incident of a real failure stays open while its check cannot measure, since not measured is never passed; a close where there was no failure to fix (a setup gap, an older incident taken over by the newer) is left out of Insights' time to resolve; an older incident of the same check is closed as taken over by the newer; an incident of a check that could not measure is never explained as the project failing"
+        },
+        {
+          "id": "FR-HLT1-AC-10",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Health counts, lists and says a check as failing only when its cause is real, and a setup gap as not measured with its fix, the one state Automations, Insights, Home and Ask Rihma read; Ask never calls a project with only setup gaps not healthy; a refusal is said in its own words, never its class name or its verdict twice; the suggested checks that cannot be enabled as they are (no code yet, a setting only a person gives) are said with why and never tried, on the Health tab and by Ask Rihma alike, and an enable or run the kernel refuses is said with its words"
+        },
+        {
+          "id": "FR-HLT1-AC-11",
+          "given": "an adopted project whose baseline could not run its tests and whose assessment has no mapped runner, and whose scheduled Test suite check has a measured run (17 failed, 581 passed)",
+          "when": "the developer briefing's gaps, the project's status and Ask's status answer say its tests",
+          "then": "each says that latest run's verdict, counts and time and that the older picture is older, while a baseline taken after that run is still said as the baseline (no 'not measured by Rihmasto yet', no 'could not run at the baseline', no Map its test runner step); a passing latest run leaves no test gap",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-INS2",
+      "group": "Z. Prompts and context",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Insights answers each persona's questions from the records, each answer with its impact and the one action that moves the needle most: now vs should is the aggregate of every area's scorecard; a game shows the tester what to play-test and IT and the developer its infrastructure (a multiplayer server, its environments, whether each part is checked); security follows Health's judgement of what is real; the Projects page, Home and a project's Overview carry the same now vs should with Set it up for me; and Ask Rihma answers the same from the records.",
+      "notes": "The owner's feedback FB-0017 (what each persona wants to see that is actionable), FB-0022 (game views: the tester sees what to play-test, IT and the developer the infrastructure such as multiplayer) and FB-0014 for Insights, Home and Projects. Design: build-2026-11-30 design-insights.json and the critique (the matrix aggregates the areas; Security shows Health's realness). kernel/insights_lens.py, kernel/insights_lens_more.py, kernel/insights_facts.py, kernel/insights_infra.py, kernel/insights_playtest.py, kernel/insights_scorecard.py, kernel/insights_chat.py, cockpit/insights_lens_routes.py, cockpit/static/insights_lens.js, cockpit/static/playtest.js, cockpit/static/nowshould.js.",
+      "acceptance": [
+        {
+          "id": "FR-INS2-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a lens per persona (business owner, developer, IT and admin, tester, AI architect; the other personas read the closest one) answers three to five questions from the records, each with one plain answer, its impact, a figure, rows that link to their records and the one action that moves the needle most (a fix Rihma applies, the place it is done, or the play-test record); for every project and for one; a question whose records are missing says so with the fix, never a zero"
+        },
+        {
+          "id": "FR-INS2-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Now vs should is the scorecard's aggregate across every area (kernel/scorecard.py grid, one column per area, the persona's columns first), never a computation of Insights' own; Insights adds only what no other area measures: what runs where (every project) and play-test (games), each cell with its evidence and its fix; per area the lens counts how projects stand, each linking to the area's own matrix"
+        },
+        {
+          "id": "FR-INS2-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "what a project runs is read from its own files by rule (Terraform providers, environments and database modules, a multiplayer backend named by a container or Compose file, a game's network code, deploy workflows and their placeholder steps, CDK apps), examples and build output left apart, each part said checked or not by Health's enabled checks, with assessment findings inside its folder; the fixes build the IT check set from what it really runs (set_it_types) and turn on its IT checks (apply_it_checks) through apply_fixes; security is Health's realness reader (kept hits, or the latest assessment's secret findings judged by the same rule with people's marks)"
+        },
+        {
+          "id": "FR-INS2-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the tester's play-test map groups the game's own requirements by the file that states them, counts the commits since each part was last played, ties open issues to parts by id or name and keeps the rest unmapped, names the build and whether its tests are green, lists the Try it checks not proven and what people reported when the Delivery square's area exists; a project with no mapped source shows its changed code areas and how to map one; a play-test is recorded signed by a tester, product owner, developer or business owner in the project's ledger, never in its folder, and refused unsigned or for another persona"
+        },
+        {
+          "id": "FR-INS2-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Ask Rihma answers a lens (\"what does the tester see?\", \"how do my projects stand now against what they should be?\"), what to play-test (one part when named), what infrastructure a project runs, \"set it up for me\" as one signed apply_fixes batch with critical fixes apart, and \"I played <part>: ...\" as a record_playtest proposal; the routes serve the lens, the play-test map and its signed record, and what a project runs"
+        },
+        {
+          "id": "FR-INS2-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "in a browser Insights opens on the person's lens with a card per question, a row opens the drill drawer with its records, a lens can be switched, the play-test map lists parts and records a verdict, a project with no source says how to fix it, Set it up for me applies a fix, the Projects page has a strip per project and Home and a project's Overview show now vs should; nothing scrolls sideways at 390 pixels and no console error happens"
+        }
+      ]
+    },
+    {
+      "id": "FR-GOV1",
+      "group": "Z. Prompts and context",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Governance and delivery are actionable per project: Assessment, IT checks, Gnomon safety, Enforcement, Releases and destinations, Ledger and evidence and the Catalogue each show every project now against what it should be, every row opening its records, missing data said with Rihma's fix applied on a signed confirmation, and per area the choice to only audit and trace or to enforce and apply; a change is traced from the report to where it runs; Ask Rihma answers the same from the records.",
+      "notes": "The owner's feedback FB-0014 (every tab populated per project) for Assessment, IT ops, Gnomon posture, Enforcement, Releases/Destinations, Ledger/Evidence and Catalogue. Design: build-2026-11-30 designs.json critique (uncovered pages). kernel/govern.py, kernel/govern_reads.py, kernel/govern_trace.py, kernel/govern_ledger.py, kernel/govern_scorecard.py, kernel/govern_chat.py, cockpit/govern_routes.py, cockpit/static/govern.js.",
+      "acceptance": [
+        {
+          "id": "FR-GOV1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "each governance area of a project (assessment, IT checks, Gnomon safety, enforcement, the delivery trace, the ledger and the catalogue) gives items saying how it is now and how it should be, a scorecard state, the reason, the cockpit link where it shows, the record it rests on (an assessment version, a ledger record, a card) and the file it is kept in; one that is not as it should be names the fix Rihma proposes (its own, or the area that owns it: the Data area re-assesses, Health reads CI) or the Ask Rihma line that takes it further; an assessment is judged by its age, the revision it was made at, its record against the ledger and its open serious findings; a production project whose levels only advise is a gap with the split preset as its fix"
+        },
+        {
+          "id": "FR-GOV1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "per area a person chooses audit and trace or enforce and apply, signed by a business owner, IT, compliance or a developer and recorded, on a project or as the platform's default, and every mode says which scope it comes from; in audit nothing reaches the gate; set to enforce, what is not as it should be in that area is a finding of its family at the gate and on deploy, and the area's fixes lead as P1 under their own id; the enforcement area's mode is its levels' preset"
+        },
+        {
+          "id": "FR-GOV1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the delivery trace follows the latest change, or a report or commit asked for, from the report to its fix commit, the CI run Health read on it, the release or tag that carries it, the deploy target its files or plan name, and where it runs (for Rihmasto's own feedback: whether the commit runs in this cockpit); each hop has its state, sentence, record and ledger steps, and the first hop that cannot be known is said with its fix or next step"
+        },
+        {
+          "id": "FR-GOV1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the ledger is filterable by kind, by who acted and by words, newest first and paged back, each record naming what it signed and whether an anchor covers it; anchoring is signed by compliance, IT, a developer, operations or a business owner: who anchored is recorded first and the anchor vouches for that record, and the check of chain, anchors and witnesses is said in words"
+        },
+        {
+          "id": "FR-GOV1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the scorecard's govern area has every area as a column for every project, each cell the worst of the area's items with its evidence link and first fix; the governance fixes (turn on and run IT checks, file Gnomon's set-up or a high setting as a change, review and hold production, anchor the ledger, check delivered destinations, build a pack) are offered across every project they fit and applied through each project's own route on one signed confirmation, and an item's fix resolves to the one the suggestion hub serves for its cause"
+        },
+        {
+          "id": "FR-GOV1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Ask Rihma answers how a project or every project is governed, audit or enforce an area, trace a fix to where it runs, whether the ledger is anchored and which projects are in use, by rule from the same reads, proposing apply_fixes, set_govern_mode or anchor_ledger for a person to confirm"
+        },
+        {
+          "id": "FR-GOV1-AC-7",
+          "check": {
+            "kind": "test"
+          },
+          "then": "GET /api/govern, /api/projects/<pid>/govern, .../govern/trace and .../govern/ledger read every project and write nothing; POST /api/govern/mode and /api/projects/<pid>/ledger/anchor refuse anyone who is not a named person and record the person who signed"
+        },
+        {
+          "id": "FR-GOV1-AC-8",
+          "check": {
+            "kind": "test"
+          },
+          "then": "in a browser, Governance and delivery has a row per project and a column per area, a cell opens the area's items, mode and fix; the Ledger view says a missing anchor in words with its fix, a record opens its file and trail, and Anchor now anchors it; a fix button on IT checks applies, signed once, and its row is as it should be after; Enforce and apply is chosen, signed; Releases follows the change hop by hop with the first unknown hop marked; nothing scrolls sideways at 1440 or 390 pixels and every control has a name"
+        }
+      ]
+    },
+    {
+      "id": "FR-AGR1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Every project's coding agents' context is populated, now against what it should be: which agent reads which rule files, skills, subagents, commands, hooks and tool servers from the main source and every part; whether Rihmasto's record of them is current; whether every agent working there reads a rule file; where the rules disagree with each other or with what the project declares; the sessions per agent linked into the Swarm; and who did what, people and agents, each row opening its records. Missing or drifting context says so and offers Rihma's fix, carried out on a signed confirmation, and Ask Rihma answers the same from the records.",
+      "notes": "The owner's feedback FB-0014 (every tab populated per project: current state, missing structure, where and how to fix, with visual comparisons) for AI tools, Context, Agent sessions, Agent operations and Who acted. Design: build-2026-11-30 design-agent.json and the critique's uncovered agent pages. kernel/agent_rules.py, kernel/agent_rules_view.py, kernel/agent_rules_score.py, kernel/agent_rules_chat.py, kernel/who_did.py, cockpit/agent_routes.py, cockpit/static/agentrules.js, cockpit/static/whoacted.js.",
+      "acceptance": [
+        {
+          "id": "FR-AGR1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "each coding agent's files are read from the project's main source and every part where they are (the folder's committed state on this computer, else Rihmasto's own copy of main, else the material brought in), each file with the agent that reads it and why (Claude Code its CLAUDE.md and .claude folder; Codex, Cursor, GitHub Copilot and OpenCode AGENTS.md, OpenCode CLAUDE.md only when there is no AGENTS.md; Cursor its .cursor rules); an agent counts as working here by its sessions in the project's folders on this computer, each with its Swarm lane, or its posts in the channel; a part not on this computer says so and where it is"
+        },
+        {
+          "id": "FR-AGR1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "an agent that works on the project and reads none of its rule files is a gap on the scorecard, with the exact change Rihma hands that agent (a CLAUDE.md holding @AGENTS.md for Claude Code, an AGENTS.md pointing to CLAUDE.md for Cursor, Codex or Copilot) and the page's next step naming it"
+        },
+        {
+          "id": "FR-AGR1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Rihmasto's record of the agents' rules (agent_context.json) is missing, current or behind the code with each file that came or went; recording it, signed, writes only Rihmasto's own record in the shape kernel/ide.py reads (the main source, each part's files, who recorded it) and logs agent_context_read with the person"
+        },
+        {
+          "id": "FR-AGR1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "drift is said with its files: two rule files at a root that tell agents different test commands (naming the agents that read each), rules naming a test command other than the one a person set or the project's pipeline runs, and Rihmasto's section in a rule file naming another project or an older contract than the project's, each with the change to make"
+        },
+        {
+          "id": "FR-AGR1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the context area is on the scorecard (Recorded, Rules, Agents, Drift, and Parts on a project made of several folders) for every project whose code lives elsewhere, none for a project built here; its fixes (record the rules, missing or behind; hand the agent the change for an agent without rules, a project without rules, or the drift) are offered across every project they fit, each through an existing signed operation, the agent's change sent to the agent working there and nothing written in the project's folders"
+        },
+        {
+          "id": "FR-AGR1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Ask Rihma answers which agents read which rules, whether the rules drift, which projects lack agent rules, records the rules and who did what from the records, each with Take me there and the fix or operation proposed for a signed confirmation"
+        },
+        {
+          "id": "FR-AGR1-AC-7",
+          "check": {
+            "kind": "test"
+          },
+          "then": "who did what names every person and agent that acted in a window (a coding agent's post is that agent's, Rihma by role, an automation, the system), the busiest first, with their kinds of record; each opens its records newest first, each a ledger id whose trail the drill drawer opens; an unknown window or actor is refused"
+        },
+        {
+          "id": "FR-AGR1-AC-8",
+          "check": {
+            "kind": "test"
+          },
+          "then": "GET /api/projects/<pid>/agent-rules and /who-did only read; POST /api/projects/<pid>/agent-rules/record is refused unsigned and records signed"
+        },
+        {
+          "id": "FR-AGR1-AC-9",
+          "check": {
+            "kind": "test"
+          },
+          "then": "in a real browser at 1440 and 390 pixels, a project's AI tools show the area's tiles, every agent a row whose counts open the files behind them and whose sessions open their Swarm lanes, the drift and the record; a missing record says so and Rihma's fix, confirmed once, records it; Agent operations compares every project, the Context view says what the coding agents are given, Agent sessions links each session into the Swarm, and Who acted opens a person's records and a record's trail; nothing scrolls sideways, every control is named, no console error or CSP violation"
+        }
+      ]
+    },
+    {
+      "id": "FR-CNX1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "IT has one view of what is connected against what each project needs: every connection the platform creates or reads, with the variable or file it lives in, who wrote it and when, its last test, Test and Disconnect, per project and platform-wide; every project measured against what it needs connected, each gap with the fix Rihma applies on a confirmation or the words to do it; per area audit only or apply; Models shows each role's preset and last Test and fills in the price of a model whose runs have none; Runners shows the one machines list with reach and last test.",
+      "notes": "Owner feedback FB-0014 (every tab populated per project: current state, what is missing, where and how to fix) for Settings, Connections, IT data, Models and Runners, and FB-0021's follow-through (model setup: presets, then each role's test and the runs with no price). Area 'connect' of the 2026-11-30 build. kernel/connect_items.py, connect_needs.py, connect_view.py, connect_actions.py, connect_chat.py, model_status.py, cockpit/connect_routes.py, cockpit/static/connect.js, itdata.js, models.js, runners.js, screens.js.",
+      "acceptance": [
+        {
+          "id": "FR-CNX1-AC-1",
+          "given": "a home with projects, machines, a project folder connected to Claude Code and model endpoints",
+          "when": "the IT view of what is connected is read, for the platform or one project",
+          "then": "every connection the platform makes or reads is listed in one shape: each coding agent connected in a project folder (Rihmasto's hooks in its git-ignored .claude/settings.local.json and Claude Code's local MCP setting), Rihmasto's server in the person's own Cursor settings, each machine of the list, the code host (GitHub's command line or a token, only whether set) beside the model endpoints, relay channels, webhook sources, connectors, registries, roads, website chats and data integrations; each says where it is kept (files and variable names, never a value), who wrote it and when with its ledger record (or the file's own time when nothing recorded it), its last test in a word, how it is tested and how it is disconnected or why not here; a home that began as a demo and now holds projects of its own lists its real model endpoints, never the demo's scripted model; reading writes nothing",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-CNX1-AC-2",
+          "given": "projects whose code is on a machine over ssh, on GitHub, confidential or with self-hosted CI runners",
+          "when": "the scorecard's connect area is read and Rihma suggests fixes",
+          "then": "each project but Rihmasto's own records shows Where it lives, Code host, Models and Data integrations now against what it should have, the agent swarm's Claude Code and Cursor cells beside them read from that area: an ssh origin on a machine not in the list is missing with the fix Register the machine (connect.register-machine.<host>, op register_machine), a machine or code host never tested is not measured with the fix Test it (op test_connection), one that did not answer is failing with its reason, a CI runner label no machine carries needs a look, a confidential project's roles on a hosted model are blocked, roles never tested are not measured; each fix is offered once for every project it fits; a project or the platform set to audit only gets the same cells with no fix and says so",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-CNX1-AC-3",
+          "given": "a connection on the IT view",
+          "when": "a person presses Test or Disconnect, signed",
+          "then": "Test runs one read-only test by its kind (a machine through the reachability doctor, GitHub through gh auth status, a coding agent by its hooks and Claude Code's rihma server, Cursor by its settings, a model endpoint by each role's tiny prompt or one role's, IT's in a team) and keeps the result with the failures in a row, recorded as connection_tested; applied as a fix to many projects it tests the same thing once a minute; Disconnect removes only what Rihmasto wrote (its hooks and MCP server in that folder, every other hook kept; its server in Cursor's settings; a machine from the list) and records connection_disconnected, while a relay, webhook or connector is turned off through IT's own rule and anything else says where it is changed; a non-person is refused and nothing changes. A machine removed, or given another address or way to reach it, reads never tested: its last test was for the old address.",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-CNX1-AC-4",
+          "given": "a project whose code or CI runner is on a machine not in the list",
+          "when": "a person registers the machine, or says this computer runs the runner, or chooses audit only or apply",
+          "then": "the ssh host its code comes from (or this computer by its name, with the runner label) is added to Rihmasto's own machines list, signed by a developer or IT and recorded on the project; registering one already there says so and writes nothing; audit only or apply is kept for the project or the platform and recorded as connection_mode_set",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-CNX1-AC-5",
+          "given": "Models setup with roles tested or not, and runs recorded without a price",
+          "when": "the Models page is opened",
+          "then": "each role says the preset its endpoint matches and its last Test (answered with its time, failed with the error, tested long ago, never tested, or tested on another model than it uses now), the Test button keeping that result; Not priced lists each model whose runs have no price with what Rihma fills in from where it runs: a local or private endpoint is marked local, a subscription plan's endpoint (OpenCode Go) is covered by the plan (zero per token, the plan's name kept and said, never free), runs that recorded no tokens are said to be unmeasurable, and any other hosted model asks only for its two prices; each is one signed set_model_price",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-CNX1-AC-6",
+          "given": "a person asks Ask Rihma about connections",
+          "when": "they ask what is not connected, which models are not priced, whether the models answer, who connected something, to test GitHub or Cursor, to disconnect Rihmasto from Claude Code or Cursor, to register the machine its code comes from, or to only audit connections",
+          "then": "Rihma answers by rule from the same read model: the one line and what is needed first with how many projects, the first fixes proposed as apply_fixes; each unpriced model with its fill-in proposed as set_model_price; each role's last Test with testing proposed; who wrote it, when and its record; a test_connection, disconnect_connection, register_machine or set_connect_mode proposal saying what it does; nothing is written until the person confirms",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-CNX1-AC-7",
+          "given": "a fixture home with projects on a machine over ssh, a connected project folder and a model endpoint",
+          "when": "a person drives the cockpit in Chrome",
+          "then": "Integrations and data leads with the counts, audit only or apply, the matrix of every project against what it needs and what is needed first: a cell opens its reason and fix in the drill drawer, a connection's name opens who wrote it, where it is kept and its record; Fix on N projects registers the machine after one confirmation and the cell turns to not tested with Test offered; a project's own view shows its row; Settings starts with the one line and Open; Runners lists the machines with Test; Models shows each role's last Test and Not priced; with no console error, failed request or CSP violation and nothing wider than the screen",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-DEC1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "What waits on a decision is shown in every project and across projects by cause and by how long it has waited against the inbox target, with what holds work up first: open cards, agent actions asked before acting, asks put to a person, assumptions that now block and an adopted project's repository proposals; every row and number opens its record (its file, its ledger trail, who decides it and its actions); Rihma's rule-based proposals are settled in one signed batch with live progress item by item on Jobs, each recorded where it lives; each project shows its standing rules (only audit and trace, or apply by a rule) and its row now against what it should be; what cannot be known says so and Rihma reads it on one confirmation; Ask Rihma answers the same questions by rule.",
+      "notes": "The owner's feedback FB-0014 for Inbox, Decide what matters, Triage and Jobs (every tab populated per project: current state, what is missing, where and how to fix it), and the 2026-11-30 critique's uncovered pages inbox/decide/triage and floor/jobs. Area 'decide' of the 2026-11-30 build. kernel/decide_queue.py, decide_item.py, decide_apply.py, decide_score.py, decide_chat.py, batch_jobs.py, progress.py (every), cockpit/decide_routes.py, cockpit/static/decidequeue.js, batches.js, triage.js, decide.css, docs/guides/decide.md.",
+      "acceptance": [
+        {
+          "id": "FR-DEC1-AC-1",
+          "given": "projects with an open change, a stuck task, a low-risk and a higher-risk agent action, an ask to a person, a project where nothing waits and an adopted project never read for alignment",
+          "when": "what waits is read (GET /api/decide, all projects or one, for a persona or every role held)",
+          "then": "each is a row with its cause, whether it holds work up, the hours it has waited and its tone against the 4 h target (within, past it, past a day), who decides it and whether the person may, and Rihma's proposal by rule (a non-blocking question assumed with its suggestion, a change or update deferred, a low-risk agent action approved, an alignment action its advice names) or why it stays with a person (blocking, medium, high or critical risk, an ask); rows are grouped by cause with the blocking causes first; every project has a summary row, one with nothing waiting too; an adopted project never read for alignment is listed as missing with the fix decide.align_scan; through one persona's lens what it may not decide is not proposed to it",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-DEC1-AC-2",
+          "given": "a waiting card and a waiting agent action",
+          "when": "its row is opened (GET /api/decide/item)",
+          "then": "the drawer gets the row, the record, the file it is kept in (canon/inbox/C-n.json, action_approvals.json, hitl.json, alignment/scan.json) and every ledger record that names it; an id that waits on nothing is a 404 that says it may be decided already",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-DEC1-AC-3",
+          "given": "Rihma's proposals across projects",
+          "when": "a person settles them (POST /api/decide/apply, all, one project's or the keys named, less those left out)",
+          "then": "each is decided through its own module (the triage's confirm, the agent action's batch decision that never approves a critical one, the alignment triage's action on the items read now), signed with the persona it needs among those the person holds on its project; one decisions_applied record goes on each project's ledger and one on the factory's; an item that holds work up or is no longer proposed is left with why, never applied; a refused item is said and the others go on; a non-person is refused; each item is a step of a live progress with the link to its record",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-DEC1-AC-4",
+          "given": "the same projects",
+          "when": "the scorecard's decisions area is read and Rihma suggests fixes",
+          "then": "every project has a row with Blocking work (failing past the target), Waiting with the oldest wait, Rihma can settle (suggested with decide.proposals), From its own plans (not measured with decide.align_scan when never read, not applicable to a project Rihmasto builds) and Standing rules; the area's fixes are decide.proposals (operation apply_decisions with the exact keys), decide.align_scan and, where agent actions pile up with no rule, decide.standing_rule (a balanced rule)",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-DEC1-AC-5",
+          "given": "a batch running inside the cockpit (Rihma's fixes, its decisions, a scan, an assessment)",
+          "when": "Jobs reads the batches (GET /api/jobs/batches) and a person stops one (POST /api/jobs/batches/cancel)",
+          "then": "each batch shows its items in order with their state, what each did or why it failed and the link to its record, and may be stopped while it runs: it stops before its next item, what is done stays done, and batch_cancel_asked is recorded with the person; an ended batch says nothing is left to stop; the past batches come from the factory's ledger with who signed them and their record",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-DEC1-AC-6",
+          "given": "the same projects",
+          "when": "a person asks Rihma which decisions wait on them, to settle what it can, which standing rules are in force, or what the running batch is doing",
+          "then": "each is answered by rule from the records, with the longest waits, Rihma's proposal to confirm (apply_decisions), the rules per project with the balanced rule where it helps, and the batches item by item with a stop to confirm; the decision triage's own questions are left to it",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-DEC1-AC-7",
+          "given": "a fixture home in a real browser",
+          "when": "a product owner opens Decide what matters, the Inbox, a project's Decide what matters and Jobs",
+          "then": "every project has its row; a number filters the chart; a row opens its record with the file it is kept in and Rihma's proposal; the missing alignment says so and Read it now reads it on one confirmation; Settle applies the ticked proposals in one signed batch and leaves what holds work up; Jobs shows that batch item by item and the earlier one's record; at 1440 and 390 pixels nothing scrolls sideways, every control has a name, and no console error, failed request or CSP violation",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-SIG1",
+      "group": "Z. Prompts and context",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "The Square hears every project's users where they already talk: Rihma finds the places by rule (reports people found, playtest notes, issue trackers, chat groups, real incidents, Rihmasto's own feedback), proposes them end-user feedback first and collects them on one signed confirmation through an automation, never asking for what can be collected; what people say is grouped into themes that become changes; every number and signal drills to its record and to the loop from report to fix commit, CI, shipped and running; testers see what to test per build; the scorecard says per project where users are heard now against where they should be; and Ask Rihma answers the same from the records.",
+      "notes": "The owner's feedback FB-0015 (signals were added by hand; Rihma should ask where to collect them, end-user feedback first, and do it) and FB-0014 for the Square. Design: build-2026-11-30 design-square.json. kernel/signal_detect.py, signal_found.py, signal_sources.py, signal_adapters.py, signal_themes.py, signal_view.py, signal_loop.py, signal_try.py, signal_scorecard.py, signals_chat.py, cockpit/signal_routes.py, cockpit/static/square_signals.js, try_build.js, feedback_loop.js.",
+      "acceptance": [
+        {
+          "id": "FR-SIG1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Rihma finds where each project's users already talk by rule from its committed code, writing nothing there: a file of reports that says who found each (only what people found counts, each record once at its latest revision), playtest notes, a website form a host keeps and a Telegram group (needing IT, with the steps), a Discord server (no reader yet, said), the GitHub repository it comes from; and from Rihmasto's own records the reports testers filed, a feedback chat, the incidents that are real failures (never a set-up gap) and, on Rihmasto's own project, its feedback loop; each family says whether the project should hear from it"
+        },
+        {
+          "id": "FR-SIG1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a find is collected on one signed confirmation: recorded on the project and in its ledger, an automation with the action collect set to read it every morning with that person's rights, read once at once; a find needing IT or with no reader is refused with why; Read now and Stop are signed, Stop pauses the automation and keeps the records; a reader that cannot read (the GitHub command line signed out) says why and keeps the last records"
+        },
+        {
+          "id": "FR-SIG1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the signals area is on the scorecard with one column per family the project should hear from (ok with how many are open, suggested with the fix that collects it, unavailable with why, failing, paused, missing with how to start, not applicable), each cell's evidence the Square for that project and family; collecting is a fix of the signals area on every project it fits, people's own words first (P2), applied with one signature"
+        },
+        {
+          "id": "FR-SIG1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "collected signals are grouped into themes by the area their source names, else by shared words, each with its open and total counts, kinds, a 12-week trend and the change made from it; a theme becomes one change card naming every signal it covers, the end user's voice when people said them, refused while an open change covers it; the flow counts arrived, in a theme, in a change, fixed (by the source's own record, said as such) and said back, and weekly volume is counted by family with undated signals apart"
+        },
+        {
+          "id": "FR-SIG1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "every signal traces to where it is kept (file and line, or address), how it was collected and its theme, and to the loop from report to fix commit, CI, shipped and running, each step from the records or said not measured with why; a signal is marked noise with why and leaves every count"
+        },
+        {
+          "id": "FR-SIG1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Try it shows, per build, what people reported that was fixed in it (by theme), what is known and open, and the person's own reports with their loop"
+        },
+        {
+          "id": "FR-SIG1-AC-7",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Ask Rihma answers where a project's users talk (proposing to collect each find, and all of them at once across projects), what people are saying (proposing a change from the top themes) and what happened to a report (its loop), by rule from the records"
+        },
+        {
+          "id": "FR-SIG1-AC-8",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a need logged by hand is marked noise with why, or named as about a project so its triage routes there, never deleted; one routed to a project that is no longer here is said as such, never a dead link"
+        },
+        {
+          "id": "FR-SIG1-AC-9",
+          "check": {
+            "kind": "test"
+          },
+          "then": "in a browser, the Square lists every project's row of where its users are heard, a found cell's drawer collects it with one signed click and the cell turns ok, the signals, themes, weekly volume and flow are drawn, a signal opens its drawer with its file and loop, a missing family says how to start listening, Try it shows what to test in the build; at 1440 and 390 pixels with no sideways scroll, no unnamed control, no console error and no CSP violation"
+        }
+      ]
+    },
+    {
+      "id": "FR-FBL1",
+      "group": "Z. Prompts and context",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "The feedback loop is visible: everything a person reports about Rihmasto is tracked from received to being fixed to fixed in a commit to live here, said back on the Your feedback page and in Ask Rihma; an item a commit names reads fixed in that commit and live here until a person says else, and feedback on an answer keeps what was asked and where.",
+      "notes": "The owner (2026-11-30): every feedback tracked to 'fixed in commit X, live' and reported back. The board sweep of 2026-12-01 (SW-feedback-1, SW-feedback-2) found the build commits naming FB-0012 to FB-0024 while the items still read received, a path whose \\v became a control character, and answer feedback kept without its question. kernel/feedback_loop.py, feedback_commits.py, feedback.py, cockpit/static/feedback_loop.js, heal.js and assistant.js.",
+      "acceptance": [
+        {
+          "id": "FR-FBL1-AC-1",
+          "given": "a person reports something about Rihmasto",
+          "when": "an agent takes it and fixes it in a commit",
+          "then": "it moves received, being fixed, fixed with its commit and summary, and says live here when the commit runs in this cockpit; every step is in the factory's ledger",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FBL1-AC-2",
+          "given": "a reported item",
+          "when": "someone marks it fixed or won't fix",
+          "then": "a fix names its commit, and only a person says won't fix, with why",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FBL1-AC-3",
+          "given": "a person in Ask Rihma",
+          "when": "they give feedback or ask what happened to it",
+          "then": "Rihma records it on confirmation and says where each item stands",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FBL1-AC-4",
+          "given": "commits of the code this cockpit runs whose messages name feedback ids, and an item text with a stray control character",
+          "when": "the Your feedback page, its counts and Ask Rihma read the items",
+          "then": "an item a commit made after it was given names (an older commit names another home's item) that nobody closed reads fixed in the newest commit naming it, with its subject, how many commits name it, live here when that commit runs here, and not confirmed yet; a person who moves it after that commit has the last word; a control character is said as the escape it came from (C:\\dev\\vault, never a hidden character)",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FBL1-AC-5",
+          "given": "a person presses This is unclear / this is wrong under an answer in Ask Rihma",
+          "when": "the feedback is recorded",
+          "then": "it keeps the question asked, the route it was asked on and the project beside the answer's words, two questions that got the same canned answer are not grouped as one, and the Your feedback page shows what was asked where",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-AUM1",
+      "group": "F. Scheduling",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "Automations show what runs by itself where, for every project: every automation, scheduled check, CI workflow and git hook placed on the machine or service that runs it with what it reads and why it exists; every run over time, with the runs a schedule expected, and each run traced how, why and where down to the records it wrote; each project's coverage now against what it should run, with Health's own state and fix for the checks Health owns; Rihma's suggestions ranked by evidence and set up for every project they fit on one signed confirmation; a per-project choice to only audit and trace or to enforce and apply; and Ask Rihma answers the same from the records.",
+      "notes": "The owner's feedback FB-0014 for Automations (what runs where; trace how, why and where; Rihma suggestions). Design: build-2026-11-30 design-automations.json, with the critique's ownership: Health owns the CI link, secret triage and setup causes; machines.json (labels, aliases) is the one machine registry. kernel/automation_map.py, kernel/automation_runs.py, kernel/automation_trace.py, kernel/automation_score.py, kernel/automation_suggest_more.py, kernel/automation_mode.py, kernel/automation_chat.py, cockpit/automation_routes.py, cockpit/static/automation_map.js, cockpit/static/automation_runs.js.",
+      "acceptance": [
+        {
+          "id": "FR-AUM1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "every automation, scheduled check, CI workflow and git hook of every project is placed on the machine or service that runs it (this computer, a machine named by its CI runner label in the machines list, GitHub's cloud runners, a self-hosted runner no machine carries yet, said with how to place it) by what starts it, with what it reads; a machine sources are only read from says nothing runs there; an automation says why it exists (the suggestion, the watch, the builder, read back and marked so); a hook says nothing records its runs; the numbers say how many of each kind, failing, not measured, waiting and paused; each CI workflow takes its own runs from those the CI check read, and one with no run read says so, never another workflow's result"
+        },
+        {
+          "id": "FR-AUM1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the runs of the last days are lanes per automation and scheduled check (one per project across them), each run with its outcome, a schedule's expected runs and the missed ones, the cadence in words; a run traced by its id or record says why it exists, what fired it, its guard and limits, whose rights, where it ran and what it read, its outcome and verdict, the records it wrote each linked to the ledger (approximate, and said so, for a run before run ids), who was told and the next step by Health's cause; an unknown run is refused"
+        },
+        {
+          "id": "FR-AUM1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the automations area is on the scorecard for every project with its jobs (watch new changes, tests on each change, scheduled tests, secret scan, its own automatic checks read, alignment on change, a failure reaches a person, weekly summary): covered by an automation (its health, set and waiting reads ok), Health's state and Health's fix for the checks Health owns, suggested with the suggestion's fix, unavailable with what it needs, or not applicable with why; Rihma's suggestions are fixes ranked by evidence (P2 when the records show it matters now), never a CI link or a secrets triage (Health's), and a failing streak only for a failure Health judges real"
+        },
+        {
+          "id": "FR-AUM1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a project's mode is audit and trace only or enforce and apply, set by a named person, recorded; in audit only an automation on the project records what it would do and changes nothing there"
+        },
+        {
+          "id": "FR-AUM1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Ask Rihma answers what runs where (and on a named machine), traces a run (by its id, or an automation's last), says the coverage and the top suggestions across projects with one apply_fixes proposal each, the runs that failed or missed, and proposes audit only or apply for a project; anything else is left to the other answers"
+        },
+        {
+          "id": "FR-AUM1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the cockpit serves the map, the runs and a run's trace, sets the mode signed, refuses an unknown mode, and a suggestion applied through Rihma's fixes turns its coverage cell to ok"
+        },
+        {
+          "id": "FR-AUM1-AC-7",
+          "check": {
+            "kind": "test"
+          },
+          "then": "in a browser, the Automations page shows the numbers (each opening its list), a coverage row for every project, a cell that cannot be had saying what it needs, the bands with the labelled machine and the read-only machine, a run's mark opening its trace to the records it wrote, a suggestion set up with one click turning its cell ok, and a project's tab switching to audit only, wide and narrow, dark and light, with no console error or CSP violation"
+        }
+      ]
+    },
+    {
+      "id": "FR-SWO1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-11-30",
+      "statement": "What the project pages say agrees with the records: Start here and Ask Rihma act on what the assessment and Health already decided, Waiting on you agrees with Decide, an archived project and Rihmasto itself say what they are and offer only what they take, names are titles, words are plain sentences, and every count of commits, live projects, waiting decisions and unpriced runs comes from one source each.",
+      "notes": "The owner's overnight build of 2026-11-30 (a sweep of the owner's real home, confirmed by independent checkers; FB-0014: every tab its own content, archived projects never leading with what they cannot do). By rule from the records, no special case for any project. kernel/start_here_facts.py, kernel/start_here.py, kernel/persona_guide.py, kernel/copilot_steps.py, kernel/assistant_work.py, kernel/archived_state.py, kernel/next_step.py, kernel/status.py, kernel/fixes.py, kernel/control_words.py, kernel/project_setup.py, kernel/adopted_state.py, kernel/areas.py, kernel/insights_facts.py, kernel/insights_lens.py, kernel/deliver.py, kernel/signals.py, kernel/dashboard.py, kernel/model_status.py, kernel/scorecard.py, kernel/assess_headline.py, kernel/journeys.py, cockpit/server.py, cockpit/static/waiting.js, archived.js, factoryviews.js, starthere.js, project.js, projectstatus.js, adopted.js, widgets.js, people.js.",
+      "acceptance": [
+        {
+          "id": "FR-SWO1-AC-1",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Start here's findings step lists what the latest assessment's headline says is worth acting on now, in its priority order and in words of what fails (a rule's summary, the red team's title), never a rule's ideal state as if it held; a finding filed, decided, marked not relevant, likely not a secret or for later is not listed, and when nothing needs acting on there is no findings step (its gaps, when only those are left)"
+        },
+        {
+          "id": "FR-SWO1-AC-2",
+          "check": {
+            "kind": "test"
+          },
+          "then": "a fix Health has ready that keeps a check from measuring the project (tests run from the wrong folder: run them the way the project itself does) is Start here's first step, opening its one confirmation in place; \"what next?\" leads with it before a task, a goal to fix the tests leads with it instead of enabling a check, and \"run the tests\" says the tests did not run the way the project's own checks run them and gives that command and folder, never the command that ran wrong as if it worked; asked in Ask Rihma, \"run the tests\" proposes that fix for confirmation, never a run of the check that would fail the same way"
+        },
+        {
+          "id": "FR-SWO1-AC-3",
+          "check": {
+            "kind": "test"
+          },
+          "then": "an Overview's Waiting on you reads what Decide what matters reads for the project and persona: an ask, an action or a card that is yours there is listed with where it is decided, and \"Nothing needs you right now\" is said only when Decide has nothing of yours; the proposals from its own plans are counted as Decide counts them, each proposal once"
+        },
+        {
+          "id": "FR-SWO1-AC-4",
+          "check": {
+            "kind": "test"
+          },
+          "then": "an archived project says so at the top (who archived it, when, why, the listed project its reason names as holding its work, Restore) and offers no write it would refuse: no Advance, Pause, Report a change, hand-off, Scan, Rihma suggests, set-up, correction or source mapping; its state reads Archived, Start here's one step is restoring it and never claims checks run on a schedule, what it waits for is a person restoring it, the Board briefing's next step is restoring it, and Ask Rihma asked its status, what to do next or whether it is archived says it is archived first, while a reading question is answered as on any project"
+        },
+        {
+          "id": "FR-SWO1-AC-5",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Rihmasto itself never waits for material: it waits for decisions on its proposals, or for nothing, and its state counts those decisions as Decide what matters does; a link to a view it does not have says so and names that area's page for every project instead of silently showing its Overview"
+        },
+        {
+          "id": "FR-SWO1-AC-6",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the Jobs filter names an archived project by its title, marked archived, and a project no longer here as removed, never a raw id alone"
+        },
+        {
+          "id": "FR-SWO1-AC-7",
+          "check": {
+            "kind": "test"
+          },
+          "then": "Set up this project says what an optional feature does, never a module's id or to open the project it is in; an adopted project scanned and never assessed has its activity measured from the scan, dated by that scan; Ask Rihma says a control in a sentence (no \"the each\", no \"it\" before words that are not a verb, no \"the the\")"
+        },
+        {
+          "id": "FR-SWO1-AC-8",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the commits a code area figure counts are each commit once, however many areas it touched; each area's own count stays per area"
+        },
+        {
+          "id": "FR-SWO1-AC-9",
+          "check": {
+            "kind": "test"
+          },
+          "then": "live is one definition (a current production release, or an adopted system monitored where it runs or said to be in production): Home's live and in use, the Square's counter, its In production list and its sentence count the same projects"
+        },
+        {
+          "id": "FR-SWO1-AC-10",
+          "check": {
+            "kind": "test"
+          },
+          "then": "what waits on a person is counted once: Home's decisions waiting is Decide what matters' open count, and so is the number its decisions list counts, and the Inbox's persona filter says it counts cards; the runs with no price are counted from the one price table Models setup reads; a grid that includes Rihmasto itself says so apart from the projects"
+        },
+        {
+          "id": "FR-SWO1-AC-11",
+          "check": {
+            "kind": "test"
+          },
+          "then": "the assessment is said honestly: by rule it takes seconds for a small repository and a minute or more for a large one with its progress shown; the button that ticks the top five of more findings says so (\"Tick the first 5 of 62 by priority\")"
+        }
+      ]
+    },
+    {
+      "id": "FR-ASK1",
+      "group": "T. Cockpit for every party",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-12-01",
+      "statement": "Ask Rihma guides from state, never only describes a view: state questions are answered from the records with a next step, in English and Finnish alike, and every do-request the cockpit can do gets a confirmable proposal by rule that does the thing when confirmed and that the asking persona may confirm; Ask, Health, Start here and the Board read the same sources and agree.",
+      "notes": "The owner's sweep of the real home (2026-12-01, SW-ask-1..15). kernel/ask_state.py, ask_state_more.py, ask_state_fi.py, ask_do.py, ask_do_more.py, ask_gate.py, ask_health_line.py; health_chat.failure_first, journey_chat.start_here_next, project_scan.readable; tests/test_ask_state.py.",
+      "acceptance": [
+        {
+          "id": "FR-ASK1-AC-1",
+          "given": "a state question in a project (how many requirements are covered by tests, which branch, what changed, where it comes from, is it confidential, any incidents, any security problems, who approved, is it a duplicate)",
+          "when": "Ask Rihma answers it with no model",
+          "then": "the answer comes from the records the views read (Health's checks, the graph's coverage, the commits and branch, the origin, the incidents, the decided cards, the confidentiality) with a next step and Take me there; a question no record answers says so plainly with the project's status and next step, and a view's description is never the answer to a state question",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-2",
+          "given": "the same question in Finnish and in English (testien tila, mistä koodi tulee, mikä on seuraava askel, mitä minun pitää päättää), and a Finnish status question with no project open",
+          "when": "Ask Rihma answers each",
+          "then": "the Finnish question gets the same answer as the English one, with its next step and Take me there; with no project open it says which project needs what",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-3",
+          "given": "a project whose Health check fails and an older failed job in its log",
+          "when": "a person asks why the tests, the secret scan or the checks are failing, or what fails across every project",
+          "then": "the answer is Health's cause and fix for the check named, proposed to confirm, never the old job's log; a question naming a job or an adoption still gets the job's own log",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-4",
+          "given": "a request to run all checks or the health checks, from a developer and from a business owner",
+          "when": "Ask Rihma proposes it",
+          "then": "the developer gets one run per enabled check, as Health's Run all checks now; the business owner gets no proposal the route would refuse, but whose act it is; an operation's check refuses a persona its route refuses; running an IT set with no infrastructure check enabled says there is nothing to run",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-5",
+          "given": "do-requests the cockpit does by a click (an automation that runs the tests every night, run the secret scan again, create a task, show open decisions, approve a change named by its words, set up a watch)",
+          "when": "Ask Rihma answers with no model",
+          "then": "each gets the cockpit's own signed write to confirm (a draft automation on a nightly schedule, the check turned on or run, a reported change, the card decided as said) or the records listed; never 'no model is set up'; a watch on a project not adopted proposes no failing write",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-6",
+          "given": "a show question whose best map match is a view, and 'turn on the tests check'",
+          "when": "the rules propose",
+          "then": "a show question never proposes a write; turn on names enable_check with the check named",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-7",
+          "given": "a project whose code comes from another machine over ssh",
+          "when": "a person asks to connect it to the GPU machine, to sync from upstream, or to hand it to a coding agent",
+          "then": "the machine is registered from the project's origin, the sync is proposed with where it fetches from, and the hand-off opens its dialog: never a product-integration goal plan or a delegation question",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-8",
+          "given": "a project whose code comes from another machine",
+          "when": "a person asks to add the machine this comes from",
+          "then": "the machine of the project's origin is proposed, reached by ssh; never a machine named 'this'",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-9",
+          "given": "the same project",
+          "when": "a person asks to add <host> as a machine, and an operation register_machine is checked with no project",
+          "then": "the proposal's body names the project and the machine; with no project it is refused as missing its project, so an empty body is never offered",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-10",
+          "given": "a project with no check enabled, and one whose secret scan fails",
+          "when": "a person asks status?",
+          "then": "the first says Health: not measured, the second Health: at risk naming the failing check, as the Health tab and 'is it healthy' say; never on track beside a failing check or an open incident",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-11",
+          "given": "a project whose every change card is decided and a project brought in from its repository",
+          "when": "the journey reads its change step and a person asks what to do next",
+          "then": "a decided change is not 'under way'; the next step is Start here's from the current state (the same steps the Overview shows), with Take me there to the first",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-12",
+          "given": "a project read only from Rihmasto's mirror of its source, no folder of it on this computer",
+          "when": "a person asks to scan it",
+          "then": "the scan the Board runs is proposed, reading Rihmasto's copy, never 'no folder on this computer'",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-13",
+          "given": "a project never scanned, with tasks Rihmasto keeps",
+          "when": "a person asks what is on the board",
+          "then": "the answer says it was not scanned yet, proposes the scan and names its tasks; never the Tasks view's description",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-14",
+          "given": "a project Rihmasto builds itself",
+          "when": "a product owner asks what the spec says",
+          "then": "the answer summarises its requirements, questions answered and open, and the next step; it never sends the person to Alignment, which does not apply",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-15",
+          "given": "a confidential project with a hosted model endpoint and roles routed to hosted models",
+          "when": "IT asks what connections it has",
+          "then": "the hosted endpoint reads refused here: confidential, the blocked roles lead the answer, and Use my local model for these roles is proposed",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-16",
+          "given": "words that name a thing of their own: what a cockpit word means (what is the square), a failure of something that is not a check (why did the deploy fail), a finding or an incident by id (file F-7 as a change, mark I-2 fixed), the tests in the Console, a change to the code (update its code to log errors), a persona (which cards wait on the business owner), a check's evidence, a card's change (what changed in C-9)",
+          "when": "Ask Rihma answers with no model",
+          "then": "no state or do rule takes them for something else: a definition keeps the map's description, the failure goes to its own answer, the finding or incident named is the one acted on, the Console keeps its tests, no sync is proposed, the owners of the code are not read, and the evidence pack and the commit list are not given",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-ASK1-AC-17",
+          "given": "an automation asked for in Finnish in a project (tee automaatio joka ajaa testit) and one asked for with no project open, and an assessment with findings of mixed severity",
+          "when": "Ask Rihma answers",
+          "then": "each automation gets a confirmable proposal (tests on every commit, or a nightly draft for every project) named in plain words, never the journey's progress; the open findings are listed most severe first with their full count",
+          "check": {
+            "kind": "test"
+          }
         }
       ]
     }
@@ -14806,7 +15791,9 @@
         "FR-T1-AC-16",
         "FR-T1-AC-17",
         "FR-T1-AC-18",
-        "FR-T1-AC-19"
+        "FR-T1-AC-19",
+        "FR-T1-AC-20",
+        "FR-T1-AC-21"
       ],
       "scope": {
         "write": [
@@ -14819,7 +15806,10 @@
           "docs/cockpit.md",
           "docs/guides/embeds.md",
           "tests/test_ui_boot.py",
-          "tools/ci_run.py"
+          "tools/ci_run.py",
+          "tests/test_ci_run.py",
+          "tests/test_py311_syntax.py",
+          "kernel/archived_state.py"
         ]
       }
     },
@@ -15788,7 +16778,8 @@
         "FR-AP3-AC-2",
         "FR-AP3-AC-3",
         "FR-AP3-AC-4",
-        "FR-AP3-AC-5"
+        "FR-AP3-AC-5",
+        "FR-AP3-AC-6"
       ],
       "depends_on": [
         "AP-02"
@@ -15809,7 +16800,8 @@
           "tests/test_cockpit.py",
           "tests/test_mcp.py",
           "docs/guides/autopilot-and-tracking.md",
-          "docs/README.md"
+          "docs/README.md",
+          "kernel/triage.py"
         ]
       }
     },
@@ -17421,7 +18413,8 @@
         "FR-BRG1-AC-1",
         "FR-BRG1-AC-2",
         "FR-BRG1-AC-3",
-        "FR-BRG1-AC-4"
+        "FR-BRG1-AC-4",
+        "FR-BRG1-AC-5"
       ],
       "depends_on": [
         "CPL-01"
@@ -17443,7 +18436,13 @@
           "tests/test_mcp.py",
           "tests/test_brief_ln.py",
           "tests/test_access.py",
-          "docs/mcp.md"
+          "docs/mcp.md",
+          "kernel/change_outcome.py",
+          "kernel/devhandoffs.py",
+          "kernel/pipeline.py",
+          "kernel/swarm_tracker.py",
+          "kernel/gnomon_posture/view.py",
+          "cockpit/static/gnomon_posture.js"
         ]
       }
     },
@@ -17829,7 +18828,8 @@
         "FR-UXO1-AC-8",
         "FR-UXO1-AC-9",
         "FR-UXO1-AC-10",
-        "FR-UXO1-AC-11"
+        "FR-UXO1-AC-11",
+        "FR-UXO1-AC-12"
       ],
       "depends_on": [],
       "scope": {
@@ -18778,7 +19778,8 @@
         "FR-DEV1-AC-3",
         "FR-DEV1-AC-4",
         "FR-DEV1-AC-5",
-        "FR-DEV1-AC-6"
+        "FR-DEV1-AC-6",
+        "FR-DEV1-AC-7"
       ],
       "depends_on": [
         "WIRE-04"
@@ -19542,7 +20543,8 @@
         "FR-SRC2-AC-6",
         "FR-SRC2-AC-7",
         "FR-SRC2-AC-8",
-        "FR-SRC2-AC-9"
+        "FR-SRC2-AC-9",
+        "FR-SRC2-AC-10"
       ],
       "depends_on": [
         "SRC-01"
@@ -19561,7 +20563,9 @@
           "cockpit/static/sources.css",
           "docs/guides/own-sources.md",
           "tests/test_native_sources_fix.py",
-          "tests/test_ui_sources_fix.py"
+          "tests/test_ui_sources_fix.py",
+          "kernel/finding_state.py",
+          "tests/test_sweep_board.py"
         ]
       }
     },
@@ -20245,7 +21249,8 @@
         "FR-SCO1-AC-3",
         "FR-SCO1-AC-4",
         "FR-SCO1-AC-5",
-        "FR-SCO1-AC-6"
+        "FR-SCO1-AC-6",
+        "FR-SCO1-AC-7"
       ],
       "depends_on": [],
       "scope": {
@@ -20259,7 +21264,63 @@
           "cockpit/static/index.html",
           "tests/test_scorecard.py",
           "docs/cockpit.md",
-          "CHANGELOG.md"
+          "CHANGELOG.md",
+          "tests/test_perf_kept.py",
+          "cockpit/static/nowshould.js"
+        ]
+      }
+    },
+    {
+      "id": "PRF-01",
+      "title": "Pages open fast on a real home: answers kept per project while what they were read from stands, measured again in the background past their fresh time, warmed when the cockpit starts",
+      "criteria": [
+        "FR-PRF1-AC-1",
+        "FR-PRF1-AC-2",
+        "FR-PRF1-AC-3",
+        "FR-PRF1-AC-4",
+        "FR-PRF1-AC-5",
+        "FR-PRF1-AC-6",
+        "FR-PRF1-AC-7",
+        "FR-PRF1-AC-8"
+      ],
+      "depends_on": [
+        "SCO-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/kept_answers.py",
+          "kernel/scorecard_kept.py",
+          "kernel/git_batch.py",
+          "kernel/scorecard.py",
+          "kernel/fixes.py",
+          "kernel/fixes_hub.py",
+          "kernel/project_origin.py",
+          "kernel/origin_files.py",
+          "kernel/connect_needs.py",
+          "kernel/connect_view.py",
+          "kernel/context_packs.py",
+          "kernel/agent_context.py",
+          "kernel/ide.py",
+          "kernel/feedback_loop.py",
+          "kernel/console_offers.py",
+          "kernel/insights_lens.py",
+          "kernel/insights_playtest.py",
+          "kernel/agent_drift.py",
+          "cockpit/warm.py",
+          "cockpit/server.py",
+          "cockpit/context_routes.py",
+          "cockpit/govern_routes.py",
+          "cockpit/evolution_routes.py",
+          "tests/test_perf_kept.py",
+          "CHANGELOG.md",
+          "cockpit/kept_snapshot.py",
+          "kernel/context_audit.py",
+          "cockpit/static/scorecard.js",
+          "cockpit/static/scorecard.css",
+          "cockpit/static/nowshould.js",
+          "cockpit/insights_lens_routes.py",
+          "kernel/work_balance.py",
+          "cockpit/structure_routes.py"
         ]
       }
     },
@@ -20424,7 +21485,10 @@
         "FR-HLT1-AC-5",
         "FR-HLT1-AC-6",
         "FR-HLT1-AC-7",
-        "FR-HLT1-AC-8"
+        "FR-HLT1-AC-8",
+        "FR-HLT1-AC-9",
+        "FR-HLT1-AC-10",
+        "FR-HLT1-AC-11"
       ],
       "depends_on": [
         "SCO-01"
@@ -20459,7 +21523,13 @@
           "tests/test_health_causes.py",
           "tests/test_ui_health_causes.py",
           "tests/health_fakes.py",
-          "docs/guides/health.md"
+          "docs/guides/health.md",
+          "kernel/check_incidents.py",
+          "kernel/checks/recommend.py",
+          "kernel/suite_latest.py",
+          "kernel/assess_headline.py",
+          "kernel/assess_cards.py",
+          "kernel/status.py"
         ]
       }
     },
@@ -20475,7 +21545,8 @@
         "FR-SWM1-AC-6",
         "FR-SWM1-AC-7",
         "FR-SWM1-AC-8",
-        "FR-SWM1-AC-9"
+        "FR-SWM1-AC-9",
+        "FR-SWM1-AC-10"
       ],
       "depends_on": [
         "FIX-01"
@@ -20516,7 +21587,14 @@
           "tests/test_ui_swarm.py",
           "kernel/swarm_tracker.py",
           "cockpit/static/core.js",
-          "cockpit/static/goal.js"
+          "cockpit/static/goal.js",
+          "kernel/devtrace.py",
+          "kernel/devboard.py",
+          "kernel/devbrief.py",
+          "kernel/devask.py",
+          "kernel/mycelium.py",
+          "kernel/assistant_live.py",
+          "kernel/agent_drift.py"
         ]
       }
     },
@@ -20573,7 +21651,11 @@
         "FR-STA1-AC-4",
         "FR-STA1-AC-5",
         "FR-STA1-AC-6",
-        "FR-STA1-AC-7"
+        "FR-STA1-AC-7",
+        "FR-STA1-AC-8",
+        "FR-STA1-AC-9",
+        "FR-STA1-AC-10",
+        "FR-STA1-AC-11"
       ],
       "depends_on": [
         "FIX-01"
@@ -20610,7 +21692,528 @@
           "tests/test_project_status.py",
           "tests/test_ui_status.py",
           "tests/status_fakes.py",
+          "tests/test_brief_ln.py",
+          "tests/test_sweep_board.py",
+          "kernel/origin_files.py",
+          "kernel/scan_recent.py",
+          "kernel/work_signals.py",
+          "kernel/plan_age.py",
+          "kernel/handoff_sessions.py",
+          "kernel/swarm_tracker.py"
+        ]
+      }
+    },
+    {
+      "id": "AUM-01",
+      "title": "What runs where, each run traced, the coverage and Rihma's ranked suggestions, audit or apply per project, the Automations page and tab rebuilt, Ask Rihma answers",
+      "criteria": [
+        "FR-AUM1-AC-1",
+        "FR-AUM1-AC-2",
+        "FR-AUM1-AC-3",
+        "FR-AUM1-AC-4",
+        "FR-AUM1-AC-5",
+        "FR-AUM1-AC-6",
+        "FR-AUM1-AC-7"
+      ],
+      "depends_on": [
+        "AUT-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/automation_map.py",
+          "kernel/automation_runs.py",
+          "kernel/automation_trace.py",
+          "kernel/automation_score.py",
+          "kernel/automation_suggest_more.py",
+          "kernel/automation_mode.py",
+          "kernel/automation_chat.py",
+          "kernel/automation_suggest.py",
+          "kernel/automations_events.py",
+          "kernel/automations_run.py",
+          "kernel/setup_chat.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/scorecard.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/automation_routes.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/automations.js",
+          "cockpit/static/automation_map.js",
+          "cockpit/static/automation_runs.js",
+          "cockpit/static/automations.css",
+          "cockpit/static/index.html",
+          "tests/automation_fixture.py",
+          "tests/test_automation_map.py",
+          "tests/test_ui_automation_map.py",
+          "tests/test_brief_ln.py",
+          "docs/guides/automations.md",
+          "docs/guides/access.md"
+        ]
+      }
+    },
+    {
+      "id": "SIG-01",
+      "title": "The Square hears where users talk: sources found, collected on confirmation, themes to changes, every signal traced to running, Try it per build, Ask Rihma answers",
+      "criteria": [
+        "FR-SIG1-AC-1",
+        "FR-SIG1-AC-2",
+        "FR-SIG1-AC-3",
+        "FR-SIG1-AC-4",
+        "FR-SIG1-AC-5",
+        "FR-SIG1-AC-6",
+        "FR-SIG1-AC-7",
+        "FR-SIG1-AC-8",
+        "FR-SIG1-AC-9"
+      ],
+      "depends_on": [
+        "DAT-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/signal_detect.py",
+          "kernel/signal_found.py",
+          "kernel/signal_sources.py",
+          "kernel/signal_adapters.py",
+          "kernel/signal_themes.py",
+          "kernel/signal_view.py",
+          "kernel/signal_loop.py",
+          "kernel/signal_try.py",
+          "kernel/signal_scorecard.py",
+          "kernel/signals_chat.py",
+          "kernel/signals.py",
+          "kernel/automations_more.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/scorecard.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/signal_routes.py",
+          "cockpit/server.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/square_signals.js",
+          "cockpit/static/try_build.js",
+          "cockpit/static/square.css",
+          "cockpit/static/screens.js",
+          "cockpit/static/project.js",
+          "cockpit/static/feedback_loop.js",
+          "cockpit/static/index.html",
+          "tests/test_signals_square.py",
+          "tests/test_ui_square.py",
+          "tests/signal_fixture.py",
+          "tests/signal_fakes.py",
+          "tests/test_brief_ln.py",
+          "docs/guides/square-and-signals.md",
+          "docs/guides/signals-and-concepts.md",
+          "docs/guides/access.md",
+          "docs/README.md"
+        ]
+      }
+    },
+    {
+      "id": "FBL-01",
+      "title": "The feedback loop you can see: received, taken, fixed in a commit, live here, said back; fixed from the commits that name an item; answer feedback keeps its question",
+      "criteria": [
+        "FR-FBL1-AC-1",
+        "FR-FBL1-AC-2",
+        "FR-FBL1-AC-3",
+        "FR-FBL1-AC-4",
+        "FR-FBL1-AC-5"
+      ],
+      "depends_on": [
+        "SIG-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/feedback_loop.py",
+          "kernel/feedback_commits.py",
+          "kernel/feedback.py",
+          "kernel/feedback_loop_chat.py",
+          "cockpit/static/feedback_loop.js",
+          "cockpit/static/heal.js",
+          "cockpit/static/assistant.js",
+          "tests/test_feedback_loop.py",
+          "tests/test_sweep_board.py"
+        ]
+      }
+    },
+    {
+      "id": "DEC-01",
+      "title": "Decide what matters, the Inbox's waiting chart and batches on Jobs: every waiting decision by cause and age, its record in the drill drawer, Rihma's proposals settled in one signed batch, standing rules, the decisions scorecard and its fixes, Ask Rihma's answers",
+      "criteria": [
+        "FR-DEC1-AC-1",
+        "FR-DEC1-AC-2",
+        "FR-DEC1-AC-3",
+        "FR-DEC1-AC-4",
+        "FR-DEC1-AC-5",
+        "FR-DEC1-AC-6",
+        "FR-DEC1-AC-7"
+      ],
+      "depends_on": [
+        "FIX-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/decide_queue.py",
+          "kernel/decide_item.py",
+          "kernel/decide_apply.py",
+          "kernel/decide_score.py",
+          "kernel/decide_chat.py",
+          "kernel/batch_jobs.py",
+          "kernel/progress.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "kernel/scorecard.py",
+          "cockpit/decide_routes.py",
+          "cockpit/server.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/decidequeue.js",
+          "cockpit/static/batches.js",
+          "cockpit/static/triage.js",
+          "cockpit/static/decide.css",
+          "cockpit/static/project.js",
+          "cockpit/static/screens.js",
+          "cockpit/static/index.html",
+          "docs/guides/decide.md",
+          "docs/guides/access.md",
+          "docs/README.md",
+          "tests/test_decide.py",
+          "tests/test_ui_decide.py",
+          "tests/decide_fakes.py",
+          "tests/test_brief_ln.py",
+          "tests/test_access.py",
+          "tests/test_ui_neverlost.py"
+        ]
+      }
+    },
+    {
+      "id": "CNX-01",
+      "title": "Connected vs needed: IT's one view of every connection and each project's needs, Test and Disconnect, register the machine, audit only or apply, each role's last Test and the runs with no price, Ask Rihma's answers",
+      "criteria": [
+        "FR-CNX1-AC-1",
+        "FR-CNX1-AC-2",
+        "FR-CNX1-AC-3",
+        "FR-CNX1-AC-4",
+        "FR-CNX1-AC-5",
+        "FR-CNX1-AC-6",
+        "FR-CNX1-AC-7"
+      ],
+      "depends_on": [
+        "FIX-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/connect_items.py",
+          "kernel/connect_needs.py",
+          "kernel/connect_view.py",
+          "kernel/connect_actions.py",
+          "kernel/connect_chat.py",
+          "kernel/model_status.py",
+          "kernel/itdata.py",
+          "kernel/agentops_prices.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "kernel/scorecard.py",
+          "cockpit/connect_routes.py",
+          "cockpit/server.py",
+          "cockpit/solo_routes.py",
+          "cockpit/shape_routes.py",
+          "cockpit/agentops_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/connect.js",
+          "cockpit/static/itdata.js",
+          "cockpit/static/itdata.css",
+          "cockpit/static/models.js",
+          "cockpit/static/runners.js",
+          "cockpit/static/agentops_prices.js",
+          "cockpit/static/screens.js",
+          "docs/guides/connections.md",
+          "docs/guides/access.md",
+          "tests/test_connect.py",
+          "tests/test_ui_connect.py",
+          "tests/connect_fakes.py",
           "tests/test_brief_ln.py"
+        ]
+      }
+    },
+    {
+      "id": "AGR-01",
+      "title": "The coding agents' context, now against what it should be: rules per agent and part, the record against the code, drift, the context scorecard and its fixes, sessions into the Swarm, who did what with every record, Ask Rihma answers",
+      "criteria": [
+        "FR-AGR1-AC-1",
+        "FR-AGR1-AC-2",
+        "FR-AGR1-AC-3",
+        "FR-AGR1-AC-4",
+        "FR-AGR1-AC-5",
+        "FR-AGR1-AC-6",
+        "FR-AGR1-AC-7",
+        "FR-AGR1-AC-8",
+        "FR-AGR1-AC-9"
+      ],
+      "depends_on": [
+        "SWM-01",
+        "DAT-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/agent_rules.py",
+          "kernel/agent_rules_view.py",
+          "kernel/agent_rules_score.py",
+          "kernel/agent_rules_chat.py",
+          "kernel/who_did.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/scorecard.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/agent_routes.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/agentrules.js",
+          "cockpit/static/whoacted.js",
+          "cockpit/static/agentobs.js",
+          "cockpit/static/agentops.js",
+          "cockpit/static/context.js",
+          "cockpit/static/project.js",
+          "cockpit/static/agents.css",
+          "tests/test_agent_rules.py",
+          "tests/test_ui_agent_rules.py",
+          "tests/agent_rules_fakes.py",
+          "tests/test_brief_ln.py",
+          "docs/guides/agent-context.md",
+          "docs/guides/access.md",
+          "docs/README.md"
+        ]
+      }
+    },
+    {
+      "id": "GOV-01",
+      "title": "Governance and delivery, now vs should per project: the area readers, audit or enforce per area, the delivery trace, the ledger as evidence, the govern scorecard and fixes, the Governance page and the panels on each governance view, Ask Rihma answers",
+      "criteria": [
+        "FR-GOV1-AC-1",
+        "FR-GOV1-AC-2",
+        "FR-GOV1-AC-3",
+        "FR-GOV1-AC-4",
+        "FR-GOV1-AC-5",
+        "FR-GOV1-AC-6",
+        "FR-GOV1-AC-7",
+        "FR-GOV1-AC-8"
+      ],
+      "depends_on": [
+        "DAT-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/govern.py",
+          "kernel/govern_reads.py",
+          "kernel/govern_trace.py",
+          "kernel/govern_ledger.py",
+          "kernel/govern_scorecard.py",
+          "kernel/govern_chat.py",
+          "kernel/enforcement_guard.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/scorecard.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/govern_routes.py",
+          "cockpit/server.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/govern.js",
+          "cockpit/static/govern.css",
+          "cockpit/static/core.js",
+          "cockpit/static/app.js",
+          "cockpit/static/project.js",
+          "cockpit/static/itops.js",
+          "cockpit/static/gnomon_posture.js",
+          "cockpit/static/enforcement.js",
+          "cockpit/static/destinations.js",
+          "cockpit/static/assessment.js",
+          "cockpit/static/screens.js",
+          "cockpit/static/feedback_loop.js",
+          "cockpit/static/index.html",
+          "tests/test_govern.py",
+          "tests/test_ui_govern.py",
+          "tests/test_brief_ln.py",
+          "tests/test_ui_words.py",
+          "tests/test_ui_modules.py",
+          "docs/guides/governance.md",
+          "docs/README.md",
+          "docs/guides/access.md"
+        ]
+      }
+    },
+    {
+      "id": "INS-02",
+      "title": "Insights per persona: lenses with impact and the one action, now vs should as the areas' aggregate, what runs where, the play-test map and its signed record, the strips on Projects, Home and Overview, Ask Rihma answers",
+      "criteria": [
+        "FR-INS2-AC-1",
+        "FR-INS2-AC-2",
+        "FR-INS2-AC-3",
+        "FR-INS2-AC-4",
+        "FR-INS2-AC-5",
+        "FR-INS2-AC-6"
+      ],
+      "depends_on": [
+        "INS-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/insights_lens.py",
+          "kernel/insights_lens_more.py",
+          "kernel/insights_facts.py",
+          "kernel/insights_infra.py",
+          "kernel/insights_playtest.py",
+          "kernel/insights_scorecard.py",
+          "kernel/insights_chat.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_chain.py",
+          "kernel/scorecard.py",
+          "kernel/parity.py",
+          "kernel/control_pages.py",
+          "cockpit/insights_routes.py",
+          "cockpit/insights_lens_routes.py",
+          "cockpit/solo_routes.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/insights.js",
+          "cockpit/static/insights_lens.js",
+          "cockpit/static/playtest.js",
+          "cockpit/static/nowshould.js",
+          "cockpit/static/insights.css",
+          "cockpit/static/screens.js",
+          "cockpit/static/dashboard.js",
+          "cockpit/static/project.js",
+          "tests/test_insights_lens.py",
+          "tests/test_ui_insights_lens.py",
+          "tests/insights_lens_fixture.py",
+          "tests/test_ui_insights.py",
+          "tests/test_ui_console.py",
+          "tests/test_brief_ln.py",
+          "docs/guides/insights.md",
+          "docs/guides/access.md"
+        ]
+      }
+    },
+    {
+      "id": "SWO-01",
+      "title": "The project pages agree with the records: Start here, Waiting on you, archived projects, Rihmasto itself, the Jobs filter, wording and one source for each count",
+      "criteria": [
+        "FR-SWO1-AC-1",
+        "FR-SWO1-AC-2",
+        "FR-SWO1-AC-3",
+        "FR-SWO1-AC-4",
+        "FR-SWO1-AC-5",
+        "FR-SWO1-AC-6",
+        "FR-SWO1-AC-7",
+        "FR-SWO1-AC-8",
+        "FR-SWO1-AC-9",
+        "FR-SWO1-AC-10",
+        "FR-SWO1-AC-11"
+      ],
+      "scope": {
+        "write": [
+          "kernel/start_here_facts.py",
+          "kernel/start_here.py",
+          "kernel/start_here_lead.py",
+          "kernel/persona_guide.py",
+          "kernel/copilot_steps.py",
+          "kernel/copilot.py",
+          "kernel/assistant_work.py",
+          "kernel/archived_state.py",
+          "kernel/assistant_chain.py",
+          "kernel/assistant.py",
+          "kernel/next_step.py",
+          "kernel/status.py",
+          "kernel/fixes.py",
+          "kernel/control_words.py",
+          "kernel/project_setup.py",
+          "kernel/adopted_state.py",
+          "kernel/areas.py",
+          "kernel/insights_facts.py",
+          "kernel/insights_lens.py",
+          "kernel/deliver.py",
+          "kernel/signals.py",
+          "kernel/dashboard.py",
+          "kernel/model_status.py",
+          "kernel/scorecard.py",
+          "kernel/assess_headline.py",
+          "kernel/journeys.py",
+          "cockpit/server.py",
+          "cockpit/ui_map.json",
+          "cockpit/static/waiting.js",
+          "cockpit/static/archived.js",
+          "cockpit/static/factoryviews.js",
+          "cockpit/static/starthere.js",
+          "cockpit/static/project.js",
+          "cockpit/static/projectstatus.js",
+          "cockpit/static/adopted.js",
+          "cockpit/static/widgets.js",
+          "cockpit/static/people.js",
+          "cockpit/static/core.js",
+          "tests/test_sweep_overview.py"
+        ]
+      }
+    },
+    {
+      "id": "ASK-01",
+      "title": "Ask Rihma from state: state questions answered from the records in English and Finnish, do-requests proposed by rule for a persona that may, one health line and one next step with Health, Start here and the Board",
+      "criteria": [
+        "FR-ASK1-AC-1",
+        "FR-ASK1-AC-2",
+        "FR-ASK1-AC-3",
+        "FR-ASK1-AC-4",
+        "FR-ASK1-AC-5",
+        "FR-ASK1-AC-6",
+        "FR-ASK1-AC-7",
+        "FR-ASK1-AC-8",
+        "FR-ASK1-AC-9",
+        "FR-ASK1-AC-10",
+        "FR-ASK1-AC-11",
+        "FR-ASK1-AC-12",
+        "FR-ASK1-AC-13",
+        "FR-ASK1-AC-14",
+        "FR-ASK1-AC-15",
+        "FR-ASK1-AC-16",
+        "FR-ASK1-AC-17"
+      ],
+      "depends_on": [
+        "STA-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/ask_state.py",
+          "kernel/ask_state_more.py",
+          "kernel/ask_state_fi.py",
+          "kernel/ask_do.py",
+          "kernel/ask_do_more.py",
+          "kernel/ask_gate.py",
+          "kernel/ask_health_line.py",
+          "kernel/assistant.py",
+          "kernel/assistant_chain.py",
+          "kernel/assistant_status.py",
+          "kernel/assistant_ops.py",
+          "kernel/assistant_live.py",
+          "kernel/health_chat.py",
+          "kernel/status_chat.py",
+          "kernel/project_scan.py",
+          "kernel/itdata_chat.py",
+          "kernel/itops_chat.py",
+          "kernel/asks_chat.py",
+          "kernel/connect_chat.py",
+          "kernel/handoff_chat.py",
+          "kernel/rule_propose.py",
+          "kernel/journey_state.py",
+          "kernel/journey_chat.py",
+          "kernel/automation_compose.py",
+          "tests/test_ask_state.py"
         ]
       }
     }

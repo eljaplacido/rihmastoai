@@ -6,7 +6,9 @@ docs/guides/ide-and-rihmasto.md).
 - **The baseline.** Adoption runs the test command the team states, when it is one the kernel runs as it
   runs a detected suite (pytest, unittest, npm/pnpm/yarn test, go test, cargo test, Maven, Gradle, make,
   dotnet test) and its words are plain arguments; otherwise the detected command, and the record says why.
-  Shell syntax (`&&`, `|`, `;`, `$`, redirection) is never run.
+  Shell syntax (`&&`, `|`, `;`, `$`, redirection) is never run; a trailing `# comment` is not part of the command.
+  Only a command stated for the whole project counts (a nested folder's file speaks for that folder), and the
+  whole suite comes before a subset of it (`pytest` before `pytest tests/e2e`).
 - **The panels.** Intake's panel and the assessment's panel are told the project's own conventions, so they
   do not ask what the conventions settle.
 - **The builder.** A builder cell on an adopted project gets, in its envelope, the instructions that apply
@@ -44,6 +46,21 @@ _KINDS = (("lint", re.compile(r"(?i)\b(lint|ruff|eslint|flake8|mypy|black|pretti
           ("run", re.compile(r"(?i)\b(run|serve|start|dev|up)\b")))
 _PLAIN = re.compile(r"^[\w./:=@,+%~*?\[\]-]+$")     # argv words, never through a shell: a glob stays a word
 _SHELL = re.compile(r"[;&|<>`$(){}\\\n]")
+_COMMENT = re.compile(r"\s#")
+
+
+def uncomment(command: str) -> tuple[str, str]:
+    """(the command, its trailing shell comment): ``pytest  # ~500 tests`` is ``pytest``. A ``#`` inside quotes,
+    or one not after a space (``pytest tests/a.py::t#1``), is part of the command."""
+    quote = ""
+    for at, ch in enumerate(command):
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "'\"":
+            quote = ch
+        elif _COMMENT.match(command, at):
+            return command[:at].rstrip(), command[at:].strip()
+    return command, ""
 
 
 def _kind(command: str, context: str) -> str | None:
@@ -72,10 +89,10 @@ def _candidates(text: str) -> list[tuple[int, str, str]]:
             continue
         pieces = [line.strip()] if fenced else _SPAN.findall(line)
         for piece in pieces:
-            cmd = re.sub(r"^(\$|>|PS>|%)\s+", "", piece.strip())
+            cmd, note = uncomment(re.sub(r"^(\$|>|PS>|%)\s+", "", piece.strip()))
             first = cmd.split(" ", 1)[0].lower() if cmd else ""
             if first in _STARTS:
-                out.append((n, cmd, heading + " " + ("" if fenced else line)))
+                out.append((n, cmd, " ".join((heading, "" if fenced else line, note))))
     return out
 
 
@@ -118,6 +135,7 @@ _TOOLS: tuple[tuple[tuple[str, ...], Callable[[list[str]], bool], str, str, str,
 
 def _words(command: str) -> list[str] | str:
     """The command's argv, or why it is not run."""
+    command = uncomment(command)[0]
     if _SHELL.search(command):
         return "it uses shell syntax (&&, |, ;, $, redirection), which the kernel never runs"
     try:
@@ -156,16 +174,32 @@ def runnable(command: str) -> dict[str, Any] | str:
     return f"{via + ' run ' if via else ''}{first} is not a test runner the kernel runs"
 
 
+def _narrows(command: str) -> bool:
+    """Whether a command runs part of a suite: it names a test file or folder (``go test ./...`` is all of it)."""
+    words = uncomment(command)[0].split()[1:]
+    return any(not w.startswith("-") and not w.endswith("...") and bool(re.search(r"[/\\]|::|\.([jt]sx?|py)$", w))
+               for w in words)
+
+
+def _rank(s: dict[str, Any]) -> tuple[bool, bool]:
+    """A stated test command's place: the whole project's before a nested folder's (which ``apply_stated`` never
+    runs), the whole suite before a subset of it."""
+    from kernel.agent_context import _folder
+
+    return bool(_folder(str(s.get("file") or ""))), _narrows(s["command"])
+
+
 def apply_stated(inv: dict[str, Any], ctx: dict[str, Any] | None) -> dict[str, Any] | None:
     """Put the team's stated test command first in an adoption's inventory, when the kernel runs it; the
     detected commands stay as the fallback. Returns what was decided (kept in the inventory), or None when
     the instructions state no test command."""
-    stated = [s for s in (ctx or {}).get("stated") or [] if s["kind"] == "test"]
+    stated = sorted((s for s in (ctx or {}).get("stated") or [] if s["kind"] == "test"), key=_rank)
     if not stated:
         return None
     tried = []
     for s in stated:
-        got = runnable(s["command"])
+        got = (f"{s['file']} speaks for its own folder, not the whole project" if _rank(s)[0]
+               else runnable(s["command"]))
         where = f"stated in {s['file']} (line {s['line']})"
         if isinstance(got, str):
             tried.append({"command": s["command"], "where": where, "not_run": got})

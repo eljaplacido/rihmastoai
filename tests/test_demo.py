@@ -42,6 +42,15 @@ TOUR = REPO / "docs" / "demo.md"
 WEBHOOK = "Shipment webhook to the stock system"
 ACCESS = "Access review check"
 STOCK = "Stock levels service"
+# The demo builds "in well under a minute" on a person's machine (docs/demo.md): run alone, this test holds it to
+# that (it takes 20-40 s on a Windows workstation). On CI (GitHub sets CI=true), or when tools/ci_run.py runs the
+# suite in parallel processes, the demo shares the machine with the other processes, one of them driving Chrome,
+# and runs late in a long-lived test process; it starts some three hundred processes (git, the products' test
+# suites), and every one of them waits on the others. Measured that way it took 65-68 s on windows-latest and
+# 66-153 s on a 6-process local run, the same code: the bound there measures contention, so it only catches a demo
+# that became several times slower.
+SHARED = bool(os.environ.get("CI")) or int(os.environ.get("RIHMA_SUITE_SHARDS") or 1) > 1
+DEMO_SECONDS = 60 * (3 if SHARED else 1)
 
 
 class DemoTest(unittest.TestCase):
@@ -105,7 +114,7 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(self.exit, 0, self.output)
         self.assertEqual(self.gnomon_calls, [])
         self.assertEqual(self.network, [])
-        self.assertLess(self.seconds, 60, f"the demo took {self.seconds:.1f} s")
+        self.assertLess(self.seconds, DEMO_SECONDS, f"the demo took {self.seconds:.1f} s")
         self.assertIn(f"rihmasto-cockpit --home {self.home.resolve()}", self.output)
         self.assertNotIn("rihma-cockpit", self.output)                     # one name for the cockpit command
         self.assertIn(f"rihmasto-cockpit --home {self.home.resolve()}",

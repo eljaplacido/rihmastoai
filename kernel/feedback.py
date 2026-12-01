@@ -52,10 +52,17 @@ def _signs(person: str, persona: str) -> None:
         raise FeedbackRefused(f"{person!r} is not a person with a persona: feedback is signed")
 
 
+# Where feedback was given: the view, the control, the words shown, and for an answer the question asked and the
+# route it was asked on (sweep SW-feedback-2), so a person reading it knows what was asked where.
+PLACE_KEYS = ("view", "control", "target", "text", "question", "route")
+
+
 def key_of(kind: str, where: dict[str, Any]) -> str:
+    """Feedback on the same words in the same place groups together; on an answer, only for the same question."""
     shown = re.sub(r"\s+", " ", str(where.get("text") or "").strip().lower())[:120]
+    asked = re.sub(r"\s+", " ", str(where.get("question") or "").strip().lower())[:120]
     return "|".join([kind, str(where.get("view") or "-"), str(where.get("target") or where.get("control") or "-"),
-                     shown])
+                     shown] + ([asked] if asked else []))
 
 
 def _change_of(where: dict[str, Any]) -> str:
@@ -103,7 +110,7 @@ def give(factory: Factory, *, kind: str, where: dict[str, Any], words: str, pers
     pid = project if project and project != "_factory" else None
     if pid:
         factory.project(pid)
-    place = {k: inc.mask_text(where[k], 300) for k in ("view", "control", "target", "text") if where.get(k)}
+    place = {k: inc.mask_text(where[k], 300) for k in PLACE_KEYS if where.get(k)}
     key = key_of(kind, place)
     now = factory.clock.stamp()
     with updating_json(_path(factory), {"items": [], "proposals": []}) as doc:

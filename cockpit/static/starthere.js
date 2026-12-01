@@ -8,14 +8,17 @@ import { S, h, icon, api, enc, button, signed, needPerson, act, say, nav } from 
 import { pick, datum, emptyState } from "./words.js";
 import { openAssistant, send as askRihma, takeThere } from "./assistant.js";
 import { openHandoff } from "./goal.js";
+import { confirmFix } from "./fixes.js";
 
 const CONTROL_DOES = {   // a step whose control opens a dialog right here does it, not only takes you there
   handoff: (pid) => openHandoff(pid, {}),
+  // a fix Health has ready (FR-SWO1): its one confirmation, as Rihma suggests opens it
+  fixes_apply: (pid, s) => (s.fix ? confirmFix(s.fix, [pid], () => nav.rerender && nav.rerender()) : takeThere({ route: s.route, control: s.control })),
 };
 
 function go(pid, s) {
   const run = CONTROL_DOES[s.control];
-  if (run) { run(pid); return; }
+  if (run) { run(pid, s); return; }
   takeThere({ route: s.route, control: s.control || null });
 }
 
@@ -37,7 +40,7 @@ function meanwhileBlock(pid, mw) {
   }
   const n = mw.none;
   return h("div", { class: "sh-mw" }, h("h4", { class: "label-h" }, "Meanwhile"),
-    h("p", { class: "small muted" }, n ? n.why + "." : "Nothing runs on its own here yet."),
+    h("p", { class: "small muted" }, n ? n.why + "." : mw.archived ? "Nothing runs on it while it is archived." : "Nothing runs on its own here yet."),
     n ? button(n.label, { icon: "plus", kind: "small quiet", key: "sh-mw", "data-control": "start_here", onclick: () => go(pid, n) }) : null);
 }
 
@@ -70,8 +73,8 @@ function render(pid, d, box) {
         "data-control": "start_here_hide", onclick: () => choose(pid, true, box) }))),
     h("p", { class: "sh-u" }, h("span", { class: "muted small" }, pick("What we understood: ", "Understood: ")),
       h("span", { "data-ud": "" }, u.line), " ",
-      button("Correct it", { icon: "edit", kind: "tiny quiet", key: "sh-correct", "data-control": "start_here",
-        onclick: () => takeThere({ route: u.correct.route, control: u.correct.control }) })),
+      d.archived ? null : button("Correct it", { icon: "edit", kind: "tiny quiet", key: "sh-correct", "data-control": "start_here",
+        onclick: () => takeThere({ route: u.correct.route, control: u.correct.control }) })),   // archived: read-only
     h("p", { class: "muted small" }, "From " + u.basis + ", by rule."),
     steps.length ? h("ol", { class: "sh-steps", "aria-label": "What to do now" }, steps.map((s, i) => stepItem(pid, s, i)))
       : emptyState("start_here", null, { what: "Nothing waits on you here now." }),

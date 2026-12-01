@@ -31,9 +31,9 @@ from kernel.people import PERSONAS, is_person
 MAX_STEPS = 3
 HIDDEN, SHOWN = "start_here_hidden", "start_here_shown"
 UPSTREAM = "upstream sync"           # the name an upstream sync signs its change card with (kernel/adopt.py)
-SEVERITY = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 # Where a card came from, as the kernel writes it into a title ("[embed E-001] ..."): the page says it apart.
 SOURCE_TAG = re.compile(r"\[(?:embed|signal) [A-Z]+-\d+(?: via [\w-]+)?\]\s*")
+SEVERITY = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}   # most severe first (Ask's findings list)
 
 
 class StartHereRefused(ValueError):
@@ -215,42 +215,33 @@ def _sources_step(project: Any) -> dict[str, Any] | None:
     return None
 
 
-def _latest_assessment(project: Any) -> dict[str, Any] | None:
-    folder = project.path("assessments")
-    runs = [p for p in folder.glob("AS-*.json") if p.stem.split("-")[-1].isdigit()] if folder.is_dir() else []
-    if not runs:
-        return None
-    import json
-
-    try:
-        return json.loads(max(runs, key=lambda p: int(p.stem.split("-")[-1])).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
 def top_findings(project: Any, n: int = 3) -> list[dict[str, Any]]:
-    """The latest assessment's failed checks, most severe first."""
-    got = _latest_assessment(project) or {}
-    failed = [c for c in got.get("checks") or [] if isinstance(c, dict) and c.get("verdict") == "failed"]
-    failed.sort(key=lambda c: SEVERITY.get(str(c.get("severity") or "").lower(), 5))
-    return [{"id": c.get("id") or c.get("key"), "title": _clip(c.get("title") or c.get("key") or "a finding", 120),
-             "severity": c.get("severity"), "perspective": c.get("perspective")} for c in failed[:n]]
+    """What the latest assessment says is worth acting on now (kernel/start_here_facts.py)."""
+    from kernel.start_here_facts import top_findings as worth
+
+    return worth(project, n)
 
 
 def _findings_step(project: Any) -> dict[str, Any] | None:
     if project.meta.get("source_kind") != "adopted":
         return None
-    if _latest_assessment(project) is None:
+    from kernel.assess import history
+
+    if not history(project):
         return _step("assess", "Assess it", "no assessment yet: its risks and gaps are not known",
                      _route(project.pid, "assessment"), "run_assessment")
-    top = top_findings(project)
-    if not top:
+    from kernel.start_here_facts import findings_step
+
+    return findings_step(project, _step, _n)
+
+
+def _health_step(project: Any) -> dict[str, Any] | None:
+    """A fix Health has ready that keeps a check from measuring the project (FR-SWO1)."""
+    if project.meta.get("source_kind") not in ("adopted", "attached"):
         return None
-    first = top[0]
-    sev = f"{first['severity']}: " if first.get("severity") else ""
-    return _step("findings", f"Look at the top {_n(len(top), 'finding')}",
-                 f"the most severe is {sev}{first['title']}; check each is real before acting on it",
-                 _route(project.pid, "assessment"), None, findings=top)
+    from kernel.start_here_facts import health_step
+
+    return health_step(project, _step)
 
 
 def _agent_step(project: Any) -> dict[str, Any] | None:
@@ -303,9 +294,12 @@ def _waits(project: Any) -> tuple[list[dict[str, Any]], str | None]:
 
 def steps(project: Any) -> tuple[list[dict[str, Any]], str | None]:
     """At most three things to do now, the most pressing first, and what the project waits for."""
+    if project.meta.get("archived"):          # read-only: its one step is restoring it (FR-SWO1)
+        return _waits(project)
     canon = _canon(project)
-    own = [s for s in (_kind_step(project, canon), _upstream_step(project, canon), _wip_step(project),
-                       _sources_step(project), _findings_step(project), _agent_step(project)) if s is not None]
+    own = [s for s in (_health_step(project), _kind_step(project, canon), _upstream_step(project, canon),
+                       _wip_step(project), _sources_step(project), _findings_step(project), _agent_step(project))
+           if s is not None]
     waits, waits_for = _waits(project)
     adopted = project.meta.get("source_kind") in ("adopted", "attached")
     picked: list[dict[str, Any]] = []
@@ -360,6 +354,8 @@ def meanwhile(project: Any, jobs: list[dict[str, Any]] | None = None) -> dict[st
     """What Rihmasto does on its own for the project, each with where to see it; or that nothing does, and how."""
     from kernel import adopt_watch
 
+    if project.meta.get("archived"):          # nothing runs on an archived project: it is not listed (FR-SWO1)
+        return {"rows": [], "none": None, "archived": True}
     pid, w = project.pid, adopt_watch.view(project)
     watched = [{"what": w["line"], "route": _route(pid, "automations")}] if w.get("watching") else []
     rows = _running(project, jobs or []) + watched + _scheduled(project)
@@ -416,6 +412,8 @@ def said(u: dict[str, Any], picked: list[dict[str, Any]], mw: dict[str, Any]) ->
         lines.append("Meanwhile, on its own: " + "; ".join(r["what"] for r in mw["rows"]) + ".")
     elif mw["none"]:
         lines.append(f"Meanwhile: {mw['none']['why']}. {mw['none']['label']} does that.")
+    elif mw.get("archived"):
+        lines.append("Meanwhile: nothing runs on it while it is archived.")
     return " ".join(lines)
 
 
@@ -427,8 +425,10 @@ def panel(project: Any, *, person: str | None = None, jobs: list[dict[str, Any]]
     u = understood(project)
     picked, waits_for = steps(project)
     mw = meanwhile(project, jobs)
+    from kernel.archived_state import state
+
     return {"project": project.pid, "applies": True, "understood": u, "steps": picked, "waits_for": waits_for,
-            "meanwhile": mw, "said": said(u, picked, mw), "by": "rule", **hidden_for(project, person,
+            "meanwhile": mw, "archived": state(project), "said": said(u, picked, mw), "by": "rule", **hidden_for(project, person,
                                                                                     [s["id"] for s in picked])}
 
 

@@ -352,6 +352,31 @@ def sessions(project: Any, *, home: Path | None = None, appdata: Path | None = N
     return out
 
 
+VIEW_SESSIONS = 20
+
+
+def project_view(project: Any, *, home: Path | None = None, appdata: Path | None = None) -> dict[str, Any]:
+    """The project's sessions in the shape the Board, the Trace, the live map and Ask read (``measured``,
+    ``sessions``, ``active_count``, ``harnesses``, ``cannot_see``): one source of coding-agent sessions for every
+    view, the same the Swarm draws (sweep SW-swarm-1)."""
+    try:
+        got = sessions(project, home=home, appdata=appdata)
+    except (OSError, ValueError, RuntimeError, KeyError) as e:
+        return {"measured": False, "sessions": [], "active_count": 0, "harnesses": {},
+                "cannot_see": [f"the coding agents' sessions could not be read: {e}"[:200]]}
+    rows = got["sessions"][:VIEW_SESSIONS]
+    here = [f for f in got["folders"] if f.get("here")]
+    harnesses: dict[str, dict[str, Any]] = {}
+    for r in got["sessions"]:
+        h = harnesses.setdefault(r["harness"], {"label": r["harness_label"], "sessions": 0, "active": 0})
+        h["sessions"] += 1
+        h["active"] += 1 if r.get("active") else 0
+    return {"measured": bool(here), "working_copy": here[0]["path"] if here else None,
+            "folders": [f["path"] for f in here], "sessions": rows, "total": len(got["sessions"]),
+            "active_count": sum(1 for r in got["sessions"] if r.get("active")), "harnesses": harnesses,
+            "cannot_see": got["cannot_see"]}
+
+
 def _epoch(stamp: Any) -> float:
     import datetime as dt
 
@@ -374,4 +399,5 @@ def detail(row: dict[str, Any], now: float | None = None) -> dict[str, Any]:
     return again | keep
 
 
-__all__ = ["claude_session", "clear_cache", "detail", "installed", "lane_id", "sessions", "window_of"]
+__all__ = ["claude_session", "clear_cache", "detail", "installed", "lane_id", "project_view", "sessions",
+           "window_of"]

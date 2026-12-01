@@ -7,8 +7,9 @@
      enforces on it, and what changing to each other harness does. Gnomon's enforcement is on by default; an opt-out
      is explicit, with its reason, signed and recorded, and never skips the gate. */
 
-import { h, fill, icon, chip, button, api, enc, card, act, say, needPerson, signed, mayAct, cap } from "./core.js";
-import { pick, datum, emptyState } from "./words.js";
+import { h, fill, icon, chip, button, api, enc, card, act, say, needPerson, signed, mayAct, cap, plural, segmented, local } from "./core.js";
+import { pick, datum, emptyState, localDateTime } from "./words.js";
+import { openDrawer } from "./tracedrawer.js";
 
 const ROLE_WORDS = { builder: ["Builds the work", "builder"], analyst: ["Reads the project and asks", "analyst"],
   holdout_author: ["Writes the hidden tests", "holdout author"], verifier: ["Reviews each change", "verifier"],
@@ -72,9 +73,51 @@ function runRow(r) {
     h("p", { class: "small muted" }, datum(r.gnomon)));
 }
 
+// -- who did what (FR-AGR1): the people and agents who acted, each opening its records ------------------------------
+
+const KIND_TONE = { person: "info", agent: "accent", rihma: "neutral", automation: "neutral", system: "neutral" };
+const KIND_ICON = { person: "user", agent: "bot", rihma: "sparkles", automation: "clock", system: "server" };
+const WHO_WINDOWS = [["24h", "24 hours"], ["7d", "7 days"], ["30d", "30 days"], ["all", "All"]];
+
+function actorRecords(pid, a, win) {
+  openDrawer({ title: a.name, icon: KIND_ICON[a.kind] || "bot", sub: a.word + (a.persona ? " · " + String(a.persona).replace(/_/g, " ") : ""),
+    load: async () => {
+      const d = await api("GET", "/api/projects/" + enc(pid) + "/who-did?window=" + enc(win) + "&actor=" + enc(a.key));
+      const { openTrail } = await import("./data_view.js");
+      return { what: plural(d.count, "record") + " in this window, newest first. Each opens its record and every step that names it.",
+        source: { path: "projects/" + pid + "/" + d.file, label: pick("Where they are kept", "The project's ledger") },
+        body: () => h("ul", { class: "plain dv-rows" }, d.records.map((r) => h("li", null,
+          h("button", { type: "button", class: "dv-row", "data-control": "record_trail", "data-key": "who-rec:" + r.ref, "aria-label": "Open " + r.ref,
+            onclick: () => openTrail(pid, r.ref) }, h("b", { class: "mono" }, r.ref), " ", datum(r.what),
+          h("small", { class: "muted" }, localDateTime(r.at)))))) };
+    } });
+}
+
+function whoDidCard(pid) {
+  let win = local.get("gf.whodid.window") || "7d";
+  const body = h("div", { "data-control": "who_did" }, h("p", { class: "muted small" }, "Reading who acted…"));
+  const paint = () => api("GET", "/api/projects/" + enc(pid) + "/who-did?window=" + enc(win)).then((d) => {
+    const most = Math.max(1, ...d.actors.map((a) => a.count));
+    fill(body, h("p", { class: "dv-tells" }, datum(d.said + ".")),
+      d.actors.length ? h("ul", { class: "plain who-rows" }, d.actors.map((a) => h("li", null,
+        h("button", { type: "button", class: "dv-row who-row", "data-key": "who:" + a.key, "aria-label": a.name + ": " + plural(a.count, "record") + ". Open them",
+          onclick: () => actorRecords(pid, a, win) },
+        h("span", { class: "who-name" }, chip(KIND_TONE[a.kind] || "neutral", KIND_ICON[a.kind] || "bot", a.word), " ", h("b", { "data-ud": "" }, a.name)),
+        h("span", { class: "agr-bar who-bar" }, h("span", { class: "agr-bar-f now", style: { width: Math.round(a.count / most * 100) + "%" } })),
+        h("span", { class: "who-n" }, plural(a.count, "record")),
+        h("small", { class: "muted who-kinds" }, datum(a.by_kind.slice(0, 3).map((k) => k.word + " " + k.count).join(", ") + " · last " + localDateTime(a.last_at)))))))
+        : emptyState("who", null, { icon: "users", what: "Nobody acted on this project in this window.", how: "Choose a longer window above, or All." }));
+  }).catch((e) => fill(body, h("p", { class: "note warning" }, icon("alert"), h("span", null, e.message))));
+  const pickWin = segmented("who-window", WHO_WINDOWS, win, (v) => { win = v; local.set("gf.whodid.window", v); paint(); }, { label: "Time window" });
+  paint();
+  return card({ title: "Who did what", icon: "users", id: "who-did", dataId: "who-did", tools: pickWin,
+    info: "Every person and agent who acted on the project, the busiest first, read from its record of events. A row opens its records, each with its trail." }, body);
+}
+
 function whoBody(pid, d, holder) {
   const redraw = (eff) => { d.harness = eff; fill(holder, whoBody(pid, d, holder)); };
   return [
+    whoDidCard(pid),
     card({ title: TITLE(), icon: "shield", id: "nvl-enf-p" },
       enforcementSection(pid, d.harness, (d.harness.project_setters || ["it", "compliance", "developer", "product_owner"]), redraw)),
     card({ title: "Every run, and who acted", icon: "bot", id: "nvl-runs" },

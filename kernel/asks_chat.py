@@ -43,6 +43,7 @@ _LIST = r"(?P<v>[a-z0-9][\w.-]*(?:\s*(?:,|\band\b)\s*[a-z0-9][\w.-]*)*)"
 KNOWN_AS = re.compile(r"\b(?:also\s+)?known\s+as\s+" + _LIST, re.I)
 LABELS = re.compile(r"\brunner\s+labels?\s+" + _LIST, re.I)
 NOT_A_NAME = {"windows", "linux", "macos", "mac", "runner", "reached", "ssh", "also", "known", "with", "its"}
+PRONOUNS = {"this", "it", "that", "the", "its", "where", "which", "from", "here", "there", "my", "our", "a", "an"}
 REMOVE = re.compile(r"\b(?:remove|delete)\s+(?:the\s+)?machine\s+(?P<name>[a-z0-9][\w.-]*)", re.I)
 GENERIC_AGENT = {"the", "an", "a", "my", "agent", "coding"}
 
@@ -152,8 +153,10 @@ def _words(pattern: re.Pattern[str], text: str) -> list[str] | None:
     return out or None
 
 
-def _machine_add(factory: Any, m: re.Match[str], persona: str) -> dict[str, Any]:
+def _machine_add(factory: Any, m: re.Match[str], persona: str) -> dict[str, Any] | None:
     name = m.group("name").lower()
+    if name in PRONOUNS:      # "add the machine this comes from": the origin's machine, not one named "this"
+        return None
     address, said_os = m.group("address"), (m.group("os") or "").lower()
     system = {"mac": "macos"}.get(said_os, said_os)
     args = {"name": name, "reach": "ssh" if address else "hand", "address": address, "os": system or None,

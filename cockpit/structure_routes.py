@@ -92,4 +92,4 @@ class StructureRoutes:
 
             raise server.ApiError(404, f"no project {str(pid)[:80]}")
         window = query.get("window") or "30d"
-        return 200, wb.read(self.factory, pid=pid, window=window)
+        return 200, wb.kept_read(self.factory, pid=pid, window=window)

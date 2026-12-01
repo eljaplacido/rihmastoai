@@ -75,8 +75,8 @@ def _handoffs(project: Any) -> list[dict[str, Any]]:
 
 def board(project: Any, by: str | None = None, old: bool = False) -> dict[str, Any]:
     """The organic board of ``project``: its cards by column, grouped, with the scan behind it and the hand-offs.
-    Cards that may be an old plan (an earlier run, a demonstration, a list unchanged for weeks) are counted and
-    left out unless ``old``."""
+    Cards that may be an old plan (kernel/plan_age.py: an earlier run, far older than recent work, or already
+    built) are counted with why and left out unless ``old``."""
     doc = project_scan.latest(project)
     base = {"project": project.pid, "columns": [{"id": c, "label": COLUMN_WORDS[c]} for c in COLUMNS],
             "groups_by": list(GROUPS), "handoffs": _handoffs(project)}
@@ -93,8 +93,12 @@ def _values(cards: list[dict[str, Any]], key: str) -> list[str]:
 SCAN_KEYS = ("id", "at", "by", "confidence", "said", "counts", "by_source", "missing", "took_s")
 
 
-def _empty(scan: dict[str, Any]) -> dict[str, str]:
+def _empty(scan: dict[str, Any], old: int = 0) -> dict[str, str]:
     how = [m["how"] for m in scan.get("missing") or [] if m["key"] == "work"]
+    if old:
+        return {"what": f"No current work on the Board: the scan found only old plans ({old} cards), left out.",
+                "how": "Show them if any is still open work, or keep the current work in a task list beside the "
+                       "code and scan again"}
     return {"what": "The scan found no open work in the project's folders or its agents' sessions.",
             "how": "; ".join(how) or "keep the work in a task list beside the code and scan again"}
 
@@ -106,12 +110,23 @@ def _scanned(project: Any, doc: dict[str, Any], by: str | None, old: bool) -> di
     chosen = by if by in GROUPS else default_group(cards)
     scan = project_scan.summary(project, doc)
     out = {"scanned": True, "cards": cards, "by": chosen, "groups": groups(cards, chosen), "old_shown": old,
-           "old": sum(1 for c in every if c.get("old")), "counts": {c: 0 for c in COLUMNS},
+           "old": sum(1 for c in every if c.get("old")), "old_why": _old_why(every), "counts": {c: 0 for c in COLUMNS},
            "owners": _values(cards, "owner"), "epics": _values(cards, "epic"),
            "scan": {k: scan.get(k) for k in SCAN_KEYS}}
     for c in cards:
         out["counts"][c["column"]] += 1
-    return out | ({} if cards else {"empty": _empty(scan)})
+    return out | ({} if cards else {"empty": _empty(scan, out["old"])})
+
+
+def _old_why(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each work list that may be an old plan, with why and how many cards it holds (FB-0020)."""
+    out: dict[str, dict[str, Any]] = {}
+    for c in cards:
+        if c.get("old"):
+            path = str((c.get("source") or {}).get("path") or "")
+            row = out.setdefault(path, {"path": path, "why": c.get("old_why") or "may be an old plan", "cards": 0})
+            row["cards"] += 1
+    return sorted(out.values(), key=lambda r: -r["cards"])[:8]
 
 
 def find(project: Any, card_id: str) -> dict[str, Any] | None:

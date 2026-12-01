@@ -228,6 +228,24 @@ class FilesTest(ChecksCase):
         self.assertIn("pkg:npm/left-pad@1.3.0", purls)
         self.assertIn("pkg:pypi/requests@2.31.0", purls)
 
+    def test_FR_CHK1_AC_5_the_secret_scan_reads_every_part_of_the_project_too(self):
+        from kernel import project_parts
+
+        part = self.tmp / "build-run"
+        (part / "src").mkdir(parents=True)
+        (part / "src" / "config.py").write_text(f'KEY = "{PLANTED}"\n', encoding="utf-8")
+        (part / "README.md").write_text("# Build run\n", encoding="utf-8")
+        self.assertEqual(self.enable_run("secrets")["verdict"], "passed")
+        project_parts.add(self.p, str(part), label="build run", person=PERSON, persona="developer")
+        row = cstore.run(self.p, "secrets", person=PERSON, persona="developer")
+        self.assertEqual(row["verdict"], "failed", row)
+        self.assertIn("build run: src/config.py:1", "\n".join(row["evidence"]))   # named with its part
+        self.assertNotIn(PLANTED, json.dumps(row))
+        self.assertEqual(row["parts"], ["build run"])
+        from kernel.checks import secret_hits
+
+        self.assertEqual([h["file"] for h in secret_hits.read(self.p)["hits"]], ["build run: src/config.py"])
+
 
 class ProbeTest(ChecksCase):
     def test_FR_CHK1_AC_6_an_http_probe_of_a_deployed_url(self):

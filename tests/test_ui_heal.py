@@ -166,6 +166,31 @@ class HealUiTest(unittest.TestCase):
                    f"{where} drawn")
         self.check()
 
+    def test_FR_REV1_AC_8_a_link_to_an_incident_outlines_it_and_never_says_it_is_not_shown(self):
+        """Review sweep (2026-12-01): a Review item's link to its incident outlined the card, yet a toast said the
+        incident was not shown in this view (the list was still being read), and a setup gap closed by rule read
+        "Fixed by"."""
+        b, pid = self.browser, self.project.pid
+        gap = inc.open_incident(self.factory, kind="check_failed", where="check:ci", project=pid,
+                                message="not measured: gh could not say the repository's default branch")
+        inc.close_by_rule(self.factory, gap["id"], by="a later run of the check", fixed=False,
+                          note="The check's run is no failure: the GitHub project was not known (setup gap).")
+        live = inc.open_incident(self.factory, kind="check_failed", where="check:tests", project=pid,
+                                 message="failed: 2 tests failed")
+        self.step("sign in")
+        self.sign_in("operations")
+        for iid, words in ((live["id"], "A check on Health failed"), (gap["id"], "Closed: no failure to fix")):
+            self.step(f"the link to {iid}")
+            b.cmd("Page.navigate", {"url": f"{self.server.origin}/#/p/{pid}/incidents/{iid}"})
+            b.wait(f"!!document.querySelector('.heal-card.focused[data-id=\"{iid}\"]')", f"{iid} outlined")
+            self.assertIn(words, b.eval(f"document.querySelector('.heal-card[data-id=\"{iid}\"]').textContent"))
+            said = b.eval("Array.from(document.querySelectorAll('#status .toast')).map((t) => t.textContent)"
+                          ".join(' | ')")
+            self.assertNotIn("is not shown in this view", said)
+        card = b.eval(f"document.querySelector('.heal-card[data-id=\"{gap['id']}\"]').textContent")
+        self.assertNotIn("Fixed by", card)
+        self.check()
+
 
 if __name__ == "__main__":
     unittest.main()

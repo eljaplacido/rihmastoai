@@ -151,7 +151,7 @@ function partsCard(pid) {
       h("div", { class: "small" }, !r.reachable ? (r.why || "not on this machine")
         : r.kind === "git" ? plural(r.commits_recent || 0, pick("saved change", "commit")) + " this week" + (r.last_commit ? ", last: " + r.last_commit.subject : "") + (r.uncommitted ? "; " + r.uncommitted + " not committed" : "")
           : plural(r.changed_recent || 0, "file") + " changed this week" + ((r.newest || []).length ? "; newest: " + r.newest.slice(0, 3).join(", ") : ""))));
-    const path = h("input", { type: "text", class: "inp", placeholder: "C:\path\to\another\repo-or-folder", "aria-label": "A folder this project is made of" });
+    const path = h("input", { type: "text", class: "inp", placeholder: "C:\\path\\to\\another\\repo-or-folder", "aria-label": "A folder this project is made of" });
     const add = button("Add as a part", { icon: "plus", kind: "small", key: "part-add", onclick: async () => {
       if (!needPerson() || !path.value.trim()) return;
       try {

@@ -36,6 +36,9 @@ OPTIONAL = {"destinations": ("kernel.destinations", "kernel.destination"),
             "gnomon_audits": ("kernel.gnomon_evals", "kernel.gnomon_posture", "kernel.gnomon_audit")}
 OPTIONAL_VIEW = {"destinations": "destinations", "agent_observability": "agent_sessions",
                  "gnomon_audits": "gnomon_posture"}
+OPTIONAL_SAID = {"destinations": "say where it runs and is deployed, so its health and releases point there",
+                 "agent_observability": "see what the coding agents did in it: their sessions, tools and costs",
+                 "gnomon_audits": "run Gnomon's audits and evals on its code, and see their findings"}
 
 
 def _item(iid: str, label: str, state: str, why: str, action: dict[str, Any] | None = None) -> Item:
@@ -154,7 +157,7 @@ def _optional(iid: str, label: str) -> Item:
     found = next((m for m in OPTIONAL[iid] if has(m)), None)
     if found is None:
         return _item(iid, label, "not_applicable", "this build does not have it yet")
-    return _item(iid, label, "offered", f"this build has it ({found}): open the project to set it up",
+    return _item(iid, label, "offered", OPTIONAL_SAID[iid],     # what it does, never a module's id (FR-SWO1)
                  _open(f"Open {label}", OPTIONAL_VIEW.get(iid, "overview"), None))
 
 

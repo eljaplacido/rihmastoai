@@ -95,6 +95,7 @@ MAX_ENDPOINTS = 200
 # Each detected suite's run is bounded by its own limit, apart from git's (FR-DF5): a baseline whose
 # suite runs longer says "not measured: timed out" and adoption goes on, rather than waiting.
 SUITE_TIMEOUT = 300
+MANY_ROUTES = 20     # HTTP routes enough to make a project a service: its file hints alone never settle another kind
 SURFACE_COMMIT = "The kernel's own .gnomon/ surface over the adopted baseline"
 # Top-level names an adopted main holds only as the kernel wrote them: the `.gnomon/` surface the
 # builder and the verifier run under, Gnomon's machine-local directories (its sessions, inbox,
@@ -278,9 +279,10 @@ def _github_sign_in(cwd: Path, args: tuple[str, ...]) -> list[str]:
     """For a private repository on github.com: the person's signed-in GitHub CLI answers git for that host only
     (``gh auth git-credential``), for this one call. Every other host still gets no credential helper."""
     url = next((a for a in args if a.startswith(GITHUB)), "")
-    if not url and "upstream" in args:
+    remote = next((r for r in ("upstream", "origin") if r in args), None)      # origin: kernel/adopt_origin.py
+    if not url and remote:
         try:
-            code, out, _ = _run(["git", "config", "--get", "remote.upstream.url"], cwd=cwd, env=_git_env(),
+            code, out, _ = _run(["git", "config", "--get", f"remote.{remote}.url"], cwd=cwd, env=_git_env(),
                                 timeout=30)
             url = out.strip() if code == 0 else ""
         except (OSError, subprocess.TimeoutExpired):
@@ -1057,12 +1059,19 @@ def _propose(project: Any, title: str, inv: dict[str, Any]) -> dict[str, Any]:
            "from": "the README and the title" + (f", and {routes} HTTP route(s) in its code" if routes else "")
            + "".join(f", and {h['why']}" for h in hints[:3]),
            "keywords": proposal["basis"], "confidence": proposal["confidence"]}
-    strong = {h["profile"] for h in hints if len(h["words"]) >= 3}     # a game engine's file, training runs
-    if proposal["confidence"] != "clear" and proposal["profile"] in strong:
-        out["confidence"] = "clear"                                        # its files settle what its words leave open
-    elif proposal["confidence"] != "clear":
-        out |= {"candidates": proposal["candidates"], "why": proposal["uncertain_because"]}
-    return out
+    return out | _settled(proposal, hints, routes)
+
+
+def _settled(proposal: dict[str, Any], hints: list[dict[str, Any]], routes: int) -> dict[str, Any]:
+    """How sure the proposal is: its files settle what its words leave open (a game engine's file, training runs),
+    unless many HTTP routes say it is also a service; then a person is asked, with the candidates."""
+    if proposal["confidence"] == "clear":
+        return {}
+    strong = {h["profile"] for h in hints if len(h["words"]) >= 3}
+    served = routes >= MANY_ROUTES and proposal["profile"] != "web_service"
+    if proposal["profile"] in strong and not served:
+        return {"confidence": "clear"}
+    return {"candidates": proposal["candidates"], "why": proposal["uncertain_because"]}
 
 
 def _record_source(project: Any, taken: dict[str, Any], req: _Request, profile: dict[str, Any]) -> None:
@@ -1331,6 +1340,11 @@ def _drift(bare: Path, adopted: dict[str, Any], head: str, *, at: str) -> dict[s
             "moved_since_last_sync": head != (adopted.get("last_upstream") or baseline), "at": at, "card": None}
 
 
+def _via_origin(adopted: dict[str, Any]) -> str:
+    o = adopted.get("origin_read") or {}
+    return f" (read from its origin {o['url']})" if o.get("ok") and o.get("url") else ""
+
+
 def _drift_card(project: Any, adopted: dict[str, Any], drift: dict[str, Any]) -> str:
     from kernel.change import submit
 
@@ -1338,7 +1352,8 @@ def _drift_card(project: Any, adopted: dict[str, Any], drift: dict[str, Any]) ->
     history = (f", and {rewritten} baseline commit(s) are no longer upstream (history was rewritten)"
                if rewritten else "")
     lines = ["Upstream changed: review", "",
-             f"The upstream {adopted['source']} moved on {drift['branch']}: {new} commit(s) since the baseline "
+             f"The upstream {adopted['source']}{_via_origin(adopted)} moved on {drift['branch']}: {new} commit(s) "
+             "since the baseline "
              f"{drift['baseline'][:12]}{history}; {drift['files_changed']} file(s) differ.",
              "Nothing was merged: main stays at what the factory holds until a person decides.", ""]
     lines += [f"- {c}" for c in drift["commits"][:20]]
@@ -1382,18 +1397,26 @@ def _branch_gone(project: Any, adopted: dict[str, Any], *, at: str) -> dict[str,
 
 
 def sync(project: Any, *, timeout: int = 300) -> dict[str, Any]:
-    """Fetch the upstream again and record the drift since the baseline. When the upstream moved
+    """Fetch the upstream again, and its origin elsewhere when it was adopted from a local clone
+    (kernel/adopt_origin.py), and record the drift since the baseline. When the upstream moved
     since the last look, open a change card for people to review. `main` is not moved."""
     adopted = project.read("adopted.json")
     if not adopted:
         raise ValueError(f"{project.pid} was not adopted: there is no upstream to sync")
+    from kernel import adopt_origin
+
     bare, at = project.path("repo.git"), project.factory.clock.stamp()
     try:
         _net(bare, "fetch", "-q", "--prune", "upstream", timeout=timeout)
+        failed = None
     except RuntimeError as exc:
-        project.log("upstream_sync_failed", {"error": str(exc)[:300]})
-        return {"verdict": "not measured", "reason": f"not measured: the upstream could not be fetched ({exc})",
+        failed = exc
+    origin = adopt_origin.refresh(project, timeout=timeout, force=True)    # where the work happens, read-only
+    if failed is not None and not (origin or {}).get("ok"):
+        project.log("upstream_sync_failed", {"error": str(failed)[:300]})
+        return {"verdict": "not measured", "reason": f"not measured: the upstream could not be fetched ({failed})",
                 "at": at}
+    adopted = project.read("adopted.json") or adopted
     head = _upstream_head(bare, adopted["default_branch"])
     if head is None:
         return _branch_gone(project, adopted, at=at)
@@ -1404,7 +1427,8 @@ def sync(project: Any, *, timeout: int = 300) -> dict[str, Any]:
     if drift["moved_since_last_sync"] and (drift["new_commits"] or drift["rewritten"]):
         drift["card"] = _drift_card(project, adopted, drift)
     adopted.update(last_upstream=head, last_sync={k: drift[k] for k in ("upstream", "new_commits", "rewritten",
-                                                                       "files_changed", "at", "card")})
+                                                                       "files_changed", "at", "card")}
+                   | ({"origin": origin.get("ok")} if origin else {}))
     project.write("adopted.json", adopted)
     return drift
 

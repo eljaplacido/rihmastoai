@@ -74,7 +74,7 @@ class Adopted(FactoryTestCase):
         failing = {"failing": ["Secret scan"], "line": "1 check failing: Secret scan"}
         with mock.patch("kernel.checks.health.project_health", return_value=failing):
             said = status_answer(self.p)["answer"]
-        self.assertIn("and 1 check failing: Secret scan (see Health).", said)
+        self.assertIn("Health: at risk: 1 check failing: Secret scan (see Health).", said)   # never on track (ASK1)
         self.assertNotIn("check failing", status_answer(self.p)["answer"])
 
     def test_FR_RPJ1_AC_17_a_goal_to_change_the_code_is_planned_as_development_not_a_deployment(self):

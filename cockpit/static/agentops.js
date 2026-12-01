@@ -21,6 +21,7 @@ import { pricesCard } from "./agentops_prices.js";
 import { pick, term, tw, emptyState, datum } from "./words.js";
 import { incidentPanel } from "./heal.js";
 import { evalTrendsCard } from "./itops.js";   // the eval sets over time (FR-ITO1)
+import { contextMatrix, codingAgentsCard } from "./agentrules.js";   // the coding agents' rules, per project (FR-AGR1)
 
 const WINDOWS = [["24h", "24 h"], ["7d", "7 days"], ["30d", "30 days"], ["all", "All"]];
 const KEY = "gf.agentops.window";
@@ -324,7 +325,7 @@ const INFO = "Read from the records only: each agent run in the ledgers (Gnomon'
 export async function renderAgentOps(seq) {
   const main = $("#main");
   const holder = h("div", { class: "aop", "aria-live": "polite" });
-  fill(main, pageHead("Agent operations", LEDE(), { icon: "gauge", info: INFO }), holder);
+  fill(main, pageHead("Agent operations", LEDE(), { icon: "gauge", info: INFO }), holder, contextMatrix());
   document.title = "Agent operations · Rihmasto";
   if (seq !== undefined && seq !== S.seq) return;
   await load(holder, null);
@@ -337,5 +338,5 @@ export function render(p) {
   const head = h("div", { class: "q" }, h("h2", { class: "view-h", tabindex: "-1" }, h("span", { class: "vh-scope", "data-ud": "" }, p.meta.title + " · "), "Agent operations"),
     h("p", null, LEDE()));
   load(holder, p.meta.id);
-  return h("div", null, head, holder);
+  return h("div", null, head, holder, codingAgentsCard(p.meta.id));
 }

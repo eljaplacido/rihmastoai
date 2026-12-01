@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from kernel import project_origin, session_work, work_structures
+from kernel import finding_state, plan_age, project_origin, scan_recent, session_work, work_structures
 from kernel.scan_activity import DAYS, RECENT, activity  # noqa: F401  (DAYS: the window, said here too)
 from kernel.agentobs.feeds import _when
 from kernel.work_structures import plural as n
@@ -47,8 +47,6 @@ SESSIONS_HOME = "RIHMA_SESSIONS_HOME"   # where the agents' session folders are,
 KEEP = 10
 DIR = "scans"
 MAX_CARDS = 3000
-CLOSED = {"closed", "fixed", "resolved", "done", "wontfix", "supported", "superseded", "approved", "passed",
-          "accepted", "verified"}
 SOURCE_WORDS = {"own": "the project's own work list", "own_source": "a source Rihmasto reads for the project",
                 "session_todo": "a Claude Code session's to-do list", "agent_memory": "an agent's memory note",
                 "checkpoint": "a run's checkpoint"}
@@ -100,14 +98,8 @@ def run_complete(found: dict[str, Any]) -> str | None:
     return None
 
 
-def _is_old(rel: str, at: str | None, now: dt.datetime) -> bool:
-    """A work list under an earlier run or a demonstration, or one nobody changed for OLD_DAYS: may be an old plan."""
-    t = _at(at)
-    return work_structures.old_plan(rel) or (t is not None and (now - t).days > OLD_DAYS)
-
-
 def _own_card(folder: dict[str, Any], it: dict[str, Any], at: str | None, codes: dict[str, list[str]],
-              ran: str | None, now: dt.datetime) -> dict[str, Any]:
+              ran: str | None, now: dt.datetime, old: str | None = None) -> dict[str, Any]:
     code = it.get("code") or ""
     status, col = it.get("status") or "", it["column"]
     if ran and not status:
@@ -116,18 +108,21 @@ def _own_card(folder: dict[str, Any], it: dict[str, Any], at: str | None, codes:
                  now=now, code=code, status=status, owner=it.get("owner") or "", epic=it.get("epic") or "",
                  blocked=it.get("blocked", False), blocked_reason=it.get("blocked_reason"),
                  criteria=it.get("criteria") or 0, item_kind=it.get("kind"),
-                 branches=codes.get(code.upper(), [])[:4] if code else [], old=_is_old(it["path"], at, now))
+                 branches=codes.get(code.upper(), [])[:4] if code else [], old=bool(old), old_why=old)
 
 
 def _own_cards(folder: dict[str, Any], found: dict[str, Any], codes: dict[str, list[str]],
-               now: dt.datetime) -> list[dict[str, Any]]:
-    """The folder's own items as cards: their file's time is their freshness (a mirror's: its last commit)."""
+               now: dt.datetime, files: list[str] | None = None) -> list[dict[str, Any]]:
+    """The folder's own items as cards: their file's time is their freshness (a mirror's: its last commit); a list
+    that may be an old plan says why (kernel/plan_age.py)."""
     times: dict[str, str | None] = {}
     ran = run_complete(found)
     for it in found.get("items") or []:
         if it["path"] not in times:
             times[it["path"]] = _mtime(folder["path"], it["path"]) or folder.get("last_at")
-    return [_own_card(folder, it, times[it["path"]], codes, ran, now) for it in found.get("items") or []]
+    old = plan_age.judged(folder, found, files or [], now, times)
+    return [_own_card(folder, it, times[it["path"]], codes, ran, now, old.get(it["path"]))
+            for it in found.get("items") or []]
 
 
 def _session_cards(work: dict[str, Any], now: dt.datetime) -> list[dict[str, Any]]:
@@ -148,8 +143,8 @@ def _native_task(t: dict[str, Any], at: Any, now: dt.datetime) -> dict[str, Any]
 
 def _native_finding(f: dict[str, Any], at: Any, now: dt.datetime) -> dict[str, Any] | None:
     """An open finding as a Backlog card; an approved, supported or fixed one is not open work (None)."""
-    status = str(f.get("status") or "open")
-    if status.lower() in CLOSED:
+    status = str(f.get("status") or finding_state.NO_STATUS)
+    if not finding_state.is_open(f):
         return None
     sev = str(f.get("severity") or "")
     return _card("own_source", str(f.get("title") or f.get("id") or "finding"), "backlog", root="main",
@@ -167,7 +162,15 @@ def _native_cards(project: Any, now: dt.datetime) -> list[dict[str, Any]]:
         last = {}
     tasks = [_native_task(t, last.get("at"), now) for t in last.get("tasks") or []]
     found = (_native_finding(f, last.get("at"), now) for f in last.get("findings") or [])
-    return tasks + [c for c in found if c]
+    return tasks + [c for c in found if c] + [_closed_finding(f, now) for f in scan_recent.closed_lately(
+        project, last, now, DAYS)]
+
+
+def _closed_finding(f: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
+    """A finding closed within the scan's window: recent work, in Done with its own word and when it closed."""
+    return _card("own_source", str(f.get("title") or f.get("id") or "finding"), "done", root="main",
+                 path=f.get("path"), line=f.get("line"), at=f["closed_at"], now=now, code=str(f.get("id") or "")[:40],
+                 status=str(f.get("status")), item_kind="finding", severity=str(f.get("severity") or ""))
 
 
 def _dedupe(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -205,10 +208,21 @@ def missing(scan: dict[str, Any]) -> list[dict[str, str]]:
     if not scan["deploy"]:
         out.append({"key": "deploy", "what": "no deploy target declared in its files",
                     "how": "add the infrastructure as code (CDK, Terraform, Bicep, compose) or a DEPLOY.md"})
-    if not scan["sessions"]["found"]:
-        out.append({"key": "sessions", "what": "no coding-agent session found in its folders",
-                    "how": "work on it with Claude Code or Cursor in its folder; Connect it on the Overview"})
-    return out
+    return out + _sessions_said(scan["sessions"])
+
+
+def _sessions_said(s: dict[str, Any]) -> list[dict[str, str]]:
+    """No session found, or session folders read that gave no to-do and no next step: which, and why."""
+    why = "; ".join(f"{r.get('cwd')}: {r.get('why')}" for r in s.get("read") or [])[:600]
+    if not s.get("found"):
+        return [{"key": "sessions", "what": "no coding-agent session found in its folders",
+                 "how": (f"read {why}. " if why else "") + "Work on it with Claude Code or Cursor in its folder; "
+                        "Connect it on the Overview"}]
+    if s.get("todos") or s.get("steps"):
+        return []
+    return [{"key": "session_work", "what": "no open to-do or next step in its agents' sessions",
+             "how": f"read {why}. An agent's TodoWrite list or a memory note's Next or Pending lines reach the "
+                    "Board on the next scan"}]
 
 
 # -- the scan --------------------------------------------------------------------------------------------------
@@ -277,12 +291,12 @@ def _root(folder: dict[str, Any], now: dt.datetime, structure: dict[str, Any],
     act = activity(folder, now)
     row = {k: folder.get(k) for k in ("label", "path", "role", "kind", "here", "machine")} | {"activity": act}
     if folder.get("here"):
-        tree = Tree(Path(folder["path"]), rev=folder["rev"]) if folder.get("rev") else None
+        tree = Tree(Path(folder["path"]), rev=folder.get("rev"))
         found = work_structures.detect(folder["path"], tree=tree, exclude=_inside(folder, folders))
         folder = folder | {"last_at": act.get("last_at")}
         codes = work_structures.branch_codes(folder["path"]) if folder.get("kind") == "git" else {}
         _merge(structure, folder["label"], found)
-        mine = _own_cards(folder, found, codes, now)
+        mine = _own_cards(folder, found, codes, now, tree.files)
         cards.extend(mine)
         row["structures"] = {"items": len(found.get("items") or []), "files": found.get("files"),
                              "boards": len(found.get("boards") or []), "truncated": bool(found.get("truncated"))}
@@ -298,6 +312,11 @@ def _mirror_folder(mir: dict[str, Any] | None) -> list[dict[str, Any]]:
              "rev": mir["rev"]}]
 
 
+def readable(project: Any) -> list[dict[str, Any]]:
+    """The folders a scan reads: the project's own folders on this computer, else Rihmasto's mirror of its source."""
+    return [f for f in project_origin.folders(project) if f["here"]] or _mirror_folder(project_origin.mirror(project))
+
+
 def _read_folders(folders: list[dict[str, Any]], now: dt.datetime, rep: Any) -> tuple[list[Any], dict[str, Any],
                                                                                       list[dict[str, Any]]]:
     structure, cards, roots = _blank_structure(), [], []
@@ -308,8 +327,25 @@ def _read_folders(folders: list[dict[str, Any]], now: dt.datetime, rep: Any) -> 
     return roots, structure, cards
 
 
+def _swarm_kept(project: Any, home: Path | None) -> set[str]:
+    """The sessions of the folder that holds the project which the swarm keeps (they touched its files)."""
+    from kernel import agent_sessions
+
+    try:
+        rows = agent_sessions.sessions(project, home=home, fresh=True)["sessions"]
+    except (OSError, ValueError, KeyError):
+        return set()
+    return {str(r["transcript"]) for r in rows if r.get("match") == "parent" and r.get("transcript")}
+
+
 def _found(where: dict[str, Any], tool: str) -> list[dict[str, Any]]:
     return ((where.get("sessions") or {}).get(tool) or {}).get("found") or []
+
+
+def _sessions_row(work: dict[str, Any], cursor: int) -> dict[str, Any]:
+    """What the agents' sessions gave: folders with a session read, sessions, to-dos, next steps and why per folder."""
+    return {"found": sum(1 for r in work.get("read") or [] if r["sessions"]), "sessions_read": work["sessions_read"],
+            "todos": len(work["todos"]), "steps": len(work["steps"]), "cursor": cursor, "read": work.get("read")}
 
 
 def _doc(project: Any, who: dict[str, str], where: dict[str, Any], roots: list[Any], structure: dict[str, Any],
@@ -323,8 +359,7 @@ def _doc(project: Any, who: dict[str, str], where: dict[str, Any], roots: list[A
            "deploy": [_deploy_row(d) for d in where.get("deploy") or []],
            "ci": [_ci_row(c) for c in where.get("ci") or []],
            "origin": {k: v for k, v in where["origin"].items() if k in ("kind", "url", "slug", "host") and v},
-           "sessions": {"found": len(claude), "sessions_read": work["sessions_read"], "todos": len(work["todos"]),
-                        "steps": len(work["steps"]), "cursor": len(_found(where, "cursor"))}}
+           "sessions": _sessions_row(work, len(_found(where, "cursor")))}
     doc["missing"] = missing(doc)
     return doc
 
@@ -344,8 +379,8 @@ def scan(project: Any, *, person: str, persona: str, progress: Any = None, home:
     rep.plan(_steps(where["folders"]))
     roots, structure, cards = _read_folders(where["folders"], now, rep)
     rep.start("sessions", "Reading the agents' to-dos and memory")
-    claude = [r for r in _found(where, "claude_code") if r.get("match") in ("same", "inside")]
-    work = session_work.read(claude)
+    claude = [r for r in _found(where, "claude_code") if r.get("match") in ("same", "inside", "parent")]
+    work = session_work.read(claude, keep=_swarm_kept(project, home))
     cards = _dedupe(cards + _session_cards(work, now) + _native_cards(project, now))
     rep.done("sessions", {"todos": len(work["todos"]), "steps": len(work["steps"])})
     rep.start("keep", "Keeping the scan")
@@ -451,7 +486,7 @@ def said(s: dict[str, Any]) -> str:
     parts.append("deploys to " + ", ".join(deploy) if deploy else "no deploy target declared")
     if s.get("missing"):
         parts.append("missing: " + "; ".join(m["what"] for m in s["missing"][:3]))
-    return "Scanned " + str(s.get("at") or "")[:16].replace("T", " ") + ": " + ". ".join(parts) + "."
+    return "Scanned " + str(s.get("at") or "")[:16].replace("T", " ") + " UTC: " + ". ".join(parts) + "."
 
 
 __all__ = ["activity", "confidence", "latest", "missing", "said", "scan", "summary"]

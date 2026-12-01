@@ -151,13 +151,16 @@ def now(project) -> dict:
     canon, meta = Canon(project), project.meta
     # every open card that waits on a person, as the Inbox lists it (FR-AOP3): a change whatever its triage, an update;
     # a question or an enforcement card only when it holds the work
-    waiting = [c for c in canon.cards() if (c["kind"] in DECISION_KINDS or c["kind"] in ("enforcement", "update"))
-               and (c["kind"] not in ("question", "enforcement") or c.get("blocking"))]
+    waiting = [c for c in canon.cards() if (c["kind"] in DECISION_KINDS or c["kind"] in ("enforcement", "update")
+                                            or (c["kind"] == "concept" and project.pid.startswith("_")))
+               and (c["kind"] not in ("question", "enforcement") or c.get("blocking"))]   # Rihmasto's own: its concepts
     tasks = project.read("tasks.json", {}) or {}
     building = [t for t, s in tasks.items() if s.get("status") == "building"]
     records = project.ledger().records()
     last = records[-1] if records and isinstance(records[-1], dict) else {}
     since = (last.get("event") or {}).get("at")
+    if meta.get("archived"):                # read-only until restored (FR-SWO1): never "Ready" or a wait
+        return {"state": "archived", "line": "Archived: read-only until a person restores it.", "since": since}
     if meta.get("halted"):
         return {"state": "failed", "line": "A person stopped the build.", "since": since}
     if meta.get("panel_unusable"):          # the model answered nothing usable: the concept is not done (FR-NVL3)
@@ -313,6 +316,11 @@ def failed_baseline(project) -> str:
     base = project.read("baseline.json") or {}
     if base.get("verdict") != "failed":
         return ""
+    from kernel import suite_latest
+
+    suite = suite_latest.latest(project, after=base.get("at"))     # a measured run since the baseline (SW-board-5)
+    if suite:
+        return "" if suite["verdict"] == "passed" else suite_latest.said(suite) + " (the baseline is older)"
     from kernel.native_apply import baseline_passes_by_root
 
     if baseline_passes_by_root(project):      # its own test roots ran and pass: a run from the root misled (FR-SRC1)

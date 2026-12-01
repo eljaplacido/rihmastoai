@@ -165,6 +165,39 @@ def next_answer(factory: Any, project: Any, *, persona: str | None = None) -> di
     return _out(journey_text(prog), prog, matches=[name, "next"], extra={"guide": {"journey": name, "project": on.pid}})
 
 
+def ask_next(factory: Any, project: Any, *, persona: str | None = None) -> dict[str, Any]:
+    """Ask Rihma's "what next": while a project brought in from its repository is still being set up, the steps Start
+    here takes from its state now, with the journey's progress beside them; else the journey's next step as the
+    journey views give it (``next_answer``)."""
+    on = _real(project)
+    if on is not None:
+        prog = _shown(js.progress(factory, js.journey_for(on), project=on, persona=persona), _hidden(factory, on))
+        here = None if prog["complete"] or _required_done(prog) else start_here_next(on, prog)
+        if here is not None:
+            return here | {"journey": prog}
+    return next_answer(factory, project, persona=persona)
+
+
+def start_here_next(project: Any, prog: dict[str, Any]) -> dict[str, Any] | None:
+    """For a project brought in from its repository, the next step from its current state, as Start here, the
+    Overview and the Board read it (open cards, failing checks, findings to act on): never an old journey event
+    (FR-ASK1). None for a project built here, or when Start here has nothing to do."""
+    from kernel import start_here
+
+    if project.meta.get("source_kind") not in ("adopted", "attached"):
+        return None
+    picked, _ = start_here.steps(project)
+    if not picked:
+        return None
+    done = "" if prog.get("complete") else f" Its onboarding: {prog.get('done')} of {prog.get('total')} steps done."
+    text = (f"Next on {project.meta.get('title') or project.pid}, from its state now: "
+            + " ".join(f"{i}. {s['label']}: {s['why']}." for i, s in enumerate(picked, 1)) + done)
+    first = picked[0]
+    return {"answer": text, "navigate": {"route": first["route"], "control": first.get("control")}, "propose": [],
+            "dropped": [], "sources": [project.pid], "by": "rule", "matches": ["start_here", "next"],
+            "steps": picked}
+
+
 def factory_answer(factory: Any, *, persona: str | None = None) -> dict[str, Any]:
     """Which project needs what: each project's journey and its next step, the unfinished first."""
     rows = js.factory_next(factory, persona=persona)
@@ -217,7 +250,7 @@ def by_rule(factory: Any, project: Any, question: str, about: dict[str, Any] | N
             prog = _shown(js.progress(factory, name, project=on, persona=persona), _hidden(factory, on))
             if prog["complete"] or _required_done(prog):
                 return None      # let Ask Rihma's AI model synthesise from the live project snapshot
-        return next_answer(factory, project, persona=persona)
+        return ask_next(factory, project, persona=persona)
     return starters_answer(persona=persona)
 
 

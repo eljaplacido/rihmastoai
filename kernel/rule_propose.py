@@ -30,6 +30,7 @@ _THEME_WORDS = {"mode": ("dark", "light", "system"), "density": ("compact", "com
 _VERDICT_WORDS = {"approve": "approve", "approved": "approve", "accept": "accept", "reject": "reject",
                   "refuse": "refuse", "defer": "defer", "decline": "decline", "validate": "validate",
                   "park": "park", "acknowledge": "acknowledge", "retry": "retry", "stop": "stop", "keep": "keep"}
+SHOW = re.compile(r"^\W*(?:please\s+)?(?:show|list|see|display|view)\b", re.I)
 # Operations that take nothing but the project: proposed as asked. A watch needs its parts chosen beside it.
 _BARE_OPS_SKIP = {"set_watch"}
 
@@ -199,7 +200,13 @@ def offered(factory: Any, project: Any, persona: str | None, question: str, hits
 
     if factory is None or not persona:
         return [], None
-    controls = [h for h in hits if h.get("kind") == "control"]
+    if SHOW.match(_said(question)):      # "show the open findings" reads; it never proposes a write (FR-ASK1)
+        return [], ""
+    controls = []
+    for h in hits:                       # a view that matches better ends the walk: never a lesser control's write
+        if h.get("kind") != "control":
+            break
+        controls.append(h)
     for hit in controls:
         made, why = for_control(factory, project, persona, question, hit)
         if made or why or CHAT.get(hit["id"], ("",))[0] in ("action", "op"):

@@ -91,8 +91,13 @@ class UiAccDeveloperTest(unittest.TestCase):
         b.click("#pp-done", what="Done in the person menu")
 
     def go(self, hash_: str, ready: str, what: str) -> None:
-        self.browser.eval(f"location.hash = {json.dumps(hash_)}; true")
-        self.browser.wait(ready, what)
+        """Open ``hash_`` and wait for ``ready`` on the view it draws: when the hash changes, the view shown before
+        (the Board of another project is the same view) must have been replaced first, or a loaded machine reads
+        the old one."""
+        to = json.dumps(hash_)
+        self.browser.eval(f"window.__goFrom = location.hash === {to} ? null : document.querySelector('.view-body');"
+                          f" location.hash = {to}; true")
+        self.browser.wait(f"(!window.__goFrom || document.querySelector('.view-body') !== window.__goFrom) && ({ready})", what)
         time.sleep(0.3)
 
     def text(self, selector: str) -> str:

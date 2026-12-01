@@ -291,9 +291,27 @@ def view(project: Any) -> dict[str, Any]:
     found = deployed(project) + data(project) + more.channels(project, dest, action) + \
         more.published(project, dest, action)
     groups = {g: [d for d in found if d["group"] == g] for g in GROUPS}
+    files = declared(project)
     return {"project": project.pid, "title": project.meta.get("title"), "maturity": project.meta.get("maturity"),
-            "groups": groups, "labels": GROUP_LABEL, "states": list(STATES), "summary": summarize(found),
-            "checked": feedback(project).get("at")}
+            "groups": groups, "labels": GROUP_LABEL, "states": list(STATES), "summary": summarize(found, files),
+            "declared": files, "checked": feedback(project).get("at")}
+
+
+HOSTS = ("cloud", "container", "compose", "multiplayer")     # components a project runs as (kernel/insights_infra.py)
+
+
+def declared(project: Any) -> list[dict[str, Any]]:
+    """Where its own files say it runs (a cloud host such as Netlify, a container, services run together), read as IT
+    checks and Insights read them (kernel/insights_infra.py: example and sample projects' files left out, one row per
+    component across its parts): a host it may run on that has no address here yet."""
+    from kernel import insights_infra
+
+    try:
+        comps = insights_infra.components(project)
+    except (OSError, ValueError, KeyError):
+        return []
+    return [{"label": c["label"], "kind": c["kind"], "files": list(c.get("files") or [])[:3], "folder": c.get("folder")}
+            for c in comps if c["kind"] in HOSTS][:8]
 
 
 LIVE = ("delivered", "healthy", "failing", "not measured")
@@ -303,10 +321,19 @@ def _labels(found: list[dict[str, Any]], group: str, states: tuple[str, ...]) ->
     return [d["label"] for d in found if d["group"] == group and d["state"] in states]
 
 
-def _parts(found: list[dict[str, Any]]) -> list[str]:
+def _nowhere(files: list[dict[str, Any]]) -> str:
+    """Not running anywhere Rihmasto checks: said with the hosts its files declare, never as running nowhere."""
+    if not files:
+        return "runs nowhere yet"
+    said = ", ".join(f"{f['label']} ({', '.join(f['files'][:1])})" for f in files[:3])
+    return (f"runs nowhere Rihmasto checks yet, but its files declare {said}: name its address to probe it "
+            "(Health, an HTTP probe)")
+
+
+def _parts(found: list[dict[str, Any]], files: list[dict[str, Any]]) -> list[str]:
     """The summary's clauses: where it runs, the data it reaches, what it is used through, where it is published."""
     running = [f"{d['environment']} ({d['state']})" for d in found if d["group"] == "deployed" and d["state"] in LIVE]
-    parts = ["runs in " + ", ".join(running) if running else "runs nowhere yet"]
+    parts = ["runs in " + ", ".join(running) if running else _nowhere(files)]
     n_data = len({d["label"] for d in found if d["group"] == "data"})
     if n_data:
         parts.append(f"reaches {n_data} data system" + ("s" if n_data != 1 else ""))
@@ -319,10 +346,10 @@ def _parts(found: list[dict[str, Any]]) -> list[str]:
     return parts
 
 
-def summarize(found: list[dict[str, Any]]) -> dict[str, Any]:
+def summarize(found: list[dict[str, Any]], files: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     counts = {s: sum(1 for d in found if d["state"] == s) for s in STATES}
     failing = [d["label"] for d in found if d["state"] == "failing"]
-    line = "It " + "; ".join(_parts(found)) + "."
+    line = "It " + "; ".join(_parts(found, files or [])) + "."
     if failing:
         line += f" {len(failing)} failing: {', '.join(failing[:3])}."
     return {"counts": counts, "failing": failing, "line": line, "total": len(found)}

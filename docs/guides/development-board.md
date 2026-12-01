@@ -53,8 +53,9 @@ requirements**; each is signed and recorded (`epic_created`, `epic_linked`).
 
 Every interaction as one timeline, newest first: people's decisions, Rihma's roles asking a model, builder
 cells, gate rounds and merges, workspaces, MCP writes, the agent channel and hand-offs, outside sessions.
-Each line says who (a person with their persona, Rihma in a role, an agent with its harness and operator),
-what, and the task; **Details** opens the record itself (a ledger record without holdout details). Filter
+Each line says who (a person with their persona, Rihma in a role, an agent with its harness and operator,
+an automation with the person whose rights it ran with: its runs, what they recorded and a check's scheduled
+runs), what, and the task; **Details** opens the record itself (a ledger record without holdout details). Filter
 by 24 hours, 7 or 30 days, who, harness or role, and task.
 
 ## Session hooks for Claude Code and Cursor

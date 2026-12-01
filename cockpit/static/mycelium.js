@@ -54,13 +54,36 @@ function layoutNodes(nodes) {
   return pos;
 }
 
+const needsYou = (n) => n.state === "attention" || n.state === "missing";
+
 function matchesFilter(node, lens, group) {
+  if (group === "attention") return needsYou(node);      // a lens never hides what needs you: the count says so
   const lensOk = lens === "all" || (node.lenses || []).includes(lens);
   if (!lensOk) return false;
   if (group === "ide") return node.layer === "soil";
   if (group === "rihmasto") return node.layer === "core";
-  if (group === "attention") return node.state === "attention" || node.state === "missing";
   return true;
+}
+
+const LAYER_WORD = { soil: "your IDE and tools", core: "Rihmasto", canopy: "where it runs" };
+
+// What needs you, in words, each with the place to fix it: the picture alone says too little.
+function attentionList(data, onSelect) {
+  const items = (data.nodes || []).filter(needsYou);
+  if (!items.length) {
+    return h("p", { class: "note small", "data-key": "myc-attn-none" }, icon("check-circle"), h("span", null, "Nothing here needs you right now."));
+  }
+  return h("section", { class: "panel myc-attn", "data-key": "myc-attn" },
+    h("h3", null, items.length === 1 ? "1 thing needs you" : items.length + " things need you"),
+    h("ul", { class: "plain myc-attn-list" }, items.map((n) => h("li", { class: "myc-attn-item", "data-key": "myc-attn:" + n.id },
+      h("div", { class: "myc-attn-txt" },
+        h("b", null, n.label), h("span", { class: "muted small" }, " · " + (LAYER_WORD[n.layer] || n.layer)),
+        h("div", { class: "small" }, n.sub),
+        n.why_missing ? h("div", { class: "small muted" }, n.why_missing) : null),
+      h("div", { class: "btns" },
+        n.route ? h("a", { class: "btn small primary", href: n.route, "data-key": "myc-attn-open:" + n.id },
+          icon("arrow-right"), h("span", { class: "lbl" }, "Open")) : null,
+        button("Show on map", { kind: "small", key: "myc-attn-show:" + n.id, onclick: () => onSelect(n.id) }))))));
 }
 
 function drawSvg(data, lens, group, selectedId, onSelect) {
@@ -137,7 +160,7 @@ function compareStrip(data, group, onGroup) {
   const rihmaNodes = nodes.filter((n) => n.layer === "core");
   const ideActive = ideNodes.filter((n) => n.state === "active").length;
   const rihmaActive = rihmaNodes.filter((n) => n.state === "active").length;
-  const attn = nodes.filter((n) => n.state === "attention" || n.state === "missing").length;
+  const attn = nodes.filter(needsYou).length;
   const counts = { all: nodes.length, ide: ideActive ? ideActive + " active" : ideNodes.length + " nodes",
     rihmasto: rihmaActive ? rihmaActive + " active" : rihmaNodes.length + " nodes", attention: attn + " open" };
   return h("div", { class: "myc-compare", role: "radiogroup", "aria-label": "Compare IDE agents and Rihmasto agents" },
@@ -205,13 +228,20 @@ export function render(p) {
     const compare = h("div", null);
     const canvas = h("div", { class: "myc-canvas" });
     const insp = h("div", { class: "myc-insp-wrap" });
+    const attn = h("div", null);
     const bar = h("div", { class: "myc-lenses", role: "radiogroup", "aria-label": "Filter map by lens" });
     const paint = () => {
       fill(bar, LENSES.map(([id, lbl]) => h("button", { type: "button", role: "radio",
         class: "btn small" + (lens === id ? " primary" : " quiet"), "aria-checked": String(lens === id),
         "data-key": "myc-lens:" + id, onclick: () => { lens = id; paint(); } }, lbl)));
       fill(pulse, lensPulse(data, lens, pid));
-      fill(compare, compareStrip(data, group, (g) => { group = g; paint(); }));
+      fill(compare, compareStrip(data, group, (g) => {
+        group = g;
+        const first = g === "attention" && (data.nodes || []).find(needsYou);
+        if (first) selectedId = first.id;            // the panel opens on the first thing that needs you
+        paint();
+      }));
+      fill(attn, attentionList(data, (nid) => { selectedId = nid; paint(); insp.scrollIntoView({ block: "nearest" }); }));
       fill(canvas, drawSvg(data, lens, group, selectedId, (nid) => { selectedId = nid; paint(); }));
       fill(insp, renderInspector((data.nodes || []).find((n) => n.id === selectedId)));
     };
@@ -222,7 +252,7 @@ export function render(p) {
     const driftDet = h("details", { class: "myc-det" },
       h("summary", null, "Agent performance, context drift & tool usage (expand)"),
       agentDriftCard(pid));
-    fill(box, head, pulse, compare, canvas, insp, driftDet);
+    fill(box, head, attn, pulse, compare, canvas, insp, driftDet);
     paint();
   }).catch((e) => { if (box.isConnected) fill(box, empty("alert", "The live map could not be read: " + e.message)); });
   return box;

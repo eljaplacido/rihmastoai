@@ -1,0 +1,80 @@
+/* Rihma suggests (kernel/fixes.py, kernel/fixes_hub.py, F2, FR-FIX1): every area's fixes in one ranked list, each
+   with its impact, its evidence (a link to where it shows) and Apply. "Apply to all" applies a fix to every project it
+   fits, signed once, after one confirmation that lists each project with what is written there; any project can be
+   left out. A critical fix is applied to one project at a time, never in a batch. Ask Rihma answers "what should I
+   fix first?" with the same list and the same confirmation. Reusable: fixesPanel({ project }) on any page.
+   100% CSP-safe (no inline styles or scripts). */
+
+import { h, fill, icon, chip, api, button, say, signed, needPerson, plural, openModal, closeModal, S, AuthError } from "./core.js";
+
+const TONE = { P1: "critical", P2: "warning", P3: "neutral" };
+const SHOWN = 5;
+
+function titleOf(pid) {
+  const p = (S.projects || []).find((x) => x.id === pid);
+  return p && p.title ? p.title : pid;
+}
+
+/* The one confirmation for a batch: each project with its checkbox (a critical fix: one project only), what the
+   fix writes there, and one Apply. Sends only the projects left ticked. */
+export function confirmFix(fix, pids, done) {
+  const critical = !!fix.critical;
+  const boxes = pids.map((pid, i) => {
+    const input = h("input", { type: critical ? "radio" : "checkbox", name: "fx-pick", value: pid, checked: !critical || i === 0, "data-key": "fx-pick:" + pid });
+    const writes = (fix.writes || {})[pid] || [];
+    return h("li", { class: "fx-pick" }, h("label", { class: "check" }, input, h("b", null, titleOf(pid))),
+      writes.length ? h("ul", { class: "plain fx-writes small muted" }, writes.map((w) => h("li", { class: "mono" }, w)))
+        : h("p", { class: "small muted" }, "Writes through " + fix.op.replace(/_/g, " ") + "; nothing outside this project."));
+  });
+  const go = button("Apply", { icon: "check", kind: "primary", key: "fx-confirm", "data-control": "fixes_apply", onclick: async () => {
+    if (!needPerson()) return;
+    const chosen = Array.from(document.querySelectorAll('input[name="fx-pick"]')).filter((x) => x.checked).map((x) => x.value);
+    if (!chosen.length) { say("Tick at least one project, or close this.", "warning"); return; }
+    go.disabled = true;
+    try {
+      const out = await api("POST", "/api/fixes/apply", Object.assign({ fixes: [fix.id], projects: chosen }, signed()));
+      closeModal();
+      say(fix.title + ": " + out.said, out.refused && out.refused.length ? "warning" : "good");
+      done();
+    } catch (e) { go.disabled = false; say("Not applied: " + e.message, "warning"); }
+  } });
+  openModal(fix.title, h("div", { class: "fx-confirm" },
+    h("p", null, (fix.evidence || {}).said || fix.impact),
+    h("p", { class: "small" }, critical ? "A critical fix is applied to one project at a time. Pick the project."
+      : "Signed once by you. Each project is checked on its own: one that refuses is said, the others go on. Untick any to leave it out."),
+    h("ul", { class: "plain fx-picks" }, boxes),
+    h("div", { class: "btns" }, go, button("Cancel", { kind: "small", onclick: () => closeModal() }))), { icon: "sparkles", wide: true });
+}
+
+function row(fix, project, repaint) {
+  const ev = fix.evidence || {};
+  const pids = project ? [project] : fix.projects;
+  const many = !project && pids.length > 1 && !fix.critical;
+  return h("li", { class: "fx-row", "data-key": "fx:" + fix.id },
+    h("div", { class: "fx-top" }, h("b", null, fix.rank + ". " + fix.title), chip(TONE[fix.priority] || "neutral", fix.priority === "P1" ? "alert" : null, fix.impact),
+      fix.critical ? chip("critical", "shield", "Critical: one at a time") : null),
+    h("p", { class: "fx-why small" }, ev.said || "", ev.href ? h("a", { href: ev.href, class: "fx-ev" }, " ", icon("arrow-right"), " See the evidence") : null),
+    project || pids.length === 1 ? null : h("p", { class: "small muted" }, pids.map(titleOf).join(", ")),
+    h("div", { class: "btns" },
+      button(many ? "Apply to all " + pids.length : "Apply", { icon: "check", kind: "small primary", key: "fx-apply:" + fix.id, "data-control": "fixes_apply",
+        onclick: () => confirmFix(fix, pids, repaint) })));
+}
+
+/* The panel: hidden while there is nothing to suggest, so a page never carries an empty box. opts.area keeps one
+   area's fixes only (the Data and context page shows the data area's). */
+export function fixesPanel(opts = {}) {
+  const project = opts.project || null;
+  const area = opts.area || null;
+  const box = h("section", { class: "panel fx-panel", "data-panel": "fixes", "data-control": "fixes_apply", hidden: true });
+  const paint = () => api("GET", "/api/fixes" + (project ? "?project=" + encodeURIComponent(project) : "")).then((out) => {
+    const rows = (out.fixes || []).filter((f) => !area || f.area === area);
+    box.hidden = !rows.length;
+    if (!rows.length) { fill(box); return; }
+    fill(box, h("h2", { class: "label-h" }, icon("sparkles"), " Rihma suggests"),
+      h("p", { class: "small muted" }, plural(rows.length, "fix", "fixes") + (project ? " for this project" : " across your projects") + ", most important first."),
+      h("ol", { class: "plain fx-list" }, rows.slice(0, SHOWN).map((f) => row(f, project, paint))),
+      rows.length > SHOWN ? h("p", { class: "small muted" }, (rows.length - SHOWN) + " more: ask Rihma \"what should I fix first?\"") : null);
+  }).catch((e) => { if (!(e instanceof AuthError)) { box.hidden = true; fill(box); } });
+  paint();
+  return box;
+}

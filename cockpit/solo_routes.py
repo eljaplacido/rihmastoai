@@ -216,11 +216,14 @@ NEEDS.update({name: HELD for name in (
     "post_handoff", "post_agent_persona", "post_people_solo", "post_eval_finding_change", "post_incident",
     "post_incident_investigate", "post_incident_remedy", "post_incident_resolve", "post_incident_fix",
     "post_feedback", "post_investigate_sync", "post_research", "post_research_propose", "post_telegram_send",
-    "post_card_endorse", "post_action_request", "post_action_decide", "post_actions_decide_batch")})
+    "post_card_endorse", "post_action_request", "post_action_decide", "post_actions_decide_batch",
+    "post_feedback_loop", "post_feedback_loop_item")})   # the feedback loop you can see (FR-FBL1)
 NEEDS["put_telegram"] = _fixed(("it",))
 NEEDS["put_quorum"] = _fixed(("it", "business_owner", "compliance", "product_owner"))
 NEEDS["put_path_guard"] = _fixed(("developer", "it", "product_owner"))
 NEEDS["put_approval_rules"] = _fixed(("developer", "it", "product_owner", "business_owner"))   # FR-APL1
+NEEDS["post_ide_connect"] = _fixed(("developer", "it", "product_owner", "business_owner"))   # FR-IDE2
+NEEDS["post_parts"] = _fixed(("developer", "it", "product_owner", "business_owner"))   # FR-PRT1
 
 
 # The stable line's writes (merged): each signed with the persona its own kernel rule needs.
@@ -371,3 +374,34 @@ NEEDS.update({"post_machine": _fixed(("developer", "it")), "post_machine_remove"
 NEEDS["post_reach"] = HELD   # Test connection records nothing; any persona may test (FR-RCH1)
 NEEDS.update({name: HELD for name in ("post_ask", "post_ask_copy", "post_ask_answer", "post_ask_withdraw",
                                       "post_ask_link")})
+
+# Per-area registration blocks (F0): each area appends its own entries between its two markers below and
+# nowhere else in this file, so areas built side by side merge without conflicts.
+# An area's NEEDS entries, one per write route, go in its block.
+# >>> health: Health and incidents: checks, causes, the health map
+NEEDS["post_check_secret_marks"] = _fixed(("developer", "it", "compliance", "operations", "product_owner"))  # FR-HLT1:
+# who judges a secret, as kernel/assess_precise.py MARKERS
+# <<< health
+# >>> automations: Automations: runs, coverage, suggestions
+# <<< automations
+# >>> signals: the Delivery square's signals and their sources
+# <<< signals
+# >>> swarm: the agent swarm: sessions, reach, nudges
+NEEDS.update({"post_swarm_nudge": HELD, "post_swarm_withdraw": HELD})   # any persona held nudges an agent (FR-SWM1)
+# <<< swarm
+# >>> insights: Insights per persona
+# <<< insights
+# >>> data: Data and context
+NEEDS["post_data_sync"] = _fixed(("developer", "it", "operations", "product_owner"))   # sync its code (FR-DAT1)
+# <<< data
+# >>> graph: the Knowledge graph
+NEEDS["post_project_graph_groups"] = HELD   # any persona names a group of the graph's nodes (FR-GRV2)
+# <<< graph
+# >>> status: project status, board and set-up, the scorecard (F1)
+NEEDS["post_project_scan"] = HELD   # any persona may scan: it reads, and writes only Rihmasto's own records (FR-STA1)
+NEEDS["post_handoff_link"] = HELD   # who answered a hand-off: said by whoever handed it or follows it
+NEEDS["put_models_preset"] = IT_ONLY   # as put_model: Models setup is IT's, or the person working alone
+# <<< status
+# >>> fixes: fixes and batch apply (F2)
+NEEDS["post_fixes_apply"] = HELD   # signed once by any persona; each project's own route checks its own (FR-FIX1)
+# <<< fixes

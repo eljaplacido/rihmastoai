@@ -20,6 +20,42 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 
 ### Added
 
+- **Health by cause (FR-HLT1, `kernel/health_causes.py`).** Every failing or unmeasured check names its cause: what
+  it means, whether it is real, how far it reaches and its one fix, which Rihma applies on one confirmation
+  (`health.ci.read`, `health.secrets.rejudge`, `health.tests.runner`, `health.enable.<kind>`). The Health page leads
+  with a realness headline, a cause board and the Health map; every cell opens Explain (hits by file, where tests
+  run, where CI is read from, how it ran). Secret-scan hits are judged by shared rules and can be marked as fixtures
+  with a reason (`POST /api/projects/{pid}/checks/secrets/marks`).
+- **The agent swarm (FR-SWM1, `kernel/swarm.py`).** Every coding-agent session (Claude Code, Cursor, Codex) is a
+  lane beside people, Rihma's agents and pipelines; a nudge reaches a running Claude Code session through its hooks
+  (Connect it adds them to the git-ignored local settings), each session's reach is said with its fix, and nudges
+  and hand-offs are followed from sent to delivered to answered. Ask Rihma answers "what are my agents doing" and
+  "did it arrive".
+- **Data and context, every number traced (FR-DAT1, `kernel/data_sources.py`).** Where each project's knowledge
+  comes from (origin, code, structure, its own plans, the code review, its ledger) and how fresh it is, with a drill
+  drawer on every row and number (file, the ledger trail, the record) and Rihma reading old or missing sources again
+  on a signed confirmation. The stores, ledgers and clean-up on the Data page say what they tell and what to do.
+- **The Knowledge graph as an organic map (FR-GRV2).** What each project already holds drawn beside Rihmasto's
+  records, settled into clusters by area, links, time, kind, project, named group or who decided; a coverage strip,
+  dashed placeholders for what is missing with Rihma's fix, a node or cluster opened in depth, and Formalize.
+- **Scan this project and the organic Board (FR-STA1, `kernel/project_scan.py`).** One signed scan reads the main
+  folder and every part, the project's own work structures and its coding agents' to-dos, writes nothing there, and
+  feeds a Board grouped by part, owner, epic or source; hand-offs you can follow; one-click model presets.
+- **The scorecard: now against what it should be (FR-SCO1, `kernel/scorecard.py`).** One cell vocabulary for every
+  "now vs should" matrix (failing, needs a look, not measured, missing, suggested, paused, unavailable, ok, not
+  applicable, each with its count, reason, evidence link and fix id), a provider per area, and `grid` across
+  projects or for one, by one area or every area at once (each area's worst cell), served by `GET /api/scorecard`
+  and drawn by `cockpit/static/scorecard.js` (matrix, one-project strip, legend, table twin). Health's checks are
+  the first provider.
+- **Where a project lives (FR-WHR1, `kernel/project_origin.py`).** One read-only answer the areas share: a project's
+  folders (main source, working copy, every part) and whether each is on this computer; its origin, followed through
+  a local folder to GitHub (`owner/name`), a machine over ssh, another remote or none, with the default branch; its
+  CI (each GitHub workflow's triggers, runners and deploy jobs; a self-hosted runner resolved to a machine by its
+  label) and the deploy targets its files declare (Terraform, CDK, SAM, Bicep, Dockerfiles, Compose, Helm, platform
+  files, DEPLOY.md); the Claude Code and Cursor session folders of the main folder and every part, matched by the
+  cwd their sessions record; and any folder to its project. Machines now keep the other names they go by and their
+  CI runner labels (Settings, `rihmasto machines add --alias --label`, Ask Rihma "also known as", "runner label").
+  `kernel/checks/repo_of.py` gives a check the GitHub repository or why there is none.
 - **Signed and anchored ledger heads (FR-L3, `kernel/ledger_anchor.py`).** `rihmasto ledger anchor|check|keygen`
   records a project ledger's head, chained to the anchor before it, optionally Ed25519-signed and copied to
   witnesses outside the host; `check` catches a ledger rewritten from its first record (which the hash chain alone

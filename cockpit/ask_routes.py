@@ -75,7 +75,8 @@ class AskRoutes:
 
     def post_machine(self, body: dict[str, Any], **_: Any) -> Reply:
         person, persona = self._who(body, FACTORY_PID)
-        fields = {k: body[k] for k in ("name", "reach", "address", "os", "agents", "note") if k in body}
+        fields = {k: body[k] for k in ("name", "reach", "address", "os", "agents", "note", "aliases",
+                                                       "labels") if k in body}
         return 200, machines.add(self.factory, fields, person=person, persona=persona)
 
     def post_machine_remove(self, body: dict[str, Any], **_: Any) -> Reply:

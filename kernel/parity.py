@@ -265,6 +265,9 @@ CLI_ROUTES.update({"gnomon-posture propose": "post_gnomon_posture_propose"})
 # Ask Rihma operation (kernel/hitl_chat.py OPS), but the channels, which are IT's with a key's name on its machine.
 READS = READS | frozenset({"hitl_waiting", "hitl_link_copy"})
 CHAT.update({"act_auto": ("op", "approval_rules"), "act_many": ("op", "actions_decide_batch")})   # FR-APL1
+CHAT["ide_connect"] = ("op", "ide_connect")   # connect Claude Code or Cursor in the project's folder (FR-IDE2)
+CHAT["parts"] = ("op", "add_part")   # a repository or folder the project is made of (FR-PRT1)
+CHAT["fb_loop"] = ("op", "report_feedback")   # the feedback loop you can see (FR-FBL1)
 CHAT.update({
     "hitl_ask": ("op", "hitl_ask"), "hitl_answer": ("op", "hitl_answer"), "hitl_send": ("op", "hitl_send"),
     "hitl_link": ("op", "hitl_link"), "hitl_link_revoke": ("op", "hitl_revoke"), "hitl_nudge": ("op", "hitl_nudge"),
@@ -353,3 +356,45 @@ CHAT.update({"ask_copy": ("open", "the message goes to the person's own clipboar
 CLI_ROUTES.update({"machines add": "post_machine", "machines remove": "post_machine_remove", "asks put": "post_ask",
                    "asks copy": "post_ask_copy", "asks answer": "post_ask_answer", "asks withdraw": "post_ask_withdraw",
                    "asks link": "post_ask_link"})
+
+# Per-area registration blocks (F0): each area appends its own entries between its two markers below and
+# nowhere else in this file, so areas built side by side merge without conflicts.
+# An area's READS, CHAT, CLI_ROUTES and CLI_WHY_NOT entries go in its block.
+# >>> health: Health and incidents: checks, causes, the health map
+# FR-HLT1: a person's mark on secret-scan hits, from Health's Explain drawer or "mark settings.py as a fixture
+# because ..." (kernel/health_chat.py); a cause's fix is apply_fixes (fixes_apply), the drawer itself only reads.
+CHAT["health_secret_mark"] = ("op", "mark_check_secret")
+# <<< health
+# >>> automations: Automations: runs, coverage, suggestions
+# <<< automations
+# >>> signals: the Delivery square's signals and their sources
+# <<< signals
+# >>> swarm: the agent swarm: sessions, reach, nudges
+# Nudge any coding agent and take a nudge back (FR-SWM1): proposed by rule (kernel/swarm_chat.py), signed on Confirm.
+CHAT.update({"swarm_nudge": ("op", "nudge_agent"), "swarm_withdraw": ("op", "withdraw_nudge")})
+# <<< swarm
+# >>> insights: Insights per persona
+# <<< insights
+# >>> data: Data and context
+# Sources and their freshness, a record's trail and a store's contents only read (FR-DAT1); a source is read again
+# through Rihma's fixes (apply_fixes) or its own button, and an adopted project's code is synced, signed.
+READS = READS | frozenset({"data_sources", "record_trail", "data_store_open"})
+CHAT["data_sync"] = ("op", "sync_upstream")
+CHAT["data_cleanup"] = ("chat", "kernel.data_chat:disk_answer")   # what takes the disk, what can go (FR-DAT1)
+# <<< data
+# >>> graph: the Knowledge graph
+# Grouping the map changes nothing; a cluster is formalized by rule (kernel/graph_chat.py) as a named group or a
+# change, which the person confirms, signed (FR-GRV2).
+READS = READS | frozenset({"graph_cluster"})
+CHAT.update({"graph_formalize": ("op", "name_group"), "graph_propose": ("op", "file_change"),
+             "graph_fix": ("op", "read_areas")})
+# <<< graph
+# >>> status: project status, board and set-up, the scorecard (F1)
+# Scan this project, the organic board, hand-off states and model presets (FR-STA1, kernel/status_chat.py)
+CHAT.update({"project_scan": ("op", "scan_project"), "models_preset_all": ("op", "set_models_preset"),
+             "handoff_link": ("op", "link_handoff")})
+READS = READS | frozenset({"models_list", "board_group"})   # Find models, and the Board's Group by: read only
+# <<< status
+# >>> fixes: fixes and batch apply (F2)
+CHAT["fixes_apply"] = ("op", "apply_fixes")   # what to fix first, applied to every project it fits (FR-FIX1)
+# <<< fixes

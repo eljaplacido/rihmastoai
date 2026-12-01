@@ -25,6 +25,8 @@ import { agentsStrip, viewAgents, channelPanelButton } from "./agents.js";   // 
 import { lastActionBox } from "./expand.js";                                    // compact boxes open for review (FR-CMP1)
 import { openAssistant, send as askRihma } from "./assistant.js";       // a failed job: ask Rihma why
 import { handoffButton } from "./goal.js";                                     // hand off to an agent (FR-BRG1)
+import { fixesPanel } from "./fixes.js";                                     // Rihma suggests (FR-FIX1)
+import { statusCard } from "./projectstatus.js";   // Scan this project, now vs should, hand-offs (FR-STA1)
 import { startHerePanel } from "./starthere.js";                               // Start here (FR-LND1)
 import { wipCard } from "./wip.js";                                           // work in progress (FR-WIP1)
 import { tasksTop, taskShown, taskCardExtra } from "./tasklive.js";            // tasks you open, live (FR-LND1)
@@ -1015,10 +1017,10 @@ function visualHero(p) {
   let loaded = false;
   const det = h("details", { class: "panel ov-map", "data-key": "ov-visual-map" },
     h("summary", { class: "ov-map-sum" },
-      icon("share"),
+      icon("graph"),
       h("b", null, pick("Visual map: live activity & next step", "Visual command map: IDE agents vs Rihmasto & deploy reach")),
       h("span", { class: "muted small" }, "Click to expand inline, or open full screen"),
-      h("a", { class: "btn tiny quiet", href: link(pid, "mycelium"), onclick: (e) => e.stopPropagation() }, icon("arrow-right"), "Full map")),
+      h("a", { class: "btn tiny quiet", href: link(pid, "map"), onclick: (e) => e.stopPropagation() }, icon("arrow-right"), "Full map")),
     body);
   det.addEventListener("toggle", () => {
     if (det.open && !loaded) {
@@ -1043,7 +1045,9 @@ VIEW_FN.overview = function viewOverview(p, inbox, ctx) {
     visualHero(p),                              // collapsible minimalist visual command map right on Overview
     understoodCard(p),                          // what Rihmasto understood of it, first: judge it, correct it
     setupCard(p),                               // Set up this project (FR-SET1)
+    statusCard(p),                              // Project status: scan, folders, own work, deploy, hand-offs (FR-STA1)
     nextStrip(p),
+    fixesPanel({ project: meta.id }),           // what Rihma suggests to fix here first (FR-FIX1)
     nav.journey ? nav.journey.card(p) : null,   // where it is on its journey, and the next step (FR-JRN1)
     agentsStrip(p),
     p.meta.factory ? null : wipCard(p),       // its uncommitted work in progress (FR-WIP1)
@@ -2759,7 +2763,7 @@ function projectHead(p, isFactory, ctx) {
         h("h1", { id: "view-title", tabindex: "-1" }, isFactory ? titleOf(meta.id, meta.title) : meta.title),
         technical() ? h("span", { class: "mono muted small" }, meta.id) : null),   // the id is a developer's; Details keeps it
       isFactory ? null : h("div", { class: "ph-acts" }, changeButtons(p), handoffButton(p),
-        h("a", { class: "btn small", href: link(meta.id, "mycelium"), "data-key": "open-visual-map" }, icon("share"), h("span", { class: "lbl" }, "Visual map")),
+        h("a", { class: "btn small", href: link(meta.id, "map"), "data-key": "open-visual-map" }, icon("graph"), h("span", { class: "lbl" }, "Visual map")),
         bringInButton(p), channelPanelButton(p),
         pauseControls(p), advanceButton(p))),
     h("div", { class: "chips" }, chips),
@@ -2933,7 +2937,7 @@ function tasksFocusCard(p, inbox) {
     h("div", { class: "btns" },
       h("a", { class: "btn small", href: link(pid, "board") }, icon("layers"), "Board"),
       h("a", { class: "btn small", href: link(pid, "assessment") }, icon("shield"), "Assessment"),
-      h("a", { class: "btn small", href: link(pid, "mycelium") }, icon("share"), "Visual map"),
+      h("a", { class: "btn small", href: link(pid, "map") }, icon("graph"), "Visual map"),
       button("Ask Rihma where to focus", { icon: "sparkles", kind: "small primary", key: "tasks-ask-focus", onclick: () => {
         openAssistant();
         askRihma("[UI focus · Tasks] Tell me clearly where I should focus next on this project, why that matters most right now, and what concrete action you recommend.");

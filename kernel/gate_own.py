@@ -9,8 +9,18 @@ tests than it did then and some test passes: that is the existing behaviour, not
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
+
+# Set in a suite run's environment: a test inside it that asks for Rihmasto's own suite again is refused.
+SUITE_MARK = "RIHMASTO_SUITE_RUN"
+
+
+def own_nested(repo_dir: Path) -> bool:
+    """Whether this asks for Rihmasto's own suite from inside one of its suite runs. A test that runs the suite of
+    the repository it lives in would start itself again in that run, and again, without end."""
+    return bool(os.environ.get(SUITE_MARK)) and (Path(repo_dir) / "kernel" / "gate.py").is_file()
 
 
 def _test_of(suite: dict[str, Any]) -> dict[str, Any] | None:

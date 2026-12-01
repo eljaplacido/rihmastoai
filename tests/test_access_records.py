@@ -61,10 +61,15 @@ class CommandListsTest(unittest.TestCase):
     """FR-ID3-AC-2: the guide's lists of signed and unsigned commands are complete."""
 
     def listed(self, guide: str, label: str) -> list:
-        found = re.search(rf"\*\*{label} \((\d+)\):\*\*(.*?)\n\n", guide, re.S)
-        self.assertIsNotNone(found, f"the guide's **{label} (n):** list")
-        names = re.findall(r"`([^`]+)`", found.group(2))
-        self.assertEqual(int(found.group(1)), len(names), f"the count beside **{label}**")
+        """The commands of the guide's **{label} (n):** list and of each area's own **{label}, <area> (n):** list
+        (the per-area blocks, F0), each list's count checked against its names."""
+        lists = re.findall(rf"\*\*{label}(, [a-z_]+)? \((\d+)\):\*\*(.*?)(?:\n\n|\n<!--)", guide, re.S)
+        self.assertTrue(any(not area for area, _, _ in lists), f"the guide's **{label} (n):** list")
+        names = []
+        for area, count, body in lists:
+            found = re.findall(r"`([^`]+)`", body)
+            self.assertEqual(int(count), len(found), f"the count beside **{label}{area}**")
+            names += found
         return names
 
     def test_FR_ID3_AC_2_the_guide_lists_every_command_as_signed_or_unsigned(self):

@@ -10,8 +10,9 @@ By rule, with no model:
   root, when the root itself sets no pytest configuration.
 - **The project's own runner, mapped.** A person maps the command the project runs its tests with and the results
   file it writes (JUnit XML, or JSON counts), signed (`assessments/runner.json`, `assessment_runner_mapped` in the
-  ledger). The check `maintenance.tests_measured` reads that file at the assessed revision as the test run. Until
-  then a project whose tests another tool runs reads "not measured by Rihmasto yet: map its runner", with where
+  ledger; also the project's one test-runner record, kernel/runner_record.py, which may name the folders it runs in
+  and that Rihmasto's tests check runs it here). The check `maintenance.tests_measured` reads that file at the
+  assessed revision as the test run. Until then a project whose tests another tool runs reads "not measured by Rihmasto yet: map its runner", with where
   the project states its command, never "0 %" or "could not run".
 - **Plans from documents, dated.** Each requirement and task imported from a document (accepted into the contract
   or still waiting in Alignment) carries the document's path and its last commit date at the assessed revision;
@@ -106,14 +107,7 @@ def _clean_path(path: str) -> str:
     return rel
 
 
-def map_runner(project: Any, *, command: str, results: str | None, note: str | None, person: str,
-               persona: str) -> dict[str, Any]:
-    """Keep the command the project runs its own tests with, and where it writes its results, signed."""
-    from kernel.assess import _check_asker
-
-    _check_asker(person, persona)
-    if persona not in RUNNER_SETTERS:
-        raise RunnerRefused(f"a runner is mapped by a {', '.join(RUNNER_SETTERS)}, not {persona}")
+def _plain(command: str) -> str:
     words = " ".join(str(command or "").split())
     if not 2 <= len(words) <= 300 or _SHELL.search(words):
         raise RunnerRefused("the command is the project's own, in plain words (no ;, &&, |, $ or redirection)")
@@ -121,13 +115,45 @@ def map_runner(project: Any, *, command: str, results: str | None, note: str | N
         shlex.split(words)
     except ValueError as exc:
         raise RunnerRefused(f"the command could not be read: {exc}") from None
+    return words
+
+
+def _mapped_roots(command: str, cwd: str | None, roots: Any) -> list[dict[str, Any]]:
+    from kernel import runner_record
+
+    try:
+        found = runner_record.clean_roots(command, cwd, roots)
+    except ValueError as exc:
+        raise RunnerRefused(str(exc)) from None
+    return [r | {"command": _plain(r["command"])} for r in found]
+
+
+def map_runner(project: Any, *, command: str, results: str | None, note: str | None, person: str,
+               persona: str, roots: Any = None, cwd: str | None = None, runs: str | None = None) -> dict[str, Any]:
+    """Keep the command the project runs its own tests with, and where it writes its results, signed: in the
+    project's one test-runner record (kernel/runner_record.py) and, as before, in ``assessments/runner.json``.
+    ``roots`` (each a folder and the command run there) or ``cwd`` name where it runs in the repository; ``runs``
+    is ``elsewhere`` (the default: Rihmasto reads its results) or ``here`` (the tests check runs it)."""
+    from kernel import runner_record
+    from kernel.assess import _check_asker
+
+    _check_asker(person, persona)
+    if persona not in RUNNER_SETTERS:
+        raise RunnerRefused(f"a runner is mapped by a {', '.join(RUNNER_SETTERS)}, not {persona}")
+    words = _plain(command)
+    runs = runs or "elsewhere"
+    if runs not in runner_record.RUNS:
+        raise RunnerRefused(f"runs is {' or '.join(runner_record.RUNS)}")
+    mapped = _mapped_roots(words, cwd, roots)
     kept = {"command": words, "results": _clean_path(results or ""),
             "note": " ".join(str(note or "").split())[:300], "person": person, "persona": persona,
-            "at": project.factory.clock.stamp(),
-            "runs": "where the project runs it (its own machine or pipeline): Rihmasto reads its results, "
-                    "never runs it"}
+            "at": project.factory.clock.stamp(), "runs": runner_record.RUNS_SAID[runs],
+            "cwd": mapped[0]["cwd"], "roots": mapped, "where": runs}
+    runner_record.keep(project, mapped, runs=runs, results=kept["results"], note=kept["note"], person=person,
+                       persona=persona)
     project.write(RUNNER, kept)
-    project.log("assessment_runner_mapped", {k: kept[k] for k in ("command", "results", "note", "person", "persona")})
+    project.log("assessment_runner_mapped", {k: kept[k] for k in ("command", "results", "note", "person", "persona",
+                                                                  "cwd", "where")} | {"roots": len(mapped)})
     return kept
 
 

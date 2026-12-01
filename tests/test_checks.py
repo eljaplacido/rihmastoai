@@ -347,7 +347,8 @@ class HealthTest(ChecksCase):
         self.assertEqual(nxt["actions"][-1]["view"], "checks")
         f = chealth.factory_health(self.factory)
         self.assertEqual(f["failing"], [f"{self.p.pid}: Custom check (smoke)"])
-        self.assertEqual(f["line"], "1 check failing across the factory")
+        self.assertTrue(f["line"].startswith("1 real failure"), f["line"])   # split by realness (FR-HLT1)
+        self.assertEqual(f["headline"]["real"], 1)
 
 
 if __name__ == "__main__":

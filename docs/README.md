@@ -199,6 +199,13 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
   (including mapped native tasks, open findings, and zero-config local Claude Code, Cursor, and
   Codex sessions), the developer briefing with the next step, the trace of every person and agent,
   and optional session hooks for Claude Code and Cursor.
+- [Project status](guides/project-status.md): Scan this project (the main folder and every part, its own
+  work structures, the agents' to-dos), the organic Board that scales, hand-offs you can follow and one-click
+  model presets.
+- [Health by cause](guides/health.md): what each failing or unmeasured check means, whether it is real, how far
+  it reaches and its one fix, which Rihma applies on one confirmation; secret-scan hits marked as fixtures.
+- [The agent swarm](guides/agent-swarm.md): every coding-agent session as a lane, nudges that reach a running
+  session through its hooks, whether each agent can hear you, and hand-offs followed until answered.
 - [MCP](mcp.md): the MCP server for your own coding agent, with its tools, resources and safety
   boundary.
 - [Small capabilities](guides/small-capabilities.md): an automation, a single workflow or one agentic

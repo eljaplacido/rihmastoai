@@ -42,21 +42,38 @@ def _api(ctx: Ctx) -> str:
     return api
 
 
-def _repo(ctx: Ctx) -> str | None:
+def _found(ctx: Ctx) -> dict[str, Any]:
+    """Where the repository was read from: this check's ``repo`` setting, else the project's own origin followed to
+    GitHub (kernel/checks/repo_of.py: an adopted folder cloned from GitHub says GitHub ``owner/name``, though
+    Rihmasto's mirror of it points at the folder), else the workspace's ``origin``. ``{"slug", "how"}``, or
+    ``{"slug": None, "why"}`` saying what to do."""
     named = str(ctx.config.get("repo") or "").strip()
     if named:
         if not _SLUG.match(named):
             raise ValueError("repo is owner/name")
-        return named
+        return {"slug": named, "how": "named in this check's settings"}
+    from kernel.checks.repo_of import repo_of
+
+    try:
+        got = repo_of(ctx.project)
+    except (OSError, ValueError, KeyError) as exc:
+        got = {"slug": None, "why": f"the project's origin could not be read ({type(exc).__name__})"}
+    if got.get("slug"):
+        return {"slug": got["slug"], "how": f"followed from {got.get('source') or 'its origin'}"}
     from kernel.attach import git
 
     try:
         root, _ = ctx.workspace()
     except ValueError:
-        return None
-    url = git(root, "remote", "get-url", "origin", check=False)
-    m = _REMOTE.search(url.strip())
-    return m.group(1) if m else None
+        return {"slug": None, "why": got.get("why") or "the project has no repository"}
+    m = _REMOTE.search(git(root, "remote", "get-url", "origin", check=False).strip())
+    if m:
+        return {"slug": m.group(1), "how": "the workspace's origin"}
+    return {"slug": None, "why": got.get("why") or "no GitHub repository is recorded for it"}
+
+
+def _repo(ctx: Ctx) -> str | None:
+    return _found(ctx)["slug"]
 
 
 def _get(url: str, token: str, timeout: float = 20) -> Any:
@@ -77,19 +94,24 @@ def _line(run: dict[str, Any]) -> str:
 
 
 def _verdict(runs: list[dict[str, Any]], source: str, branch: str) -> dict[str, Any]:
+    return _runs(_judged(runs, source, branch), runs)
+
+
+def _judged(runs: list[dict[str, Any]], source: str, branch: str) -> dict[str, Any]:
     finished = [r for r in runs if str(r.get("status") or "").lower() == "completed"]
     lines = [_line(r) for r in runs[:5]]
     if not finished:
-        return not_measured(f"no finished run on {branch} ({source})", lines, source=source)
+        return not_measured(f"no finished run on {branch} ({source})", lines, source=source, cause="ci_no_runs")
     latest = finished[0]
     conclusion = str(latest.get("conclusion") or "").lower()
     name = _name(latest, "the latest run")
+    sha = str(latest.get("head_sha") or latest.get("headSha") or "")[:40]
+    seen = {"source": source, **({"commit": sha} if sha else {})}      # the commit the run was on, for its trace
     if conclusion in PASS:
-        return result("passed", f"{name} on {branch}: {conclusion} ({source})", lines, source=source)
+        return result("passed", f"{name} on {branch}: {conclusion} ({source})", lines, **seen)
     if conclusion in FAIL:
-        return result("failed", f"{name} on {branch}: {conclusion} ({source})", lines, source=source)
-    return not_measured(f"{name} on {branch} ended {conclusion or 'without a conclusion'} ({source})", lines,
-                        source=source)
+        return result("failed", f"{name} on {branch}: {conclusion} ({source})", lines, cause="ci_failing", **seen)
+    return not_measured(f"{name} on {branch} ended {conclusion or 'without a conclusion'} ({source})", lines, **seen)
 
 
 def _by_api(ctx: Ctx, repo: str, token: str) -> dict[str, Any]:
@@ -120,26 +142,42 @@ def _by_gh(ctx: Ctx, repo: str | None) -> dict[str, Any]:
             return not_measured(ran.why or "gh could not say the repository's default branch", ran.tail(3),
                                 source="gh run list")
     ran = run_tool(ctx, ["gh", "run", "list", *(["--repo", repo] if repo else []), "--branch", branch, "--limit", "10",
-                         "--json", "name,workflowName,status,conclusion,headSha,createdAt"], timeout=60)
+                         "--json", "name,workflowName,status,conclusion,headSha,createdAt,url"], timeout=60)
     runs = json_of(ran.out) if ran.code == 0 else None
     if not isinstance(runs, list):
         return not_measured(ran.why or "gh run list gave no runs it could read", ran.tail(3), source="gh run list")
     return _verdict(runs, "gh run list", branch)
 
 
+def _runs(out: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any]:
+    """The run history kept on the result (FR-HLT1): Automations and the agent swarm read CI runs from here."""
+    keep = [{"name": _name(r), "status": r.get("status"), "conclusion": r.get("conclusion"),
+             "commit": str(r.get("head_sha") or r.get("headSha") or "")[:12],
+             "at": r.get("created_at") or r.get("createdAt"), "url": r.get("html_url") or r.get("url")}
+            for r in runs[:10] if isinstance(r, dict)]
+    return out | {"runs": keep} if keep else out
+
+
 def ci(ctx: Ctx) -> dict[str, Any]:
     env_name = str(ctx.config.get("token_env") or "GITHUB_TOKEN").removeprefix("env:")   # a connector's reference
     if not _ENV.match(env_name):
         raise ValueError("token_env names an environment variable (GITHUB_TOKEN)")
-    repo = _repo(ctx)
+    found = _found(ctx)
+    repo = found["slug"]
     token = ctx.environ.get(env_name)
-    if token and repo:
-        return _by_api(ctx, repo, token)
+    seen = {"repo": repo, "repo_how": found.get("how") or found.get("why")}
+    if not repo:
+        return not_measured(f"Rihmasto does not know which GitHub repository to read CI from: {found['why']}",
+                            cause="ci_repo_unknown", **seen)
+    if token:
+        return _by_api(ctx, repo, token) | seen
     if ctx.which("gh"):
-        return _by_gh(ctx, repo)
-    missing = [f"{env_name} is not set" if not token else "", "" if repo else "the repository is not known (give "
-               "repo as owner/name, or a workspace whose origin is on GitHub)", "the GitHub CLI (gh) is not installed"]
-    return not_measured("; ".join(m for m in missing if m))
+        out = _by_gh(ctx, repo) | seen
+        if out["verdict"] == "not measured" and "cause" not in out:
+            out["cause"] = "ci_no_access"
+        return out
+    return not_measured(f"{env_name} is not set and the GitHub CLI (gh) is not installed: one of them lets "
+                        f"Rihmasto read {repo}'s runs", cause="ci_no_access", **seen)
 
 
 CHECKS = (Check("ci", "CI/CD status", "the latest CI/CD runs on the repository's default branch: the GitHub API with "

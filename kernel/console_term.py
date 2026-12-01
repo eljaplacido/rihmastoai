@@ -78,13 +78,16 @@ def cli_shim(home: Path) -> Path:
     checkout or the Python may have moved); it names no secret."""
     from kernel.store import REPO_ROOT
 
-    folder = Path(home) / SHIM_DIR
+    here = Path(home).resolve()          # the home it sits in, unless the caller names another (a hook, any shell)
+    folder = here / SHIM_DIR
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "rihmasto.cmd").write_text(
-        f'@setlocal\r\n@set "PYTHONPATH={REPO_ROOT};%PYTHONPATH%"\r\n@"{sys.executable}" -m kernel.cli %*\r\n',
+        f'@setlocal\r\n@set "PYTHONPATH={REPO_ROOT};%PYTHONPATH%"\r\n'
+        f'@if not defined RIHMASTO_HOME set "RIHMASTO_HOME={here}"\r\n@"{sys.executable}" -m kernel.cli %*\r\n',
         encoding="utf-8")
     sh = folder / "rihmasto"
-    sh.write_text(f'#!/bin/sh\nPYTHONPATH="{REPO_ROOT}${{PYTHONPATH:+:$PYTHONPATH}}" exec "{sys.executable}" '
+    sh.write_text(f'#!/bin/sh\nRIHMASTO_HOME="${{RIHMASTO_HOME:-{here.as_posix()}}}" '
+                  f'PYTHONPATH="{REPO_ROOT}${{PYTHONPATH:+:$PYTHONPATH}}" exec "{sys.executable}" '
                   '-m kernel.cli "$@"\n', encoding="utf-8")
     with contextlib.suppress(OSError):
         sh.chmod(0o755)

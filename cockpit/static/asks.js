@@ -6,7 +6,9 @@
    the person's Confirm. */
 
 import { h, icon, api, enc, button, act, fill, card, chip, say, signed, needPerson, PROPOSALS } from "./core.js";
-import { datum, scopeWord, emptyState } from "./words.js";
+import { datum, scopeWord, emptyState, pick } from "./words.js";
+
+const labelsWord = () => pick("Build labels", "CI runner labels");
 
 const TONE = { open: "info", delivered: "info", answered: "good", expired: "neutral", withdrawn: "neutral" };
 const STATE_WORD = { open: "waiting", delivered: "delivered", answered: "answered", expired: "expired", withdrawn: "withdrawn" };
@@ -158,7 +160,9 @@ export function reachButton(target, projects, label) {
 function machineRow(m, projects, again) {
   return h("li", { class: "mc-row", "data-key": "machine:" + m.name },
     h("div", { class: "mc-head" }, h("strong", { "data-ud": "" }, m.name), " ", chip("neutral", null, m.reach + (m.address ? " " + m.address : "")),
-      " ", h("span", { class: "small muted" }, (m.os || "unknown") + (m.agents && m.agents.length ? " · agents " + m.agents.join(", ") : ""))),
+      " ", h("span", { class: "small muted" }, (m.os || "unknown") + (m.agents && m.agents.length ? " · agents " + m.agents.join(", ") : "")
+        + (m.aliases && m.aliases.length ? " · also known as " + m.aliases.join(", ") : "")
+        + (m.labels && m.labels.length ? " · " + labelsWord() + " " + m.labels.join(", ") : ""))),
     h("div", { class: "btns" }, reachButton(m.name, projects),
       button("Remove", { icon: "x", kind: "small quiet", key: "mc-remove:" + m.name, "data-control": "machine_remove",
         onclick: (e) => act(e.currentTarget.parentElement, async () => {
@@ -175,16 +179,19 @@ function addForm(again) {
   const address = h("input", { id: "mc-address", maxlength: "200", autocomplete: "off", placeholder: "an ssh alias, user@host or https://…", "aria-label": "Address" });
   const os = h("select", { id: "mc-os", "aria-label": "Its system" }, ["unknown", "windows", "linux", "macos"].map((s) => h("option", { value: s }, s)));
   const agents = h("input", { id: "mc-agents", maxlength: "200", autocomplete: "off", placeholder: "claude-code, codex", "aria-label": "Agents there" });
+  const aliases = h("input", { id: "mc-aliases", maxlength: "200", autocomplete: "off", placeholder: "build-server, dgx", "aria-label": "Also known as" });
+  const labels = h("input", { id: "mc-labels", maxlength: "200", autocomplete: "off", placeholder: "build-box", "aria-label": labelsWord() });
   const form = h("div", { class: "mc-new" },
     h("div", { class: "ak-fields" }, field("mc-name", "Name", name), field("mc-reach", "Reached by", reach), field("mc-address", "Address", address),
-      field("mc-os", "System", os), field("mc-agents", "Agents there", agents)),
+      field("mc-os", "System", os), field("mc-agents", "Agents there", agents), field("mc-aliases", "Also known as", aliases),
+      field("mc-labels", labelsWord(), labels)),
     button("Add the machine", { icon: "plus", kind: "small primary", key: "mc-add", "data-control": "machine_add",
       onclick: () => act(form, async () => {
         if (!name.value.trim() || !needPerson()) return;
         const r = await api("POST", "/api/machines", Object.assign({ name: name.value.trim(), reach: reach.value, address: address.value.trim(),
-          os: os.value, agents: agents.value }, signed()));
+          os: os.value, agents: agents.value, aliases: aliases.value, labels: labels.value }, signed()));
         say(r.said, "good");
-        name.value = ""; address.value = ""; agents.value = "";
+        name.value = ""; address.value = ""; agents.value = ""; aliases.value = ""; labels.value = "";
         again();
       }) }));
   return form;
@@ -219,8 +226,11 @@ Object.assign(PROPOSALS, {
     describe: (a) => ["Withdraw " + a.aid],
     call: (a, pid) => api("POST", "/api/projects/" + enc(pid || a.project) + "/asks/" + enc(a.aid) + "/withdraw", signed()) },
   machine_add: { words: ["Add the machine", "server"],
-    describe: (a) => ["Add the machine " + a.name + " (" + (a.reach || "hand") + (a.address ? " " + a.address : "") + ")"],
-    call: (a) => api("POST", "/api/machines", Object.assign({ name: a.name, reach: a.reach || "hand", address: a.address || "", os: a.os || "unknown" }, signed())) },
+    describe: (a) => ["Add the machine " + a.name + " (" + (a.reach || "hand") + (a.address ? " " + a.address : "") + ")"
+      + (a.aliases && a.aliases.length ? ", also known as " + a.aliases.join(", ") : "")
+      + (a.labels && a.labels.length ? ", " + pick("build labels", "CI runner labels") + " " + a.labels.join(", ") : "")],
+    call: (a) => api("POST", "/api/machines", Object.assign({ name: a.name, reach: a.reach || "hand", address: a.address || "", os: a.os || "unknown" },
+      a.aliases ? { aliases: a.aliases } : {}, a.labels ? { labels: a.labels } : {}, signed())) },
   machine_remove: { words: ["Remove the machine", "x"],
     describe: (a) => ["Remove the machine " + a.name],
     call: (a) => api("POST", "/api/machines/remove", Object.assign({ name: a.name }, signed())) },

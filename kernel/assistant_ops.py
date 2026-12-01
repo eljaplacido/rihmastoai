@@ -66,7 +66,7 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
                     "/api/projects/{pid}/assessment/verdict", ("finding", "verdict"), ("finding", "verdict", "reason"),
                     "assessment_secret_mark"),
     "map_runner": ("Map the project's own test runner", "POST", "/api/projects/{pid}/assessment/runner", ("command",),
-                   ("command", "results", "note"), "assessment_runner_map"),
+                   ("command", "results", "note", "roots", "cwd", "runs"), "assessment_runner_map"),
     "stop_autopilot": ("Stop the autopilot", "POST", "/api/projects/{pid}/autopilot/stop", (), ("reason",),
                        "autopilot_stop"),
     "pause_channel": ("Pause the agent channel", "POST", "/api/projects/{pid}/channel/pause", (), ("reason",),
@@ -118,6 +118,30 @@ OPS.update(_NATIVE_OPS)
 from kernel.start_here_chat import OPS as _TASK_OPS  # noqa: E402  (a task's start, done and hand-off, FR-LND1)
 
 OPS.update(_TASK_OPS)
+from kernel.ide_chat import OPS as _IDE_OPS  # noqa: E402  (connect a coding agent to Rihmasto, FR-IDE2)
+
+OPS.update(_IDE_OPS)
+from kernel.feedback_loop_chat import OPS as _LOOP_OPS  # noqa: E402  (the feedback loop you can see, FR-FBL1)
+
+OPS.update(_LOOP_OPS)
+from kernel.fixes_chat import OPS as _FIX_OPS  # noqa: E402  (fixes and batch apply, F2, FR-FIX1)
+
+OPS.update(_FIX_OPS)
+from kernel.health_chat import OPS as _HEALTH_OPS  # noqa: E402  (secret-scan hits judged on Health, FR-HLT1)
+
+OPS.update(_HEALTH_OPS)
+from kernel.swarm_chat import OPS as _SWARM_OPS  # noqa: E402  (nudge any coding agent, FR-SWM1)
+
+OPS.update(_SWARM_OPS)
+from kernel.data_chat import OPS as _DATA_OPS  # noqa: E402  (Data and context: sync a project's code, FR-DAT1)
+
+OPS.update(_DATA_OPS)
+from kernel.graph_chat import OPS as _GRAPH_OPS  # noqa: E402  (the knowledge graph's groups, changes, areas, FR-GRV2)
+
+OPS.update(_GRAPH_OPS)
+from kernel.status_chat import OPS as _STATUS_OPS  # noqa: E402  (scan, hand-offs, model presets, FR-STA1)
+
+OPS.update(_STATUS_OPS)
 # Operations that act on a project (their path names {pid}), and those an archived project still takes.
 ON_ARCHIVED = ("restore_project", "remove_project")
 _PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_:.-]{0,80}\Z")

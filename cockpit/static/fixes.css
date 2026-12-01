@@ -1,0 +1,12 @@
+/* Rihma suggests: every area's fixes, ranked, with Apply and Apply to all (fixes.js, F2, FR-FIX1). */
+.fx-panel { margin: var(--s3) 0; min-width: 0; }
+.fx-panel .label-h { display: flex; align-items: center; gap: var(--s1); }
+.fx-list { display: grid; gap: var(--s2); margin: var(--s2) 0 0; }
+.fx-row { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s3); min-width: 0; }
+.fx-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); min-width: 0; }
+.fx-top b { overflow-wrap: anywhere; }
+.fx-why { margin: var(--s2) 0; overflow-wrap: anywhere; }
+.fx-ev { white-space: nowrap; }
+.fx-picks { display: grid; gap: var(--s2); margin: var(--s3) 0; max-height: 50vh; overflow: auto; }
+.fx-pick { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s2) var(--s3); min-width: 0; }
+.fx-writes { margin: var(--s1) 0 0 var(--s4); overflow-wrap: anywhere; }

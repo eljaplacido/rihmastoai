@@ -5,11 +5,13 @@
    operator), what, and the task; Details opens the record itself. Filters: the time window, who, the harness, the
    task. Below, the session hooks for Claude Code and Cursor a project installs (metadata only), to copy or
    download, and the sessions they recorded. Ask Rihma answers "what did the agents do since yesterday?" the same
-   way, by rule. */
+   way, by rule. Above the list, the same items as swim lanes over the window (devtrace_lanes.js), each mark opening
+   the drill drawer. */
 
 import { S, h, fill, icon, chip, api, enc, button, say, segmented, personaLabel } from "./core.js";
 import { pick, emptyState, datum, localDateTime, plurals } from "./words.js";
 import { askButton, harnessWord } from "./devboard.js";
+import { traceLanes } from "./devtrace_lanes.js";
 
 const WHO_WORDS = { person: "People", rihma: "Rihma", agent: "Agents", automation: "Automations", system: "Rihmasto itself" };
 const WHO_ICON = { person: "user", rihma: "sparkles", agent: "bot", automation: "clock", system: "diamond" };
@@ -111,7 +113,7 @@ async function drawList(holder, pid) {
       { icon: "timeline", what: "Nothing happened in this window" + (F.who || F.harness || F.task ? " with these filters" : "") + ".",
         how: pick("Decisions, AI helpers' work and checks appear here as they happen; choose a longer window or clear the filters.",
           "Decisions, cells, gate rounds, channel posts and outside sessions appear as they are recorded; widen the window or clear the filters.") });
-  fill(holder, filterBar(t), counts(t), list);
+  fill(holder, filterBar(t), counts(t), traceLanes(pid, t), list);
   return t;
 }
 

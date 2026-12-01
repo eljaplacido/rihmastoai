@@ -1,7 +1,9 @@
 """Ask Rihma on a project's health, by rule from the records (FR-CHK1 with FR-HEAL1): guide, don't describe.
 
 "Is this project healthy?", "What failed and what should I do?", "What checks should this project have?" and
-"Why did AU-001 fail?" are answered from what is recorded: the failing checks with their last result, the open
+"Why did AU-001 fail?" are answered from what is recorded (and, FR-HLT1, "why is the secret scan failing?", "is it
+real?", "fix my health": each problem's cause, what it means, whether it is real and Health's fix, proposed for a
+person to confirm, on one project or across every project): the failing checks with their last result, the open
 incidents with the remedy Rihmasto offers first, the checks suggested for the solution type and which are not on
 yet, an automation's last runs. Each answer ends with the next step and opens the view where it is taken. Nothing
 is changed here; a person acts on the view it opens.
@@ -19,6 +21,19 @@ FAILED = re.compile(r"\b(?:what (?:failed|fails|is failing|broke|went wrong)|wha
                     r"mikä epäonnistui)", re.I)
 CHECKS = re.compile(r"\b(?:what|which) checks\b|\bchecks? should\b|\brecommended checks\b|\bmitä tarkistuksia\b", re.I)
 AUTOMATION = re.compile(r"\b(AU-\d{3,6})\b", re.I)
+# op -> (label, method, path template, the arguments it needs, the arguments it sends, the map's control)
+OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
+    "mark_check_secret": ("Mark secret-scan hits a fixture, or confirm them real", "POST",
+                          "/api/projects/{pid}/checks/secrets/marks", ("files", "verdict"), ("files", "verdict", "reason"),
+                          "health_secret_mark"),
+}
+MARK = re.compile(r"\bmark\s+(?P<files>[\w./\\-]+(?:\s*(?:,|and)\s*[\w./\\-]+)*)\s+(?:as\s+)?(?:an?\s+)?"
+                  r"(?P<verdict>fixtures?|real)\b(?:\s*(?:because|:|-)\s*(?P<reason>.+))?", re.I)
+# FR-HLT1: what a failure means, whether it is real, and Health's fixes; across the factory too
+WHY = re.compile(r"\b(?:why (?:is|are|did|does) .{0,60}(?:fail|red|grey|gray|not measured)\w*|is (?:it|this|that|"
+                 r"anything) (?:real|actually \w+|dangerous)|real (?:failure|problem|secret|leak)s?\b|just noise|"
+                 r"what does (?:it|this|that|the (?:failure|secret scan|health)\w*) mean|fix (?:my|the) health|"
+                 r"health (?:causes|map)|are (?:the|these|my) secret (?:scan )?hits real|onko (?:se|tämä) oikea)", re.I)
 
 
 def _out(answer: str, route: str, control: str, why: str, pid: str | None, matches: list[str]) -> dict[str, Any]:
@@ -44,7 +59,116 @@ def _state(factory: Any, project: Any) -> tuple[list[dict[str, Any]], list[dict[
 
 def _check_line(r: dict[str, Any]) -> str:
     summary = str((r.get("last") or {}).get("summary") or "").strip()
-    return f"{r['label']} {r['state']}" + (f" ({summary[:160]})" if summary else "")
+    cause = r.get("cause") or {}
+    said = f": {cause['title']}, {cause['realness_said']}" if cause else ""
+    return f"{r['label']} {r['state']}" + (f" ({summary[:160]})" if summary else "") + said
+
+
+def _apply(factory: Any, fix: Any, persona: str, project: Any) -> dict[str, Any] | None:
+    """Ask Rihma's proposal to apply one of Health's fixes (a Fix, or the hub's row of one) where it fits."""
+    from kernel import assistant_ops
+
+    pids = list(fix["projects"] if isinstance(fix, dict) else fix.projects)
+    fid = fix["id"] if isinstance(fix, dict) else fix.id
+    n = len(pids)
+    return assistant_ops.proposal(factory, "apply_fixes", {"fixes": [fid], "projects": pids}, persona=persona,
+                                  project=project, summary=f"{fid}: {n} project{'s' if n != 1 else ''}")
+
+
+def _cause_line(g: dict[str, Any]) -> str:
+    n = g["count"]
+    return f"{g['title']} ({g['realness_said']}, {n} project{'s' if n != 1 else ''}): {g['means']} Fix: {g['fix']}"
+
+
+def _has_hits(project: Any) -> bool:
+    from kernel.checks import secret_hits
+
+    return bool(secret_hits.read(project)["hits"])
+
+
+def _named(said: str, have: set[str]) -> tuple[list[str], list[str]]:
+    """The files a person named, and those of them with hits (a bare name matches a path that ends with it)."""
+    named = [f.strip() for f in re.split(r"\s*(?:,|\band\b)\s*", said) if f.strip()]
+    return named, [f for f in named if f in have] or [h for h in have if any(h.endswith("/" + f) for f in named)]
+
+
+def _mark(factory: Any, project: Any, persona: str, m: Any) -> dict[str, Any]:
+    """"Mark settings.py as a fixture because ...": the mark proposed for the files named that have hits."""
+    from kernel import assistant_ops
+    from kernel.checks import secret_hits
+
+    have = {f["file"] for f in secret_hits.read(project)["files"]}
+    named, files = _named(m.group("files"), have)
+    verdict = "real" if m.group("verdict").lower() == "real" else "fixture"
+    reason = (m.group("reason") or "").strip()
+    route = f"#/p/{project.pid}/checks?explain=secrets"
+    if not files:
+        return _out(f"No secret-scan hit is in {', '.join(named)} on this project. The files with hits are: "
+                    f"{', '.join(sorted(have)[:6])}.", route, "health_secret_mark", "Open the secret scan", project.pid,
+                    ["checks"])
+    if verdict == "fixture" and len(reason) < 3:
+        return _out(f"Say why {', '.join(files)} {'is a fixture' if len(files) == 1 else 'are fixtures'}: \"mark "
+                    f"{files[0]} as a fixture because ...\". The reason is kept with the mark.", route,
+                    "health_secret_mark", "Open the secret scan", project.pid, ["checks"])
+    prop = assistant_ops.proposal(factory, "mark_check_secret", {"files": files, "verdict": verdict,
+                                                                  "reason": reason}, persona=persona, project=project)
+    said = (f"Marking {', '.join(files)} {'a fixture' if verdict == 'fixture' else 'real'}: the mark covers only the "
+            "lines found now, the Assessment reads it too, and Health's secret scan moves at once. Confirm to sign it.")
+    out = _out(said, route, "health_secret_mark", "Open the secret scan", project.pid, ["checks"])
+    return out | ({"propose": [prop, *out["propose"]]} if prop else {})
+
+
+def _factory_causes(factory: Any, persona: str) -> dict[str, Any]:
+    """The factory's health by cause: the headline, the top causes in words, the first fixes proposed."""
+    from kernel import fixes_hub, health_causes
+
+    groups = health_causes.board(factory)
+    head = health_causes.headline(groups)
+    shown = [g for g in groups if g["realness"] != "noise"][:4]
+    text = [f"Across your projects: {head['line']}."] + [f"- {_cause_line(g)}" for g in shown]
+    fixes = [f for f in fixes_hub.suggest(factory) if f["area"] == "health"][:2]
+    if fixes:
+        text.append("Next step: confirm " + " and ".join(f"\"{f['title']}\" ({f['impact']})" for f in fixes)
+                    + "; one signature applies each to every project it fits.")
+    elif shown:
+        text.append("Next step: open Health and press a cause to see its projects and what each needs.")
+    propose = [p for p in (_apply(factory, f, persona, None) for f in fixes) if p]
+    out = _out("\n".join(text), "#/health", "fixes_apply", "Open Health", None, ["health"])
+    return out | ({"propose": propose + out["propose"]} if propose else {})
+
+
+def _row_lines(project: Any, r: dict[str, Any]) -> list[str]:
+    """One check's cause in words; for values to look at, the files and how to mark them."""
+    c = r["cause"] or {}
+    out = [f"- {r['check']}: {c.get('title')} ({c.get('realness_said')}). {c.get('means')} Fix: {c.get('fix')}"]
+    if c.get("id") == "secrets_look":
+        from kernel.checks import secret_hits
+
+        look = [f["file"] for f in secret_hits.read(project)["files"] if f["realness"] == "look"][:3]
+        if look:
+            out.append(f"  To look at: {', '.join(look)}. Say \"mark {look[0]} as a fixture because ...\" or "
+                       f"\"mark {look[0]} real\".")
+    return out
+
+
+def _project_causes(factory: Any, project: Any, persona: str) -> dict[str, Any]:
+    """One project's checks by cause: each problem's meaning, whether it is real and its fix, the first proposed."""
+    from kernel import health_causes, health_fixes
+
+    pid, title = project.pid, project.meta.get("title") or project.pid
+    rows = [r for r in health_causes.project_rows(project) if r["state"] != "ok"]
+    if not rows:
+        return _out(f"Nothing on {title} is red or grey: every enabled check measured and passing.",
+                    f"#/p/{pid}/checks", "health_run", "Open its Health", pid, ["checks"])
+    lines = [ln for r in rows[:5] for ln in _row_lines(project, r)]
+    fixes = health_fixes.provide(factory, project)
+    first = rows[0]
+    step = f"confirm \"{fixes[0].title}\"" if fixes else f"open {first['check']}'s Explain on Health"
+    text = f"On {title}:\n" + "\n".join(lines) + f"\nNext step: {step}."
+    route = f"#/p/{pid}/checks?explain={first['check']}"
+    out = _out(text, route, "fixes_apply" if fixes else "health_run", "Explain it", pid, ["checks"])
+    proposed = [p for p in (_apply(factory, f, persona, project) for f in fixes[:2]) if p]
+    return out | ({"propose": proposed + out["propose"]} if proposed else {})
 
 
 def _health(factory: Any, project: Any, failures_only: bool) -> dict[str, Any]:
@@ -114,6 +238,11 @@ def _automation(factory: Any, project: Any, aid: str) -> dict[str, Any] | None:
                              "open its incident on Incidents (it was opened for this run), then press Run now."))
     return _out(f"{said} {step}", route, "automations_run", f"Open {aid}", pid, ["automations", "incidents"])
 
+# "why did it fail?" or "why is cost not measured?" is the never-lost rules' (FR-NVL2) unless it names a check
+WHY_FAIL = re.compile(r"\bwhy (?:is|are|did|does)\b", re.I)
+CHECKED = re.compile(r"\b(?:checks?|health|tests?|ci|pipeline|secrets?|secret scan|dependenc\w*|deps|probe|"
+                     r"tarkistu\w*)\b", re.I)
+
 
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
     """The answer by rule, or None when the question is not about health, failures, checks or an automation."""
@@ -121,7 +250,12 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
     if au and re.search(r"\b(?:fail\w*|why|wrong|broke|epäonnistu\w*|miksi)\b", question, re.I):
         return _automation(factory, project, au.group(1).upper())
     if project is None or str(project.pid).startswith("_"):
-        return None
+        return _factory_causes(factory, persona) if WHY.search(question) or HEALTH.search(question) else None
+    marked = MARK.search(question)
+    if marked and _has_hits(project):
+        return _mark(factory, project, persona, marked)
+    if WHY.search(question) and (CHECKED.search(question) or not WHY_FAIL.search(question)):
+        return _project_causes(factory, project, persona)
     if CHECKS.search(question):
         return _checks(project)
     if FAILED.search(question):

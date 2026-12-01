@@ -381,6 +381,53 @@ commands, the lists, `doctor`, `access check`); the others (`run`, `deliver`, `a
 decided, as the machine's operator, guarded by the factory home's file permissions. With access
 enforced, the untrusted code they start goes through the isolation runner like everything else.
 
+<!-- Per-area blocks (F0): an area's new commands go between its own two markers, as a **Signed, <area> (n):**
+and an **Unsigned, <area> (n):** list, each its own paragraph with a blank line after it. The test reads them with
+the two lists above, so each area adds to its own lists only and areas built side by side merge cleanly. -->
+
+<!-- >>> health -->
+
+**Unsigned, health (1):** `assessment test-runner`
+
+<!-- <<< health -->
+
+<!-- >>> automations -->
+
+<!-- <<< automations -->
+
+<!-- >>> signals -->
+
+<!-- <<< signals -->
+
+<!-- >>> swarm -->
+
+<!-- <<< swarm -->
+
+<!-- >>> insights -->
+
+<!-- <<< insights -->
+
+<!-- >>> data -->
+
+<!-- Data and context (FR-DAT1) adds no command. Its one new write is the cockpit's "Sync its code"
+(POST /api/projects/<pid>/data/sync), signed by a developer, IT, operations or a product owner granted on the
+project; reading a source again otherwise goes through Rihma's fixes (apply_fixes), each project's own route
+checking its own rights. Its reads (sources and freshness, a record's trail, a store's contents) sign nothing. -->
+
+<!-- <<< data -->
+
+<!-- >>> graph -->
+
+<!-- <<< graph -->
+
+<!-- >>> status -->
+
+<!-- <<< status -->
+
+<!-- >>> fixes -->
+
+<!-- <<< fixes -->
+
 ## Isolation
 
 With access enforced, code that a model or a developer wrote never runs as the account that runs

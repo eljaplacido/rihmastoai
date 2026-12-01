@@ -5,7 +5,11 @@
   secret, ``fixture`` or ``real`` (remembered for its file). The answer names the findings like it, proposed for
   the same verdict.
 - ``POST /api/projects/<pid>/assessment/runner``: the command the project runs its own tests with and the results
-  file it writes, signed. Rihmasto never runs it; the next assessment reads the results file as the test runs.
+  file it writes, signed; optionally the folders it runs in (``roots``, or one ``cwd``) and ``runs``: ``elsewhere``
+  (the default: Rihmasto never runs it, the next assessment reads the results file as the test runs) or ``here``
+  (the tests check runs it). It is kept as the project's one test-runner record (FR-TRN1).
+- ``GET /api/projects/<pid>/test-runner``: that record, read from every place a test command is said or found
+  (kernel/runner_record.py), and what the project's own CI or instructions propose when they differ.
 
 ``GET /api/projects/<pid>/assessment`` carries the rest: each finding as people judged it, the headline, the runner.
 """
@@ -15,13 +19,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from kernel import assess_measure, assess_precise
+from kernel import assess_measure, assess_precise, runner_record
 from kernel.learn import FACTORY_PID
 
 PID = r"(?P<pid>" + re.escape(FACTORY_PID) + r"|[a-z0-9][a-z0-9-]{0,80})"     # as cockpit/server.py's PID
 ROUTES = [
     ("POST", rf"/api/projects/{PID}/assessment/verdict", "post_assessment_verdict"),
     ("POST", rf"/api/projects/{PID}/assessment/runner", "post_assessment_runner"),
+    ("GET", rf"/api/projects/{PID}/test-runner", "get_test_runner"),
 ]
 Reply = tuple[int, dict[str, Any]]
 
@@ -74,5 +79,14 @@ class AssessPreciseRoutes:
         kept = assess_measure.map_runner(project, command=srv._text(body, "command", required=True, limit=300),
                                          results=srv._text(body, "results", limit=300) or None,
                                          note=srv._text(body, "note", limit=300) or None, person=person,
-                                         persona=persona)
-        return 200, {"runner": kept, "next": "assess again: the next assessment reads its results file"}
+                                         persona=persona, roots=body.get("roots"),
+                                         cwd=srv._text(body, "cwd", limit=300) or None,
+                                         runs=srv._text(body, "runs", limit=16) or None)
+        nxt = ("run the tests check: it runs it in each folder named" if kept["where"] == "here"
+               else "assess again: the next assessment reads its results file")
+        return 200, {"runner": kept, "record": runner_record.record(project, look=False), "next": nxt}
+
+    def get_test_runner(self, pid: str, **_: object) -> Reply:
+        project = self._project(pid)
+        rec = runner_record.record(project)
+        return 200, {"record": rec, "proposal": runner_record.proposal(project)}

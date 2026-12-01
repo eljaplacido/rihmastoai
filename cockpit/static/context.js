@@ -5,8 +5,9 @@
    ledgers' integrity, retention and a signed clean-up, and the Context health per agent role. A pack's content
    is shown only to a persona allowed to read it; holdout content never leaves its custody. */
 
-import { S, h, fill, icon, chip, button, api, enc, say, act, needPerson, signed, empty, fmtAt, pageHead, card, num } from "./core.js";
+import { S, h, fill, icon, chip, button, api, enc, empty, fmtAt, card, num, nav } from "./core.js";
 import { dataTable } from "./charts.js";
+import { sourcesCard, recordsList, openSource, openTrail, renderDataPage } from "./data_view.js";   // FR-DAT1
 
 const STAB = { static: ["good", "the same in every call"], project: ["info", "the same for this project"],
   call: ["warning", "changes with each call"] };
@@ -28,27 +29,19 @@ function okChip(ok, yes, no) { return ok ? chip("good", "check-circle", yes) : c
 
 // -- what Rihmasto knows -----------------------------------------------------------------------------------
 
-function knows(m) {
+function knows(m, pid) {
   const g = m.graph || {};
   const counts = (o) => Object.entries(o || {}).map(([k, v]) => k.replace(/_/g, " ") + " " + v).join(", ") || "none";
   return h("div", { class: "cx-grid" },
-    card({ title: "Sources", icon: "folder", info: "Where what Rihmasto knows came from, and when each was last read." },
-      dataTable([{ label: "Source", value: (s) => s.label }, { label: "State", value: (s) => s.present ? chip("good", "check", "present") : chip("neutral", "dashed", "none") },
-        { label: "What", value: (s) => h("span", { class: "small" }, s.detail) }, { label: "Updated", value: (s) => s.updated ? fmtAt(s.updated) : null, none: "-" }],
-      m.sources, "Sources of the project's context")),
-    card({ title: "Records", icon: "layers" },
+    card({ title: "Records", icon: "layers", info: "What Rihmasto has recorded about this project. Press any number to see the records behind it." },
+      h("p", { class: "dv-tells" }, "What Rihmasto has recorded about this project. Press any number to see the records behind it, and each record's trail."),
+      recordsList(pid, m),
       h("dl", { class: "kv" },
-        h("div", null, h("dt", null, "Questions"), h("dd", null, counts(m.records.questions))),
-        h("div", null, h("dt", null, "Assumptions"), h("dd", null, counts(m.records.assumptions) + (m.records.assumptions_overdue ? " · " + m.records.assumptions_overdue + " overdue" : ""))),
-        h("div", null, h("dt", null, "Decisions"), h("dd", null, m.records.decisions.total + " (" + m.records.decisions.stale + " stale)")),
-        h("div", null, h("dt", null, "Open cards"), h("dd", null, counts(m.records.cards.open))),
         h("div", null, h("dt", null, "Ledger"), h("dd", null, okChip(m.ledger.intact, "intact", "broken at " + m.ledger.broken_seq), " ",
           num(m.ledger.records) + " records · " + kb(m.ledger.bytes))),
         h("div", null, h("dt", null, "Graph"), h("dd", null, g.outcome === "answered"
           ? counts(g.nodes) + " · " + (g.contradictions ? chip("warning", "alert", g.contradictions + " contradiction(s)") : "no contradictions")
           : h("span", { class: "nm-text" }, "not measured: " + (g.why || g.outcome)))),
-        h("div", null, h("dt", null, "Spec"), h("dd", null, m.spec.present ? m.spec.requirements + " requirements · " + m.spec.superseded.length + " superseded version(s)" : "not written yet")),
-        h("div", null, h("dt", null, "Contract"), h("dd", null, m.contract.present ? m.contract.tasks + " tasks · revision " + String(m.contract.revision || "").slice(0, 19) : "not compiled yet")),
         h("div", null, h("dt", null, "Model runs"), h("dd", null, m.usage.runs + " · " + (Object.keys(m.usage.roles).join(", ") || "none"))))),
     card({ title: "Freshness", icon: "clock", info: "A record written before something it rests on changed is stale." },
       m.freshness.length ? h("ul", { class: "plain cx-fresh" }, m.freshness.map((f) => h("li", null,
@@ -121,14 +114,20 @@ function findings(list) {
 
 export function viewContext(p) {
   const pid = p.meta.id;
-  const body = h("div", { class: "cx-body" }, h("p", { class: "muted small" }, "Reading what Rihmasto knows…"));
+  const body = h("div", { class: "cx-body" }, h("p", { class: "muted small", role: "status" }, "Reading what Rihmasto knows and what each agent is given…"));
+  // where its knowledge comes from shows at once: building every agent's pack can take a while on a large project
   const view = h("div", { class: "cx-view" },
     h("div", { class: "q" }, h("h2", { id: "view-title", tabindex: "-1" }, "Context"),
-      h("p", null, "What Rihmasto knows about this project and where it came from, and what each of its agents is given right now.")), body);
+      h("p", null, "What Rihmasto knows about this project and where it came from, and what each of its agents is given right now.")),
+    sourcesCard(pid, () => nav.rerender && nav.rerender()), body);
+  // a deep link opens its drawer: ?source=<id> (a scorecard cell) or ?trace=<id> (Ask Rihma's Take me there)
+  const q = new URLSearchParams((location.hash.split("?")[1]) || "");
+  if (q.get("source")) openSource(pid, q.get("source"));
+  else if (q.get("trace")) openTrail(pid, q.get("trace"));
   api("GET", "/api/projects/" + enc(pid) + "/context-map?persona=" + enc(S.persona || "")).then((d) => {
     const detail = h("div", { class: "cx-pack-detail", id: "cx-detail", "aria-live": "polite" });
     const audit = h("div", { "data-control": "context_audit" }, h("p", { class: "muted small" }, "Auditing…"));
-    fill(body, knows(d.map),
+    fill(body, knows(d.map, pid),
       card({ title: "What each agent is given", icon: "bot", info: "Each Rihma agent's context pack: the prompt the code builds now, cut into its parts." },
         packRows(d.packs, (id) => openPack(pid, id, detail)), detail),
       card({ title: "Compression findings", icon: "gauge" }, audit));
@@ -143,6 +142,7 @@ export function viewContext(p) {
 function health(doc) {
   return card({ title: "Context health", icon: "gauge", id: "cx-health", info: "Per agent role: pack sizes against the budget, and how much of each call a prompt cache reuses." },
     h("div", { "data-control": "context_health" },
+      h("p", { class: "dv-tells" }, "How large each Rihma agent's context is against its budget, across every project. A role over its budget is cut, and may miss what it needs: open a project's Context to see what each agent is given."),
       dataTable([{ label: "Role", value: (r) => r.label }, { label: "Measured", value: (r) => String(r.measured), num: true },
         { label: "Average", value: (r) => r.measured ? num(r.average_tokens) : null, num: true, none: "-" },
         { label: "Largest", value: (r) => r.measured ? num(r.max_tokens) : null, num: true, none: "-" },
@@ -156,63 +156,13 @@ function health(doc) {
       h("h4", null, "Findings across the factory"), findings(doc.findings)));
 }
 
-function cleanup(d, redraw) {
-  const propose = button("Propose a clean-up", { icon: "refresh", key: "data-cleanup", "data-control": "data_cleanup", onclick: (e) => {
-    if (!needPerson()) return;
-    act(e.currentTarget.closest("section"), async () => {
-      const out = await api("POST", "/api/data/cleanup", signed());
-      say(out.proposal.id + " proposed: " + out.proposal.items.length + " item(s), " + kb(out.proposal.bytes) + ".", "good");
-      redraw();
-    });
-  } });
-  const apply = (cid) => button("Apply " + cid, { icon: "check", kind: "small", key: "data-apply:" + cid, "data-control": "data_apply", onclick: (e) => {
-    if (!needPerson()) return;
-    act(e.currentTarget.closest("section"), async () => {
-      const out = await api("POST", "/api/data/cleanup/" + enc(cid) + "/apply", signed());
-      say(cid + ": " + out.proposal.removed.length + " removed, " + out.proposal.kept.length + " kept.", "good");
-      redraw();
-    });
-  } });
-  return card({ title: "Clean-up", icon: "refresh", id: "data-clean", info: "What can go safely, by rule. Ledgers, records and the holdout custody are never cleaned." },
-    h("p", { class: "small" }, d.cleanable.items.length + " item(s) can be cleaned now (" + kb(d.cleanable.bytes) + "): job logs and unreferenced snapshots older than "
-      + d.retain_days + " days. A proposal is signed with your name; " + d.cleaners.join(" or ") + " applies it. Never cleaned: " + d.never_cleaned + "."),
-    d.cleanable.items.length ? h("ul", { class: "plain cx-list" }, d.cleanable.items.map((i) => h("li", { class: "small mono" }, i.path + " · " + kb(i.bytes)))) : null,
-    h("div", { class: "cx-actions" }, propose),
-    d.proposals.length ? h("ul", { class: "plain cx-list" }, d.proposals.map((p) => h("li", { class: "small" },
-      chip(p.state === "applied" ? "good" : "warning", null, p.state), " ", h("b", null, p.id), " by " + p.person + " · " + p.items.length + " item(s) · "
-      + kb(p.bytes), p.state === "proposed" ? apply(p.id) : null))) : null);
-}
-
 export async function renderData(seq) {
-  const main = $main();
-  const redraw = () => renderData(S.seq);
-  const head = () => pageHead("Data and context", "What the factory keeps, whether its ledgers hold, what can be cleaned, and how large each agent's context is.",
-    { icon: "server", actions: [button("Refresh", { icon: "refresh", kind: "quiet", key: "data-refresh", onclick: redraw })] });
-  // the page opens at once with what it is loading: a click is never taken for ignored (FR-NVL3)
-  document.title = "Data and context · Rihmasto";
-  fill(main, head(), h("p", { class: "muted", role: "status", "aria-busy": "true", "data-loading": "data" }, "Reading what the factory keeps…"));
-  let d;
-  try { d = await api("GET", "/api/data"); } catch (e) { fill(main, head(), empty("alert", e.message)); return; }
-  if (seq !== S.seq) return;
-  // Context health measures every project's packs: it loads on its own, so the stores and ledgers show first
+  // Context health measures every project's packs: it loads on its own, so the sources, stores and ledgers show first
   const slot = h("div", { id: "cx-health-slot" }, card({ title: "Context health", icon: "gauge", id: "cx-health" },
     h("p", { class: "muted", role: "status", "aria-busy": "true", "data-loading": "context-health" }, "Measuring each agent's context in every project…")));
-  api("GET", "/api/context/health").then((doc) => { if (seq === S.seq && slot.isConnected) fill(slot, health(doc)); })
-    .catch((e) => { if (slot.isConnected) fill(slot, card({ title: "Context health", icon: "gauge" }, h("p", { class: "note critical" }, e.message))); });
-  fill(main, head(),
-  h("div", { class: "cx-grid" },
-    slot,
-    card({ title: "Stores", icon: "server", id: "data-stores" },
-      h("p", { class: "small" }, kb(d.bytes) + " in the factory home · " + d.projects + " project(s) · " + d.incidents + " incident(s)"),
-      dataTable([{ label: "Store", value: (r) => r.label }, { label: "Size", value: (r) => kb(r.bytes), num: true },
-        { label: "Files", value: (r) => String(r.files), num: true }, { label: "Kept", value: (r) => h("span", { class: "small" }, r.retention) }],
-      d.stores, "The factory home's stores")),
-    card({ title: "Ledgers", icon: "layers", id: "data-ledgers" },
-      h("p", { class: "small" }, okChip(!d.integrity.broken.length, d.integrity.intact + " of " + d.integrity.ledgers + " intact", d.integrity.broken.length + " broken")),
-      dataTable([{ label: "Ledger", value: (l) => l.title || l.ledger }, { label: "Records", value: (l) => num(l.records), num: true },
-        { label: "Size", value: (l) => kb(l.bytes), num: true }, { label: "Chain", value: (l) => okChip(l.intact, "intact", "broken at " + l.broken_seq) }],
-      d.ledgers, "Every ledger, its hash chain verified now")),
-    cleanup(d, redraw)));
+  // filled when it comes, whether or not the page around it is drawn yet: the page places this same slot
+  api("GET", "/api/context/health").then((doc) => { if (seq === S.seq) fill(slot, health(doc)); })
+    .catch((e) => { if (seq === S.seq) fill(slot, card({ title: "Context health", icon: "gauge" }, h("p", { class: "note critical" }, e.message))); });
+  return renderDataPage(seq, slot);   // the page itself (data_view.js, FR-DAT1)
 }
 
-function $main() { return document.getElementById("main"); }

@@ -119,7 +119,7 @@ class UiAccDeveloperTest(unittest.TestCase):
         b.wait("!!document.querySelector('[data-control=\"dev_switch_persona\"]')", "Switch to")
         label = self.text('[data-control="dev_switch_persona"]')
         self.assertRegex(label, r"^Switch to (Business owner|Product owner) to decide it$")
-        b.click('[data-control="dev_switch_persona"]', what="Switch to the persona that decides it")
+        b.click('[data-control="dev_switch_persona"]', what="Switch to the deciding persona")
         b.wait("location.hash.endsWith('/inbox/C-0002') && !!document.querySelector('.view-body [data-id=\"C-0002\"]')",
                "C-0002 in the deciding persona's Inbox")
         self.assertEqual(self.text("#pc-persona"), label[len("Switch to "):-len(" to decide it")])

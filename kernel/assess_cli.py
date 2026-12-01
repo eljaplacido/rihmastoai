@@ -6,7 +6,9 @@
     rihmasto assessment compare <pid> [--from AS-1] [--to AS-2]
     rihmasto assessment change <pid> F-2 P-1 --person Aino --persona developer [--as new_requirement]
     rihmasto assessment verdict <pid> F-4 --verdict not_relevant --reason "..." --person Aino --persona developer
-    rihmasto assessment runner <pid> --command "make gates" [--results build/gates.xml] --person Aino --persona it
+    rihmasto assessment runner <pid> --command "make gates" [--results build/gates.xml] [--cwd agent] [--runs here]
+        --person Aino --persona it
+    rihmasto assessment test-runner <pid>              the one test-runner record (kernel/runner_record.py)
 
 `assess` and `assessment change` are signed by a named person: who asked for the assessment, and who
 filed a finding as a change. The rest only read.
@@ -72,6 +74,11 @@ def add_parsers(sub: Any) -> None:
     run.add_argument("--command", required=True, help="the project's own test command, as it states it")
     run.add_argument("--results", help="the results file it writes, in the repository (JUnit XML or JSON counts)")
     run.add_argument("--note", help="where it runs, in a few words")
+    run.add_argument("--cwd", help="the folder of the repository it runs in (the repository's root when not given)")
+    run.add_argument("--runs", choices=("elsewhere", "here"),
+                     help="elsewhere (the default: its results file is read) or here (the tests check runs it)")
+    cmds.add_parser("test-runner", help="the project's one test-runner record: where its tests run, with what, who "
+                    "said so, and how they last went (FR-TRN1)").add_argument("pid")
 
 
 def _assess(f: Any, a: argparse.Namespace, model: Callable[[], Any]) -> dict[str, Any]:
@@ -101,6 +108,7 @@ def handlers(emit: Emit, model: Callable[[], Any]) -> dict[str, Callable[[Any, A
             f.project(a.pid), a.ids, person=a.person, persona=a.persona, version=a.version, as_class=a.as_class)),
         "assessment verdict": lambda f, a: emit(_verdict(f, a)),
         "assessment runner": lambda f, a: emit(_runner(f, a)),
+        "assessment test-runner": lambda f, a: emit(_test_runner(f, a)),
     }
 
 
@@ -117,7 +125,14 @@ def _runner(f: Any, a: argparse.Namespace) -> dict[str, Any]:
     from kernel.assess_measure import map_runner
 
     return {"runner": map_runner(f.project(a.pid), command=a.command, results=a.results, note=a.note,
-                                 person=a.person, persona=a.persona)}
+                                 person=a.person, persona=a.persona, cwd=a.cwd, runs=a.runs)}
+
+
+def _test_runner(f: Any, a: argparse.Namespace) -> dict[str, Any]:
+    from kernel import runner_record
+
+    project = f.project(a.pid)
+    return {"record": runner_record.record(project), "proposal": runner_record.proposal(project)}
 
 
 __all__ = ["add_parsers", "handlers"]

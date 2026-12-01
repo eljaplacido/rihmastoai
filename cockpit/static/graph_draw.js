@@ -19,7 +19,7 @@ const KIND_RANK = ["request", "question", "assumption", "signal", "observation",
 const COLW = 230;
 const ROWH = 32;
 const WRAP = 36;            // nodes per column before it wraps
-const SHAPE = { asked: "circle", decided: "square", built: "diamond" };
+const SHAPE = { asked: "circle", decided: "square", built: "diamond", where: "triangle", gap: "circle" };
 let uid = 0;
 
 export const shapeOf = (family) => SHAPE[family] || "circle";

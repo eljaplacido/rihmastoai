@@ -231,9 +231,11 @@ def _seen_again(factory: Factory, same: dict[str, Any], ctx: Any, now: str, pers
 
 def open_incident(factory: Factory, *, kind: str, where: str, message: str = "", error_class: str = "",
                   project: str | None = None, context: dict[str, Any] | None = None, person: str | None = None,
-                  persona: str | None = None, by: str = "the cockpit", words: str = "") -> dict[str, Any]:
+                  persona: str | None = None, by: str = "the cockpit", words: str = "",
+                  cause: str | None = None) -> dict[str, Any]:
     """Open an incident, or count one more occurrence on the open incident with the same fingerprint and scope.
-    Returns the incident with ``new`` saying which. ``person`` signs one a person reported."""
+    Returns the incident with ``new`` saying which. ``person`` signs one a person reported; ``cause`` is the cause
+    id of the result that opened it (kernel/checks/store.py ``cause_of``, F6)."""
     if kind not in KINDS:
         raise IncidentRefused(f"an incident's kind is one of {', '.join(KINDS)}")
     _check_signer(person, persona)
@@ -244,6 +246,7 @@ def open_incident(factory: Factory, *, kind: str, where: str, message: str = "",
     now = factory.clock.stamp()
     ctx = _clean(dict(context or {}))
     signer = {"person": person, "persona": persona} if person else {}
+    caused = {"cause": mask_text(cause, 80)} if cause else {}
     with records_lock(_lock(factory)):
         same = next((i for i in reversed(_all(factory)) if i["fingerprint"] == fp and i.get("project") == pid
                      and i["state"] not in DONE), None)
@@ -253,10 +256,10 @@ def open_incident(factory: Factory, *, kind: str, where: str, message: str = "",
                                  "error_class": mask_text(error_class, 80), "message": mask_text(message, 600),
                                  "project": pid, "opened": now, "last_seen": now, "by": by,
                                  "reported_by": signer or None, "words": mask_text(words, 2000) if words else None,
-                                 "context": ctx})
+                                 "context": ctx, **caused})
     ledger_of(factory, pid).log("incident_opened", {
         "id": doc["id"], "fingerprint": fp, "kind": kind, "class": doc["class"], "where": doc["where"],
-        "summary": doc["summary"][:300], "by": by, **signer})
+        "summary": doc["summary"][:300], "by": by, **signer, **caused})
     return doc | {"new": True}
 
 

@@ -196,10 +196,10 @@ class HealthUiTest(ConsoleUiCase):
         b.click('#sb-nav a[href="#/health"]', what="Health in the sidebar")
         b.wait("location.hash === '#/health' && !!document.querySelector('#hl-failing-list')", "the Health page")
         self.assertIn("Custom check (smoke)", b.eval("document.querySelector('#hl-failing-list').textContent"))
-        self.assertIn("Passed", b.eval("document.querySelector('#main .tbl').textContent"))
+        self.assertIn("Passed", b.eval("document.querySelector('[aria-labelledby=\"hl-projects-h\"] .tbl').textContent"))
         self.step("home")
         self.open("#/home", "!!document.querySelector('#home-health .card')", "the health card on Home")
-        self.assertIn("1 check failing", b.eval("document.querySelector('#home-health .card').textContent"))
+        self.assertIn("1 real failure", b.eval("document.querySelector('#home-health .card').textContent"))   # FR-HLT1
         b.click('[data-key="home:health"]', what="Open Health from Home")
         b.wait("location.hash === '#/health'", "the Health page from Home")
         self.step("light and narrow")

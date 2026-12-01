@@ -32,7 +32,7 @@ CONTROL_PAGES: dict[str, tuple[str | None, str | None]] = {
     "models_private": (None, "models"), "models_use_claude": (None, "models"), "models_use_codex": (None, "models"),
     "models_use_opencode": (None, "models"), "posture": ("overview", None), "run_assessment": ("assessment", None),
     "assessment_changes": ("assessment", None), "capability_faces": ("releases", None), "access": (None, None),
-    "ai_tools": ("overview", None), "ide_setup": ("overview", None), "ide_section": ("overview", None),
+    "ai_tools": ("overview", None), "ide_setup": ("overview", None), "ide_section": ("overview", None), "ide_connect": ("overview", None), "parts": ("overview", None), "fb_loop": (None, "feedback"),
     "integrations": ("plan", None), "runners_open": (None, "settings"), "runners_check": (None, "runners"),
     "runners_set": (None, "runners"), "runners_decide": (None, "runners"), "project_runner": ("overview", None),
     "automations_open": (None, "home"),
@@ -253,3 +253,35 @@ CONTROL_PAGES.update({
     "reach_test": ("overview", "settings"), "asks_list": ("agents", None), "ask_put": ("agents", "settings"),
     "ask_copy": ("agents", None), "ask_answer": ("agents", None), "ask_withdraw": ("agents", None),
     "ask_link": ("agents", None), "asks_waiting": (None, "home")})
+
+# Per-area registration blocks (F0): each area appends its own entries between its two markers below and
+# nowhere else in this file, so areas built side by side merge without conflicts.
+# An area's CONTROL_PAGES.update({...}) goes in its block.
+# >>> health: Health and incidents: checks, causes, the health map
+CONTROL_PAGES.update({"health_secret_mark": ("checks", "health_all")})   # in the Explain drawer, both places (FR-HLT1)
+# <<< health
+# >>> automations: Automations: runs, coverage, suggestions
+# <<< automations
+# >>> signals: the Delivery square's signals and their sources
+# <<< signals
+# >>> swarm: the agent swarm: sessions, reach, nudges
+CONTROL_PAGES.update({"swarm_nudge": ("swarm", None), "swarm_withdraw": ("swarm", None)})   # swarm.js (FR-SWM1)
+# <<< swarm
+# >>> insights: Insights per persona
+# <<< insights
+# >>> data: Data and context
+CONTROL_PAGES.update({"data_sources": ("context", "data_all"), "record_trail": ("context", "data_all"),
+                      "data_store_open": (None, "data_all"), "data_sync": ("context", "data_all")})
+# <<< data
+# >>> graph: the Knowledge graph
+CONTROL_PAGES.update({"graph_cluster": ("graph", "graph_all"), "graph_formalize": ("graph", None),
+                      "graph_propose": ("graph", None), "graph_fix": ("graph", "graph_all")})   # FR-GRV2
+# <<< graph
+# >>> status: project status, board and set-up, the scorecard (F1)
+CONTROL_PAGES.update({"project_scan": ("overview", "projects"), "board_group": ("board", None),
+                      "handoff_link": ("board", None), "models_list": (None, "models"),
+                      "models_preset_all": (None, "models")})   # FR-STA1
+# <<< status
+# >>> fixes: fixes and batch apply (F2)
+CONTROL_PAGES.update({"fixes_apply": ("overview", "projects")})   # Rihma suggests (cockpit/static/fixes.js)
+# <<< fixes

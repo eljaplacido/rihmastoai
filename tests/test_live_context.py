@@ -191,7 +191,7 @@ class LocalAgentsAndBoardTest(FactoryTestCase):
                                                       "harness_label": "Claude Code", "active": True,
                                                       "last_active_at": "2026-11-28T15:45:00Z", "branch": "main",
                                                       "title": "Ford yard work"}]}
-        with mock.patch("kernel.local_agents.scan", return_value=fake_local):
+        with mock.patch("kernel.agent_sessions.project_view", return_value=fake_local):
             b = devboard.board(p)
             tr = devtrace.trace(p)
         by_id = {c["id"]: c for c in b["cards"]}
@@ -240,7 +240,7 @@ class AskRihmaLiveAiTest(FactoryTestCase):
                       "cannot_see": ["cursor: no Cursor workspace found"],
                       "sessions": [{"harness_label": "Claude Code", "active": True,
                                     "last_active_at": "2026-11-28T15:45:00Z", "title": "Ford yard"}]}
-        with mock.patch("kernel.local_agents.scan", return_value=fake_local), \
+        with mock.patch("kernel.agent_sessions.project_view", return_value=fake_local), \
              mock.patch("kernel.mycelium._repo_files", return_value=[".github/workflows/ci.yml"]):
             out = assistant.ask(self.factory, "What should I do next?", persona="developer",
                                 project_id=p.pid, model=_CapturingModel({}))
@@ -259,7 +259,7 @@ class AskRihmaLiveAiTest(FactoryTestCase):
         p = self._done_brownfield()
         fake_files = [".github/workflows/ci.yml", "azure-pipelines.yml", "Dockerfile", "src/app.py"]
         with mock.patch("kernel.mycelium._repo_files", return_value=fake_files), \
-             mock.patch("kernel.local_agents.scan", return_value={"measured": False, "sessions": [],
+             mock.patch("kernel.agent_sessions.project_view", return_value={"measured": False, "sessions": [],
                                                                   "cannot_see": ["no local checkout"]}):
             g = mycelium.graph(p)
         self.assertEqual(g["layers"], ["soil", "core", "canopy"])

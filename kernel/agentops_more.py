@@ -241,7 +241,9 @@ def context(factory: Any, scope: Scope, a: Row | None) -> Row:
     for f in findings:
         counts[f["kind"]] += 1
     rows = packs(a)
+    kept = sorted(str(pa.get("measured_at")) for pa in a["audits"] if pa.get("refreshing"))   # sizes after a restart
     return {"measured": bool(rows), "packs": rows, "health": a["health"], "findings": findings[:60],
+            "refreshing": bool(kept), "measured_at": kept[0] if kept else None,
             "counts": dict(counts), "skipped": a["skipped"], "evals": _eval_rows(scope),
             "roles": role_scores(factory), "read": a["read"], "platform": a["platform"],
             "why": None if rows else (

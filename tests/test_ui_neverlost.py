@@ -266,15 +266,17 @@ class NeverLostUiTest(unittest.TestCase):
         self.theme("dark", "Dark")
         self.step("decide what matters on the sparse project")
         self.go(f"#/p/{self.sparse.pid}/triage")
-        b.wait("document.querySelectorAll('.nvl-rank').length >= 1", "the blocking decisions")
-        self.assertIn("block", b.eval("document.querySelector('#main .lede[data-ud]').textContent"))
+        b.wait("document.querySelectorAll('.dq-row.is-blocking').length >= 1", "the blocking decisions")   # FR-DEC1
+        self.assertIn("block", b.eval("document.querySelector('#main .dq-said').textContent"))
         self.step("decide what matters on the full project")
         self.go(f"#/p/{self.full.pid}/triage")
-        b.wait("!!document.querySelector('[data-key=\"triage:assume\"]')", "the proposal")
-        self.assertTrue(b.eval("document.querySelectorAll('.nvl-grew').length >= 1"))   # a released assumption grew
-        b.click('[data-key="triage:assume"]', what="Assume the rest for me")
-        b.wait("(document.querySelector('#status') || {}).textContent.includes('recorded as your delegated choice')",
+        b.wait("!!document.querySelector('[data-key=\"dq-settle\"]:not([disabled])')", "the proposal")
+        b.wait("document.querySelectorAll('.nvl-grew').length >= 1", "a released assumption that grew")
+        b.click('[data-key="dq-settle"]', what="Settle what Rihma can decide")   # FR-DEC1: one signed batch
+        b.click('[data-key="dq-confirm"]', what="Settle in the confirmation")
+        b.wait("(document.querySelector('#status') || {}).textContent.includes('each signed and recorded')",
                "the confirmation")
+        b.click('[data-key="dq-close"]', what="Close")
         recs = self.full.ledger().of_kind("triage_assumed")
         self.assertEqual(recs[-1]["event"]["payload"]["person"], PERSON)
         self.step("ask rihma to triage")
@@ -323,6 +325,8 @@ class NeverLostUiTest(unittest.TestCase):
         """A tile not measured is named by its label and follows its own hint; typed questions read their subject."""
         b = self.browser
         self.go(f"#/p/{self.full.pid}/insights")
+        b.wait("!!document.querySelector('[data-panel=all-figures]')", "All figures")   # the tiles live there (FR-INS2)
+        b.eval("(() => { const f = document.querySelector('[data-panel=all-figures]'); if (!f.open) f.open = true; })()")
         b.wait("!!document.querySelector('#main .kpi[data-nvl-m] .nvl-why')", "a tile's Why? Ask Rihma")
         label = b.eval("document.querySelector('#main .kpi[data-nvl-m] .kpi-h > span').textContent.trim()")
         b.click("#main .kpi[data-nvl-m] .nvl-why", what="Why? Ask Rihma on a tile not measured")
@@ -343,22 +347,23 @@ class NeverLostUiTest(unittest.TestCase):
         b = self.browser
         self.as_persona("stakeholder")
         self.go(f"#/p/{self.full.pid}/triage")
-        go = "document.querySelector('[data-key=\"triage:assume\"]')"
-        b.wait(f"!!{go}", "the proposal's button")
-        self.assertTrue(b.eval(f"{go}.disabled"))
-        self.assertIn("Nothing you may assume here", b.eval(f"{go}.textContent"))
-        self.assertIn("a stakeholder may not decide this", b.eval("document.querySelector('.nvl-refused').textContent"))
+        b.wait("document.querySelectorAll('.dq-row').length >= 1", "what waits")      # FR-DEC1: nothing to settle
+        self.assertFalse(b.eval("!!document.querySelector('[data-key=\"dq-settle\"]')"))
+        self.assertIn("Waits on", b.eval("document.querySelector('.dq-chart').textContent"))
+        self.assertIn("another role decides", b.eval("document.querySelector('.dq-settle').textContent"))
 
     def decide_all(self, changes: list) -> None:
         b = self.browser
         self.as_persona("business_owner")
         self.go("#/decide")
-        b.wait("document.querySelectorAll('#main .nvl-rank').length >= 1", "the blocking decisions in every project")
-        self.assertIn("Across", b.eval("document.querySelector('#main .lede[data-ud]').textContent"))
-        b.wait("!!document.querySelector('[data-key=\"triage:assume:all\"]:not([disabled])')", "the one proposal")
-        b.click('[data-key="triage:assume:all"]', what="Assume the rest across projects")
-        b.wait("(document.querySelector('#status') || {}).textContent.includes('recorded as your delegated choice')",
+        b.wait("document.querySelectorAll('#main .dq-row.is-blocking').length >= 1", "the blocking decisions in every project")
+        self.assertIn("across", b.eval("document.querySelector('#main .dq-said').textContent"))
+        b.wait("!!document.querySelector('[data-key=\"dq-settle\"]:not([disabled])')", "the one proposal")
+        b.click('[data-key="dq-settle"]', what="Settle across projects")     # FR-DEC1: one signed batch
+        b.click('[data-key="dq-confirm"]', what="Settle in the confirmation")
+        b.wait("(document.querySelector('#status') || {}).textContent.includes('each signed and recorded')",
                "the confirmation")
+        b.click('[data-key="dq-close"]', what="Close")
         rec = self.full.ledger().of_kind("triage_assumed")[-1]["event"]["payload"]
         self.assertEqual((rec["person"], rec["persona"]), (PERSON, "business_owner"))
         self.assertTrue(set(changes) <= set(rec["deferred"]), rec)

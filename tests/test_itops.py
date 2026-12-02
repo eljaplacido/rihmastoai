@@ -407,6 +407,9 @@ class ChatTest(ItOpsCase):
         ops = [p for p in out["propose"] if p["action"] == "act"]
         self.assertEqual(ops[0]["args"]["call"]["path"], f"/api/projects/{self.project.pid}/itops/apply")
         run = assistant.ask(self.factory, "Run the IT checks", persona="it", project_id=self.project.pid)
+        self.assertIn("nothing to run", run["answer"])                 # none of the set is on yet (FR-ASK1-AC-4)
+        itops.apply(self.project, person=fx.PERSON[0], persona="it")
+        run = assistant.ask(self.factory, "Run the IT checks", persona="it", project_id=self.project.pid)
         self.assertEqual(run["propose"][1]["args"]["op"], "run_it_checks")
         assess = itops_chat.answer(self.factory, "run the optimise audit", self.project, "ai_architect")
         self.assertEqual(assess["propose"][1]["args"]["call"]["body"], {"target": "optimise"})
@@ -417,3 +420,69 @@ class ChatTest(ItOpsCase):
         self.assertIsNone(itops_chat.answer(self.factory, "What does it check?", self.project, "it"))
         platform = itops_chat.answer(self.factory, "What should IT check?", None, "it")
         self.assertIn("Documents only: none", platform["answer"])
+
+
+class DeclaredTest(unittest.TestCase):
+    """What a project's own files declare it runs on: IT's check set says so, and Destinations and Ask Rihma name the
+    host its files declare instead of saying it runs nowhere."""
+
+    def setUp(self):
+        from data_fixture import NOT_RUN
+        from rpj_fixture import repo
+
+        from kernel.adopt import adopt
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="rihma-ito-decl-")).resolve()
+        isolated_routing(self, self.tmp)
+        self.factory = Factory(self.tmp / "home", clock=FixedClock("2026-11-25T09:00:00Z"))
+        site = repo(self.tmp / "site", {"README.md": "# Our site\n\nThe pages people read.\n",
+                                        "netlify.toml": "[build]\n  publish = \"public\"\n",
+                                        "public/index.html": "<h1>Hello</h1>\n"})
+        tools = repo(self.tmp / "tools", {"README.md": "# Tools\n\nOur tools.\n",
+                                          "docker/Dockerfile": "FROM python:3.12\n",
+                                          "compose.yml": "services:\n  app:\n    build: docker\n"})
+        with mock.patch("kernel.adopt.characterise", return_value=NOT_RUN):
+            self.site = adopt(self.factory, "Our site", source=str(site), intent="maintain", person=IT[0],
+                              persona="developer")
+            self.tools = adopt(self.factory, "Tools", source=str(tools), intent="maintain", person=IT[0],
+                               persona="developer")
+
+    def test_FR_ITO1_AC_2_the_types_come_from_the_deploy_files_found_never_a_default_said_as_nothing_found(self):
+        site = itops.detected(self.site)["web_service"]
+        self.assertIn("its files declare Netlify (netlify.toml)", site)
+        tools = " ".join(itops.detected(self.tools)["web_service"])
+        self.assertIn("Container in docker (docker/Dockerfile)", tools)
+        self.assertIn("Services run together in the top folder (compose.yml)", tools)
+        for p in (self.site, self.tools):
+            why = " ".join(w for t in itops.check_set(p)["types"] for w in t["why"])
+            self.assertNotIn("nothing else was found", why)
+
+    def test_FR_DST1_AC_4_a_host_its_files_declare_is_named_where_it_would_run_nowhere(self):
+        from kernel import destinations, destinations_cli, mycelium
+
+        v = destinations.view(self.site)
+        self.assertEqual([d["label"] for d in v["declared"]], ["Netlify"])
+        self.assertNotIn("runs nowhere yet", v["summary"]["line"])
+        self.assertIn("its files declare Netlify (netlify.toml): name its address to probe it", v["summary"]["line"])
+        said = destinations_cli.chat_answer(self.site, "is it deployed anywhere?")
+        self.assertIn("Netlify (netlify.toml)", said["answer"])
+        self.assertIsNone(destinations_cli.chat_answer(self.site, "is it running tests?"))
+        self.assertIn("Netlify", [p["provider"] for p in mycelium.ci_pipelines(self.site)["detected"]])
+
+    def test_FR_DST1_AC_4_a_sample_projects_deploy_files_are_never_declared_as_where_it_runs(self):
+        from data_fixture import NOT_RUN
+        from rpj_fixture import repo
+
+        from kernel import destinations
+        from kernel.adopt import adopt
+
+        kit = repo(self.tmp / "kit", {"README.md": "# Kit\n\nStarter kits.\n",
+                                      "examples/starter/Dockerfile": "FROM python:3.12\n",
+                                      "blueprint/run-a/infra/main.tf": 'provider "azurerm" {}\n'})
+        with mock.patch("kernel.adopt.characterise", return_value=NOT_RUN):
+            p = adopt(self.factory, "Kit", source=str(kit), intent="maintain", person=IT[0], persona="developer")
+        v = destinations.view(p)
+        self.assertEqual(v["declared"], [])                 # the samples' files, as IT checks and Insights leave out
+        self.assertIn("runs nowhere yet", v["summary"]["line"])
+        tools = destinations.declared(self.tools)
+        self.assertEqual(len(tools), len({(d["kind"], d["label"]) for d in tools}))     # each host said once

@@ -44,6 +44,11 @@ def _owners(root: Source, files: list[str]) -> dict[str, Any]:
     return out
 
 
+# Hand-over notes: any .md under a handover(s)/ or handoff(s)/ folder, and a HANDOVER*.md or HANDOFF*.md file at the
+# root or anywhere else (FR-SRC2 finds root-level handoff notes; sweep SW-board-2).
+HANDOVER = re.compile(r"(^|/)hand(over|off)s?/|(^|/)hand[-_]?(over|off)[\w.-]*\.md$")
+
+
 def _decisions(root: Source, files: list[str]) -> dict[str, Any]:
     logs = [f for f in files if re.search(r"(^|/)(decisions?|adr|adrs)(/|\.md$|-log\.md$)", f.lower())
             or PurePosixPath(f).name.lower() in ("decisions.md", "decision-log.md", "decision_log.md")]
@@ -55,7 +60,7 @@ def _decisions(root: Source, files: list[str]) -> dict[str, Any]:
         ids.update(got)
         if got and first is None:
             first = {"path": rel, "line": _line_of(text, got[0])}
-    handovers = sorted((f for f in files if re.search(r"(^|/)handovers?/", f.lower()) and f.endswith(".md")
+    handovers = sorted((f for f in files if HANDOVER.search(f.lower()) and f.lower().endswith(".md")
                         and "template" not in f.lower()), reverse=True)
     return {"ids": len(ids), "files": logs[:20], "first": first, "handovers": handovers[:10],
             "handover_count": len(handovers)}
@@ -70,7 +75,7 @@ def _contracts(files: list[str]) -> list[str]:
 def _skills(root: Source) -> list[dict[str, str]]:
     if isinstance(root, Tree):
         return []                      # a mirror lists no hidden folders: its skills are read from a folder only
-    out = []
+    out: list[dict[str, str]] = []
     for d in SKILL_DIRS:
         base = root / d
         try:

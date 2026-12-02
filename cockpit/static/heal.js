@@ -284,7 +284,7 @@ function incidentCard(inc, pid) {
     inc.offer && inc.offer.seen_before ? h("p", { class: "heal-seen small" }, icon("sparkles"), " ", inc.offer.seen_before) : null,
     inc.investigation ? investigation(inc, inc.investigation, pid) : null,
     !done && !inc.investigation ? remedyButtons(inc, { pid }) : null,
-    !done ? h("div", { class: "btns" }, resolve) : inc.resolution ? h("p", { class: "small muted" }, "Fixed by " + inc.resolution.by + ": " + ((inc.resolution.how || {}).label || "")) : null,
+    !done ? h("div", { class: "btns" }, resolve) : inc.resolution ? resolvedLine(inc.resolution) : null,
     h("details", { class: "heal-ctx" }, h("summary", null, "Context and fingerprint"),
       h("p", { class: "small mono" }, inc.fingerprint + " · " + inc.kind + " at " + inc.where + (inc.project ? " · " + inc.project : "")),
       ctx.request ? h("p", { class: "small mono" }, ctx.request.method + " " + ctx.request.path) : null,
@@ -393,9 +393,24 @@ export async function renderIncidents(seq) {
   keepFresh(box, null);
 }
 
+// How it was closed: by a person's fix, or by rule (a later run of its check, kernel/check_incidents.py) with why
+function resolvedLine(res) {
+  const how = res.how || {};
+  if (!res.by_rule) return h("p", { class: "small muted" }, "Fixed by " + res.by + ": " + (how.label || ""));
+  return h("p", { class: "small muted", "data-key": "heal-by-rule" }, (how.label || "Closed") + " (by " + res.by + "). " + (how.text || ""));
+}
+
+// #/p/<pid>/incidents/I-0046 (a Review item's or an agent brief's link): that incident is shown and outlined
+function focusIncident(root) {
+  const id = S.route && S.route.focus;
+  const el = id ? root.querySelector('.heal-card[data-id="' + CSS.escape(id) + '"]') : null;
+  if (el) { el.classList.add("focused"); el.scrollIntoView({ block: "center" }); }
+}
+
 export function viewIncidents(p) {
-  const root = h("div", { class: "heal-view" }, h("p", { class: "muted" }, "Reading the incidents…"));
-  incidentsBody(p.meta.id).then((b) => { if (root.isConnected) { fill(root, b); keepFresh(root, p.meta.id); } })
+  // aria-busy: the route's own focus (app.js showFocus) waits for the list, never saying the incident is not shown
+  const root = h("div", { class: "heal-view" }, h("p", { class: "muted", "aria-busy": "true" }, "Reading the incidents…"));
+  incidentsBody(p.meta.id).then((b) => { if (root.isConnected) { fill(root, b); focusIncident(root); keepFresh(root, p.meta.id); } })
     .catch((e) => { if (root.isConnected) fill(root, incidentPanel(e, "incidents", { pid: p.meta.id })); });
   return root;
 }
@@ -421,7 +436,7 @@ export function feedbackForm(where) {
   const suggest = h("input", { id: "fb-suggest", "aria-label": "Better words (optional)" });
   const send = button("Send feedback", { kind: "primary", key: "fb:send", onclick: async () => {
     try { const out = await api("POST", "/api/feedback", Object.assign({ kind: kind.value, where: Object.assign({}, where, { text: shown.value }), words: words.value,
-      suggest: suggest.value, project: (S.route && S.route.pid) || "" }, signed()));
+      suggest: suggest.value, project: where.project || (S.route && S.route.pid) || "" }, signed()));
       closeModal(); say("Thank you: " + (out.feedback.proposal ? "it joins proposal " + out.feedback.proposal.id + ", for a person to approve." : "recorded."), "good"); }
     catch (e) { say(e.message, "critical"); }
   } });

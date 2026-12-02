@@ -68,7 +68,8 @@ def old_plan(rel: str) -> bool:
 # Status words to the Board's columns (the owner's organic board model): the project's own word is kept beside it.
 DONE = {"done", "complete", "completed", "closed", "merged", "shipped", "released", "delivered", "production",
         "in production", "fixed", "resolved", "supported", "approved", "passed", "pass", "wontfix", "won't fix",
-        "cancelled", "canceled", "superseded", "obsolete", "accepted", "finished"}
+        "cancelled", "canceled", "superseded", "obsolete", "accepted", "finished", "verified", "invalid", "duplicate",
+        "rejected"}
 REVIEW = {"review", "in review", "in_review", "reviewing", "testing", "test", "qa", "verify", "verifying",
           "validation", "validating", "awaiting review", "pr", "pr open", "ready for review", "staging"}
 DOING = {"in progress", "in_progress", "in-progress", "doing", "dev", "development", "active", "wip", "started",
@@ -339,15 +340,15 @@ def detect(root: Path | str, *, tree: Tree | None = None, exclude: list[str] | t
     if tree is None and not Path(root).is_dir():
         return found | {"why": f"{root} is not on this machine"}
     tree = tree or Tree(Path(root))
-    root = tree if tree.rev else Path(root)
+    base = tree if tree.rev else Path(root)
     skip = tuple(e.strip("/") + "/" for e in exclude if e.strip("/"))
     files = [f for f in tree.files if not f.startswith(skip)] if skip else tree.files
     js, md = _candidates(files)
     for rel in js:
-        _json_file(root, rel, found)
+        _json_file(base, rel, found)
     for rel in md:
-        _md_file(root, rel, found)
-    found.update(work_signals.read(root, files) | {"files": len(files), "walk_truncated": tree.truncated})
+        _md_file(base, rel, found)
+    found.update(work_signals.read(base, files) | {"files": len(files), "walk_truncated": tree.truncated})
     return found
 
 

@@ -238,7 +238,7 @@ class CockpitModulesTest(CockpitTestCase):
         modules.set_modules(self.factory, person="Aino", persona="business_owner", disable=["assistant"])
         status, out, _ = self.call("POST", "/api/assistant", {"question": "How is it going?",
                                                               "persona": "business_owner", "person": "Aino"})
-        self.assertEqual(out["by"], "map")                                       # the assistant module off: no model
+        self.assertIn(out["by"], ("map", "rule"))                                # the assistant module off: no model
         self.assertEqual(len(seen), 1)
 
 

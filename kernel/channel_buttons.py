@@ -26,11 +26,13 @@ _ROUTE = re.compile(r"^#/p/(?P<pid>[^/]+)/(?P<view>[a-z0-9_-]+)(?:/(?P<focus>[^/
 def _journey(project: Any) -> list[dict[str, Any]]:
     """The step Ask Rihma's "what should I do next" gives for the project, as a button."""
     from kernel import journey_state as js
-    from kernel.journey_chat import _hidden, _shown
+    from kernel.journey_chat import _hidden, _required_done, _shown, start_here_next
 
     prog = _shown(js.progress(project.factory, js.journey_for(project), project=project),
                   _hidden(project.factory, project))
-    step = next((s for s in prog["steps"] if s["id"] == prog["next"]), None)
+    here = None if prog["complete"] or _required_done(prog) else start_here_next(project, prog)
+    step = (_start_here_step(here["steps"][0]) if here is not None     # as Ask Rihma leads while it is set up (ASK1)
+            else next((s for s in prog["steps"] if s["id"] == prog["next"]), None))
     if step is None or not step["action"].get("route"):
         return []
     route = step["action"]["route"]
@@ -40,6 +42,14 @@ def _journey(project: Any) -> list[dict[str, Any]]:
     if m:
         out.update(view=m["view"], focus=m["focus"])
     return [{k: v for k, v in out.items() if v}]
+
+
+def _start_here_step(first: dict[str, Any]) -> dict[str, Any]:
+    """Start here's first step as a journey step; one on a question reads "Answer Q-...", as its own button does."""
+    m = _ROUTE.match(first["route"] or "")
+    focus = m["focus"] if m else None
+    title = f"Answer {focus}: {first['label']}" if focus and focus.startswith("Q-") else first["label"]
+    return {"title": title, "action": {"route": first["route"], "control": first.get("control")}}
 
 
 def _waiting_card(project: Any) -> list[dict[str, Any]]:

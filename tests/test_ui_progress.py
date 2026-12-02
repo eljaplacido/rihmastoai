@@ -160,13 +160,21 @@ class UiProgressTest(unittest.TestCase):
     def open_assessment(self) -> None:
         b = self.browser
         pid = self.project.pid
+        # A view freshly drawn for this visit, never the one already on screen: going to the address the page is on
+        # draws nothing, and a click on the earlier view's controls lands on nodes about to be replaced.
+        b.eval("document.querySelectorAll('.view-body').forEach((v) => { v.dataset.old = '1'; }), true")
+        if b.eval("location.hash").endswith("/assessment"):
+            b.cmd("Page.navigate", {"url": f"{self.server.origin}/#/p/{pid}/overview"})
+            b.wait("!document.querySelector('.view-body[data-old]')", "away from the Assessment view")
         b.cmd("Page.navigate", {"url": f"{self.server.origin}/#/p/{pid}/assessment"})
-        b.wait("((document.querySelector('.view-body h2') || {}).textContent || '').endsWith(' · Assessment')"
+        b.wait("((document.querySelector('.view-body:not([data-old]) h2') || {}).textContent || '').endsWith(' · Assessment')"
+               " && !document.querySelector('.view-body[data-old]')"
                " && !!document.querySelector('[data-control=\"run_assessment\"]:not([disabled])')", "the Assessment view")
 
     def start(self) -> None:
         b = self.browser
-        b.click('label.as-check', what="Ask the panel too")
+        if not b.eval("document.querySelector('#as-panel').checked"):   # a click on a ticked box would untick it
+            b.click('label.as-check', what="Ask the panel too")
         b.wait("document.querySelector('#as-panel').checked", "the panel ticked")
         b.click('[data-control="run_assessment"]', what="Assess now")
         b.wait("!!document.querySelector('.prg[data-control=\"assessment_progress\"]')", "the progress view at once", timeout=5)

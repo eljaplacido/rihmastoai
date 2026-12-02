@@ -27,11 +27,12 @@ class LoopTest(FactoryTestCase):
                                     person="Aino", persona="business_owner", source="chat")
         self.assertEqual((item["id"], item["state"]), ("FB-0001", "received"))
         feedback_loop.update(self.factory, item["id"], state="being fixed", by="claude-code for Aino")
-        commit = head()
+        here = head()                                        # empty outside a git checkout (an exported tree)
+        commit = here or "0123456789abcdef0123456789abcdef01234567"
         done = feedback_loop.update(self.factory, item["id"], state="fixed", by="claude-code for Aino", commit=commit,
                                     summary="the attention list ignores the lens")
         self.assertEqual(done["state"], "fixed")
-        if commit:                                           # a git checkout: its own HEAD runs here
+        if here:                                             # a git checkout: its own HEAD runs here
             self.assertTrue(done["live"])
         line = feedback_loop.said(feedback_loop.items(self.factory)[0])
         self.assertIn("the attention list ignores the lens", line)

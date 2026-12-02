@@ -45,7 +45,8 @@ def runner(factory: Factory, person: str, persona: str, model: Callable[[], Any]
     from kernel import material_cli, models_setup, project_settings, shape
 
     def run(prop: dict[str, Any]) -> dict[str, Any]:
-        a, out = prop["args"], {}
+        a = prop["args"]
+        out: dict[str, Any] = {}
         posture = a.get("posture")
         if prop["action"] == "adopt":
             material_cli._adopt(factory, _ns(

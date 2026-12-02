@@ -44,16 +44,20 @@ _GENERATED = re.compile(r"R-\d+")                           # an id the kernel g
 _WORD = re.compile(r"[^\W_]+")
 # A question's words that say nothing of their own: asking words, links and pronouns (English and Finnish).
 # Any other word must be in the stated facts, or the question asks something new and is asked.
-_PLAIN = frozenset("""
-a an the and or but nor of to in on at by for from with without into about as is are was were be been being
-am do does did have has had will would shall should can could may might must it its they them their there
-here this that these those which who whom whose what when where why how whether if any all each every some
-many much more most other others such same own just only also too very so than then we our us you your i
-me my one ones need needs needed want wants require requires required expect expected able use used uses
-cover covers include includes included kind kinds type types way ways measure measured get make
-mikä mitkä mitä kuka ketkä keitä kenen miten millä missä mihin onko ovat on ja tai se ne sen niiden pitää
-pitäisi tulee kun jos myös ei että tämä nämä sitä niitä mitään kaikki
-""".split())
+_PLAIN = frozenset(["a", "an", "the", "and", "or", "but", "nor", "of", "to", "in", "on", "at", "by", "for", "from",
+                    "with", "without", "into", "about", "as", "is", "are", "was", "were", "be", "been", "being", "am",
+                    "do", "does", "did", "have", "has", "had", "will", "would", "shall", "should", "can", "could",
+                    "may", "might", "must", "it", "its", "they", "them", "their", "there", "here", "this", "that",
+                    "these", "those", "which", "who", "whom", "whose", "what", "when", "where", "why", "how", "whether",
+                    "if", "any", "all", "each", "every", "some", "many", "much", "more", "most", "other", "others",
+                    "such", "same", "own", "just", "only", "also", "too", "very", "so", "than", "then", "we", "our",
+                    "us", "you", "your", "i", "me", "my", "one", "ones", "need", "needs", "needed", "want", "wants",
+                    "require", "requires", "required", "expect", "expected", "able", "use", "used", "uses", "cover",
+                    "covers", "include", "includes", "included", "kind", "kinds", "type", "types", "way", "ways",
+                    "measure", "measured", "get", "make", "mikä", "mitkä", "mitä", "kuka", "ketkä", "keitä", "kenen",
+                    "miten", "millä", "missä", "mihin", "onko", "ovat", "on", "ja", "tai", "se", "ne", "sen", "niiden",
+                    "pitää", "pitäisi", "tulee", "kun", "jos", "myös", "ei", "että", "tämä", "nämä", "sitä", "niitä",
+                    "mitään", "kaikki"])
 
 
 def documents_of(text: str, source: str | None) -> tuple[list[tuple[str, str]], bool]:

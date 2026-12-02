@@ -18,10 +18,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from kernel import finding_state
 from kernel import native_sources as ns
 from kernel import native_tests as nt
 
-CLOSED = ("closed", "fixed", "resolved", "done", "wontfix")
 MAX_FINDINGS = 50
 
 
@@ -178,8 +178,8 @@ def health_findings(project: Any) -> dict[str, Any]:
         return {"applies": False, "findings": [], "sources": []}
     srcs = [s for s in ns.active(project) if s["kind"] == "findings"]
     last = ns.latest_read(project)
-    rows = [f for f in last.get("findings") or [] if f.get("status") not in CLOSED]
+    rows = finding_state.open_of(last.get("findings"))
     shown = [{"id": f["id"], "title": f["title"], "severity": f["severity"], "status": f["status"],
               "where": finding_place(f), "source": f.get("source")} for f in rows[:MAX_FINDINGS]]
     return {"applies": True, "sources": [{"id": s["id"], "glob": s["glob"]} for s in srcs], "read_at": last.get("at"),
-            "open": len(rows), "findings": shown}
+            "open": len(rows), "findings": shown, "no_status": finding_state.unstated_said(last.get("findings"))}

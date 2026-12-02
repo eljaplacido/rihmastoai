@@ -39,7 +39,8 @@ def family_of_check(kind: str) -> str | None:
 
 
 def findings(project: Any) -> dict[str, list[str]]:
-    """The project's open findings by family: every enabled check whose latest result failed."""
+    """The project's open findings by family: every enabled check whose latest result failed, and what each
+    governance area a person set to enforce finds not as it should be (kernel/govern.py)."""
     from kernel.checks.store import enabled, results
 
     out: dict[str, list[str]] = {f: [] for f in FAMILIES}
@@ -48,6 +49,10 @@ def findings(project: Any) -> dict[str, list[str]]:
         family = family_of_check(entry.get("kind") or key.split(":")[0])
         if family and last.get("verdict") == "failed":
             out[family].append(f"check {key}: {str(last.get('summary') or 'failed')[:120]}")
+    from kernel import govern  # the governance areas a person set to enforce (FR-GOV1)
+
+    for family, items in govern.findings(project).items():
+        out.setdefault(family, []).extend(items)
     return out
 
 

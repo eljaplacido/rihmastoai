@@ -218,7 +218,7 @@ def rule_plan(factory: Any, project: Any, goal: str, *, cat: dict[str, Any] | No
     if set(found) - {"handoff", "monitor", "audit"} and not automation:
         steps.append(cs.change_step(goal, found, f, label))
     steps += _walkthrough_steps(cat, found)
-    builders = {"develop": lambda: cs.develop(cat, f, views, goal.lower()),
+    builders = {"develop": lambda: cs.develop(cat, f, views, goal.lower(), project),
                 "connect": lambda: cs.connect(cat, f, views, system, gaps),
                 "cloud": lambda: cs.cloud(cat, f, views, goal.lower(), gaps),
                 "test_env": lambda: cs.test_env(cat, f, views), "schedule": lambda: cs.schedule(cat, f, views, goal),

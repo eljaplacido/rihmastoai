@@ -17,6 +17,10 @@ import traceback
 from typing import Any
 
 from kernel import access_isolation as kisolation
+from kernel import automation_map as kau_map
+from kernel import automation_mode as kau_mode
+from kernel import automation_runs as kau_runs
+from kernel import automation_trace as kau_trace
 from kernel import automations as kau
 from kernel import automations_cli as kau_cli
 from kernel import automations_events as kau_events
@@ -42,6 +46,11 @@ ROUTES = [
     ("POST", rf"/api/automations/{AID}/run", "post_automation_run"),
     ("POST", rf"/api/automations/{AID}/dry-run", "post_automation_dry_run"),
     ("PUT", rf"/api/projects/{PID}/tags", "put_project_tags"),
+    # what runs where, the runs over time, one run traced, and the audit-or-apply mode (FR-AUM1)
+    ("GET", r"/api/automations/map", "get_automations_map"),
+    ("GET", r"/api/automations/runs", "get_automations_runs"),
+    ("GET", r"/api/automations/trace", "get_automation_trace"),
+    ("PUT", rf"/api/projects/{PID}/automations/mode", "put_automations_mode"),
 ]
 # A preview and a dry run record nothing: they run outside the write lock.
 UNLOCKED = {"post_automation_preview", "post_automation_dry_run"}
@@ -187,7 +196,59 @@ class AutomationRoutes:
             raise _error(404, f"no project {pid}") from None
         rows = kau_cli.listing(self.factory, pid)
         return 200, {"automations": rows, "history": kau_run.history(self.factory, project=pid, limit=30),
-                     "tags": project.meta.get("tags") or []}
+                     "tags": project.meta.get("tags") or [], "mode": kau_mode.view(project)}
+
+    def _auto_scope(self, query: dict[str, Any]) -> Any:
+        pid = str(query.get("project") or "").strip()
+        if not pid or pid == FACTORY_PID:
+            return None
+        try:
+            return self.factory.project(pid)
+        except KeyError:
+            raise _error(404, f"no project {pid}") from None
+
+    def get_automations_map(self, query: dict[str, Any], **_: object) -> Reply:
+        """What runs by itself and where: every automation, scheduled check, CI workflow and git hook, by place."""
+        sched = getattr(self.server, "automation_scheduler", None)
+        ticker = getattr(self.server, "checks_ticker", None)
+        project = self._auto_scope(query)
+        out = kau_map.view(self.factory, project,
+                           scheduler={"running": bool(sched and sched.running()), "last": sched.last if sched else None},
+                           ticker={"running": ticker is not None, "due_last": len(ticker.last) if ticker else 0})
+        return 200, out | ({"mode": kau_mode.view(project)} if project is not None else {})
+
+    def get_automations_runs(self, query: dict[str, Any], **_: object) -> Reply:
+        """The runs of the last days as lanes, with their expected slots and cadence."""
+        raw = str(query.get("days") or "14")
+        days = int(raw) if raw.isdigit() and len(raw) < 3 else 14
+        return 200, kau_runs.runs(self.factory, self._auto_scope(query), days=days)
+
+    def get_automation_trace(self, query: dict[str, Any], **_: object) -> Reply:
+        """One run (``?run=AU-003-12`` or ``?run=<project>:L-<seq>``; the latest when none is named), how, why and where
+        it worked and what it changed."""
+        run = str(query.get("run") or "").strip() or kau_trace.latest(self.factory)
+        if not run:
+            return 200, {"run": None, "steps": [], "changed": [], "said": "No automation has run yet."}
+        try:
+            return 200, kau_trace.trace(self.factory, run)
+        except KeyError as exc:
+            raise _error(404, str(exc.args[0] if exc.args else exc)) from None
+
+    def put_automations_mode(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        """Audit and trace only, or enforce and apply, on one project: signed."""
+        try:
+            project = self.factory.project(pid)
+        except KeyError:
+            raise _error(404, f"no project {pid}") from None
+        person, persona = self._who(body, pid)
+        _server()._require_person(person, persona)
+        try:
+            return 200, {"mode": kau_mode.set_mode(project, str(body.get("mode") or ""), person=person,
+                                                   persona=persona)}
+        except kau.AutomationRefused as exc:
+            raise _error(403, f"refused: {exc}") from None
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
 
     # writes
 

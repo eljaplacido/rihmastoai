@@ -61,7 +61,7 @@ def swept(payload: dict[str, Any]) -> bool:
     measure or a setting to change (the project runs nowhere yet, no database declared): no incident (FR-ITO2). Nor
     does a result whose cause is a setup gap or judged noise (CI not read, tests run from the wrong folder, secret
     hits all fixtures): Health's cause board carries it with its fix (kernel/health_causes.py SETUP, FR-HLT1)."""
-    from kernel.health_causes import SETUP   # a setup gap is on Health's cause board with its fix (FR-HLT1)
+    from kernel.health_causes import SETUP  # a setup gap is on Health's cause board with its fix (FR-HLT1)
 
     verdict = payload.get("verdict")
     if str(payload.get("cause") or "") in SETUP:

@@ -11,7 +11,7 @@
    Every write is signed by the person and persona of the cockpit, and the kernel checks it again (an epic is a
    business owner's or product owner's). Classes only (the CSP). */
 
-import { S, h, icon, chip, api, say, button, enc, openModal, closeModal, needPerson, signed, fmtAt, AuthError } from "./core.js";
+import { S, h, fill, icon, chip, api, say, button, enc, openModal, closeModal, needPerson, signed, fmtAt, AuthError } from "./core.js";
 import { meter } from "./charts.js";
 
 const DECIDERS = ["business_owner", "product_owner"];
@@ -180,7 +180,7 @@ export function nodeDepth(st, n, ui) {
   const box = h("div", { class: "gv-depth" }, h("p", { class: "small muted" }, "Reading all its links…"));
   if (n.family === "gap") {
     const d = n.detail || {};
-    box.replaceChildren(h("p", null, d.why || n.label),
+    fill(box, h("p", null, d.why || n.label),      // fill drops a null; replaceChildren would write "null"
       d.fix ? button(d.title || "Fix it", { kind: "small primary", icon: "sparkles", "data-control": "graph_fix", onclick: () => confirmFix(st, [d.fix], [n.pid], d.title) }) : null);
     return box;
   }
@@ -191,7 +191,7 @@ export function nodeDepth(st, n, ui) {
     const fix = (list) => list.map((x) => Object.assign({}, x, { id: prefix(x.id) }));
     const groups = {};
     d.links.forEach((l) => { const k = l.rel.replace(/_/g, " ") + (l.dir === "in" ? " (to this)" : ""); (groups[k] = groups[k] || []).push(l); });
-    box.replaceChildren(
+    fill(box,
       h("h4", { class: "gv-d-sub" }, "Rests on"), chipList(st, fix(d.upstream), d.upstream_more, ui),
       h("h4", { class: "gv-d-sub" }, "Rests on it"), chipList(st, fix(d.downstream), d.downstream_more, ui),
       h("h4", { class: "gv-d-sub" }, "All its links (" + d.links_total + ")"),

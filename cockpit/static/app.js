@@ -7,7 +7,7 @@
 import {
   S, $, $$, h, fill, icon, api, say, store, local, localJSON, nav, enc, AuthError, setSignedOutHandler, wireTips,
   wireModal, closeMenu, openMenu, hideTip, personaLabel, PAGES, PAGE_ROUTES, TOP_PAGES, PROJECT_VIEWS, VIEWS, LENS_ICON,
-  ACCENTS, FACTORY_PID, avatar, button, empty, pageHead, CREDENTIALS, everything, mayChoose, inboxPersona,
+  ACCENTS, FACTORY_PID, avatar, button, empty, pageHead, CREDENTIALS, everything, mayChoose, inboxPersona, setWaiting
 } from "./core.js";
 import { teamSignInCard } from "./people.js";   // solo and team mode (FR-PPL1)
 import {
@@ -42,6 +42,7 @@ import { wireNeverLost } from "./neverlost.js";   // never lost, who acted, deci
 import { renderDecide } from "./triage.js";   // decision triage across projects (FR-NVL2)
 import { renderShare } from "./share.js";   // observer links (FR-SHR1)
 import { renderFeedback } from "./feedback_loop.js";   // your feedback, tracked until fixed (FR-FBL1)
+import { renderGovern } from "./govern.js";   // governance and delivery, now vs should (FR-GOV1)
 import { followRoute } from "./observe_follow.js";   // following, while sharing (FR-SHR1)
 import { renderRunLog } from "./runlog.js";   // a run's whole log at #/jobs/<id> (FR-LND1)
 import { wireInspectAsk } from "./inspect_ask.js";   // universal Point & Ask UI highlighter
@@ -352,6 +353,8 @@ NAV_ORDER.push("share");                            // observer links, a read-on
 PAGE_ROUTE.share = "#/share";
 NAV_ORDER.push("feedback");                         // your feedback, tracked until fixed and live (FR-FBL1)
 PAGE_ROUTE.feedback = "#/feedback";
+NAV_ORDER.push("govern_all");                       // governance and delivery per project (govern.js, FR-GOV1)
+PAGE_ROUTE.govern_all = "#/govern";
 const IN_PROJECT_PAGES = NAV_ORDER;   // the factory's pages stay reachable from inside a project, under "Factory"
 
 /* A page in the sidebar. Its label is hidden in the icon rail, where the tooltip carries it and what its
@@ -388,7 +391,7 @@ function refreshSidebar() {
 }
 function drawSidebar() {
   const running = (S.projects || []).filter((p) => p.running).length;   // a running cell, never a guess
-  const waiting = S.inboxCount ? S.inboxCount + " waiting on you" : "";
+  const waiting = S.inboxCount ? S.inboxCount + " waiting on you: cards, questions put to you and agents waiting" : "";
   const live = running === 1 ? "1 cell running now" : running + " cells running now";
   const inProject = S.route && S.route.name === "project";
   // In a project the sidebar is the project's: its name, back to all projects, the recent ones to switch to, and
@@ -429,7 +432,7 @@ async function refreshCounts() {
   try {
     const [projects, inbox] = await Promise.all([api("GET", "/api/projects"), api("GET", "/api/inbox?persona=" + enc(inboxPersona()))]);
     S.projects = projects;
-    S.inboxCount = inbox.count;
+    setWaiting(inbox);
     refreshSidebar();
   } catch (e) { /* the shell keeps what it had */ }
 }
@@ -578,7 +581,7 @@ function parseRoute() {
   }
   const name = { inbox: "inbox_all", insights: "insights_all", automations: "automations_all",
     health: "health_all", review: "review_all", agents: "agents_all", data: "data_all",
-    graph: "graph_all", incidents: "incidents_all", agentops: "agentops_all" }[parts[0]] || parts[0];
+    graph: "graph_all", incidents: "incidents_all", agentops: "agentops_all", govern: "govern_all" }[parts[0]] || parts[0];
   if (name === "shape") return { name, id: parts[1] || null };   // a conversation: #/shape/SH-001
   if (name === "runners") return { name, id: parts[1] || null }; // a project's runners: #/runners/<pid>
   if (name === "jobs") return { name, id: parts[1] || null };    // a run's whole log: #/jobs/<id> (FR-LND1)
@@ -600,7 +603,8 @@ RENDER.incidents_all = renderIncidents;
 RENDER.decide = renderDecide;
 RENDER.agentops_all = renderAgentOps;
 RENDER.share = renderShare;   // observer links (FR-SHR1)
-RENDER.feedback = renderFeedback;   // your feedback (FR-FBL1)
+RENDER.feedback = () => { fill($("#main"), renderFeedback()); };   // your feedback (FR-FBL1): the page, drawn in main
+RENDER.govern_all = renderGovern;   // governance and delivery (FR-GOV1)
 RENDER.jobs = (seq) => (S.route && S.route.id ? renderRunLog(seq, S.route.id) : renderJobs(seq));   // FR-LND1
 void PAGE_ROUTES;
 

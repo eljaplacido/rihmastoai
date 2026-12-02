@@ -29,7 +29,8 @@ from kernel.devtrace import since_of, trace
 from kernel.start_here_lead import lead
 
 DEFAULT_WINDOW = "7d"
-SESSION_KINDS = ("cell_ran", "dev_session_recorded", "mcp_write", "workspace_opened", "agent_handoff")
+SESSION_KINDS = ("cell_ran", "dev_session_recorded", "mcp_write", "workspace_opened", "agent_handoff",
+                 "local_agent_session")      # a coding agent's session on this machine, as the Swarm sees it
 SHOWN = 10
 
 
@@ -214,19 +215,32 @@ def blocking(b: dict[str, Any], step: dict[str, Any]) -> list[dict[str, Any]]:
     return list({x["card"]: x for x in out}.values())
 
 
+def _next(project: Any, step: dict[str, Any], persona: str | None, line: Any, acts: bool) -> dict[str, Any]:
+    """The next step: with findings worth acting on, the assessment is the work and what is urgent comes before it,
+    named as before it (FR-ASP2, FR-NXT1); else Start here's first step when idle, then the assessment."""
+    from kernel.assess_context import landing_step
+
+    if acts:
+        return lead(project, landing_step(project, step, line), persona, idle=False)
+    return landing_step(project, lead(project, step, persona), line)
+
+
 def briefing(project: Any, *, person: str | None = None, persona: str | None = None) -> dict[str, Any]:
     """The developer briefing of ``project`` for ``person`` in ``persona`` ("*": every persona they hold)."""
     since, basis = _since(project, person)
     items = trace(project, window=since, limit=2000)["items"]
     shown, by = _sessions(items)
     b = board(project)
-    from kernel.assess_context import briefing_line, landing_step
+    from kernel.archived_state import step as archived_step
+    from kernel.assess_context import briefing_line
 
     line = briefing_line(project)        # an adopted project's assessment, on the landing (FR-ASP2)
     # Findings worth acting on are work, like a task's step: the assessment leads (FR-ASP2). Otherwise Start here's
-    # first step when the board is idle (FR-LND2), else the assessment to run when nothing is left.
+    # first step when the board is idle (FR-LND2), else the assessment to run when nothing is left. A real failure,
+    # an incident, a blocking decision or a test setup gap leads either way (FR-NXT1).
     acts = bool(line and line["assessed"] and (line["act_ids"] or line.get("gaps")))
-    step = landing_step(project, next_step(b, persona) if acts else lead(project, next_step(b, persona)), line)
+    step = (archived_step(project)     # archived: read-only, its one step is restoring it (FR-SWO1)
+            or _next(project, next_step(b, persona), persona, line, acts))
     return {"assessment": line, "project": project.pid, "title": b["title"], "person": person, "since": since,
             "since_basis": basis,
             "sessions": shown, "by_harness": by, "changed": _changed(project, items), "next": step,

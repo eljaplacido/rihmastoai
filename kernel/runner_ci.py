@@ -62,8 +62,18 @@ def _join(base: str, more: str) -> str | None:
     return "/".join(out)
 
 
-def _commands(body: list[tuple[int, str]], cwd: str) -> list[dict[str, Any]]:
-    """The test lines of one ``run:``, each with the folder it runs in after any ``cd`` before it."""
+def is_test(text: str) -> bool:
+    return bool(_TEST.search(text)) and not _INSTALL.match(text)
+
+
+def is_install(text: str) -> bool:
+    """A line that installs what the project needs (``pip install -r requirements.txt``, ``npm ci``)."""
+    return bool(_INSTALL.match(text))
+
+
+def _commands(body: list[tuple[int, str]], cwd: str, keep: Any = is_test) -> list[dict[str, Any]]:
+    """The test lines (or the lines ``keep`` takes) of one ``run:``, each with the folder it runs in after any ``cd``
+    before it."""
     out: list[dict[str, Any]] = []
     for line_no, text in body:
         text = text.strip()
@@ -78,8 +88,7 @@ def _commands(body: list[tuple[int, str]], cwd: str) -> list[dict[str, Any]]:
             text, here = m.group(2).strip(), moved
         else:
             here = cwd
-        if text and not text.startswith("#") and "${{" not in text and _TEST.search(text) \
-                and not _INSTALL.match(text):
+        if text and not text.startswith("#") and "${{" not in text and keep(text):
             out.append({"command": text, "cwd": here, "line": line_no})
     return out
 
@@ -147,8 +156,16 @@ class _Walk:
             self.found.append(self.step)
 
 
-def steps(text: str) -> list[dict[str, Any]]:
-    """Each test command one workflow's text runs: ``{"command", "cwd", "line"}`` in the order written."""
+def _unquoted(value: str) -> str:
+    """A one-line ``run:`` value without the quotes around it; a quote that ends a command (``-e ".[dev]"``) stays."""
+    if len(value) > 1 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
+def steps(text: str, keep: Any = is_test) -> list[dict[str, Any]]:
+    """Each test command (or line ``keep`` takes) one workflow's text runs: ``{"command", "cwd", "line"}`` in the order
+    written."""
     lines = text.splitlines()
     walk = _Walk()
     i = 0
@@ -167,7 +184,7 @@ def steps(text: str) -> list[dict[str, Any]]:
             if value in _BLOCK:
                 body, i = _block(lines, i, column)
             else:
-                body = [(i, value.strip("'\""))]
+                body = [(i, _unquoted(value))]
             walk.run(body)
     out: list[dict[str, Any]] = []
     for step in {id(s): s for s in walk.found}.values():
@@ -175,19 +192,19 @@ def steps(text: str) -> list[dict[str, Any]]:
         if cwd == "?":
             continue
         for body in step["runs"]:
-            out += _commands(body, cwd)
+            out += _commands(body, cwd, keep)
     return sorted(out, key=lambda r: r["line"])
 
 
-def stated(repo: Path, rev: str) -> list[dict[str, Any]]:
-    """Each test command the workflows at ``rev`` of the repository ``repo`` state, with ``file``, ``line`` and
-    ``said``; [] when there is no such repository, revision or workflow."""
+def stated(repo: Path, rev: str, keep: Any = is_test) -> list[dict[str, Any]]:
+    """Each test command (or line ``keep`` takes: ``is_install``) the workflows at ``rev`` of the repository ``repo``
+    state, with ``file``, ``line`` and ``said``; [] when there is no such repository, revision or workflow."""
     from kernel.repo_structure import _git
 
     sha = _git(repo, "rev-parse", "--verify", "-q", f"{rev}^{{commit}}").decode("utf-8", "replace").strip()
     if not sha:
         return []
-    key = (str(repo), sha)
+    key = (str(repo), sha if keep is is_test else f"{sha}:{keep.__name__}")
     if key in _SEEN:
         return _SEEN[key]
     names = _git(repo, "ls-tree", "--name-only", sha, FOLDER).decode("utf-8", "replace").splitlines()
@@ -195,7 +212,7 @@ def stated(repo: Path, rev: str) -> list[dict[str, Any]]:
     for name in [n for n in names if n.endswith((".yml", ".yaml"))][:MAX_FILES]:
         text = _git(repo, "show", f"{sha}:{name}").decode("utf-8", "replace")
         if len(text) <= MAX_TEXT:
-            out += [s | {"file": name, "said": f"stated in {name}:{s['line']}"} for s in steps(text)]
+            out += [s | {"file": name, "said": f"stated in {name}:{s['line']}"} for s in steps(text, keep)]
     if len(_SEEN) >= KEEP:
         _SEEN.pop(next(iter(_SEEN)))
     _SEEN[key] = out

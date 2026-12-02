@@ -203,6 +203,8 @@ def _measure(project: Project, check: Check, entry: dict[str, Any], person: str,
     ctx = Ctx(project, dict(entry.get("config") or {}), person=person, persona=persona, timeout=timeout or 600)
     try:
         return check.run(ctx)
+    except DecisionRefused as exc:            # a refusal says why in words (no code yet): never its class name
+        return not_measured(str(exc))
     except (ValueError, LookupError, OSError, RuntimeError, PermissionError, subprocess.SubprocessError,
             http.client.HTTPException) as exc:
         return not_measured(f"{type(exc).__name__}: {exc}")
@@ -276,7 +278,10 @@ def record(project: Project, key: str, entry: dict[str, Any], out: dict[str, Any
     from kernel import itops_heal  # a failing infrastructure check opens its incident with its evidence (FR-ITO1)
 
     incident = itops_heal.on_result(project, key, entry, row, before)
-    return row | ({"incident": incident} if incident else {})
+    from kernel import check_incidents  # a run that is no failure closes its check's open incident (FR-HLT1)
+
+    closed = check_incidents.settle(project, key, row)
+    return row | ({"incident": incident} if incident else {}) | ({"incidents_closed": closed} if closed else {})
 
 
 # -- the schedule -------------------------------------------------------------------------------------------

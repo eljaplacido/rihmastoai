@@ -29,23 +29,68 @@ def secrets(ctx: Ctx) -> dict[str, Any]:
     people's marks (kernel/checks/secret_hits.py): it fails only on a hit that is real or needs a look. Every judged
     hit is kept; the evidence is masked."""
     from kernel.checks import secret_hits as sh
-    from kernel.redteam import static
 
-    root, _ = ctx.workspace()
-    report = static.scan([Path(root)], root=Path(root), exclude=[*SKIP, *(ctx.config.get("exclude") or [])])
-    found = [f for f in report.findings if f.layer == "secrets"]
-    cover = next((c for c in report.coverage if c.layer == "secrets"), None)
+    found, hits, covers = _scan_roots(ctx)
+    cover = _together(covers)
     reason = cover.reason if cover else "no layer"
     covered = sh.coverage_of(reason)
-    hits = sh.judge(ctx.project, Path(root), found)
     sh.keep(ctx.project, hits, coverage=covered)
     marked = sh.with_marks(ctx.project, hits)
     t = sh.tally(marked)
     measured = cover is not None and cover.applicable and cover.state == "measured"
     partial = bool(covered) and covered["share"] >= COVERED and not measured
-    data = {"findings": len(found), "judged": t, "repo": _repo(ctx), **({"coverage": covered} if covered else {})}
+    data = {"findings": len(found), "judged": t, "repo": _repo(ctx), **({"coverage": covered} if covered else {}),
+            **({"parts": [label for label, _ in covers[1:]]} if len(covers) > 1 else {})}
     scope = f" ({covered['checked']} of {covered['of']} files checked)" if partial else ""
     return _said(t, _lead(marked), scope, data, found=bool(found), measured=measured or partial, reason=reason)
+
+
+def _scan_roots(ctx: Ctx) -> tuple[list[Any], list[dict[str, Any]], list[tuple[str, Any]]]:
+    """The secret rules over the workspace and every part on this machine, as Scan reads them: the findings, the
+    hits judged (a part's file named with its part) and each folder's coverage."""
+    from kernel.checks import secret_hits as sh
+    from kernel.redteam import static
+
+    found, hits, covers = [], [], []
+    for label, root in roots(ctx):
+        report = static.scan([root], root=root, exclude=[*SKIP, *(ctx.config.get("exclude") or [])])
+        mine = [f for f in report.findings if f.layer == "secrets"]
+        found += mine
+        hits += [h | ({"file": f"{label}: {h['file']}", "part": label} if label else {})
+                 for h in sh.judge(ctx.project, root, mine)]
+        covers.append((label, next((c for c in report.coverage if c.layer == "secrets"), None)))
+    return found, hits, covers
+
+
+def roots(ctx: Ctx) -> list[tuple[str, Path]]:
+    """The folders a file check reads: the project's workspace ("") and each part on this machine, by its label
+    (kernel/project_parts.py). A part that is not here is left out, and the check's evidence says so."""
+    from kernel import project_parts
+
+    root, _ = ctx.workspace()
+    out = [("", Path(root))]
+    for part in project_parts.parts(ctx.project):
+        path = Path(str(part["path"]))
+        if path.is_dir():
+            out.append((str(part.get("label") or path.name), path))
+    return out
+
+
+def _together(covers: list[tuple[str, Any]]) -> Any:
+    """One coverage for every folder scanned: its files summed, each gap named with its part."""
+    from kernel.redteam.report import Coverage
+
+    got = [(label, c) for label, c in covers if c is not None and c.applicable]
+    if len(covers) == 1 or not got:
+        return covers[0][1] if len(covers) == 1 else None
+    files = sum(c.files for _, c in got)
+    gaps = [f"{label + ': ' if label else ''}{g}" for label, c in got for g in c.gaps]
+    where = f"the main folder and {len(covers) - 1} part(s)"
+    if not gaps:
+        return Coverage("secrets", "measured", f"{files} files read and checked across {where}", files)
+    state = "not measured" if len(gaps) >= files else "partial"
+    return Coverage("secrets", state, f"{files - len(gaps)} of {files} files checked across {where}; not checked: "
+                    + "; ".join(gaps[:3]) + (f" and {len(gaps) - 3} more" if len(gaps) > 3 else ""), files, gaps)
 
 
 def _lead(marked: list[dict[str, Any]]) -> list[str]:

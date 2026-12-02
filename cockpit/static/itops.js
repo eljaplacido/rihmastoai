@@ -12,6 +12,7 @@ import { S, h, fill, icon, chip, api, act, say, signed, needPerson, button, ago,
 import { datum, emptyState, pick } from "./words.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
 import { openHandoff } from "./goal.js";
+import { governPanel } from "./govern.js";   // now vs should, audit or enforce (FR-GOV1)
 
 const ASK_SET = "What should IT check for this project?";
 const VERDICT = { passed: ["good", "check-circle", "Passed"], failed: ["critical", "x-circle", "Failed"],
@@ -305,7 +306,7 @@ async function draw(box, pid) {
     h("p", null, pick("What IT keeps an eye on for this project, and why: whether it answers, its certificates, its database, the systems it connects, its scheduled jobs, its models and its AI helpers.",
       "Infrastructure checks for what this project runs (app, TLS, DNS, database, integrations, jobs, ML, agents), proposed by its solution type, with eval sets and any assessment on demand.")),
     h("div", { class: "btns" }, askButton(ASK_SET, "ito-ask"))),
-  typesCard(pid, data, again), setCard(pid, data, health.catalogue || [], again), assessCard(pid, data),
+  governPanel(pid, "itops"), typesCard(pid, data, again), setCard(pid, data, health.catalogue || [], again), assessCard(pid, data),
   evalsCard(pid, data, again), suggestCard(pid, data, again));
 }
 

@@ -6,6 +6,7 @@
 /* The sticky project names take the page background; a host inside a card sets --nvs-bg: var(--surface). */
 .nvs { display: grid; gap: var(--s2); min-width: 0; }
 .nvs-line { margin: 0; color: var(--text-2); }
+.nvs-asof { color: var(--text-3); font-size: var(--fs-xs); }
 .nvs-empty { margin: 0; color: var(--text-3); }
 .nvs-wrap { overflow-x: auto; max-width: 100%; }
 

@@ -95,7 +95,8 @@ def _replies(h: dict[str, Any], agents: list[dict[str, Any]], until: dt.datetime
         return {"any": [], "named": [], "early": [], "progress": []}
     mine = [m for m in agents if _theirs(h, m, start, until)]
     return {"any": mine, "named": [m for m in mine if _names(h, m)],
-            "early": [m for m in mine if (_at(m.get("at")) - start).total_seconds() <= INFER_S],
+            "early": [m for m in mine
+                      if (t := _at(m.get("at"))) is not None and (t - start).total_seconds() <= INFER_S],
             "progress": [m for m in mine if m.get("kind") in ("progress", "status")]}
 
 
@@ -154,15 +155,32 @@ def _answered(h: dict[str, Any], r: dict[str, Any], answer: dict[str, Any] | Non
     return None
 
 
+def _session_steps(project: Any, h: dict[str, Any]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Picked up and working, as the agent's sessions say (kernel/handoff_sessions.py, FB-0024)."""
+    from kernel import handoff_sessions
+
+    took = handoff_sessions.taken(project, h["to"], h["at"])
+    if not took:
+        return None, None
+    picked = _step("picked_up", took["at"], took["said"], inferred=took["inferred"], ref=took["id"])
+    if not took["active"]:
+        return picked, None
+    doing = f": {took['doing']}" if took.get("doing") else ""
+    return picked, _step("working", took["last_active_at"], f"session {took['id']} is active now{doing}",
+                         inferred=took["inferred"], ref=took["id"])
+
+
 def _steps(project: Any, h: dict[str, Any], r: dict[str, Any], linked: str | None,
            reads: list[dict[str, Any]], by_id: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     who = AGENT_WORDS.get(h["to"], h["to"])
     merged = f" ({h['copies']} copies, merged)" if h["copies"] > 1 else ""
     m = r["progress"][-1] if r["progress"] else None
     done = _done(project, h["task"])
+    picked = _picked(h, r, reads, who)
+    s_picked, s_working = (None, None) if picked and m else _session_steps(project, h)
     steps = [_step("copied", h["at"], f"handed to {who} by {h['by'] or 'a person'}{merged}", ref=h["handoff"]),
-             _picked(h, r, reads, who),
-             _step("working", m.get("at"), str(m.get("text") or "a progress post"), ref=m["id"]) if m else None,
+             picked or s_picked,
+             _step("working", m.get("at"), str(m.get("text") or "a progress post"), ref=m["id"]) if m else s_working,
              _answered(h, r, by_id.get(linked) if linked else None, who),
              _step("done", done["at"], done["evidence"]) if done else None]
     return [x for x in steps if x]
@@ -234,8 +252,9 @@ def said(h: dict[str, Any], current: dict[str, Any], stale: bool) -> str:
     what = f"{h['task']} to {who}" if h["task"] else f"work to {who}"
     if stale:
         return f"Handed {what}: nothing came back yet since {current['word'].lower()}."
-    word = current["word"].lower() + (" (inferred: link the reply if it is this one)" if current.get("inferred")
-                                      else "")
+    guess = (" (inferred: link the reply if it is this one)" if current["id"] == "answered"
+             else " (inferred from a session that started after it)")
+    word = current["word"].lower() + (guess if current.get("inferred") else "")
     return f"Handed {what}: {word}."
 
 

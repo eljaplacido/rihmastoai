@@ -156,9 +156,15 @@ class AutomationsUiTest(unittest.TestCase):
         b.click('[data-key="automations_resume:AU-001"]', what="Resume")
         b.wait("document.querySelector('#amn-list').textContent.includes('None matches')", "no paused one left")
         b.click('[data-key="amn-f-state:all"]', what="the All filter")
-        self.step("the project's tab")
+        self.step("the project's tab, gone to while Run now's refreshes are still due")
+        b.click('[data-key="automations_run:AU-001"]', what="Run now, then away at once")
+        ran_at = time.monotonic()                            # Run now refreshes the page it was on at 1.5 s and 6 s
         b.cmd("Page.navigate", {"url": f"{self.server.origin}/#/p/{a}/automations"})
         b.wait("!!document.querySelector('.amn-tab [data-key=\"auto:AU-001\"]')", "the project's Automations tab")
+        time.sleep(max(0.0, ran_at + 7 - time.monotonic()))  # past Run now's last refresh of the page it was on
+        main = b.eval("document.querySelector('#main').textContent")
+        self.assertTrue(b.eval("!!document.querySelector('.amn-tab')"), main[:300])   # never the factory page drawn over
+        self.assertNotIn("What runs by itself for each project", main)
         b.type("#amn-tags", "ops, nightly")
         b.click('[data-key="amn-tags-save"]', what="Save tags")
         deadline = time.monotonic() + 10
@@ -169,7 +175,8 @@ class AutomationsUiTest(unittest.TestCase):
         self.theme("light", "Light")
         self.narrow()
         b.click(f'[data-key="amn-new:{a}"]', what="New automation on the project's tab")
-        b.wait("document.querySelector('#amn-summary').textContent.includes('Not yet: the name is empty')",
+        b.wait("(document.querySelector('#amn-summary') || {textContent: ''}).textContent"
+               ".includes('Not yet: the name is empty')",
                "the builder, narrow, saying what is missing")
         self.check()
         if self.shots:

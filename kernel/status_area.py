@@ -66,6 +66,9 @@ def _scan_cell(pid: str, s: dict[str, Any]) -> Cell:
     if conf == "none":
         return Cell("not_measured", why="never scanned: Scan this project reads its folders and agents and feeds "
                     "the Board", evidence_href=href(pid, "overview"), fix=FIX_ID)
+    if conf == "nothing":       # a scan that read no folder: scanning again reads nothing either (sweep SW-board-3)
+        return Cell("not_measured", label="no folder", why=f"the scan read no folder: {project_scan.NO_FOLDER}, then "
+                    "scan it", evidence_href=href(pid, "overview"))
     when = str(s.get("at") or "")[:10]
     if conf == "high":
         return Cell("ok", label=f"today ({s.get('id')})", why=s["said"], evidence_href=href(pid, "overview"))
@@ -165,6 +168,8 @@ def _wants_scan(project: Any) -> str | None:
     if project.meta.get("archived") or not applies(project):
         return None
     s = project_scan.summary(project)
+    if s["confidence"] in ("none", "low") and not project_scan.readable(project):
+        return None             # no folder here: a scan would read nothing (sweep SW-board-3)
     if s["confidence"] == "none":
         return "never scanned"
     if s["confidence"] == "low":

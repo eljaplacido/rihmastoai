@@ -46,12 +46,13 @@ export function confirmFix(fix, pids, done) {
     h("div", { class: "btns" }, go, button("Cancel", { kind: "small", onclick: () => closeModal() }))), { icon: "sparkles", wide: true });
 }
 
-function row(fix, project, repaint) {
+// n: the fix's place in the list shown (1, 2, 3 under one area), not its rank across every area
+function row(fix, project, repaint, n) {
   const ev = fix.evidence || {};
   const pids = project ? [project] : fix.projects;
   const many = !project && pids.length > 1 && !fix.critical;
   return h("li", { class: "fx-row", "data-key": "fx:" + fix.id },
-    h("div", { class: "fx-top" }, h("b", null, fix.rank + ". " + fix.title), chip(TONE[fix.priority] || "neutral", fix.priority === "P1" ? "alert" : null, fix.impact),
+    h("div", { class: "fx-top" }, h("b", null, (n || fix.rank) + ". " + fix.title), chip(TONE[fix.priority] || "neutral", fix.priority === "P1" ? "alert" : null, fix.impact),
       fix.critical ? chip("critical", "shield", "Critical: one at a time") : null),
     h("p", { class: "fx-why small" }, ev.said || "", ev.href ? h("a", { href: ev.href, class: "fx-ev" }, " ", icon("arrow-right"), " See the evidence") : null),
     project || pids.length === 1 ? null : h("p", { class: "small muted" }, pids.map(titleOf).join(", ")),
@@ -61,19 +62,25 @@ function row(fix, project, repaint) {
 }
 
 /* The panel: hidden while there is nothing to suggest, so a page never carries an empty box. opts.area keeps one
-   area's fixes only (the Data and context page shows the data area's). */
+   area's fixes only (the Data and context page shows the data area's); opts.onApplied redraws the page around it once
+   a fix is applied, so what the fix changed shows at once. */
 export function fixesPanel(opts = {}) {
   const project = opts.project || null;
   const area = opts.area || null;
   const box = h("section", { class: "panel fx-panel", "data-panel": "fixes", "data-control": "fixes_apply", hidden: true });
+  const applied = () => (opts.onApplied ? opts.onApplied() : paint());
   const paint = () => api("GET", "/api/fixes" + (project ? "?project=" + encodeURIComponent(project) : "")).then((out) => {
     const rows = (out.fixes || []).filter((f) => !area || f.area === area);
     box.hidden = !rows.length;
     if (!rows.length) { fill(box); return; }
+    const list = h("ol", { class: "plain fx-list" }, rows.slice(0, SHOWN).map((f, i) => row(f, project, applied, i + 1)));
+    // the rest one press away, in place: every fix stays reachable from the page, not only through Ask Rihma
+    const more = rows.length > SHOWN ? h("p", { class: "small muted fx-more" }, (rows.length - SHOWN) + " more. ",
+      button("Show all " + rows.length, { icon: "chevron-down", kind: "small quiet", key: "fx-more", "data-control": "fixes_apply",
+        onclick: () => { rows.slice(SHOWN).forEach((f, i) => list.append(row(f, project, applied, SHOWN + i + 1))); more.remove(); } })) : null;
     fill(box, h("h2", { class: "label-h" }, icon("sparkles"), " Rihma suggests"),
       h("p", { class: "small muted" }, plural(rows.length, "fix", "fixes") + (project ? " for this project" : " across your projects") + ", most important first."),
-      h("ol", { class: "plain fx-list" }, rows.slice(0, SHOWN).map((f) => row(f, project, paint))),
-      rows.length > SHOWN ? h("p", { class: "small muted" }, (rows.length - SHOWN) + " more: ask Rihma \"what should I fix first?\"") : null);
+      list, more);
   }).catch((e) => { if (!(e instanceof AuthError)) { box.hidden = true; fill(box); } });
   paint();
   return box;

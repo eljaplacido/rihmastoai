@@ -8,7 +8,8 @@
 - ``POST /api/agent-ops/audit``: the Optimise audit recorded in the ledger (``project`` in the body: that
   project's; none: Rihmasto's own), signed;
 - ``POST /api/agent-ops/prices``: a model's price per million tokens (``model``, ``input``, ``output``,
-  ``cached`` or ``local``), kept in the home and recorded in Rihmasto's own ledger, signed (FR-AOP2);
+  ``cached`` or ``local``; ``plan`` names the subscription that pays for it), kept in the home and recorded in
+  Rihmasto's own ledger, signed (FR-AOP2, FR-CNX1);
 - ``POST /api/projects/<pid>/agent-ops/proposals/<id>/change``: one proposal filed as a change card, signed
   (``<pid>`` ``_factory``: a proposal of the platform-wide audit).
 
@@ -73,7 +74,8 @@ class AgentOpsRoutes:
         person, persona = self._who(body, FACTORY_PID)
         return 200, agentops_prices.set_price(self.factory, model=body.get("model"), input=body.get("input"),
                                               output=body.get("output"), cached=body.get("cached"),
-                                              local=body.get("local"), person=person, persona=persona)
+                                              local=body.get("local"), plan=body.get("plan"), person=person,
+                                              persona=persona)
 
     def post_agent_ops_change(self, pid: str, oid: str, body: dict[str, Any], **_: Any) -> Reply:
         if pid != FACTORY_PID:

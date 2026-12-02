@@ -103,7 +103,7 @@ def _inside(top: Path, name: str, depth: int = 3) -> bool:
     skip = {".git", ".venv", "venv", "node_modules", "site-packages", "__pycache__", "dist", "build"}
     level = [p for p in top.iterdir() if p.is_dir() and p.name not in skip] if top.is_dir() else []
     for _ in range(depth):
-        nxt = []
+        nxt: list[Path] = []
         for folder in level:
             if (folder / name).is_dir() or (folder / f"{name}.py").is_file():
                 return True
@@ -126,7 +126,8 @@ def _each(ctx: Ctx, lines: list[tuple[str, str]]) -> dict[str, Any]:
     verdict = verdict if verdict in ("passed", "failed") else "not measured"
     # each root's own folder and counts, and the cause of the first root that set the verdict (FR-HLT1)
     cause = next((r["cause"] for r in runs if r["verdict"] == verdict and r.get("cause")), None)
-    roots = [{"cwd": cwd, "verdict": r["verdict"], "counts": r.get("counts") or {}} for (cwd, _), r in zip(lines, runs)]
+    roots = [{"cwd": cwd, "verdict": r["verdict"], "counts": r.get("counts") or {}}
+             for (cwd, _), r in zip(lines, runs, strict=False)]
     return result(verdict, summary, evidence, roots=roots, **({"cause": cause} if cause else {}))
 
 

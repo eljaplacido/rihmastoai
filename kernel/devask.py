@@ -79,17 +79,38 @@ def _window(project: Any, question: str, person: str | None) -> tuple[str, str]:
     return (looked, "your last look") if looked else ("7d", "the last 7 days")
 
 
-def _agents_text(t: dict[str, Any], said: str) -> str:
-    rows = [i for i in t["items"] if i["who"].get("kind") in ("agent", "rihma")]
+def _none_text(project: Any, said: str) -> str:
+    """No agent in the window: the newest session the Swarm sees, or what cannot be seen; hooks only when neither."""
+    from kernel import agent_sessions
+
+    view = agent_sessions.project_view(project)
+    rows = view.get("sessions") or []
+    if rows:
+        s = rows[0]
+        return (f"No agent worked on this project in {said}. The newest session is {s.get('harness_label')}, last "
+                f"active {s.get('last_active_at')}: {s.get('title') or s.get('last_prompt') or 'no title'}.")
+    if view.get("cannot_see"):
+        return f"No agent worked on this project in {said}, and some cannot be seen: {view['cannot_see'][0]}."
+    return (f"No agent worked on this project in {said}. Sessions in Claude Code or Cursor appear here once the "
+            "project's session hooks are installed (the Trace view shows them to copy).")
+
+
+def _agents_text(t: dict[str, Any], said: str, project: Any = None) -> str:
+    """What the agents did: coding-agent sessions and the builder cell's rounds. Rihma's own replies and model calls
+    are no agent's work (SW-swarm-2): counted apart, never the newest activity."""
+    rows = [i for i in t["items"] if i["who"].get("kind") == "agent"]
+    replies = sum(1 for i in t["items"] if i["who"].get("kind") == "rihma")
+    apart = f" Rihma itself answered or ran a model {replies} times, not counted as agent work." if replies else ""
     if not rows:
-        return (f"No agent worked on this project in {said}. Sessions in Claude Code or Cursor appear here once the "
-                "project's session hooks are installed (the Trace view shows them to copy).")
+        return _none_text(project, said) + apart
     by: dict[str, int] = {}
     for i in rows:
-        key = str(i["who"].get("harness") or ("Rihma's " + str(i["who"].get("role"))))
+        key = str(i["who"].get("harness") or i["who"].get("name") or "an agent")
         by[key] = by.get(key, 0) + 1
     text = f"In {said}, agents did {len(rows)} things: " + ", ".join(f"{k} {n}" for k, n in by.items()) + ". Newest: "
-    return text + "; ".join(f"{i['what']}" for i in rows[:SHOWN]) + "."
+    from kernel.say_join import clause
+
+    return text + "; ".join(clause(i["what"]) for i in rows[:SHOWN]) + "." + apart
 
 
 def answer(factory: Any, project: Any, question: str, *, person: str | None = None,
@@ -105,7 +126,7 @@ def answer(factory: Any, project: Any, question: str, *, person: str | None = No
         return _out(_next_text(briefing(project, person=person, persona=persona)), f"#/p/{pid}/board", "dev_briefing",
                     "dev_next")
     window, said = _window(project, question, person)
-    return _out(_agents_text(trace(project, window=window), said), f"#/p/{pid}/trace", "dev_filters",
+    return _out(_agents_text(trace(project, window=window), said, project), f"#/p/{pid}/trace", "dev_filters",
                 "dev_agents")
 
 

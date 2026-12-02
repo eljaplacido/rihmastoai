@@ -64,14 +64,14 @@ def _read_json(path: Path) -> Any:
 
 
 def _iso(epoch: float | None) -> str | None:
-    return dt.datetime.fromtimestamp(epoch, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if epoch else None
+    return dt.datetime.fromtimestamp(epoch, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if epoch else None
 
 
 def folder_hooks(folder: str | Path, pid: str) -> dict[str, Any]:
     """Rihmasto's hooks for the project in a folder's local settings: the live events, the session-start section."""
     path = Path(folder) / ".claude" / "settings.local.json"
     doc = _read_json(path) or {}
-    hooks = doc.get("hooks") if isinstance(doc, dict) and isinstance(doc.get("hooks"), dict) else {}
+    hooks = kept if isinstance(doc, dict) and isinstance(kept := doc.get("hooks"), dict) else {}
     starts = [str(h.get("command", "")) for e in hooks.get("SessionStart") or [] if isinstance(e, dict)
               for h in e.get("hooks", []) if isinstance(h, dict)]
     try:
@@ -85,7 +85,7 @@ def folder_hooks(folder: str | Path, pid: str) -> dict[str, Any]:
 def claude_mcp(folder: str | Path, home: Path) -> bool:
     """Whether Claude Code has Rihmasto's MCP server for the folder (its local scope, in ~/.claude.json)."""
     doc = _read_json(home / ".claude.json")
-    projects = doc.get("projects") if isinstance(doc, dict) and isinstance(doc.get("projects"), dict) else {}
+    projects = kept if isinstance(doc, dict) and isinstance(kept := doc.get("projects"), dict) else {}
     want = _norm(folder)
     return any(_norm(k) == want and isinstance(v, dict) and "rihma" in (v.get("mcpServers") or {})
                for k, v in projects.items())
@@ -129,7 +129,7 @@ def _claude_level(project: Any, s: dict[str, Any], presence: dict[str, Any], con
         return _level("unreachable")
     hooks = folder_hooks(folder, project.pid)
     heard = presence.get(str(s.get("id") or ""))
-    if NEEDED <= set(hooks["live"]):
+    if set(hooks["live"]) >= NEEDED:
         added = conns.get(_norm(folder)) or hooks["changed_at"]
         started = str(s.get("started_at") or "")
         if heard:
@@ -154,7 +154,6 @@ def of_session(project: Any, s: dict[str, Any], *, presence: dict[str, Any] | No
                conns: dict[str, str] | None = None, home: Path | None = None) -> dict[str, Any]:
     """The reach of one session (a row of kernel/agent_sessions.py)."""
     from kernel import agent_hook
-
     from kernel.agent_sessions import user_home as agents_home
 
     user_home = home if home is not None else agents_home()

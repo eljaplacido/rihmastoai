@@ -19,7 +19,10 @@ import { itopsCard } from "./itops.js";   // what IT checks here and why (FR-ITO
 const VERDICT = {
   passed: ["good", "check-circle", "Passed"], failed: ["critical", "x-circle", "Failed"],
   "not measured": ["nm", "dashed", "Not measured"], "not run yet": ["neutral", "clock", "Not run yet"],
+  "needs a look": ["warning", "eye", "Needs a look"],
 };
+// What a check stands at from its cause (kernel/checks/health.py standing): a setup gap is not measured, not failed
+const stood = (c) => c.standing || c.state;
 const EVERY = [["", "On demand only"], ["15m", "Every 15 minutes"], ["1h", "Every hour"], ["6h", "Every 6 hours"],
   ["1d", "Every day"]];
 const TREND_CLASS = { passed: "ok", failed: "bad", "not measured": "nm" };
@@ -49,7 +52,7 @@ function openCheckDetail(pid, c, again) {
   const last = c.last || null;
   const rows = (c.trend || []).slice().reverse();
   const body = h("div", { class: "au-body" },
-    h("div", { class: "mdl-chips" }, verdictChip(c.state),
+    h("div", { class: "mdl-chips" }, verdictChip(stood(c)),
       last ? h("span", { class: "muted small" }, "Last run " + ago(last.at) + (last.via ? " · " + last.via : "")) : h("span", { class: "muted small" }, "Not run yet")),
     last ? h("p", null, last.summary) : h("p", { class: "muted" }, c.what),
     h("dl", { class: "kv" },
@@ -106,7 +109,7 @@ function checkRow(pid, c, again) {
   return h("li", { class: "mdl-row" + (cause ? " r-" + cause.realness : ""), "data-key": "check:" + c.check },
     h("div", { class: "mdl-main", "data-ud": "" },      // each check's name and summary are the catalogue's (kernel)
       h("b", null, c.label), h("span", { class: "mono muted small" }, " " + c.check),
-      h("div", { class: "mdl-chips" }, verdictChip(c.state), cause ? chip(cause.tone, TONE_ICON[cause.tone] || null, cause.realness_said, { "data-realness": cause.realness }) : null,
+      h("div", { class: "mdl-chips" }, verdictChip(stood(c)), cause ? chip(cause.tone, TONE_ICON[cause.tone] || null, cause.realness_said, { "data-realness": cause.realness }) : null,
         last ? h("span", { class: "muted small" }, "ran " + ago(last.at) + (last.via ? " · " + last.via : "")) : null, trend(c.trend || [])),
       cause ? h("p", { class: "hl-cause-line", "data-cause": cause.id }, h("b", null, cause.title + ". "), cause.means + " ",
         h("span", { class: "hl-cause-fix" }, "Fix: " + cause.fix)) : null,
@@ -208,27 +211,42 @@ function checksHead() {
       + "licences, probes and gates, each passed, failed or not measured with why.")));
 }
 
+/* The suggested checks that can be enabled as they are (kernel/checks/recommend.py ready); each other one says why it
+   waits (a URL to give, no code yet). A refused enable or run is said with the kernel's words, never swallowed. */
+async function sweepEnable(pid, kinds) {
+  const refused = [];
+  for (const k of kinds) {
+    try { await api("POST", keyPath(pid, k) + "/enable", Object.assign({ config: {}, every: "1d", on_fail: [] }, signed())); }
+    catch (e) { refused.push(k + ": " + e.message); }
+  }
+  const fresh = await api("GET", checksOf(pid));
+  for (const ch of fresh.checks || []) {
+    try { await api("POST", keyPath(pid, ch.check) + "/run", signed()); } catch (e) { refused.push(ch.label + ": " + e.message); }
+  }
+  return { ran: (fresh.checks || []).length, refused };
+}
+
 function projectSweepBar(pid, data, again) {
   const rec = data.recommended || { kinds: [], missing: [] };
-  const toEnable = (rec.missing && rec.missing.length) ? rec.missing
-    : (!data.checks.length ? ["secrets", "ci", "dependencies", "tests"].filter((k) => (data.catalogue || []).some((c) => c.kind === k)) : []);
+  const ready = rec.ready || rec.missing || [];
+  const toEnable = ready.length ? ready
+    : (!data.checks.length && !(rec.waiting || []).length ? ["secrets", "ci", "dependencies", "tests"].filter((k) => (data.catalogue || []).some((c) => c.kind === k)) : []);
   const bar = h("div", { class: "btns", "data-key": "hl-sweep" });
   if (toEnable.length) {
     const enableRun = button("Enable & run recommended (360°)", { icon: "sparkles", kind: "primary small", key: "hl-rec-360",
       onclick: () => act(bar, async () => {
         if (!needPerson()) return;
         say("Enabling " + toEnable.length + " recommended checks…", "info");
-        for (const k of toEnable) {
-          await api("POST", keyPath(pid, k) + "/enable", Object.assign({ config: {}, every: "1d", on_fail: [] }, signed())).catch(() => null);
-        }
-        const fresh = await api("GET", checksOf(pid));
-        for (const ch of fresh.checks || []) {
-          await api("POST", keyPath(pid, ch.check) + "/run", signed()).catch(() => null);
-        }
-        say("360° health sweep finished across " + (fresh.checks || []).length + " checks.", "good");
+        const out = await sweepEnable(pid, toEnable);
+        if (out.refused.length) say("Not everything went through: " + out.refused.join("; "), "warning");
+        else say("360° health sweep finished across " + out.ran + " checks.", "good");
         await again();
       }) });
     bar.append(enableRun);
+  }
+  if ((rec.waiting || []).length) {
+    bar.append(h("p", { class: "small muted hl-waiting", "data-key": "hl-waiting" }, "Suggested, waiting: "
+      + rec.waiting.map((w) => w.label + " (" + w.why + ")").join("; ") + "."));
   }
   if ((data.checks || []).length) {
     const runAll = button("Run all checks now (" + data.checks.length + ")", { icon: "play", kind: toEnable.length ? "small" : "primary small",
@@ -302,7 +320,8 @@ async function drawChecks(box, pid) {
       { onCell: (cell, r, col) => openExplain(pid, (/[?&]explain=([^&]+)/.exec(cell.evidence_href || "") || [0, col.key])[1], again) }))) : null,
     projectSweepBar(pid, data, again),
     h("div", { class: "mdl-chips hl-counts" }, verdictChip("passed"), h("span", null, String(c.passed || 0)), verdictChip("failed"),
-      h("span", null, String(c.failed || 0)), verdictChip("not measured"), h("span", null, String(c["not measured"] || 0))),
+      h("span", null, String(c.failed || 0)), c["needs a look"] ? verdictChip("needs a look") : null,
+      c["needs a look"] ? h("span", null, String(c["needs a look"])) : null, verdictChip("not measured"), h("span", null, String(c["not measured"] || 0))),
     card({ title: "Checks", icon: "pulse", id: "hl-list-card" }, h("ul", { class: "emb-list", id: "hl-list" },
       data.checks.length ? data.checks.map((x) => checkRow(pid, x, again))
         : h("li", null, emptyState("checks", null, { icon: "pulse", what: "No check enabled yet.",
@@ -475,7 +494,7 @@ function projectsTable(projects) {
       return h("tr", { "data-key": "hl-p:" + p.project },
         h("th", null, h("a", { href: link(p.project, "checks") }, p.title || p.project)),
         h("td", null, p.checks.length ? h("div", { class: "mdl-chips" }, p.checks.map((x) => h("span", { class: "hl-cell" },
-          verdictChip(x.state), h("span", { class: "small" }, " " + x.label)))) : h("span", { class: "muted" }, "none enabled")),
+          verdictChip(stood(x)), h("span", { class: "small" }, " " + x.label)))) : h("span", { class: "muted" }, "none enabled")),
         h("td", null, ran ? ago(ran) : h("span", { class: "muted" }, "never")));
     }))));
 }

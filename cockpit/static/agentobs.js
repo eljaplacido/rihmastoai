@@ -8,6 +8,7 @@
 import { S, h, fill, icon, chip, api, enc, card, button, say, plural, signed, needPerson, act, empty, num, pct, ago,
   AuthError, nav, mayAct, everything } from "./core.js";
 import { columns, bars, segbar, dataTable, SERIES, legend } from "./charts.js";
+import { sessionsCard } from "./agentrules.js";   // sessions per coding agent, each into its Swarm lane (FR-AGR1)
 
 export const AGENTOBS_SEES = ["developer", "it"];
 // As the person's persona, or (viewing "everything", FR-PPL1) through a persona they hold: the solo person holds
@@ -164,19 +165,20 @@ export function viewAgentSessions(p) {
   const pid = p.meta.id;
   const box = h("div", { class: "obs-view" }, h("div", { class: "q" }, h("h2", { id: "view-title", tabindex: "-1" }, "Agent sessions"),
     h("p", null, "What the IDE agents did in this project's repository, read from your agent observability hub.")), h("p", { class: "muted" }, "Reading the hub…"));
-  const again = () => draw(box, pid).catch((e) => { if (!(e instanceof AuthError)) fill(box, empty("alert", e.message)); });
+  const sess = sessionsCard(pid);   // read from this computer's session files: shown whether or not the hub is on
+  const again = () => draw(box, pid, sess).catch((e) => { if (!(e instanceof AuthError)) fill(box, sess, empty("alert", e.message)); });
   again();
   return box;
 }
 
-async function draw(box, pid) {
+async function draw(box, pid, sess) {
   const d = await api("GET", "/api/projects/" + enc(pid) + "/agent-sessions?persona=" + enc(S.persona) + (everything() ? "&as_needed=1" : ""));
   if (!box.isConnected) return;
-  const again = () => draw(box, pid);
+  const again = () => draw(box, pid, sess);
   const head = h("div", { class: "q" }, h("h2", { id: "view-title", tabindex: "-1" }, "Agent sessions"),
     h("p", null, "What the IDE agents (Claude Code, Cursor, OpenCode) did in this project's repository: metadata only, never a prompt, a response or a line of source."));
-  if (!d.applies) { fill(box, head, empty("user", "The Agent sessions view is for developers and IT: switch persona in the person menu to see it.")); return; }
-  if (!d.module_on) { fill(box, head, empty("layers", "Agent observability is not turned on for this project.", h("a", { class: "btn primary", href: "#/settings" }, icon("settings"), h("span", { class: "lbl" }, "Settings, Modules")))); return; }
+  if (!d.applies) { fill(box, head, sess, empty("user", "The Agent sessions view is for developers and IT: switch persona in the person menu to see it.")); return; }
+  if (!d.module_on) { fill(box, head, sess, empty("layers", "The team's own agent observability hub is not turned on for this project: the sessions above are read from this computer.", h("a", { class: "btn primary", href: "#/settings" }, icon("settings"), h("span", { class: "lbl" }, "Settings, Modules")))); return; }
   const hub = d.hub || {};
   const sec = d.sections || {};
   const ui = hub.ui || null;
@@ -190,7 +192,7 @@ async function draw(box, pid) {
   const bar = h("div", { class: "btns obs-bar" }, hubChip(hub), hub.chain_attests ? chip("neutral", "shield", "Chain: " + hub.chain_attests) : null,
     hubLink(ui, "Open the project in the hub", "obs-hub:project"), snap,
     hub.configured ? null : h("a", { class: "btn small", href: "#/settings", "data-key": "obs:settings" }, icon("settings"), h("span", { class: "lbl" }, "Set the hub's address")));
-  fill(box, head, bar, hub.error ? h("p", { class: "note warning" }, icon("alert"), h("span", null, hub.error)) : null,
+  fill(box, head, sess, bar, hub.error ? h("p", { class: "note warning" }, icon("alert"), h("span", null, hub.error)) : null,
     hub.configured && hub.reachable ? mapCard(pid, d, again) : null,
     h("div", { class: "obs-grid" },
       section("Sessions by harness", "activity", "sessions", sec.sessions, ui, (s) => sessionsBody(s, d.sessions || []),

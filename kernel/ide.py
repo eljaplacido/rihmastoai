@@ -21,6 +21,7 @@ IDE" card shows the same. What the project's AI tools are found to be is read fr
 
 from __future__ import annotations
 
+import copy
 import json
 import shlex
 import sys
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from kernel import agent_context as ac
-from kernel import alignment_records, channel_consult
+from kernel import alignment_records, channel_consult, git_memo
 
 BEGIN, END = "<!-- rihmasto:begin {pid} -->", "<!-- rihmasto:end {pid} -->"
 SECTION_TITLE = "Rihmasto's contract and open questions for your IDE agent"
@@ -49,8 +50,10 @@ def context(project: Any) -> dict[str, Any]:
     repository's branch; what adoption or attaching recorded when the repository cannot be read."""
     kind = kind_of(project)
     try:
-        if kind == "adopted":
-            return ac.from_git(project.path("repo.git"), "main") | {"read_from": "main of the product repository"}
+        if kind == "adopted":    # read once per commit of main (FR-PRF1: every pack and brief read it again)
+            repo = project.path("repo.git")
+            found = git_memo.on_main(repo, "agent context", lambda: ac.from_git(repo, "main"))
+            return copy.deepcopy(found) | {"read_from": "main of the product repository"}
         if kind == "attached":
             info = project.meta.get("attached") or {}
             branch = info.get("branch") or "HEAD"

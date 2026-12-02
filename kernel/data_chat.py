@@ -44,7 +44,8 @@ SHOWN = 4
 
 def _out(text: str, route: str, control: str, propose: list[Any], pid: str | None) -> dict[str, Any]:
     return {"answer": text, "navigate": {"route": route, "control": control},
-            "propose": propose or [{"action": "open", "args": {"route": route}, "why": "Take me there", "project": pid}],
+            "propose": propose or [{"action": "open", "args": {"route": route}, "why": "Take me there",
+                                    "project": pid}],
             "dropped": [], "sources": [], "by": "rule", "matches": [control]}
 
 
@@ -73,8 +74,10 @@ def _fix_proposals(factory: Any, rows: list[dict[str, Any]], persona: str, proje
 
 
 def _data_fixes(factory: Any, project: Any) -> list[dict[str, Any]]:
-    from kernel import data_scorecard  # noqa: F401  (registers the data area's fixes)
-    from kernel import fixes_hub
+    from kernel import (
+        data_scorecard,  # noqa: F401  (registers the data area's fixes)
+        fixes_hub,
+    )
 
     return [f for f in fixes_hub.suggest(factory, project) if f["area"] == "data"]
 

@@ -3,8 +3,9 @@ pair that signs anchors (FR-L3, kernel/ledger_anchor.py)."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from kernel import ledger_anchor, pack_sign
 

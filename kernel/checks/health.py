@@ -5,6 +5,10 @@ by realness ("1 real failure · 2 values need a look · 20 setup gaps (18 Rihma 
 
 Read only: nothing here runs a check or writes a file. A check that never ran is "not run yet", and a
 not measured result is shown as not measured with why, never as passed.
+
+Each row's ``standing`` is what Health counts and says, from its cause (the one source Automations, Insights, Home
+and Ask read too): failed only for a real failure, needs a look for values a person decides, not measured for a setup
+gap (tests that could not start, hits not weighed yet) even when the run's own verdict was failed.
 """
 
 from __future__ import annotations
@@ -33,19 +37,33 @@ def _row(project: Project, key: str, entry: dict[str, Any]) -> dict[str, Any]:
             "trend": [{"verdict": r["verdict"], "at": r["at"]} for r in rows]}
 
 
+LOOK = "needs a look"
+_STANDING = {"ok": "passed", "failing": "failed", "look": LOOK}
+
+
+def standing(r: dict[str, Any]) -> str:
+    """What a row counts as: its cause-aware state when it has one (``now``), else its last verdict."""
+    if "now" not in r:
+        return str(r["state"])
+    return _STANDING.get(r["now"]) or ("not run yet" if r["state"] == "not run yet" else "not measured")
+
+
 def counts(rows: list[dict[str, Any]]) -> dict[str, int]:
-    out = {"passed": 0, "failed": 0, "not measured": 0, "not run yet": 0}
+    out = {"passed": 0, "failed": 0, LOOK: 0, "not measured": 0, "not run yet": 0}
     for r in rows:
-        out[r["state"]] = out.get(r["state"], 0) + 1
+        key = standing(r)
+        out[key] = out.get(key, 0) + 1
     return out
 
 
 def _caused(project: Project, row: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
-    """A check's row with its cause (what it means, whether it is real, its fix: kernel/health_causes.py)."""
+    """A check's row with its cause (what it means, whether it is real, its fix: kernel/health_causes.py) and what
+    it stands at from that cause."""
     from kernel import health_causes
 
     got = health_causes.check_row(project, row["check"], entry)
-    return row | {"cause": got["cause"], "now": got["state"], "judged": got["judged"]}
+    out = row | {"cause": got["cause"], "now": got["state"], "judged": got["judged"]}
+    return out | {"standing": standing(out)}
 
 
 def project_health(project: Project) -> dict[str, Any]:
@@ -53,20 +71,26 @@ def project_health(project: Project) -> dict[str, Any]:
 
     on = cstore.enabled(project)
     rows = [_caused(project, _row(project, key, entry), entry) for key, entry in sorted(on.items())]
-    failing = [r["label"] for r in rows if r["state"] == "failed"]
+    failing = [r["label"] for r in rows if standing(r) == "failed"]
     return {"project": project.pid, "title": project.meta.get("title"), "checks": rows, "counts": counts(rows),
             "failing": failing, "line": line(rows), "catalogue": public(), "recommended": for_project(project, on)}
 
 
+def _said(n: int, what: str, labels: list[str]) -> str:
+    return f"{n} check{'s' if n != 1 else ''} {what}: {', '.join(labels)}"
+
+
 def line(rows: list[dict[str, Any]]) -> str:
-    """One sentence for What's next and Home."""
-    failing = [r["label"] for r in rows if r["state"] == "failed"]
-    unmeasured = [r["label"] for r in rows if r["state"] == "not measured"]
-    if failing:
-        return f"{len(failing)} check{'s' if len(failing) != 1 else ''} failing: {', '.join(failing)}"
-    if unmeasured:
-        return f"{len(unmeasured)} check{'s' if len(unmeasured) != 1 else ''} not measured: {', '.join(unmeasured)}"
-    if rows and all(r["state"] == "passed" for r in rows):
+    """One sentence for What's next and Home: real failures first, then values to look at, then what could not be
+    measured (a setup gap is said as not measured, never as failing)."""
+    by: dict[str, list[str]] = {}
+    for r in rows:
+        by.setdefault(standing(r), []).append(r["label"])
+    said = [_said(len(by[k]), w, by[k]) for k, w in (("failed", "failing"), (LOOK, "to look at"),
+                                                       ("not measured", "not measured")) if by.get(k)]
+    if said:
+        return said[0]
+    if rows and len(by.get("passed") or []) == len(rows):
         return f"all {len(rows)} checks passing"
     return "no check has run yet" if rows else "no check enabled"
 
@@ -91,7 +115,7 @@ def factory_health(factory: Factory) -> dict[str, Any]:
 def next_action(project: Project) -> dict[str, Any] | None:
     """The What's next action when checks fail on the project: open Health and run them again."""
     rows = project_health(project)["checks"]
-    failing = [r for r in rows if r["state"] == "failed"]
+    failing = [r for r in rows if standing(r) == "failed"]
     if not failing:
         return None
     return {"id": "checks_failing", "label": line(rows), "personas": list(cstore.ENABLERS), "control": "health_run",

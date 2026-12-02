@@ -166,7 +166,25 @@ def _changed(seen: Seen) -> tuple[bool, str] | str | None:
     if e is not None:
         return True, f"A change merged {seen.ago(e)}"
     e = seen.last("change_submitted", "change_triaged", "change_routed")
-    return f"A change is under way ({seen.ago(e)}): decide it, then it is built and gated" if e else None
+    if e is None:
+        return None
+    cards = _change_cards(seen)
+    if cards and not any(c["state"] == "open" for c in cards):     # every change decided: none waits (FR-ASK1)
+        accepted = sum(1 for c in cards if (c.get("decision") or {}).get("verdict") in ("accept", "approve"))
+        return True, f"{len(cards)} change(s) decided, {accepted} accepted and waiting to be built or applied"
+    return f"A change is under way ({seen.ago(e)}): decide it, then it is built and gated"
+
+
+def _change_cards(seen: Seen) -> list[dict[str, Any]]:
+    """The project's change cards, open or decided, as the Inbox keeps them."""
+    if seen.project is None:
+        return []
+    from kernel.canon import Canon
+
+    try:
+        return Canon(seen.project).cards(state=None, kind="change")
+    except (OSError, ValueError, KeyError):
+        return []
 
 
 def _deployed(seen: Seen) -> tuple[bool, str] | None:
@@ -297,6 +315,24 @@ def step_view(step: kj.Step, state: str, said: str, *, pid: str | None, person: 
             "command": kj.command(step, pid=pid, person=person, persona=persona), "if_fails": step.if_fails}
 
 
+def _plan_button(view: dict[str, Any], project: Any) -> dict[str, Any]:
+    """The plan step's button, as What's next reads it (kernel/next_step.py): Open the plan only when a drafted plan
+    waits for approval; with none drafted yet, or none to approve, Advance drafts or compiles it (FR-NXT1)."""
+    if project is None or view["state"] in ("done", "skipped"):
+        return view
+    from kernel import plan as kplan
+
+    drafted = project.path("spec.json").exists()
+    if drafted and kplan.required(project):
+        return view
+    view["action"] = {"control": "next_step", "route": f"#/p/{project.pid}/overview", "walkthrough": None,
+                      "do": None}
+    view["button"] = "Advance the project"
+    view["not_yet"] = ("this project builds without a plan approval: Advance compiles the plan" if drafted else
+                       "no plan is drafted yet: Advance drafts it from the answered questions")
+    return view
+
+
 def _with_mark(state: str, said: str, mark: dict[str, Any] | None, now: dt.datetime) -> tuple[str, str]:
     if state == "done" or not mark:
         return state, said
@@ -325,7 +361,8 @@ def progress(factory: Any, name: str, *, project: Any = None, person: str | None
     steps = []
     for step in j.steps:
         state, said = _with_mark(*measure(step, seen), (marks or {}).get(step.id), now)
-        steps.append(step_view(step, state, said, pid=pid, person=person, persona=persona))
+        view = step_view(step, state, said, pid=pid, person=person, persona=persona)
+        steps.append(_plan_button(view, project) if step.check == "planned" else view)
     nxt = _next(steps)
     done = sum(1 for s in steps if s["state"] == "done")
     anchor = next((s["said"] for s in steps if s["id"] == j.anchor and s["state"] == "done"), "")

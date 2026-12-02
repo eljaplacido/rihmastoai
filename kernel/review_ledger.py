@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 from kernel import review_diff
 from kernel.canon import Canon
+from kernel.project_state import POLICY_KINDS, real_failure
 from kernel.review_items import action, actor, assumptions, delegated, href, item
 from kernel.review_streams import WRONG_MORE
 
@@ -62,6 +63,35 @@ WRONG: dict[str, tuple[int, str, Any]] = {
     **WRONG_MORE,       # automations, checks, the console and the cell runners, as they record (review_streams.py)
 }
 IDE_ASKED = ("gate my code",)
+# What went wrong only when Health's cause says it is a real failure (FR-PST1): a setup gap, judged noise and a value
+# that needs a look are Health's, never "failed" here.
+CAUSED = ("check_ran", "incident_opened")
+
+
+def _no_failure(factory: Any, pl: dict[str, Any]) -> bool:
+    """Whether an ``incident_closed`` record closed its incident as no failure: a later run of its check found a setup
+    gap or noise (the incident's own resolution says so), or a newer incident of the same check took it over."""
+    from kernel import incidents
+    from kernel.check_incidents import BY
+
+    if pl.get("by") == "a newer incident of the same check":
+        return True
+    if pl.get("by") != BY:
+        return False
+    if "fixed" in pl:
+        return pl["fixed"] is False
+    try:
+        return (incidents.get(factory, str(pl.get("id"))).get("resolution") or {}).get("fixed") is False
+    except (KeyError, OSError, ValueError):
+        return False
+
+
+# An incident Rihmasto opened for a failure it saw (kernel/incidents.py) names itself, not a release it never had.
+HEALED = "{id} opened: {summary}"
+
+
+def _title(kind: str, template: str, pl: dict[str, Any]) -> str:
+    return said(HEALED if kind == "incident_opened" and pl.get("id") and not pl.get("release") else template, pl)
 
 
 class _Fields(dict[str, Any]):
@@ -98,6 +128,7 @@ class Pass:
         self._canon: Canon | None = None
         self._active: set[str] | None = None
         self.skip_assumptions: set[str] = set()
+        self.no_failure: set[str] = set()       # incidents a later run of their check closed as no failure
 
     @property
     def canon(self) -> Canon:
@@ -118,7 +149,7 @@ class Pass:
             if kind == "merged":
                 self.first_head.pop(pl.get("task"), None)
                 self.rounds.pop(pl.get("task"), None)
-        self.items += list(self.releases.values())
+        self.items = self._settled() + list(self.releases.values())
         self.items += assumptions(self.p, self.canon, self.start, self.end, self.p.factory.clock.today(),
                                   self.skip_assumptions, strict=self.after >= 0)
         for i in self.items:
@@ -134,6 +165,8 @@ class Pass:
             self.runner[task] = pl.get("runner") or pl.get("harness")
         elif kind == "gate" and task and not _ide(pl):
             self.rounds[task] += 1
+        elif kind == "incident_closed" and _no_failure(self.p.factory, pl):
+            self.no_failure.add(str(pl.get("id")))
         elif kind == "review_marked" and isinstance(pl.get("item"), str):
             self.marks[pl["item"]] = {"seq": seq, "person": pl.get("person"), "persona": pl.get("persona"), "at": at}
 
@@ -158,8 +191,19 @@ class Pass:
             self.items.append(it)
         elif kind in WRONG:
             rank, title, when = WRONG[kind]
-            if _is_wrong(when, pl):
-                self.items.append(self._wrong(kind, pl, at, seq, rank, said(title, pl)))
+            if _is_wrong(when, pl) and self._real(kind, pl, at):
+                self.items.append(self._wrong(kind, pl, at, seq, rank, _title(kind, title, pl)))
+
+    def _settled(self) -> list[dict[str, Any]]:
+        """The items, less the incidents a later run of their check closed as no failure (FR-PST1)."""
+        return [i for i in self.items if str(i.get("incident")) not in self.no_failure]
+
+    def _real(self, kind: str, pl: dict[str, Any], at: str) -> bool:
+        """A check's run or an incident went wrong only when Health's cause says it is a real failure, and an
+        incident that records a policy working as intended never (FR-PST1)."""
+        if kind == "incident_opened" and pl.get("kind") in POLICY_KINDS:     # a policy that worked: a notice
+            return False
+        return kind not in CAUSED or real_failure(self.p, pl, at)
 
     # -- shipped -------------------------------------------------------------------------------------
 
@@ -245,7 +289,9 @@ class Pass:
             links.insert(0, {"label": "Task", "href": href(pid, "tasks", str(pl["task"]))})
         if pl.get("card"):
             links.insert(0, {"label": "Card", "href": href(pid, "inbox", str(pl["card"]))})
-        if kind in ("release_failed", "rolled_back", "probe_failed", "incident_opened"):
+        if kind == "incident_opened" and pl.get("id") and not pl.get("release"):
+            links.insert(0, {"label": f"Incident {pl['id']}", "href": href(pid, "incidents", str(pl["id"]))})
+        elif kind in ("release_failed", "rolled_back", "probe_failed", "incident_opened"):
             links.insert(0, {"label": "Release", "href": href(pid, "releases")})
         if kind == "eval_ran":           # Gnomon's audits are under Health, Audits & evals (FR-EVL1)
             links.insert(0, {"label": "Audits & evals", "href": href(pid, "checks", "evals")})
@@ -256,7 +302,8 @@ class Pass:
                     actions=[action("reviewed", "Seen", key="r", path="/api/review/mark", body={"items": [iid]}),
                              self._change_action(title),
                              action("open", "Open the record", key="o", link=links[0]["href"])],
-                    detail=_why(pl), verdict=pl.get("verdict"))
+                    detail=_why(pl), verdict=pl.get("verdict"),
+                    **({"incident": pl["id"]} if kind == "incident_opened" and pl.get("id") else {}))
 
 
 def failed_jobs(jobs: list[dict[str, Any]] | None, start: str, end: str) -> list[dict[str, Any]]:

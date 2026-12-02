@@ -127,7 +127,8 @@ def redo(project, card: dict, *, model) -> dict:
     version = _version(project)
     project.write(f"spec.v{version}.json", project.read("spec.json"))
     reason = card["decision"].get("reason") or "rejected without a reason"
-    spec = make_spec(project, model=model, feedback=f"{card['decision']['person']} rejected the previous plan: {reason}")
+    spec = make_spec(project, model=model, feedback=f"{card['decision']['person']} rejected the previous plan: "
+                                                    f"{reason}")
     project.update_meta(spec_version=version + 1)
     card["refs"]["redone"] = True
     write_json(Canon(project).dir / "inbox" / f"{card['id']}.json", card)

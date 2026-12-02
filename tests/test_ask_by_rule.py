@@ -135,7 +135,7 @@ class RuleProposalTest(FactoryTestCase):
             self.assertFalse(out.get("isError"), out)
             return out["structuredContent"]["answer"]
 
-        for question, says in (("what waits on me?", "What's next"), ("how do I pause this project?", "Pause")):
+        for question, says in (("what waits on me?", "(yours)"), ("how do I pause this project?", "Pause")):
             answer = asked(question)
             self.assertNotIn("I could not answer that from the records", answer["text"], question)
             self.assertIn(says, answer["text"], question)

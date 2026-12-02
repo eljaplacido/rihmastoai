@@ -47,3 +47,92 @@
   .ins-scope { flex-wrap: wrap; }
   .ins-scope .w-select { max-width: 100%; width: 100%; }
 }
+
+/* Insights per persona (FR-INS2, insights_lens.js, playtest.js, nowshould.js): the lens bar, the question cards,
+   what runs where, the play-test map and the now-vs-should strips. Status colours come from status.css: a mark with
+   st-<tone> paints with var(--st) and words with var(--st-text); every state also carries an icon and a word. */
+.lq-wrap { display: grid; gap: var(--gap); min-width: 0; }
+.lq-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
+.lq-lenses { flex-wrap: wrap; }
+.lq-lede { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.lq-lede b { color: var(--text); }
+.lq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--gap); align-items: start;
+  min-width: 0; }
+.lq { display: grid; gap: var(--s2); min-width: 0; border-left: 4px solid var(--st, var(--border)); }
+.lq.st-nm { border-left-style: dashed; }
+.lq-head { display: flex; align-items: flex-start; gap: var(--s2); }
+.lq-ic { color: var(--st-text, var(--text-2)); flex: none; }
+.lq-ic .ic { width: 18px; height: 18px; }
+.lq-q { margin: 0; font-size: var(--fs-md); flex: 1; min-width: 0; }
+.lq-fig { flex: none; text-align: right; white-space: nowrap; }
+.lq-fig b { font-size: var(--fs-lg); }
+.lq-fig small { color: var(--text-2); }
+.lq-a { margin: 0; overflow-wrap: anywhere; }
+.lq-impact { margin: 0; color: var(--text-2); }
+.lq-rows { display: grid; gap: 2px; margin: 0; }
+.lq-row, .ifr-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2);
+  width: 100%; padding: 4px 6px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text);
+  font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.lq-row:hover, .ifr-row:hover, .pt-row:hover { background: var(--surface-2, var(--surface)); }
+.lq-row:focus-visible, .ifr-row:focus-visible, .pt-row:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.lq-dot { color: var(--st-text, var(--text-2)); display: inline-flex; }
+.lq-dot .ic { width: 14px; height: 14px; }
+.lq-l { overflow-wrap: anywhere; }
+.lq-v { color: var(--text-2); text-align: right; overflow-wrap: anywhere; max-width: 18ch; }
+.lq-acts { margin-top: var(--s1); }
+.lq-acts .btn { max-width: 100%; height: auto; min-height: 28px; white-space: normal; text-align: left; }   /* a long fix title wraps at 390 px */
+.lq-nvs { display: grid; gap: var(--s2); min-width: 0; --nvs-bg: var(--surface); }
+.ins-all > summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: var(--s2); }
+.ins-all[open] > summary { margin-bottom: var(--s2); }
+
+.ifr { display: grid; gap: var(--s2); min-width: 0; }
+.ifr-table { display: grid; gap: 2px; }
+.ifr-row { grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) minmax(5rem, auto) auto; }
+.ifr-k { color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
+.ifr-k .ic { width: 14px; height: 14px; }
+.ifr-l { overflow-wrap: anywhere; }
+.ifr-e { color: var(--text-2); white-space: nowrap; }
+
+.pt { display: grid; gap: var(--s2); min-width: 0; }
+.pt-said { margin: 0; overflow-wrap: anywhere; }
+.pt-table { display: grid; gap: 2px; max-height: 32rem; overflow-y: auto; }
+.pt-row { display: grid; grid-template-columns: minmax(7rem, 1.2fr) minmax(8rem, 1.4fr) minmax(6rem, 1fr) minmax(4rem, .6fr) minmax(7rem, 1fr);
+  align-items: center; gap: var(--s2); padding: 4px 6px; border: 0; border-left: 3px solid var(--st, var(--border));
+  border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.pt-row.st-gap { border-left-style: dashed; }
+.pt-head { cursor: default; color: var(--text-2); font-size: var(--fs-xs); border-left-color: transparent; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.pt-head:hover { background: var(--surface); }
+.pt-name { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; overflow-wrap: anywhere; color: var(--st-text, var(--text)); }
+.pt-name .ic { width: 14px; height: 14px; flex: none; }
+.pt-row .meter { display: inline-block; width: 4rem; vertical-align: middle; }
+.pt-more > summary { cursor: pointer; }
+.pt-more ul { margin-top: var(--s2); font-size: var(--fs-sm); }
+.pt-laws li { padding: 2px 0; }
+.pt-form { display: grid; gap: var(--s2); }
+.pt-form textarea { width: 100%; }
+.pt-verdicts { display: flex; gap: var(--s3); flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
+
+.nvs-plist { display: grid; gap: var(--s2); margin: 0; }
+.nvs-prow { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr) auto; align-items: center; gap: var(--s2);
+  padding: var(--s2) 0; border-bottom: 1px solid var(--border); }
+.nvs-prow-h { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.nvs-prow-t { font-weight: 600; overflow-wrap: anywhere; }
+.nvs-prow-cells { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.nvs-pc { display: grid; gap: 2px; justify-items: start; }
+.nvs-pc-l { font-size: var(--fs-xs); color: var(--text-2); }
+.nvs-areas { display: grid; gap: 6px; margin: 0; }
+.nvs-area { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) minmax(7rem, auto); align-items: center; gap: var(--s2); }
+.nvs-area.focus .nvs-area-t { font-weight: 600; }
+.nvs-abar { display: flex; height: 18px; border-radius: var(--r-sm); overflow: hidden; gap: 1px; min-width: 0; }
+.nvs-abar-p { display: inline-flex; align-items: center; justify-content: center; min-width: 4px; color: var(--text);
+  font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.nvs-home { display: grid; gap: var(--s2); }
+@media (max-width: 720px) {
+  .nvs-prow { grid-template-columns: minmax(0, 1fr); }
+  .ifr-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .ifr-k, .ifr-e { display: none; }
+  .pt-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .8fr); }
+  .pt-row > :nth-child(2), .pt-row > :nth-child(5) { display: none; }
+  .nvs-area { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+  .nvs-area > :last-child { grid-column: 1 / -1; }
+}

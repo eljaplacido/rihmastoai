@@ -24,7 +24,7 @@ import json
 import os
 import sys
 from collections.abc import Iterable, Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -89,7 +89,7 @@ def _append(path: Path, entry: dict[str, Any]) -> None:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _body(entry: dict[str, Any]) -> dict[str, Any]:
@@ -228,7 +228,7 @@ def check(store: Any, *, public_key: Path | None = None, witnesses: Iterable[Pat
         seen.append(row)
     good = [a for a in local if isinstance(a, dict)]
     last = good[-1] if good else None
-    last_seq = last.get("seq") if last and type(last.get("seq")) is int else -1
+    last_seq = seq if last and type(seq := last.get("seq")) is int else -1
     unanchored = len(records) - 1 - last_seq
     problems += _missing(len(records), len(good), unanchored, public_key, list(witnesses))
     signed = sum(1 for a in good if "signature" in a)

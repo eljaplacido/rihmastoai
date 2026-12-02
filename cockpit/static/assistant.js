@@ -604,7 +604,8 @@ function bubble(item, idx, key) {
       out.unasked ? h("p", { class: "muted small" }, (out.unasked === 1 ? "An action was" : out.unasked + " actions were")
         + " suggested that you did not ask for, so none is offered. Ask for it if you want it.") : null,
       h("div", { class: "btns" }, button("This is unclear / this is wrong", { kind: "small quiet", icon: "message-square", key: "fb:" + idx, "data-control": "give_feedback",
-        onclick: () => feedbackForm({ view: "assistant", text: (out.answer || "").slice(0, 200) }) })),
+        onclick: () => feedbackForm({ view: "assistant", text: (out.answer || "").slice(0, 200),     // the question and where it was asked stay with it (SW-feedback-2)
+          question: String((item.asked || {}).question || "").slice(0, 300), route: location.hash.slice(0, 200), project: item.project || "" }) })),
       h("p", { class: "by muted small", "data-by": out.by || "" }, provenance(out))));
 }
 
@@ -683,7 +684,7 @@ export function send(question, extra) {
   const why = extra && extra.why ? extra.why : null;   // "Why? Ask Rihma" on an empty or failed thing (neverlost.js)
   const local = why ? null : localAnswer(q);   // a layout change for the view on screen, previewed here (viewcustom.js)
   if (local) {
-    conv(key).push({ role: "person", text: q }, { role: "assistant", out: local, project: scope.project, persona: S.persona, asked: scope });
+    conv(key).push({ role: "person", text: q }, { role: "assistant", out: local, project: scope.project, persona: S.persona, asked: Object.assign({}, scope, { question: q }) });
     save(key);
     if (assistantOpen()) render();
     return true;
@@ -721,7 +722,7 @@ async function drain() {
         last_error: nav.neverlost && nav.neverlost.lastError ? nav.neverlost.lastError() : undefined })]);   // FR-NVL2
       if (out === null) throw Object.assign(new Error("You stopped waiting: the model was slow. Ask again in a moment; a where-is question is answered from the map at once."), { stopped: true });
       reply = { role: "assistant", out, project: (out.scope && out.scope.project) || job.project, persona: job.persona,
-        asked: { project: job.project, view: job.view } };
+        asked: { project: job.project, view: job.view, question: job.q } };
     } catch (e) {
       await stillHere();   // a reload aborted it: the next page says no answer came, never that the server did not answer
       reply = { role: "error", text: e.message || "The assistant did not answer." };

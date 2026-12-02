@@ -18,6 +18,8 @@ Reading it writes nothing.
 from __future__ import annotations
 
 import datetime as dt
+import os
+import stat
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -32,20 +34,40 @@ STORES = (("canon", "canon"), ("ledger", "ledger.jsonl"), ("repository", "repo.g
 
 
 def size_of(path: Path) -> tuple[int, int]:
-    """(bytes, files) under ``path``: a file's size, or a folder's whole; (0, 0) when absent. Lock files count."""
-    path = Path(path)
-    if path.is_file():
-        return path.stat().st_size, 1
+    """(bytes, files) under ``path``: a file's size, or a folder's whole; (0, 0) when absent. Lock files count.
+    A folder is walked with ``os.scandir``, whose entries carry their type and size from the folder's listing (on
+    Windows): a home's lanes of tens of thousands of files are counted in about a second, not ten (SW-perf-1).
+    Links and junctions are not followed."""
+    try:
+        st = os.stat(path)                  # one stat: is_file() and is_dir() would each take one on Linux
+    except OSError:
+        return 0, 0
+    if stat.S_ISREG(st.st_mode):
+        return st.st_size, 1
     total = files = 0
-    if path.is_dir():
-        for p in path.rglob("*"):
-            try:
-                if p.is_file():
-                    total += p.stat().st_size
-                    files += 1
-            except OSError:
-                continue
+    stack = [str(path)] if stat.S_ISDIR(st.st_mode) else []
+    while stack:
+        try:
+            listing = os.scandir(stack.pop())
+        except OSError:
+            continue
+        with listing:
+            for e in listing:
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        if not _junction(e):
+                            stack.append(e.path)
+                    elif e.is_file(follow_symlinks=False):
+                        total += e.stat(follow_symlinks=False).st_size
+                        files += 1
+                except OSError:
+                    continue
     return total, files
+
+
+def _junction(entry: os.DirEntry[str]) -> bool:
+    is_junction = getattr(entry, "is_junction", None)      # Python 3.12+; a junction is a link to another folder
+    return bool(is_junction and is_junction())
 
 
 def _index(records: list[Any]) -> dict[str, tuple[int, str | None]]:

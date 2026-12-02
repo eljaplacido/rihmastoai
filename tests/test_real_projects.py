@@ -190,6 +190,30 @@ class AdoptShapesTest(unittest.TestCase):
         self.assertEqual(self.game.meta["profile"], "game")
         self.assertIn("a game engine's files", (self.game.read("adopted.json") or {})["profile"]["from"])
 
+    def test_FR_RPJ1_AC_9_evaluation_files_in_a_service_are_not_a_clear_ml_experiment(self):
+        evals = ["cockpit/eval_routes.py", "kernel/evals_cli.py", "kernel/insights/evals.py"]
+        self.assertEqual([h["words"] for h in file_hints(evals)], [["experiment"]])    # weak: one word
+        self.assertEqual(len(file_hints(["train.py", "checkpoints/run-1.pt"])[0]["words"]), 3)   # strong
+        code = [f"kernel/m{i}.py" for i in range(20)] + [f"notes/n{i}.md" for i in range(6)]
+        self.assertEqual(file_hints(code)[0]["words"], ["knowledge base"])      # notes in a code base: one word
+        routes = "".join(f"@app.route('/r{i}')\ndef r{i}():\n    return ''\n\n" for i in range(30))
+        files = {"README.md": "# Team cockpit\n\nA cockpit where a team plans and checks its work.\n",
+                 "app.py": "from flask import Flask\napp = Flask(__name__)\n\n" + routes,
+                 **{f: "def run():\n    return 1\n" for f in evals}}
+        src = fx.repo(self.tmp / "cockpit", files)
+        p = adopt.adopt(self.factory, "Team cockpit", source=str(src), intent="improve", person=PERSON[0],
+                        persona=PERSON[1], suite_timeout=1)
+        chosen = p.read("adopted.json")["profile"]
+        self.assertFalse(chosen["profile"] == "ml_experiment" and chosen["confidence"] == "clear", chosen)
+        # a service that also trains: its training files alone do not settle the kind, a person is asked
+        files |= {"train.py": "def train():\n    return 1\n", "checkpoints/run-1.pt": b"\x00",
+                  "README.md": "# Tuner\n\nA service with a cockpit and an API.\n"}
+        both = adopt.adopt(self.factory, "Tuner", source=str(fx.repo(self.tmp / "tuner", files)), intent="improve",
+                           person=PERSON[0], persona=PERSON[1], suite_timeout=1)
+        got = both.read("adopted.json")["profile"]
+        self.assertNotEqual(got["confidence"], "clear", got)
+        self.assertIn("ml_experiment", got["candidates"])
+
     def test_FR_RPJ1_AC_11_a_failed_baseline_is_a_health_item(self):
         self.assertEqual(adopted_state.state(self.game)["baseline"]["verdict"], "failed")
         h = status.health(self.game)

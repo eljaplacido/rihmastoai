@@ -62,7 +62,7 @@ def _label(row: dict[str, Any]) -> str:
         return f"{judged['real']} real" if judged.get("real") else "failed"
     return {"not_run": "never run", "ci_repo_unknown": "not linked", "tests_wrong_folder": "wrong folder",
             "tests_missing_deps": "packages missing", "secrets_unjudged": "not judged", "no_code": "no code",
-            "tool_missing": "tool missing", "deps_no_manifest": "no manifest"}.get(cause.get("id"), "not measured")
+            "tool_missing": "tool missing", "deps_no_manifest": "no manifest"}.get(cause.get("id", ""), "not measured")
 
 
 def _cell(project: Any, rows: list[dict[str, Any]], fixes: list[Any]) -> Cell:

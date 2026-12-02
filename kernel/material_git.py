@@ -33,7 +33,7 @@ MAX_REPOS = 40
 _ENV = {"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "GCM_INTERACTIVE": "never", "GIT_OPTIONAL_LOCKS": "0"}
 
 
-def git(cwd: Path, *args: str, timeout: int = 120) -> str | None:
+def git(cwd: Path | str, *args: str, timeout: int = 120) -> str | None:
     """A read-only git call's output, or None when git fails (or is missing)."""
     try:
         proc = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=cwd, capture_output=True,

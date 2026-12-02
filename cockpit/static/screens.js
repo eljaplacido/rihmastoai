@@ -7,7 +7,7 @@ import {
   pageHead, skeleton, openModal, closeModal, profileOf, profileChip, personaLabel, segmented, viewChoice,
   setViewChoice, avatar, ago, fmtAge, fmtAt, nowChip, iconButton, infoButton, attachTip, local, AuthError,
   KIND_LABEL, KIND_ICON, VERDICT_LABEL, CATALOGUE_STATE, FACTORY_PID, STAGE_ICON, ACCENTS, cap,
-  mayAct, decides, everything, inboxPersona,
+  mayAct, decides, everything, inboxPersona, setWaiting, waitingOnYouSaid
 } from "./core.js";
 import { squareDiagram, catalogueCard, catalogueState, WIDGET_DEFS, liveState } from "./widgets.js";
 import { impactPanelFor, tryPanel, openThread, batchBar, pickBox } from "./project.js";
@@ -36,11 +36,16 @@ import { enforcementSettingsCard as harnessSettingsCard } from "./whoacted.js"; 
 import { enforcementSettingsCard } from "./enforcement.js";   // how strict each stage is, for all projects (FR-ENF1)
 import { teamsSettingsCard } from "./teams.js";   // teams, each tied to projects (FR-TM1)
 import { machinesSettingsCard } from "./asks.js";   // machines, asks between them, Test connection (FR-XAG1)
+import { settingsLead } from "./connect.js";   // what is connected and what is needed, first (FR-CNX1)
 import { vocabSettingsCard } from "./vocab.js";   // the team's words for Rihmasto's own terms (FR-TM2)
 import { scopeSettingsCard } from "./applieswhere.js";   // what applies where (FR-TM3)
 import { structureSettingsCard } from "./structure.js";   // Rihmasto's structure for all projects (FR-STR1)
 import { unreadableNote } from "./heal.js";   // a project that cannot be read is named (FR-NVL3)
 import { fixesPanel } from "./fixes.js";   // Rihma suggests: every area's fixes, Apply to all (F2, FR-FIX1)
+import { signalsSection, squareQuery } from "./square_signals.js";   // where users talk, what they say (FR-SIG1)
+import { decideQueue } from "./decidequeue.js";   // what waits on a decision, by cause and age (FR-DEC1)
+import { catalogueSection } from "./govern.js";   // per project: in use, pilot or proposed, with its proof (FR-GOV1)
+import { projectsStrips } from "./nowshould.js";   // now vs should per project, Set it up for me (FR-INS2)
 
 const CHANNEL_ICON = { chat: "message-square", feed: "signal", form: "file-check", email: "send", monitoring: "activity",
   meeting: "users", embed: "code", manual: "edit" };
@@ -157,6 +162,14 @@ function signalRow(s) {
         await nav.rerender();
       }, () => $("#needs-h"));
     });
+  } else if (s.gone) {
+    // the project it went to was archived: said, never a dead link, and the leftover can be marked noise (FR-SIG1)
+    action = h("span", { class: "small sq-gone" }, "Its project " + r.project + " was archived ",
+      button("Mark as noise", { kind: "small quiet", key: "signal:" + s.id + ":noise", "data-control": "signal_mark", onclick: () => {
+        if (!needPerson()) return;
+        api("POST", "/api/signals/mark", Object.assign({ signal: s.id, verdict: "noise", reason: "its project was archived" }, signed()))
+          .then(() => { say(s.id + " is marked noise.", "good"); nav.rerender(); }).catch((e) => say(e.message, "warning"));
+      } }));
   } else if (r.project && r.card && s.state === "routed") {
     action = h("a", { class: "small", href: link(r.project, "changes", r.card), "data-key": "signal:" + s.id + ":to" }, r.card, icon("arrow-right"));
   } else if (r.project) {
@@ -315,6 +328,8 @@ export async function renderSquare(seq) {
     S.projects ? Promise.resolve(S.projects) : api("GET", "/api/projects").then((p) => { S.projects = p; return p; })]));
   if (seq !== S.seq) return;
   // All projects, or one: the scope switch at the top (square.js, FR-UXO1).
+  const asked = squareQuery().project;   // a cell's evidence or Ask Rihma's Take me there names the project (FR-SIG1)
+  if (asked && (S.projects || []).some((p) => p.id === asked)) setSquarePid(asked);
   const pidNow = (S.projects || []).some((p) => p.id === squarePid()) ? squarePid() : "";
   const sc = squareScope(all, pidNow);
   const sq = sc.sq;
@@ -334,22 +349,25 @@ export async function renderSquare(seq) {
   const untriaged = typeof sq.end_user_feedback_untriaged === "number" ? sq.end_user_feedback_untriaged : null;
   fill(main,
     pageHead("Delivery square", word("square.lede") + ". A need arrives, a person validates it, Rihma builds it, end users test it, and it runs in production; feedback loops back.",
-      { icon: "square", actions: [scopeSwitch(pidNow, (v) => { setSquarePid(v); nav.rerender(); }),
-        button(pick("Log a request", "Log a signal"), { icon: "plus", kind: "primary", "data-control": "log_signal",
-          onclick: () => { const t = $("#log-signal textarea"); if (t) { t.scrollIntoView({ block: "center" }); t.focus(); } } })] }),
+      { icon: "square", actions: [scopeSwitch(pidNow, (v) => { setSquarePid(v); history.replaceState(null, "", "#/square"); nav.rerender(); }),
+        button(pick("Add a request by hand", "Log a signal by hand"), { icon: "plus", kind: "small", "data-control": "log_signal",
+          onclick: () => { const d = $("#log-signal-d"); if (d) d.open = true; const t = $("#log-signal textarea"); if (t) { t.scrollIntoView({ block: "center" }); t.focus(); } } })] }),
     scopeLine(sc),
+    signalsSection(pidNow),
     squareInsight(sq, counts, open),
     squareLanes(sc),
-    pidNow ? null : card({ title: "The square at a glance", icon: "square", cls: "sq-card", info: "The delivery square (toimitusneliö): four corners around one canon. "
+    pidNow ? null : h("details", { class: "sq-howloop" }, h("summary", null, "How the loop works: the square at a glance"),
+      card({ title: "The square at a glance", icon: "square", cls: "sq-card", info: "The delivery square (toimitusneliö): four corners around one canon. "
       + "Every arrow is a hand-over with a person who decides." }, namePeopleOnMap(squareDiagram(sq, { people: sq.people,
-      onCorner: (id) => jumpSquare({ needs: "#needs-h", concept: "#concepts-h", factory: "#factory-h", testing: "#testing-h", production: "#production-h" }[id] || "#needs-h") }), sq.people)),
+      onCorner: (id) => jumpSquare({ needs: "#needs-h", concept: "#concepts-h", factory: "#factory-h", testing: "#testing-h", production: "#production-h" }[id] || "#needs-h") }), sq.people))),
     h("div", { class: "sq-cols" },
       card({ title: pick("New requests", "Needs arrive"), icon: "signal", id: "needs", tools: [h("span", { class: "muted small" }, counts.new + " new · " + plural(counts.total, pick("request", "signal")) + pick(" in total", "")),
         people(sq.people.needs, "who raised needs")],
       info: "A signal is a need as it arrived: a chat, a data feed, a monitoring alert, a meeting, the website chat. Triage needs no model: "
           + "a signal about an existing project becomes a change on it; a new need becomes a concept for a business owner or product owner." },
-      signalForm(sq),
-      listed.length ? h("ul", { class: "sig-list" }, listed.map(signalRow)) : empty("signal", "No signal yet."), more),
+      listed.length ? h("ul", { class: "sig-list" }, listed.map(signalRow)) : empty("signal", pick("Nothing logged by hand. What users say is collected above.",
+        "No signal logged by hand: Rihma collects them from where users talk (above).")), more,
+      h("details", { class: "sq-hand", id: "log-signal-d" }, h("summary", null, pick("Add one by hand", "Log one by hand")), signalForm(sq))),
       card({ title: pick("New ideas to approve", "Concepts to validate"), icon: "lightbulb", id: "concepts", tools: [people(sq.people.concept, "who decide concepts")],
         info: "Nothing becomes a project without a person's decision. Edit the title, profile, maturity and mode, then validate, park or reject." },
       (sq.concepts || []).length ? h("div", { class: "concepts" }, sq.concepts.map(conceptCard))
@@ -436,6 +454,7 @@ export async function renderCatalogue(seq) {
       "Which agents and products we have, in use, in pilot or proposed, what each one does, and whether its pack is valid."), { icon: "catalogue",
       actions: [button("New project", { icon: "plus", kind: "primary", onclick: () => newProjectModal() })] }),
     strip,
+    catalogueSection(),
     h("div", { class: "filters" }, profSel, delSel, q, h("span", { class: "spacer" }),
       segmented("cat-view", [["cards", "Cards", "catalogue"], ["table", "Table", "table"]], mode, (v) => { setViewChoice("catalogue", v); refilter(); }, { label: "View", iconOnly: true })),
     !items.length ? empty("catalogue", cat.items.length ? "No capability matches these filters." : "No capability yet. A validated concept or a new project starts one.")
@@ -502,6 +521,7 @@ export async function renderProjectsPage(seq) {
       { icon: "folder", actions: [moduleShows("controls", "new_project") ? button("New project", { icon: "plus", kind: "primary", "data-control": "new_project", onclick: () => newProjectModal() }) : null] }),
     unreadableNote(broken.unreadable),
     products.length ? fixesPanel() : null,   // what to fix first, across projects (FR-FIX1)
+    products.length ? projectsStrips() : null,   // one strip per project, most gaps first (FR-INS2)
     h("div", { class: "filters" }, filter, h("span", { class: "spacer" }),
       segmented("proj-view", [["cards", "Cards", "catalogue"], ["table", "Table", "table"]], mode, (v) => { setViewChoice("projects", v); nav.rerender(); }, { label: "View", iconOnly: true })),
     !products.length ? h("div", { class: "card intro" }, empty("folder", "No project yet. Rihma turns a business need into a running, monitored service.",
@@ -611,7 +631,7 @@ export async function renderInboxAll(seq) {
   });
   if (seq !== S.seq) return;
   document.title = "Inbox · all projects · Rihmasto";
-  S.inboxCount = inbox.count;
+  setWaiting(inbox);
   // By project first: the project is each group's heading, so no card is read without its project (FR-UXO1).
   const group = viewChoice("inbox2", "project");
   INBOX.group = group;
@@ -643,8 +663,9 @@ export async function renderInboxAll(seq) {
       ? " Every card you may decide in any persona you hold, across every project; each is signed with the persona it needs."
       : " Across every project and the new ideas not yet in one, as " + personaLabel(S.persona) + "."), { icon: "inbox" }),
     everything() ? inboxPersonaFilter(inbox.cards) : null, elsewhereNote(inbox.elsewhere),   // another role held (FR-ENF2)
+    decideQueue({ project: null, compact: true }),   // what waits in every project, by cause and age (FR-DEC1)
     heldAll(S.projects),   // required answers that hold delivery, across projects (hitl_held.js, FR-HITL2)
-    h("div", { class: "filters" }, h("span", { class: "muted" }, plural(inbox.count, "decision") + (inbox.count === 1 ? " waits" : " wait") + " for you"), h("span", { class: "spacer" }),
+    h("div", { class: "filters" }, h("span", { class: "muted" }, waitingOnYouSaid(inbox)), h("span", { class: "spacer" }),
       segmented("inbox-group", [["project", "By project"], ["kind", "By kind"], ["age", "By age"]], group, (v) => { setViewChoice("inbox2", v); nav.rerender(); }, { label: "Group the cards" })),
     changes.length > 1 ? batchBar(null, changes, picked) : null,     // several changes decided together, as in a project
     shownCards.length ? Object.entries(groups).map(([g, cs]) => h("section", { class: "ib-group", "data-cz": "ib-" + slugOf(g) }, head(g, cs),
@@ -836,6 +857,7 @@ export async function renderSettings(seq) {
     pageHead("Settings", pick("The AI models, where the AI works, the parts of Rihmasto in use, standard setups for hosting and data, integrations, "
       + "website embeds, how the cockpit looks, and sign-in links.",
     "The models, the cell runners, the modules in use, the paved roads, integrations, embeds for websites, how the cockpit looks, and sign-in links."), { icon: "settings" }),
+    settingsLead(),    // the one IT view's line and its first needs, with Open (connect.js, FR-CNX1)
     card({ title: "Models", icon: "cpu", id: "set-models", tools: [h("a", { href: "#/models", class: "btn small primary", "data-control": "models_open", "data-key": "set:models" },
       icon("cpu"), h("span", { class: "lbl" }, "Open Models setup"))] },
     h("p", null, "Which model answers for each role (the analyst, the builder, the verifier, the assistant and more): a server on this machine or a hosted "

@@ -42,7 +42,7 @@ BANDS = [{"key": "people", "label": "People"}, {"key": "coding", "label": "Codin
          {"key": "rihma", "label": "Rihma's agents"}, {"key": "pipelines", "label": "Pipelines and automations"}]
 ROLE_WORDS = {"assistant": "Rihma, the assistant", "analyst": "Rihma, the analyst", "verifier": "Rihma, the verifier",
               "builder": "The builder cell"}
-OUTCOME_TONE = {"ok": "good", "failed": "critical", "refused": "critical", "escalated": "serious",
+OUTCOME_TONE = {"ok": "good", "failed": "critical", "refused": "critical", "escalated": "serious", "look": "warning",
                 "not_measured": "nm", "nothing": "neutral", "would": "neutral"}
 MAX_SESSION_LANES = 30
 RIHMA_KINDS = ("model_run", "cell_ran", "gate", "merged", "escalated")
@@ -50,7 +50,7 @@ PIPE_KINDS = ("automation_ran", "check_ran", "release_done", "release_failed", "
 
 
 def _iso(t: dt.datetime) -> str:
-    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return t.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # -- the coding agents ----------------------------------------------------------------------------------------------
@@ -158,11 +158,13 @@ def _pipeline_lanes(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
         else:
             key, label, icon = "release", "Releases", "server"
         lane = by.setdefault(key, {"key": key, "band": "pipelines", "label": label, "icon": icon, "marks": [],
-                                   "failed": 0})
+                                   "failed": 0, "look": 0})
         lane["marks"].append(_mark(ev, "dot"))
-        lane["failed"] += ev.get("outcome") in ("failed", "refused")
+        lane["failed"] += ev.get("outcome") in ("failed", "refused")     # by Health's cause: a setup gap never fails
+        lane["look"] += ev.get("outcome") == "look"
     for lane in by.values():
-        lane["tail"] = plural(len(lane["marks"]), "run") + (f", {lane['failed']} failed" if lane["failed"] else "")
+        lane["tail"] = plural(len(lane["marks"]), "run") + (f", {lane['failed']} failed" if lane["failed"] else "") + (
+            f", {lane['look']} to look at" if lane["look"] else "")
     return sorted(by.values(), key=lambda r: r["key"])
 
 
@@ -293,7 +295,7 @@ def view(project: Any, window: str = "24h", *, home: Path | None = None, now: st
     if window not in WINDOWS:
         raise ValueError(f"the window is one of {', '.join(WINDOWS)}")
     now = now or project.factory.clock.stamp()
-    since_t = (moment(now) or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(days=WINDOWS[window])
+    since_t = (moment(now) or dt.datetime.now(dt.UTC)) - dt.timedelta(days=WINDOWS[window])
     since = _iso(since_t)
     found = agent_sessions.sessions(project, home=home)
     coding = _coding(project, since_t, found)
@@ -302,7 +304,8 @@ def view(project: Any, window: str = "24h", *, home: Path | None = None, now: st
     reach_of = reach_by_target(project, found, coding)
     items = swarm_tracker.tracker(project, reach_of, now)
     _mark_posts(project, coding, since)
-    stuck_now = swarm_tracker.stuck(coding, items, pipes)
+    # an archived project is read-only: nothing on it needs a person but restoring it (SW-swarm-1)
+    stuck_now = [] if project.meta.get("archived") else swarm_tracker.stuck(coding, items, pipes)
     summary = _summary(found, coding, items, stuck_now, cost)
     return {"project": project.pid, "window": window, "windows": list(WINDOWS), "now": now, "since": since,
             "bands": BANDS, "lanes": [_people_lane(items, since)] + coding + ghosts + rihma + pipes,

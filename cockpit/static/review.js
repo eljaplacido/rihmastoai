@@ -84,6 +84,7 @@ function chips(it) {
   if (it.project_title) out.push(h("span", { class: "chip profile rv-proj" }, h("span", null, titleOf(it.project, it.project_title))));
   const from = it.kind === "card" ? cardTitle(it.title).from : null;
   if (from) out.push(chip("neutral", null, from));
+  if (it.kind === "ask") out.push(chip(it.blocking ? "warning" : "neutral", "user", it.label));   // a question put to you
   if (it.kind === "card") {
     out.push(chip("neutral", null, kindWord(it.card_kind) || cap1(it.label || it.card_kind)));
     out.push(chip(it.age_hours > 24 ? "warning" : "neutral", "clock", "waiting " + fmtAge(it.age_hours)));

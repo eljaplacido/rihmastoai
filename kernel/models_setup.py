@@ -440,8 +440,8 @@ def probe_role(role: str, *, environ: dict[str, str] | None = None, timeout: flo
     out: dict[str, Any] = {"role": role, "model": spec["model"], "host": urlsplit(url).hostname, "ok": False}
     if ep.get("api_key_env") and not key and kind in ("gnomon", "gnomon_maybe"):
         return {**out, "error": f"the key for {ep['api_key_env']} is " + ("set in Gnomon" if kind == "gnomon" else
-                                "perhaps held by Gnomon") + ", which Rihmasto never reads, so Test cannot send it; a run "
-                                "goes through Gnomon and uses it. To test here, set the variable or store a key"}
+                                "perhaps held by Gnomon") + ", which Rihmasto never reads, so Test cannot send it; a "
+                                "run goes through Gnomon and uses it. To test here, set the variable or store a key"}
     if ep.get("api_key_env") and not key:
         return {**out, "error": f"its key is not set: set {ep['api_key_env']} or store a key in Models setup"}
     body = json.dumps({"model": spec["model"], "messages": [{"role": "user", "content": TEST_PROMPT}],

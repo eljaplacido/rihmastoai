@@ -80,6 +80,36 @@ class SourcesTest(FactoryTestCase):
         self.assertIn("Rihma can read 1 project again", s["do"])
         self.assertEqual(data_sources.explain([], {})["tells"], "No project is here yet, so Rihma knows nothing to show.")
 
+    def test_FR_DAT1_AC_1_the_ai_tool_conventions_row_counts_its_parts_and_never_a_sample_projects_rules(self):
+        from kernel import agent_rules, agent_rules_view, project_parts
+
+        p = adopted(self)
+        part, sample = self.tmp / "build-run", self.tmp / "kernel-part"
+        (part / ".cursor" / "rules").mkdir(parents=True)
+        (part / "AGENTS.md").write_text("Run the tests: `pytest`\n", encoding="utf-8")
+        (part / ".cursor" / "rules" / "style.mdc").write_text("---\nalwaysApply: true\n---\nShort names.\n",
+                                                               encoding="utf-8")
+        (sample / "blueprint" / "run-a").mkdir(parents=True)
+        (sample / "blueprint" / "run-a" / "CLAUDE.md").write_text("Run `npm test`\n", encoding="utf-8")
+        before = data_sources.one(p, "conventions")["detail"]
+        for folder, label in ((part, "build run"), (sample, "kernel")):
+            project_parts.add(p, str(folder), label=label, person=AINO, persona=DEV)
+        agent_rules.clear_cache()
+        got = data_sources.one(p, "conventions")
+        self.assertTrue(got["present"])
+        self.assertEqual(got["detail"], before + "; in its parts: build run 2 files")   # not the sample's rules
+        view = agent_rules_view.view(p)
+        kernel = next(s for s in view["sources"] if s["label"] == "kernel")
+        self.assertEqual((sum(kernel["counts"].values()), kernel["samples"]), (0, ["blueprint/run-a/"]))
+        build = next(s for s in view["sources"] if s["label"] == "build run")
+        self.assertEqual(sum(build["counts"].values()), 2)             # the AI tools view counts the same files
+        # a record taken before the sample rule counts as the view does now
+        mp = p.read("material.json")
+        mp["agent_context"] = {"instructions": [{"path": "blueprint/run-a/CLAUDE.md"}],
+                               "stated": [{"file": "blueprint/run-a/CLAUDE.md", "command": "npm test"}]}
+        p.write("material.json", mp)
+        self.assertTrue(data_sources.one(p, "conventions")["detail"].startswith("its main folder holds no"))
+
 
 class ScorecardTest(FactoryTestCase):
     def test_FR_DAT1_AC_2_the_data_area_is_on_the_scorecard_and_its_fixes_read_a_source_again(self):

@@ -71,6 +71,15 @@ def _said(doc: dict[str, Any]) -> str:
                      *(str(x) for x in job.get("log_tail") or [])])
 
 
+def _look(doc: dict[str, Any]) -> bool:
+    """A check's incident whose cause needs a person's look, or that says so."""
+    from kernel.health_causes import of
+
+    cause = of(str(doc.get("cause") or ""))
+    return doc.get("kind") == "check_failed" and str(doc.get("where") or "").startswith("check:") and (
+        (cause is not None and cause.realness == "look") or str(doc.get("message") or "").startswith("needs a look"))
+
+
 CLASSES: list[dict[str, Any]] = [
     {"id": "product_not_running", "title": "The product is not running", "classification": "user setup",
      "explain": "The release's environment was stopped or never started, so its address does not answer.",
@@ -127,6 +136,24 @@ CLASSES: list[dict[str, Any]] = [
      "remedies": [_a("install_tool", "How to install it", "explain",
                      text="Install the tool on the machine the cockpit runs on (the check's own page names it), then "
                           "run the check again. Until then the check says not measured, never passed.")]},
+    # a check that could not say pass or fail is never "the project did not pass it" (a setup gap opens none at all)
+    {"id": "check_broke", "title": "A check on Health broke while measuring", "classification": "rihmasto bug",
+     "explain": "Rihmasto's own check failed while measuring: the project is not known to be wrong.",
+     "match": _match(r"itself broke", only=("check_failed",), wheres=("check:",)), "not_measured": True,
+     "remedies": [_a("open_check", "Read the check's evidence on Health", "link", href="#/p/{pid}/checks",
+                     why="What broke is in its last result; run it again once Rihmasto is updated."), INVESTIGATE]},
+    {"id": "check_not_measured", "title": "A check on Health could not measure", "classification": "unknown",
+     "explain": "The check could not say pass or fail, for a reason no rule names yet: its summary says why. "
+                "Nothing in the project is known to fail.",
+     "match": _match(r"^not measured", only=("check_failed",), wheres=("check:",)), "not_measured": True,
+     "remedies": [_a("open_check", "Read the check's evidence on Health", "link", href="#/p/{pid}/checks",
+                     why="Its summary says what it could not reach; do that, then Run now.")]},
+    # values a person decides on (a secret hit that may be real): needs a look, never "failed" (SW-health-1)
+    {"id": "check_look", "title": "A check on Health needs a person's look", "classification": "unknown",
+     "explain": "The check found values a person decides on: each may be real or a fixture. Nothing is known to fail.",
+     "match": _look,
+     "remedies": [_a("open_check", "Look at the values on Health", "link", href="#/p/{pid}/checks",
+                     why="Mark each a fixture (with why) or confirm it real; the incident closes once none is left.")]},
     {"id": "check_failed", "title": "A check on Health failed", "classification": "project bug",
      "explain": "The check ran and the project did not pass it: its last result's evidence names what failed.",
      "match": _match(kinds=("check_failed",)),

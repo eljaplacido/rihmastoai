@@ -111,7 +111,8 @@ class HealthAnswersTest(FailingCheckCase):
             self.assertIn(i["id"], out["answer"], q)
             self.assertIn("Next step:", out["answer"], q)
             self.assertNotIn("Projects shows every project", out["answer"])
-            self.assertEqual(out["navigate"]["route"], f"#/p/{self.p.pid}/incidents")
+            # the next step clears the failing check, whose incident closes when it passes (FR-PST1)
+            self.assertEqual(out["navigate"]["route"], f"#/p/{self.p.pid}/checks?explain=custom")
 
     def test_checks_are_suggested_for_the_solution_type(self):
         out = self.ask("What checks should this project have?")

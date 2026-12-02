@@ -108,6 +108,30 @@ def _paused(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
                             command=f"rihmasto resume {project.pid}")])
 
 
+def _archived(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """An archived project is read-only (kernel/archived_state.py): it waits for a person to restore it (FR-SWO1)."""
+    from kernel.project_archive import ARCHIVERS
+
+    got = project.meta.get("archived")
+    if not got:
+        return None
+    return _situation("archived", f"a person to restore it: archived by {got.get('by')}, read-only",
+                      [_act("restore", "Restore it (Projects, Archived)", ARCHIVERS, control="restore_project",
+                            page="projects", command=f"rihmasto project restore {project.pid} --person ... "
+                                                     "--persona ...")])
+
+
+def _own_canon(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """Rihmasto's own canon takes no material: it waits for decisions on its proposals, or for nothing (FR-SWO1)."""
+    if project.pid != "_factory":
+        return None
+    acts = _card_actions(ctx["canon"], project.pid)
+    if acts:
+        return _situation("decisions", f"{len(acts)} decision(s) on proposals to change Rihmasto itself", acts)
+    return _situation("ready", "nothing: proposals to change Rihmasto itself come as projects teach it lessons",
+                      [_act("ledger", "Read its record of events", EVERYONE, view="ledger")])
+
+
 def _not_own(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
     kind, pid = project.meta.get("source_kind"), project.pid
     if kind == "attached":
@@ -126,6 +150,15 @@ def _not_own(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
                       [*_card_actions(ctx["canon"], pid), {**_report(pid), **({"label": first} if first else {})},
                        _act("workspace", "Work on it in your own terminal", ("developer",),
                             command=f"rihmasto workspace open {pid} --person ... --persona developer --agent shell")])
+
+
+def _refused(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """A run the confidential project refused, from its records (kernel/run_refusal.py): never "ready" while the
+    routing that refused it is unchanged."""
+    from kernel.run_refusal import standing
+
+    got = standing(project)
+    return None if got is None else from_run(project, {"state": "refused", "why": got["hosted"]})
 
 
 def _halted(project: Project, ctx: dict[str, Any]) -> dict[str, Any] | None:
@@ -280,6 +313,16 @@ def _waiting(project: Project, last: dict[str, Any]) -> list[dict[str, Any]]:
     return [_advance(pid, "Run on: what it waited on is decided")]
 
 
+def _refused_actions(project: Project) -> list[dict[str, Any]]:
+    """Models setup first; Run again only once the routing no longer refuses it (kernel/run_refusal.py)."""
+    from kernel.run_refusal import standing
+
+    got, acts = standing(project), _model_setup(project.pid)
+    if got is not None:
+        acts = [dict(acts[0], label=got["label"])]
+    return acts + [_settings(project.pid, "Change the project settings")]
+
+
 def from_run(project: Project, last: dict[str, Any]) -> dict[str, Any]:
     """What one pipeline result (``kernel.pipeline.advance``) waits for, and its actions."""
     pid, state, why = project.pid, str(last.get("state")), str(last.get("why") or "")
@@ -294,7 +337,7 @@ def from_run(project: Project, last: dict[str, Any]) -> dict[str, Any]:
         "failed": ("the step that failed, run again or changed: " + why, _failed(project, why)),
         "done": ("nothing: " + (why or "the last run finished"), [_report(pid), _handoff(pid)]),
         "refused": ("a local model for each role: the project is confidential and " + (why or "a role is hosted"),
-                    _model_setup(pid) + [_settings(pid, "Change the project settings")]),
+                    _refused_actions(project)),
         "monitoring": ("its probes: " + why, [_act("watch", "Watch its releases", EVERYONE, view="releases"),
                                               _report(pid)]),
     }
@@ -381,6 +424,8 @@ def next_step(project: Project, *, last: dict[str, Any] | None = None, running: 
     from kernel.heal_wiring import next_actions  # an open incident, with its Incidents view (FR-HEAL1)
 
     out = _next_step(project, last=last, running=running, last_started=last_started)
+    if out["state"] == "archived":
+        return out
     more = _paused_automations(project) + _runner_waiting(project) + next_actions(project)
     return dict(out, actions=out["actions"] + more) if more else out
 
@@ -391,8 +436,8 @@ def _next_step(project: Project, *, last: dict[str, Any] | None, running: bool,
     if last is not None and _stale(project, last_started):
         last = None
     ctx: dict[str, Any] = {"last": last, "running": running, "canon": canon}
-    for read in (_working, _paused, _not_own, _halted, _no_material, _panel_unusable, _again, _questions, _go_ahead,
-                 _cards, _model_down, _capped):
+    for read in (_archived, _own_canon, _working, _paused, _refused, _not_own, _halted, _no_material, _panel_unusable,
+                 _again, _questions, _go_ahead, _cards, _model_down, _capped):
         found = read(project, ctx)
         if found is not None:
             return found
@@ -403,7 +448,28 @@ def _next_step(project: Project, *, last: dict[str, Any] | None, running: bool,
         return released
     if last:
         return from_run(project, last)
-    pid = project.pid
+    pid, asked = project.pid, _asked(project)
     optional = [q for q in canon.questions("open") if q.get("card")]
-    return _situation("ready", "the next step: nothing waits on a person",
-                      [_advance(pid), *_question_actions(pid, optional)[:2], _settings(pid), _handoff(pid)])
+    waits = (f"the next step; {asked[0]['label'][:1].lower()}{asked[0]['label'][1:]}" if asked else
+             "the next step: nothing waits on a person")
+    return _situation("ready", waits, [_advance(pid), *asked, *_question_actions(pid, optional)[:2], _settings(pid),
+                                       _handoff(pid)])
+
+
+def _asked(project: Project) -> list[dict[str, Any]]:
+    """The questions put to a person in People in the loop (kernel/hitl.py) that wait on their answer: a solo person
+    is not nudged for one that is not required, yet it still waits on them, so "nothing waits" is never said."""
+    from kernel import hitl
+
+    if not project.path(hitl.FILE).exists():
+        return []
+    required = {a["id"] for a in hitl.blocking(project)}
+    out = []
+    for a in hitl.asks(project, state="open")[:SHOWN]:
+        to = a.get("to") or {}
+        who = to.get("persona")
+        named = to.get("person") or str(who or "a person").replace("_", " ")
+        out.append(_act("answer_ask", f"A question waits on {named}: {a['id']} "
+                        f"({'required' if a['id'] in required else 'not required'})",
+                        [who] if who else EVERYONE, view="loop", ask=a["id"]))
+    return out

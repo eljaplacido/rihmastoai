@@ -200,11 +200,14 @@ def get(factory: Factory, iid: str) -> dict[str, Any]:
 
 
 def ledger_of(factory: Factory, pid: str | None) -> Project:
-    """The ledger an incident is recorded in: its project's, or the factory's own canon's."""
+    """The ledger an incident is recorded in: its project's, or the factory's own canon's. An archived project's
+    ledger is read-only, so what happens to its incidents (closed by rule, SW-health-2) is the factory's record."""
     from kernel.learn import FACTORY_PID, factory_project
 
     if pid and pid != FACTORY_PID:
-        return factory.project(pid)
+        project = factory.project(pid)
+        if not project.meta.get("archived"):
+            return project
     return factory_project(factory)
 
 
@@ -216,11 +219,18 @@ def _check_signer(person: str | None, persona: str | None) -> None:
 
 
 def _seen_again(factory: Factory, same: dict[str, Any], ctx: Any, now: str, person: str | None,
-                persona: str | None) -> dict[str, Any]:
-    """One more occurrence on an open incident: counted, its context kept; a person's report is recorded."""
+                persona: str | None, fresh: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One more occurrence on an open incident: counted, its context kept; a person's report is recorded. A check's
+    incident takes the latest run's words (``fresh``: its message and cause), so it says what fails now."""
     same["count"] = int(same.get("count", 1)) + 1
     same["last_seen"] = now
     same["occurrences"] = (same.get("occurrences") or [])[-19:] + [{"at": now, "context": ctx}]
+    if fresh:
+        from kernel.immune import classify
+
+        same.update(fresh)
+        same["class"] = classify(same)["id"]
+        same["summary"] = summary_line(same)
     write_json(_path(factory, same["id"]), same)
     if person:
         ledger_of(factory, same.get("project")).log("incident_seen", {
@@ -248,10 +258,10 @@ def open_incident(factory: Factory, *, kind: str, where: str, message: str = "",
     signer = {"person": person, "persona": persona} if person else {}
     caused = {"cause": mask_text(cause, 80)} if cause else {}
     with records_lock(_lock(factory)):
-        same = next((i for i in reversed(_all(factory)) if i["fingerprint"] == fp and i.get("project") == pid
-                     and i["state"] not in DONE), None)
+        same = next((i for i in reversed(_all(factory)) if _same(i, fp, kind, where, pid)), None)
         if same is not None:
-            return _seen_again(factory, same, ctx, now, person, persona)
+            fresh = {"message": mask_text(message, 600)} | caused if per_check(kind, where) else None
+            return _seen_again(factory, same, ctx, now, person, persona, fresh)
         doc = _new_doc(factory, {"fingerprint": fp, "kind": kind, "where": mask_text(where, 200),
                                  "error_class": mask_text(error_class, 80), "message": mask_text(message, 600),
                                  "project": pid, "opened": now, "last_seen": now, "by": by,
@@ -261,6 +271,19 @@ def open_incident(factory: Factory, *, kind: str, where: str, message: str = "",
         "id": doc["id"], "fingerprint": fp, "kind": kind, "class": doc["class"], "where": doc["where"],
         "summary": doc["summary"][:300], "by": by, **signer, **caused})
     return doc | {"new": True}
+
+
+def per_check(kind: str, where: str) -> bool:
+    """A failed check's incident is one per project and check, whatever its run said (a re-run counts on it)."""
+    return kind == "check_failed" and str(where).startswith("check:")
+
+
+def _same(doc: dict[str, Any], fp: str, kind: str, where: str, pid: str | None) -> bool:
+    """The open incident a new occurrence counts on: the same fingerprint, or for a check the same check."""
+    if doc.get("project") != pid or doc["state"] in DONE:
+        return False
+    return doc["fingerprint"] == fp or (per_check(kind, where) and doc.get("kind") == kind
+                                        and doc.get("where") == mask_text(where, 200))
 
 
 def _new_doc(factory: Factory, fields: dict[str, Any]) -> dict[str, Any]:
@@ -284,19 +307,33 @@ def summary_line(doc: dict[str, Any]) -> str:
     head = cls.get("title") or KIND_WORDS.get(doc["kind"], "Something went wrong")
     where = doc.get("where") or ""
     said = (doc.get("message") or "").strip()
+    if cls["id"] != "unknown" and per_check(doc["kind"], where) and said:     # a check's own words tell two apart
+        return f"{head} ({where}): {said[:200]}"
     if cls["id"] != "unknown":
         return f"{head} ({where})." if where else f"{head}."
     tail = f": {said[:240]}" if said and not re.fullmatch(r"(?i)internal error: \w+", said) else "."
     return f"{head} ({where}){tail}" if where else f"{head}{tail}"
 
 
+def archived_pids(factory: Factory) -> set[str]:
+    """The projects archived (kernel/project_archive.py): read only, so their incidents are nobody's to act on."""
+    try:
+        return {p.pid for p in factory.projects(archived=True) if p.meta.get("archived")}
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
 def incidents(factory: Factory, *, pid: str | None = None, state: str | None = None,
               limit: int = LIST_LIMIT) -> list[dict[str, Any]]:
-    """The incidents, newest first: of one project (``pid``; the factory's own with ``_factory``), or all."""
+    """The incidents, newest first: of one project (``pid``; the factory's own with ``_factory``), or all of the
+    live projects' and the factory's (an archived project's are read by naming it)."""
     rows = _all(factory)
     if pid is not None:
         want = None if pid == "_factory" else pid
         rows = [i for i in rows if i.get("project") == want]
+    else:
+        gone = archived_pids(factory)
+        rows = [i for i in rows if i.get("project") not in gone] if gone else rows
     if state is not None:
         rows = [i for i in rows if i["state"] == state]
     return list(reversed(rows))[:limit]
@@ -356,6 +393,38 @@ def resolve(factory: Factory, iid: str, *, how: dict[str, Any], person: str, per
     return out | {"remedy": remedy}
 
 
+def close_by_rule(factory: Factory, iid: str, *, by: str, note: str, fixed: bool = True) -> dict[str, Any]:
+    """Close an open incident with no person: a later run of its check says it is no failure, or another incident
+    of the same check took it over (kernel/check_incidents.py). Recorded as ``incident_closed``; nothing is learned
+    from it, since no one acted. ``fixed`` False: there was no failure to fix (a setup gap, a duplicate), so
+    Insights' time to resolve leaves it out."""
+    path = _path(factory, iid)
+    now = factory.clock.stamp()
+    with updating_json(path, None, lock=_lock(factory)) as doc:
+        if not isinstance(doc, dict):
+            raise KeyError(f"no incident {iid}")
+        if doc["state"] in DONE:
+            return dict(doc)
+        before, doc["state"] = doc["state"], "fixed"
+        if not fixed:                  # opened under an older rule: said by today's classes ("could not measure")
+            from kernel.immune import classify
+
+            doc["class"] = classify(doc)["id"]
+            doc["summary"] = summary_line(doc)
+        label = "Closed: the check passes now" if fixed else "Closed: no failure to fix"
+        doc["resolution"] = {"how": {"kind": "rule", "label": label, "text": mask_text(note, 500)},
+                             "by": by, "at": now, "opened": doc.get("opened"), "by_rule": True, "fixed": fixed}
+        doc["history"] = (doc.get("history") or [])[-49:] + [{"at": now, "event": "incident_closed", "from": before,
+                                                              "to": "fixed", "person": None, "persona": None,
+                                                              "by": by, "note": mask_text(note, 500)}]
+        out = dict(doc)
+    ledger_of(factory, out.get("project")).log("incident_closed", {"id": iid, "fingerprint": out["fingerprint"],
+                                                                   "by": by, "note": mask_text(note, 300),
+                                                                   "fixed": fixed,
+                                                                   "project": out.get("project")})
+    return out
+
+
 def still_failing(factory: Factory, doc: dict[str, Any]) -> str | None:
     """The check a check_failed incident is about, when its last recorded result is still failed; else None."""
     where = str(doc.get("where") or "")
@@ -368,7 +437,23 @@ def still_failing(factory: Factory, doc: dict[str, Any]) -> str | None:
         last = (cstore.results(factory.project(doc["project"]), key, 1) or [{}])[-1]
     except (KeyError, OSError, ValueError):
         return None
-    return key if last.get("verdict") == "failed" else None
+    from kernel.health_causes import run_outcome  # values to look at or a setup gap never "still fail"
+
+    return key if run_outcome({"kind": key.split(":")[0], **last}) == "failed" else None
+
+
+def resay(factory: Factory, iid: str, message: str) -> dict[str, Any]:
+    """An open incident said again by today's classes (an older rule's words: "failed" for values to look at);
+    its history and state stay."""
+    from kernel.immune import classify
+
+    with updating_json(_path(factory, iid), None, lock=_lock(factory)) as doc:
+        if not isinstance(doc, dict):
+            raise KeyError(f"no incident {iid}")
+        doc["message"] = mask_text(message, 600)
+        doc["class"] = classify(doc)["id"]
+        doc["summary"] = summary_line(doc)
+        return dict(doc)
 
 
 def mark_learned(factory: Factory, fp: str, rid: str) -> list[str]:
@@ -376,7 +461,8 @@ def mark_learned(factory: Factory, fp: str, rid: str) -> list[str]:
     changed = []
     with records_lock(_lock(factory)):
         for doc in _all(factory):
-            if doc["fingerprint"] == fp and doc["state"] == "fixed":
+            by_rule = (doc.get("resolution") or {}).get("by_rule")        # closed by a later run: no one acted
+            if doc["fingerprint"] == fp and doc["state"] == "fixed" and not by_rule:
                 doc["state"], doc["learned"] = "learned", rid
                 write_json(_path(factory, doc["id"]), doc)
                 changed.append(doc["id"])

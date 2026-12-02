@@ -1,0 +1,67 @@
+/* The Square's signals (square_signals.js, FR-SIG1): where users are heard, how much arrives, what it is about, the
+   flow from what was said to what changed, and every signal. Classes only (the CSP); sizes through the CSSOM. */
+.sqs { display: grid; gap: var(--s3); min-width: 0; margin: var(--s3) 0; }
+.sqs > * { min-width: 0; }
+.sqs-tells p { margin: 0; overflow-wrap: anywhere; }
+.sqs-tells p + p { margin-top: var(--s1); }
+.sqs-cov .nvs-wrap { overflow-x: auto; }
+.sqs-finds { display: grid; gap: var(--s2); margin: 0; }
+.sqs-find { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s2) var(--s3); min-width: 0; }
+.sqs-find-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.sqs-find-h b { overflow-wrap: anywhere; }
+.sqs-find p { margin: var(--s1) 0; overflow-wrap: anywhere; }
+.sqs-samples li, .sqs-steps li { overflow-wrap: anywhere; margin: 2px 0; }
+.sqs-samples { border-left: 2px solid var(--border); padding-left: var(--s2); }
+.sqs-themes { display: grid; gap: var(--s2); margin: 0; }
+.sqs-theme { display: grid; grid-template-columns: minmax(0, 2fr) minmax(4rem, 1fr) auto auto auto; align-items: center;
+  gap: var(--s2); min-width: 0; }
+.sqs-theme-l { display: grid; text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer;
+  min-width: 0; font: inherit; }
+.sqs-theme-l b, .sqs-theme-l small { overflow-wrap: anywhere; }
+.sqs-theme-l:hover b, .sqs-theme-l:focus-visible b { text-decoration: underline; }
+.sqs-bar { display: block; height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+.sqs-bar-fill { display: block; height: 100%; border-radius: 4px; background: var(--series-1); }
+.sqs-theme-n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sqs-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); margin: 0; padding: 0;
+  list-style: none; }
+.sqs-step { min-width: 0; }
+.sqs-step-b { display: grid; width: 100%; text-align: left; gap: 2px; padding: var(--s2); border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--surface); color: inherit; cursor: pointer; font: inherit; }
+.sqs-step-b:hover, .sqs-step-b:focus-visible { border-color: var(--border-strong); }
+.sqs-step.zero .sqs-step-n { color: var(--text-3); }
+.sqs-step-n { font-size: 1.4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sqs-step-why { margin: var(--s1) 0 0; overflow-wrap: anywhere; }
+.sqs-stream { display: grid; gap: 2px; margin: 0; }
+.sqs-sig-b { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ic t st" "ic m st";
+  gap: 0 var(--s2); width: 100%; text-align: left; padding: var(--s2); border: 0; border-bottom: 1px solid var(--border);
+  background: none; color: inherit; cursor: pointer; font: inherit; align-items: center; }
+.sqs-sig-b:hover, .sqs-sig-b:focus-visible { background: var(--hover); }
+.sqs-fam { grid-area: ic; }
+.sqs-sig-t { grid-area: t; overflow-wrap: anywhere; }
+.sqs-sig-m { grid-area: m; overflow-wrap: anywhere; }
+.sqs-sig-b > .chip { grid-area: st; }
+.sqs-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
+.sqs-gaps { display: grid; gap: var(--s2); margin: 0; }
+.sqs-gap { display: grid; gap: var(--s1); border-left: 2px dashed var(--border); padding-left: var(--s2); min-width: 0; }
+.sqs-gap > * { overflow-wrap: anywhere; }
+.sqs-gap .btn { justify-self: start; }
+.sqs-trace p { overflow-wrap: anywhere; }
+.sqs-noise .inp { width: 100%; }
+.sqs-theme-refs { display: flex; flex-wrap: wrap; gap: var(--s1); margin: 0; }
+.sq-hand summary, .sq-howloop summary { cursor: pointer; }
+.sq-gone { color: var(--text-3); }
+/* Try it per build (try_build.js) */
+.tb { display: grid; gap: var(--s3); margin: var(--s3) 0; min-width: 0; }
+.tb-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.tb-list { display: grid; gap: 2px; margin: 0; }
+.tb-item { padding: var(--s1) 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; min-width: 0; }
+.tb-loop { display: flex; flex-wrap: wrap; gap: var(--s1); margin: var(--s1) 0 0; padding: 0; list-style: none; }
+.fbl-loop { display: flex; flex-wrap: wrap; gap: var(--s1); margin: var(--s1) 0 0; padding: 0; list-style: none; }
+@media (max-width: 720px) {
+  .sqs-theme { grid-template-columns: minmax(0, 1fr) auto; }
+  .sqs-theme .sqs-bar, .sqs-theme .spark { display: none; }
+  .sqs-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.tb .linklike { background: none; border: 0; padding: 0; color: var(--accent-text); cursor: pointer; font: inherit;
+  text-align: left; overflow-wrap: anywhere; }
+.tb .linklike:hover, .tb .linklike:focus-visible { text-decoration: underline; }

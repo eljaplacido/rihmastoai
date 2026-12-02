@@ -41,7 +41,8 @@ def _members(project: Any, members: Any) -> list[str]:
     if len(members) > MAX_MEMBERS:
         raise ValueError(f"a group holds at most {MAX_MEMBERS} members")
     known, aliases = project_node_ids(project)
-    out, unknown = [], []
+    out: list[str] = []
+    unknown: list[str] = []
     for m in members:
         key = str(m or "").strip()
         node = key if key in known else aliases.get(key)

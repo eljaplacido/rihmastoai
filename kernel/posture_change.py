@@ -180,7 +180,8 @@ def _settle_plan(project: Any, spec: dict[str, Any], person: str) -> list[str]:
         if needed and (card.get("body"), list(card.get("deciders") or [])) == want:
             continue
         Canon(project).close(card["id"], f"the posture changed by {person}: " + (
-            "the plan card is opened again as the new posture says" if needed else "no person needs to approve the plan"))
+            "the plan card is opened again as the new posture says" if needed else "no person needs to approve the "
+                                                                                   "plan"))
         done.append(f"{card['id']} withdrawn" + ("" if needed else ": the plan needs no approval now"))
     return done
 

@@ -5,6 +5,7 @@
 
 import { S, $, h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, pageHead, skeleton, openModal, closeModal, segmented } from "./core.js";
 import { pick } from "./words.js";
+import { machinesCard } from "./connect.js";   // the one machines list: reach, last test, what projects need (FR-CNX1)
 
 const STATE = { active: ["good", "check-circle", "In use"], waiting: ["warning", "clock", "Waiting on IT"], declined: ["critical", "x-circle", "Declined"],
   withdrawn: ["nm", "dashed", "Withdrawn"] };
@@ -163,6 +164,7 @@ export async function renderRunners(seq) {
       + "each criterion's tests fail first, and the independent verifier and the holdouts pass. A change that fails any of them never merges."))),
     Object.entries(data.applies).map(([scope, a]) => appliesCard(scope, a)),
     card({ title: "On this machine", icon: "monitor", id: "rn-machine", tools: [check, choose] }, lookBox),
+    machinesCard(),
     card({ title: "Choices", icon: "list", id: "rn-choices" }, data.choices.length
       ? h("ul", { class: "emb-list rn-list" }, data.choices.map(choiceRow))
       : h("p", { class: "muted small" }, "No choice yet: Gnomon runs both roles.")));

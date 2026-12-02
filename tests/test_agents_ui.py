@@ -220,6 +220,23 @@ class AgentsUiTest(unittest.TestCase):
             b.key("Escape", 27)
             b.wait("!document.querySelector('#modal').open", "the dialog closed")
 
+    def test_FR_BRG1_AC_4_an_agent_with_no_live_run_gets_its_buttons_and_no_stray_text(self):
+        """SW-shell-2: for any coding agent (no Run live button) the dialog's buttons stood under a stray 'null'."""
+        b = self.browser
+        self.sign_in()
+        self.go(f"#/p/{self.p.pid}/overview", "!!document.querySelector('[data-key=\"handoff\"]')", "the overview")
+        b.click('[data-key="handoff"]', what="Hand off to an agent")
+        b.wait("(document.querySelector('#ho-brief') || {}).textContent.includes('# Hand-off')", "the brief")
+        texts = ("[...document.querySelector('#ho-acts').childNodes].filter((n) => n.nodeType === 3)"
+                 ".map((n) => n.textContent)")
+        for agent, live in (("generic", False), ("claude-code", True), ("cursor", False)):
+            b.eval(f"(() => {{ const s = document.querySelector('#ho-to'); s.value = {json.dumps(agent)};"
+                   " s.dispatchEvent(new Event('change')); return true; })()")
+            b.wait(f"!!document.querySelector('[data-key=\"ho-live\"]') === {json.dumps(live)}", f"{agent}'s buttons")
+            self.assertEqual(b.eval(texts), [], agent)
+            self.assertNotIn("null", b.eval("document.querySelector('#ho-acts').textContent"), agent)
+        self.check()
+
     def test_FR_CHN1_AC_6_a_person_watches_the_channel_steps_in_and_reads_the_agent_activity_monitor(self):
         b = self.browser
         rooms = self.factory.new_project("Room bookings", mode="socratic", maturity="demo")

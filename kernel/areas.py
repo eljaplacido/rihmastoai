@@ -164,6 +164,8 @@ def _activity_view(rev: str, n: int, win: dict[int, dict[str, dict[str, int]]], 
             "windows": {str(d): sorted(({"area": a, **v} for a, v in win[d].items()),
                                        key=lambda x: (-x["commits"], x["area"])) for d in WINDOWS},
             "recent": [a for a, _ in sorted(last_touch.items(), key=lambda kv: -kv[1])][:6],
+            # each commit once, however many areas it touched: an area's own count is per area (FR-SWO1)
+            "window_commits": {str(d): sum(authors[d].values()) for d in WINDOWS},
             "authors": {str(d): [{"name": nm, "commits": k} for nm, k in authors[d].most_common(8)] for d in WINDOWS}}
 
 

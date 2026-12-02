@@ -23,8 +23,9 @@ the budget. At risk: an open escalation, holdout ruling or incident; a card that
 an assumption past due; first-round passes falling by 25 points or more (from 4 gated tasks); 3 or more
 changes since the baseline; 80% of the time used with less of the work done, or 80% of the budget spent; a
 posture not kept; a checkpoint due; an autopilot whose time is up and still holds its sandbox (``THRESHOLDS``);
-an approval gone stale or a last release that stopped (**health**: what kernel/status.py's health reads beside
-these, so the one answer the cockpit's project header shows is never better than the health).
+an approval gone stale or a last release that stopped (**health**). The answer itself is kernel/project_state.py's
+one rule (FR-PST1), which adds the open cards that say the work fell short, Health's failing checks and the open
+incidents, so the header, Track, the health, Insights and Ask Rihma give one answer.
 
 **Human checkpoints** are stage boundaries a person must look at, set per project (``tracking.json``): a
 checkpoint is due once the project reaches its stage (from stage 5 on, at each contract revision) and no
@@ -39,19 +40,17 @@ import importlib
 from collections import Counter
 from typing import Any
 
+from kernel import project_state
 from kernel.canon import CARD_DECIDERS, Canon, DecisionRefused
 from kernel.people import PERSONAS, is_person
 from kernel.store import STAGES, Project, updating_json
+from kernel.triage import holds_work
 
 FILE = "tracking.json"
 STATES = ("on_track", "at_risk", "off_track", "not_measured")
 THRESHOLDS = {"blocking_risk_hours": 72, "blocking_off_hours": 168, "scope_changes_risk": 3, "trend_drop": 0.25,
               "trend_min_tasks": 4, "budget_risk_share": 0.8}
-# Cards that hold the run whether or not they are marked blocking.
-HOLDING_KINDS = ("approval", "go_ahead", "validation", "deploy_gate", "escalation", "holdout_ruling", "road", "trust",
-                 "incident")
-# Open cards that say the work fell short of its plan: at risk whatever their age.
-FAILING_KINDS = ("escalation", "holdout_ruling", "incident")
+FAILING_KINDS = ("escalation", "holdout_ruling", "incident")   # kernel/project_state.py's: at risk whatever their age
 SETTERS = CARD_DECIDERS["approval"]                     # who sets checkpoints and the budget: the plan's owners
 LOOKERS = (*SETTERS, "it", "operations", "compliance")  # who records that they looked at a checkpoint
 CHECKPOINT_STAGES = tuple(s for s in STAGES if s > 1)
@@ -141,13 +140,24 @@ def scope_changes(project: Project, base: dict[str, Any]) -> dict[str, Any]:
     return figure(len(items), f"changes applied since the baseline ({base.get('at')})", items=items)
 
 
+def _said(card: dict[str, Any], project: Project) -> str:
+    """An escalation in its reader's words ("The task 'Login' failed its checks 3 times"), as Decide says it; any
+    other card, or one that names no task, by its title."""
+    from kernel.card_words import _what
+
+    if card.get("kind") == "escalation" and (card.get("refs") or {}).get("task"):
+        return _what(card, project)
+    return str(card.get("title", ""))[:100]
+
+
 def blocking(project: Project) -> dict[str, Any]:
     now = project.factory.clock.now()
     rows = []
     for c in Canon(project).cards():
-        if c.get("blocking") or c["kind"] in HOLDING_KINDS:
+        if holds_work(c):       # the rule Decide uses (kernel/triage.py): one answer in both views
             made = _when(c.get("created"))
             rows.append({"card": c["id"], "kind": c["kind"], "title": str(c.get("title", ""))[:100],
+                         "said": _said(c, project),
                          "age_hours": round((now - made).total_seconds() / 3600, 1) if made else None})
     rows.sort(key=lambda r: -(r["age_hours"] or 0))
     return figure(len(rows), "open cards that hold the run (blocking, or of a kind the run waits on), oldest first",
@@ -316,11 +326,10 @@ def look(project: Project, stage: int, *, person: str, persona: str, note: str =
 
 # -- the answer ------------------------------------------------------------------------------------
 
-def _reason(level: str, key: str, why: str) -> dict[str, str]:
-    return {"level": level, "figure": key, "why": why}
+_reason = project_state.reason     # one shape for every reason (FR-PST1)
 
 
-def _work_reasons(f: dict[str, Any]) -> list[dict[str, str]]:
+def work_reasons(f: dict[str, Any]) -> list[dict[str, str]]:
     """What the work's own figures say: a stopped build, old blocking cards, assumption debt, the gate's
     trend and scope that grew."""
     t, out = THRESHOLDS, []
@@ -328,7 +337,7 @@ def _work_reasons(f: dict[str, Any]) -> list[dict[str, str]]:
         out.append(_reason("off_track", "tasks", "a person stopped the build"))
     failing = [c for c in f["blocking"]["cards"] if c["kind"] in FAILING_KINDS]
     if failing:
-        out.append(_reason("at_risk", "blocking", f"{failing[0]['card']}: {failing[0]['title']} (it waits for a "
+        out.append(_reason("at_risk", "blocking", f"{failing[0]['card']}: {failing[0]['said']} (it waits for a "
                                                   "person)"))
     age = f["blocking"].get("oldest_hours")
     if age is not None and age >= t["blocking_risk_hours"]:
@@ -350,7 +359,7 @@ def _work_reasons(f: dict[str, Any]) -> list[dict[str, str]]:
     return out
 
 
-def _watch_reasons(f: dict[str, Any], cps: dict[str, Any], held: dict[str, Any] | None) -> list[dict[str, str]]:
+def watch_reasons(f: dict[str, Any], cps: dict[str, Any], held: dict[str, Any] | None) -> list[dict[str, str]]:
     """What the watch says: the budget, the posture, checkpoints due and an autopilot whose time is up."""
     out = _budget_reasons(f["time"], f["cost"])
     if f["health"].get("baseline_failed"):     # an adopted project's existing tests fail (FR-RPJ1)
@@ -395,16 +404,15 @@ def track(project: Project) -> dict[str, Any]:
     cps = checkpoints(project)
     ap = autopilot_status(project)
     run = ap["run"] if ap["holding"] else None
-    reasons = _work_reasons(figures) + _watch_reasons(figures, cps, run)
-    levels = {r["level"] for r in reasons}
-    state = "off_track" if "off_track" in levels else "at_risk" if levels else \
-        "on_track" if base["measured"] else "not_measured"
+    archived = bool(project.meta.get("archived"))      # read-only: not tracked (SW-health-2)
+    state, reasons, notices = project_state.judge(project, figures, cps, run)   # the one rule (FR-PST1)
     return {"project": project.pid, "title": project.meta.get("title"), "stage": project.meta.get("stage"),
-            "state": state, "reasons": reasons, "figures": figures, "checkpoints": cps, "thresholds": THRESHOLDS,
+            "state": state, "reasons": reasons, "notices": notices, "figures": figures, "checkpoints": cps, "thresholds": THRESHOLDS,
             "autopilot": {"holding": ap["holding"], "sandbox": ap["sandbox"],
                           **({k: run[k] for k in ("id", "state", "until", "delegation", "person", "persona")}
                              | {"decided": len(run["decided"]), "declined": len(run["declined"])} if run else {})},
-            "basis": "not measured: no approved plan to be on track with yet" if state == "not_measured" else
+            "basis": "not measured: archived, read-only until a person restores it" if archived else
+            "not measured: no approved plan to be on track with yet" if state == "not_measured" else
             "the project's own records against its baseline; each reason names the figure it rests on",
             "at": project.factory.clock.stamp()}
 
@@ -413,7 +421,8 @@ def summary(project: Project) -> dict[str, Any]:
     """One project's line for a list: its answer, its first reasons and what waits on a person."""
     t = track(project)
     return {k: t[k] for k in ("project", "title", "stage", "state", "basis")} | {
-        "reasons": t["reasons"][:3], "due": t["checkpoints"]["due"], "autopilot": t["autopilot"],
+        "reasons": t["reasons"][:3], "notices": t["notices"][:3], "due": t["checkpoints"]["due"],
+        "autopilot": t["autopilot"],
         "tasks": {k: t["figures"]["tasks"].get(k) for k in ("done", "left", "total")}}
 
 

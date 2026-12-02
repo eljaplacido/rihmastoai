@@ -106,7 +106,8 @@ PROFILES: dict[str, dict[str, Any]] = {
         },
         "seed_questions": [
             {"text": "Which metric decides whether the model is good enough, and at what threshold?",
-             "perspective": "business", "proposed": "a metric and threshold agreed with the owner, against today's baseline",
+             "perspective": "business", "proposed": "a metric and threshold agreed with the owner, against today's "
+                                                    "baseline",
              "options": ["a metric and threshold agreed with the owner, against today's baseline",
                          "beat the current baseline by any margin", "no threshold yet: explore first"]},
             {"text": "Which data may be used, and does it hold personal data?", "perspective": "it_security",
@@ -124,7 +125,8 @@ PROFILES: dict[str, dict[str, Any]] = {
     },
     "agentic_workflow": {
         "deliverable": "capability_pack", "label": "Agent or assistant", "icon": "bot", "status": "preview", "template": "web-service",
-        "summary": "An AI agent, assistant or multi-step workflow: inside an app or standalone for a process, using tools, with people approving what matters.",
+        "summary": "An AI agent, assistant or multi-step workflow: inside an app or standalone for a process, using "
+                   "tools, with people approving what matters.",
         "keywords": ["agent", "agentic", "workflow", "assistant", "chatbot", "copilot", "llm", "rag", "tool use",
                      "orchestrat*", "agentt*", "avustaj*"],
         "panel_focus": {
@@ -166,7 +168,8 @@ PROFILES: dict[str, dict[str, Any]] = {
                          "and require that the checks catch them. Keep part of the trial set as holdouts.",
         "widgets": ["eval_trend", "models"],
         "vocabulary": {"criterion": "trial", "release": "surface version"},
-        "note": "Gnomon's own trial specs and `gnomon improve` are the natural engine here; a surface template is planned.",
+        "note": "Gnomon's own trial specs and `gnomon improve` are the natural engine here; a surface template is "
+                "planned.",
     },
     "ops_agent": {
         "deliverable": "report", "label": "Ops agent: report with evidence", "icon": "shield", "status": "preview",
@@ -183,7 +186,8 @@ PROFILES: dict[str, dict[str, Any]] = {
         },
         "seed_questions": [
             {"text": "Which framework or checklist must the report follow, and who signs it off?",
-             "perspective": "business", "proposed": "the framework the owner names, signed off by a named compliance owner",
+             "perspective": "business", "proposed": "the framework the owner names, signed off by a named compliance "
+                                                    "owner",
              "options": ["the framework the owner names, signed off by a named compliance owner",
                          "an internal checklist only", "no sign-off: information only"]},
             {"text": "What may the agent read?", "perspective": "it_security",

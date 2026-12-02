@@ -34,7 +34,10 @@ MAX_TEXT = 64 * 1024
 MAX_READ = 80                   # Terraform and template files read for their details, per source
 MAX_PATHS = 8
 GIT_TIMEOUT = 10
-KEEP_HIDDEN = {".github", ".circleci", ".azure-pipelines", ".gitlab"}
+# In-repo issue trackers kept in a dot-folder (beads and the like): the Board reads them as work lists, as the
+# Assessment and the signal detector do (sweep SW-board-4).
+TRACKER_DIRS = {".beads", ".tasks", ".backlog"}
+KEEP_HIDDEN = {".github", ".circleci", ".azure-pipelines", ".gitlab"} | TRACKER_DIRS
 # Files under these folders are examples, test fixtures or old output, never the project's own deploy target.
 NOT_DEPLOYED = {"fixtures", "testdata", "__fixtures__", "test-fixtures", "archive", "_archive", "examples"}
 ENV_DIRS = {"environments", "envs", "env", "stages", "stacks"}
@@ -256,13 +259,13 @@ def _target(kind: str, label: str, files: list[str], **detail: Any) -> dict[str,
             "dirs": [d for d in dirs if d != "."][:MAX_PATHS]} | ({"detail": detail} if detail else {})
 
 
-def _read_targets(tree: Tree, files: list[str]) -> list[dict[str, Any]]:
+def _read_targets(tree: Tree, found: list[tuple[str, str]]) -> list[dict[str, Any]]:
     """The targets whose files are read for what they say: Terraform, and CloudFormation or SAM templates."""
     out = []
-    tf = [p for p in files if p.endswith(".tf")]
+    tf = [p for _, p in found if p.endswith(".tf")]
     if tf:
         out.append(_target("terraform", "Terraform", tf, **_terraform(tree, tf)))
-    templates = [p for p in files if PurePosixPath(p).name.lower() in CFN_NAMES or p.lower().endswith(CFN_ENDINGS)]
+    templates = [p for name, p in found if name in CFN_NAMES or p.lower().endswith(CFN_ENDINGS)]
     cfn = [p for p in templates[:MAX_READ] if p.endswith("samconfig.toml") or _CFN.search(tree.text(p))]
     if cfn:
         out.append(_target("cloudformation", "AWS CloudFormation / SAM", cfn))
@@ -274,13 +277,36 @@ def _workflow_targets(ci_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for row in ci_rows for w in row.get("workflows") or [] if w["deploy_jobs"]]
 
 
+# A file can be a deploy target only when its lower-case name is one of these, or ends or starts so: the matchers
+# above run on these few files only, never on every file of a tree of sixty thousand (FR-PRF1).
+_NAMED = {"cdk.json", "azure.yaml", "azure.yml", "pulumi.yaml", "pulumi.yml", "serverless.yml", "serverless.yaml",
+          "chart.yaml", "kustomization.yaml", "kustomization.yml", "fly.toml", "vercel.json", "netlify.toml",
+          "render.yaml", "app.yaml", "cloudbuild.yaml", "cloudbuild.yml", "procfile", *CFN_NAMES}
+_ENDS = (".bicep", ".dockerfile", ".md", ".yml", ".yaml", ".tf", *CFN_ENDINGS)
+
+
+def _may_deploy(name: str) -> bool:
+    return name in _NAMED or name.endswith(_ENDS) or name.startswith("dockerfile")
+
+
+def candidates(files: list[str]) -> list[tuple[str, str]]:
+    """(lower-case name, path) of the files that may declare a deploy target, outside examples and fixtures."""
+    out = []
+    for p in files:
+        cut = p.rfind("/")
+        name = p[cut + 1:].lower()
+        if _may_deploy(name) and (cut < 0 or not NOT_DEPLOYED.intersection(p[:cut].lower().split("/"))):
+            out.append((name, p))
+    return out
+
+
 def deploy_targets(tree: Tree, ci_rows: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """The deploy targets the source's own files declare, with where they are and what they say (examples, test
     fixtures and archived output left out)."""
-    files = [p for p in tree.files if not NOT_DEPLOYED.intersection(p.lower().split("/")[:-1])]
-    named = [_target(kind, label, found) for kind, label, matches in DEPLOY_FILES
-             if (found := [p for p in files if matches(PurePosixPath(p).name.lower(), p)])]
-    return _read_targets(tree, files) + named + _workflow_targets(ci_rows or [])
+    found = candidates(tree.files)
+    named = [_target(kind, label, hit) for kind, label, matches in DEPLOY_FILES
+             if (hit := [p for name, p in found if matches(name, p)])]
+    return _read_targets(tree, found) + named + _workflow_targets(ci_rows or [])
 
 
 __all__ = ["Tree", "ci", "deploy_targets", "workflow"]

@@ -174,6 +174,8 @@ class InsightsUiTest(unittest.TestCase):
 
         self.step("open insights from the sidebar")
         b.click('a.nav-i[href="#/insights"]', what="Insights in the sidebar")
+        b.wait("!!document.querySelector('[data-panel=all-figures]')", "All figures")
+        b.eval("(() => { const f = document.querySelector('[data-panel=all-figures]'); if (!f.open) f.open = true; })()")
         b.wait(DRAWN, "the insights")
         self.assertEqual(b.eval("document.querySelector('#view-title').textContent"), "Insights · all projects")   # FR-UXO1
 

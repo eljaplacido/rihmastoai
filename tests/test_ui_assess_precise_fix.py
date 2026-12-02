@@ -116,9 +116,10 @@ class UiPreciseFixTest(unittest.TestCase):
         self.step("fix land on the board")
         self.open_board()
         step = b.eval("document.querySelector('[data-id=\"dev_next\"]').textContent")
-        self.assertIn("Act on the assessment", step)
-        self.assertIn("Worth acting on now:", step)
-        self.assertIn("Gaps to close:", b.eval("document.querySelector('[data-id=\"dev_assessment\"]').textContent"))
+        self.assertIn("Act on the assessment", step)     # the work, after a decision that blocks it (FR-NXT1)
+        said = b.eval("document.querySelector('[data-id=\"dev_assessment\"]').textContent")
+        self.assertIn("Worth acting on now:", said)
+        self.assertIn("Gaps to close:", said)
         self.assertTrue(b.eval("!!document.querySelector('[data-key=\"dev:assessment\"], [data-key=\"dev:next\"]"
                                "[href$=\"/assessment\"]')"), "a way to the assessment from the landing")
         for theme in ("Dark", "Light"):

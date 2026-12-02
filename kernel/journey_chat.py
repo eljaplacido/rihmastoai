@@ -165,20 +165,73 @@ def next_answer(factory: Any, project: Any, *, persona: str | None = None) -> di
     return _out(journey_text(prog), prog, matches=[name, "next"], extra={"guide": {"journey": name, "project": on.pid}})
 
 
+def ask_next(factory: Any, project: Any, *, persona: str | None = None) -> dict[str, Any]:
+    """Ask Rihma's "what next": while a project brought in from its repository is still being set up, the steps Start
+    here takes from its state now, with the journey's progress beside them; else the journey's next step as the
+    journey views give it (``next_answer``)."""
+    on = _real(project)
+    if on is not None:
+        prog = _shown(js.progress(factory, js.journey_for(on), project=on, persona=persona), _hidden(factory, on))
+        here = None if prog["complete"] or _required_done(prog) else start_here_next(on, prog, persona)
+        if here is not None:
+            return here | {"journey": prog}
+    return next_answer(factory, project, persona=persona)
+
+
+def start_here_next(project: Any, prog: dict[str, Any], persona: str | None = None) -> dict[str, Any] | None:
+    """For a project brought in from its repository, the next step from its current state, as Start here, the
+    Overview and the Board read it (open cards, failing checks, findings to act on): never an old journey event
+    (FR-ASK1). None for a project built here, or when Start here has nothing to do."""
+    from kernel import start_here
+    from kernel.say_join import sentence
+
+    if project.meta.get("source_kind") not in ("adopted", "attached"):
+        return None
+    picked, _ = start_here.steps(project, persona)      # the failures this persona acts on (FR-NXT1)
+    if not picked:
+        return None
+    done = "" if prog.get("complete") else f" Its onboarding: {prog.get('done')} of {prog.get('total')} steps done."
+    text = (f"Next on {project.meta.get('title') or project.pid}, from its state now: "
+            + " ".join(f"{i}. {s['label']}: {sentence(s['why'])}" for i, s in enumerate(picked, 1)) + done)
+    first = picked[0]
+    return {"answer": text, "navigate": {"route": first["route"], "control": first.get("control")}, "propose": [],
+            "dropped": [], "sources": [project.pid], "by": "rule", "matches": ["start_here", "next"],
+            "steps": picked}
+
+
+def _held(factory: Any, persona: str | None) -> tuple[str, dict[str, Any] | None]:
+    """What blocks work and the person may decide, said first (FR-NXT1), and where the first one is decided."""
+    from kernel.next_order import blocking_across
+
+    rows = blocking_across(factory, persona)
+    if not rows:
+        return "", None
+    named = "; ".join(f"{i['project_title']} {i['ref']} ({i['why']}, waiting {i['wait_said']})" for i in rows[:3])
+    more = f" and {len(rows) - 3} more in Decide what matters" if len(rows) > 3 else ""
+    return (f"{len(rows)} decision{'s' if len(rows) != 1 else ''} block{'s' if len(rows) == 1 else ''} work and "
+            f"wait{'s' if len(rows) == 1 else ''} on you: {named}{more}. "), {"route": rows[0]["href"],
+                                                                              "control": "decide"}
+
+
 def factory_answer(factory: Any, *, persona: str | None = None) -> dict[str, Any]:
-    """Which project needs what: each project's journey and its next step, the unfinished first."""
+    """Which project needs what: what blocks work and waits on the person first, then each project's journey and its
+    next step, the unfinished first."""
     rows = js.factory_next(factory, persona=persona)
     open_rows = [r for r in rows if r["next"] is not None]
     if not rows:
         return starters_answer(persona=persona)
+    held, nav = _held(factory, persona)
     if not open_rows:
-        return _out(f"Every project here is through its first journey ({len(rows)} project"
-                    f"{'s' if len(rows) != 1 else ''}). Open one and ask what is next for its own work.",
-                    None, matches=["next"], extra={"projects": rows})
+        got = _out(f"{held}Every project here is through its first journey ({len(rows)} project"
+                   f"{'s' if len(rows) != 1 else ''}). Open one and ask what is next for its own work.",
+                   None, matches=["next"], extra={"projects": rows})
+        return got | ({"navigate": nav} if nav else {})
     lines = "; ".join(f"{r['title']} ({_lower_first(r['label'])}, {r['done']} of {r['total']} done): "
                       f"{r['next']['title']}" for r in open_rows[:4])
-    return _out(f"Which project needs what: {lines}. Open one, or press its step.", None, matches=["next"],
-                extra={"projects": open_rows[:4]})
+    then = "Then, setting up: " if held else "Which project needs what: "
+    got = _out(f"{held}{then}{lines}. Open one, or press its step.", None, matches=["next"],
+               extra={"projects": open_rows[:4]})
+    return got | ({"navigate": nav} if nav else {})
 
 
 def starters_answer(*, persona: str | None = None) -> dict[str, Any]:
@@ -210,6 +263,10 @@ def by_rule(factory: Any, project: Any, question: str, about: dict[str, Any] | N
     kind, name = got
     if kind == "journey" and name:
         return journey_answer(factory, project, name, persona=persona)
+    if kind == "next" and project is not None and project.pid == FACTORY_PID:   # Rihmasto itself: its own proposals
+        from kernel.ask_records_across import own_cards
+
+        return own_cards(factory, project, persona, question)
     if kind == "next" or _real(project) is not None:
         on = _real(project)
         if model is not None and on is not None:
@@ -217,7 +274,7 @@ def by_rule(factory: Any, project: Any, question: str, about: dict[str, Any] | N
             prog = _shown(js.progress(factory, name, project=on, persona=persona), _hidden(factory, on))
             if prog["complete"] or _required_done(prog):
                 return None      # let Ask Rihma's AI model synthesise from the live project snapshot
-        return next_answer(factory, project, persona=persona)
+        return ask_next(factory, project, persona=persona)
     return starters_answer(persona=persona)
 
 

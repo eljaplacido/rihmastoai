@@ -25,7 +25,7 @@ import re
 from kernel import holdouts, roads_gcp_ops
 from kernel.canon import Canon
 from kernel.filelock import locked
-from kernel.roads import (PavedRoads, RoadError, http_request, road_for_slot, slot_state)
+from kernel.roads import PavedRoads, RoadError, http_request, road_for_slot, slot_state
 from kernel.store import read_json, write_json
 
 VOLATILE = ("id", "created", "updated", "at", "version")
@@ -57,7 +57,7 @@ def _observed(r: dict) -> dict:
 
 def load_scenarios(project, kinds=None) -> list:
     """The holdout custody's scenarios, optionally only those of the given kinds."""
-    out = []
+    out: list = []
     folder = project.holdouts_dir
     if not folder.exists():
         return out

@@ -298,7 +298,7 @@ def _parse(s: dict[str, Any], text: str, rel: str, date: int | None) -> list[dic
     if s["kind"] == "findings" and s["adapter"] == "jsonl":
         return nr.jsonl(text, rel, s["mapping"])
     if s["kind"] == "findings":
-        return [{"id": r["ref"], "title": r["title"], "severity": "not said", "status": r["status"] or "open",
+        return [{"id": r["ref"], "title": r["title"], "severity": "not said", "status": r["status"] or "not said",
                  "where": None, "path": rel, "line": r["line"]} for r in nr.records(text, rel, s["mapping"])]
     if s["kind"] == "tasks":
         return nr.markdown_tasks(text, rel)

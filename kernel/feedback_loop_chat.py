@@ -15,7 +15,8 @@ _REPORT = re.compile(r"^\W*(feedback|bug|report|palaute)\s*[:\-]\s*(?P<words>.{6
                      r"\b(?P<rest>.*)$", re.I | re.S)
 _STATUS = re.compile(r"\b(what (happened|has happened) (to|with)|status of|where is|is anyone (fixing|working on)|"
                      r"did (you|anyone|rihma\w*) fix)\b.{0,30}\b(my )?(feedback|reports?|bugs?|issues?)\b|"
-                     r"\bmy feedback\b|\bfeedback loop\b|\bare (my )?(problems|issues) (ever )?(addressed|fixed)\b", re.I)
+                     r"\bmy feedback\b|\bfeedback loop\b|"
+                     r"\bare (my )?(problems|issues) (ever )?(addressed|fixed)\b", re.I)
 
 
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict | None:

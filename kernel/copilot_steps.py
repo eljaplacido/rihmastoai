@@ -179,8 +179,9 @@ def connect(cat: dict[str, Any], facts: dict[str, Any], views: set[str], system:
         reach = ((" The product reaches it with its own code, as it does today" + (f", or{road} if it adopts it"
                                                                                   if road else "") + ".")
                  if own_code else (f" The product reaches it{road}." if road else ""))
-        out.append(step(f"Declare the {label} integration", {"kind": "configure", "route": _route(views, "plan", pid),
-                                                              "control": "integrations", "command": cmd},
+        out.append(step(f"Declare the {label.removeprefix('the ')} integration",
+                        {"kind": "configure", "route": _route(views, "plan", pid),
+                         "control": "integrations", "command": cmd},
                         "The product names what it needs; IT binds where the credential lives on the road." + reach,
                         available=not compiled, why_not=via_change, doc="docs/guides/data-integrations.md"))
     else:
@@ -280,7 +281,26 @@ def sign_in(cat: dict[str, Any], facts: dict[str, Any], views: set[str]) -> list
                  available=has, why_not="this build has no sign-in output")]
 
 
-def develop(cat: dict[str, Any], facts: dict[str, Any], views: set[str], said: str = "") -> list[dict[str, Any]]:
+def _tests_step(cat: dict[str, Any], pid: str, views: set[str], project: Any) -> dict[str, Any]:
+    """The tests as a Health check; or, when Health has a fix ready that keeps them from running (they ran from the
+    wrong folder), that fix first (FR-SWO1)."""
+    from kernel.start_here_facts import health_fix
+
+    fix = health_fix(project, "tests") if project is not None else None
+    if fix:
+        return step(fix["title"], {"kind": "open", "route": f"#/p/{pid}/overview", "control": "fixes_apply"},
+                    f"Health: {(fix.get('evidence') or {}).get('said') or fix['title']}. Apply it in Rihma suggests, "
+                    "then the tests run that way.", doc="docs/guides/console-and-checks.md")
+    kinds = {c["kind"] for c in cat["checks"]["kinds"]}
+    return step("Run its tests as a Health check", {"kind": "enable_check", "check": "tests",
+                                                    "route": _route(views, "checks", pid), "control": "health_enable"},
+                "Name the test command once; it runs on demand or on a schedule, passed, failed or not measured with "
+                "its evidence.", available="tests" in kinds, why_not="checks are not in this Rihmasto yet",
+                doc="docs/guides/console-and-checks.md")
+
+
+def develop(cat: dict[str, Any], facts: dict[str, Any], views: set[str], said: str = "",
+            project: Any = None) -> list[dict[str, Any]]:
     """Developing an existing product further: what its repository already says, the work in a branch of one's
     own (an attached repository is worked on in place and its commits judged by the gate), its tests as a Health
     check when the goal names one, the commits sent through the gate, and its tests in the Console. A project with
@@ -303,13 +323,8 @@ def develop(cat: dict[str, Any], facts: dict[str, Any], views: set[str], said: s
                         "Clones main onto a branch of your own and prints the folder; or open Console, Open a "
                         "terminal here in the cockpit.", who="developer", doc="docs/guides/ide-and-rihmasto.md"))
     if any(w in said for w in ("test", "check", "testi")):
-        kinds = {c["kind"] for c in cat["checks"]["kinds"]}
-        out.append(step("Run its tests as a Health check", {"kind": "enable_check", "check": "tests",
-                                                            "route": _route(views, "checks", pid),
-                                                            "control": "health_enable"},
-                        "Name the test command once; it runs on demand or on a schedule, passed, failed or not "
-                        "measured with its evidence.", available="tests" in kinds,
-                        why_not="checks are not in this Rihmasto yet", doc="docs/guides/console-and-checks.md"))
+        tests = _tests_step(cat, pid, views, project)
+        out.insert(0 if tests["action"]["control"] == "fixes_apply" else len(out), tests)   # a ready fix leads
     if kind != "attached":
         out.append(step("Send your commits through the gate", {"kind": "command", "command":
                         f"rihmasto workspace submit {pid} . {who}"},

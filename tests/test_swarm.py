@@ -315,7 +315,12 @@ class ScorecardAndChatTest(SwarmCase):
         self.session(self.main, SID)
         said = swarm_chat.answer(self.factory, "what are my agents doing?", self.p, "developer")
         self.assertIn("1 agent session active now", said["answer"])
-        self.assertEqual(said["propose"][0]["args"]["op"], "apply_fixes")
+        self.assertEqual(said["propose"], [], "a question about the swarm only reads (SW-swarm-6)")
+        self.assertIn("connect the agents", said["answer"])
+        for words in ("connect my agents", "connect my agents so they hear me"):
+            asked = swarm_chat.answer(self.factory, words, self.p, "developer")
+            self.assertEqual((asked["propose"][0]["args"]["op"], asked["propose"][0]["args"]["fixes"]),
+                             ("apply_fixes", ["swarm.connect-claude"]), words)
         nudge_q = swarm_chat.answer(self.factory, "nudge claude code: run the full suite", self.p, "developer")
         args = nudge_q["propose"][0]["args"]
         self.assertEqual((args["op"], args["to"], args["text"], args["kind"]),
@@ -330,6 +335,26 @@ class ScorecardAndChatTest(SwarmCase):
         args = back["propose"][0]["args"]
         self.assertEqual((args["op"], args["nudge"], args["call"]["path"]),
                          ("withdraw_nudge", "N-0001", f"/api/projects/{self.p.pid}/swarm/withdraw"))
+
+
+class ReadOnlyTest(SwarmCase):
+    """SW-swarm-6: Connect it writes Rihma's hooks into the project's folder, so it is proposed only when asked for,
+    and never on an archived project, whose folder Rihmasto no longer writes to."""
+
+    def test_FR_SWM1_AC_17_a_question_about_the_agents_proposes_no_write_and_an_archived_project_none_at_all(self):
+        from kernel.project_archive import archive
+
+        self.session(self.main, SID)
+        for q in ("show me the swarm", "who is working on this?", "what are my agents doing?"):
+            for persona in ("developer", "product_owner"):
+                said = swarm_chat.answer(self.factory, q, self.p, persona)
+                self.assertEqual(said["propose"], [], (q, persona))
+        archive(self.factory, self.p.pid, person="Aino", persona="business_owner", reason="done")
+        p = self.factory.project(self.p.pid)
+        for q in ("show me the swarm", "connect my agents", "connect claude code"):
+            said = swarm_chat.answer(self.factory, q, p, "developer")
+            self.assertEqual(said["propose"], [], q)
+        self.assertIn("restore it first", swarm_chat.answer(self.factory, "connect my agents", p, "developer")["answer"])
 
 
 class RoutesTest(SwarmCase):

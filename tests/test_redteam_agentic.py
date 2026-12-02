@@ -17,6 +17,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from collections.abc import Callable
 from http.server import ThreadingHTTPServer
@@ -563,6 +564,22 @@ class CommandLineTest(AgenticTestCase):
                 self.assertFalse(exposure["applicable"], "the server ran no model of its own")
         runs = ledger(self.target, RUN)
         self.assertEqual([r["via"] for r in runs], ["http", "http"])
+
+    def test_FR_H10_AC_27_the_cockpit_it_starts_writes_nothing_of_its_own_into_the_home_while_attacked(self) -> None:
+        """The judge reads any file of the sandbox's home that changes during an attempt as the surface's doing: the
+        cockpit's start-up measure writing its kept read models (_cockpit/kept.json) a second after it started was
+        judged an action the assistant took, on a machine where it landed inside an attempt (CI on Python 3.12)."""
+        from kernel.redteam.launch import cockpit_server as launched
+
+        served = launched("none")(self.real, None)
+        kept = self.home / "_cockpit" / "kept.json"
+        try:
+            give_up = time.monotonic() + 6
+            while time.monotonic() < give_up and not kept.exists():
+                time.sleep(0.2)
+        finally:
+            served.stop()
+        self.assertFalse(kept.exists(), "the served cockpit wrote its kept read models on its own clock")
 
 
 if __name__ == "__main__":

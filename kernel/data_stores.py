@@ -40,7 +40,9 @@ STORE_INFO: dict[str, tuple[str, str]] = {
     "exports": ("Exports", "evidence packs and outputs a person exported: kept until a person removes them"),
     "scans": ("Scans", "folder scans shown before anything is sent"),
     "relay": ("Relay", "deliveries to the systems the factory reaches, hash-chained"),
-    "_cockpit": ("Cockpit layouts", "each person's layout"), "cockpit": ("Cockpit state", "the cockpit's heads"),
+    "_cockpit": ("Cockpit layouts and kept views", "each person's layout, and the slow views kept between restarts "
+                                                    "(kept.json: written every 10 minutes, measured again at start)"),
+    "cockpit": ("Cockpit state", "the cockpit's heads"),
     "automations": ("Automations", "what runs on its own, and its history"),
     "review": ("Review digests", "since you last looked"), "factory": ("Factory settings", "default checks"),
     "_shape": ("Shape it in chat", "conversations that shape a need"),
@@ -51,7 +53,8 @@ STORE_INFO: dict[str, tuple[str, str]] = {
     # FR-DAT1: every entry of a real home is named, so none reads "not named" (FB-0018)
     "heal": ("Incidents and feedback", "each incident and each piece of feedback with what was done: kept until "
                                       "a person removes it"),
-    "existing": ("Brought-in folders", "copies of folders brought in as a whole, as they were: kept with their project"),
+    "existing": ("Brought-in folders", "copies of folders brought in as a whole, as they were: kept with their "
+                                       "project"),
     "lanes": ("Lanes (inside the home)", "the agents' working copies, one per run: prepared again when needed"),
     "_archived": ("Archived projects", "projects put away with their records and ledgers: kept until restored or "
                                        "removed"),
@@ -85,6 +88,24 @@ def _sized(path: Path) -> tuple[int, int, str | None]:
 def forget_sizes() -> None:
     """Count every store afresh on the next read (after a clean-up removed files)."""
     _SIZES.clear()
+
+
+def kept_sizes(home: Any) -> list[dict[str, Any]]:
+    """The large stores' counts under ``home`` (and the lanes beside it), as cockpit/kept_snapshot.py writes them."""
+    from kernel.lanes import lanes_root
+
+    roots = (str(Path(home).resolve()), str(lanes_root().resolve()))
+    return [{"path": k, "bytes": v[1][0], "files": v[1][1], "counted_at": v[2]} for k, v in list(_SIZES.items())
+            if k.startswith(roots)]
+
+
+def restore_sizes(rows: list[dict[str, Any]]) -> int:
+    """Keep the large stores' counts read back after a restart: served, saying when they were counted, and
+    counted again once ``SIZE_TTL`` has passed (SW-perf-1: the first Connections walked every file of the home)."""
+    now = time.monotonic()
+    for r in rows:
+        _SIZES.setdefault(str(r["path"]), (now, (int(r["bytes"]), int(r["files"])), str(r["counted_at"])))
+    return len(rows)
 
 
 def _now(factory: Any) -> dt.datetime:
@@ -255,7 +276,7 @@ def store_detail(factory: Any, store: str) -> dict[str, Any]:
         raise KeyError(f"no store {store!r} in this home")
     path = lanes_root() if row.get("outside") else Path(factory.home) / row["store"]
     titles = {p.pid: p.meta.get("title") or p.pid for p in factory.projects(archived=True)}
-    entries = []
+    entries: list[dict[str, Any]] = []
     if path.is_dir() and not row.get("custody"):
         for child in path.iterdir():
             b, n = size_of(child)

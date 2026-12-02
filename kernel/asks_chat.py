@@ -31,6 +31,9 @@ LIST_MACHINES = re.compile(r"\b(?:which|what|list|show)\s+(?:are\s+)?(?:my\s+|ou
 REACH = re.compile(r"\b(?:is|are)\s+(?:the\s+|my\s+)?(?P<a>[\w.-]+)\s+(?:reachable|up|online|connected)\b"
                    r"|\b(?:test|check)\s+(?:the\s+)?(?:connection|ssh|reach)\s+(?:to|with|of)\s+(?:the\s+)?(?P<b>[\w.:/-]+)"
                    r"|\bcan (?:you|rihmasto|it) (?:reach|connect to)\s+(?:the\s+)?(?P<c>[\w.:/-]+)", re.I)
+# "test the machine" (the one the open project's code comes from), "test gpubox" (a registered machine) (SW-ask-do-7)
+TEST_MACHINE = re.compile(r"^\W*(?:please\s+)?(?:test|check|ping)\s+(?:the\s+|my\s+|this\s+|its\s+)?(?P<m>[\w.-]+)"
+                          r"(?:\s+machine)?\s*[?.!]*\s*$", re.I)
 ASK = re.compile(r"\bask\s+(?:the\s+)?(?P<agent>[\w.-]+?)?\s*(?:agent\s+)?on\s+(?:the\s+)?(?P<machine>[\w.-]+)\s+"
                  r"(?:to\s+|whether\s+|if\s+|about\s+|:\s*)?(?P<text>.+)$", re.I | re.S)
 ANSWER = re.compile(r"\b(?:the\s+)?answer\s+(?:to|for)\s+(?P<aid>AK-\d{4,6})\s*(?:is|was|:)\s*(?P<text>.+)$",
@@ -43,6 +46,7 @@ _LIST = r"(?P<v>[a-z0-9][\w.-]*(?:\s*(?:,|\band\b)\s*[a-z0-9][\w.-]*)*)"
 KNOWN_AS = re.compile(r"\b(?:also\s+)?known\s+as\s+" + _LIST, re.I)
 LABELS = re.compile(r"\brunner\s+labels?\s+" + _LIST, re.I)
 NOT_A_NAME = {"windows", "linux", "macos", "mac", "runner", "reached", "ssh", "also", "known", "with", "its"}
+PRONOUNS = {"this", "it", "that", "the", "its", "where", "which", "from", "here", "there", "my", "our", "a", "an"}
 REMOVE = re.compile(r"\b(?:remove|delete)\s+(?:the\s+)?machine\s+(?P<name>[a-z0-9][\w.-]*)", re.I)
 GENERIC_AGENT = {"the", "an", "a", "my", "agent", "coding"}
 
@@ -152,8 +156,10 @@ def _words(pattern: re.Pattern[str], text: str) -> list[str] | None:
     return out or None
 
 
-def _machine_add(factory: Any, m: re.Match[str], persona: str) -> dict[str, Any]:
+def _machine_add(factory: Any, m: re.Match[str], persona: str) -> dict[str, Any] | None:
     name = m.group("name").lower()
+    if name in PRONOUNS:      # "add the machine this comes from": the origin's machine, not one named "this"
+        return None
     address, said_os = m.group("address"), (m.group("os") or "").lower()
     system = {"mac": "macos"}.get(said_os, said_os)
     args = {"name": name, "reach": "ssh" if address else "hand", "address": address, "os": system or None,
@@ -176,6 +182,25 @@ def _machine_remove(factory: Any, m: re.Match[str], persona: str) -> dict[str, A
                 propose=[prop], nav={"route": "#/settings", "control": "machines_page"})
 
 
+def _machine_named(factory: Any, project: Any, word: str) -> str | None:
+    """The registered machine a word names; "machine" is the open project's own (its code's origin), else the only
+    one registered. None when the word names no machine."""
+    from kernel import project_origin
+
+    if word.lower() not in ("machine", "computer", "box", "host"):
+        found = machines.resolve(factory, word)
+        return found["name"] if found else None
+    here = _project_of(project)
+    org = project_origin.origin(here) if here is not None else {}
+    rows = machines.listed(factory)
+    return org.get("machine") or (rows[0]["name"] if len(rows) == 1 else None)
+
+
+def _test_machine(factory: Any, project: Any, m: re.Match[str], persona: str) -> dict[str, Any] | None:
+    name = _machine_named(factory, project, m.group("m"))
+    return _reach(factory, project, name, persona) if name else None
+
+
 def _reach_q(factory: Any, project: Any, m: re.Match[str], persona: str) -> dict[str, Any] | None:
     return _reach(factory, project, m.group("a") or m.group("b") or m.group("c") or "", persona)
 
@@ -189,6 +214,7 @@ RULES: tuple[tuple[re.Pattern[str], Any], ...] = (
     (ADD, lambda f, p, m, who: _machine_add(f, m, who)),
     (WAITING, lambda f, p, m, who: _waiting(f)),
     (REACH, _reach_q),
+    (TEST_MACHINE, _test_machine),
     (LIST_MACHINES, lambda f, p, m, who: _machines(f)),
 )
 

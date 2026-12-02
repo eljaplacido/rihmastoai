@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from kernel import suite_latest
 from kernel.assess_precise import LIKELY_NOT, MARKERS, is_noise, secret_rule
 
 ACT_SEVERITIES = ("critical", "high", "medium")
@@ -49,10 +50,15 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word if n == 1 else word + 's'}"
 
 
+def said(c: dict[str, Any]) -> str:
+    """A finding in words: a rule's title says what should hold and its summary what fails; the red team's title
+    names what it found."""
+    got = c.get("title") if str(c.get("key", "")).startswith("security.RT-") else c.get("summary") or c.get("title")
+    return str(got or c.get("key") or "a finding")
+
+
 def _title(c: dict[str, Any]) -> str:
-    """A rule's title says what should hold and its summary what fails; the red team's title names what it found."""
-    said = c.get("title") if str(c.get("key", "")).startswith("security.RT-") else c.get("summary") or c.get("title")
-    return f"({said})"
+    return f"({said(c)})"
 
 
 def _likely_part(likely: list[dict[str, Any]]) -> str | None:
@@ -81,11 +87,15 @@ def _noise_line(likely: list[dict[str, Any]], dismissed: int, proposed: int, lat
     return "Probably noise: " + "; ".join(said) + f". {WHY_NOISE}."
 
 
-def _gaps_line(runner_state: str | None, reason: str, plans: dict[str, Any]) -> str | None:
-    """Gaps to close: what keeps the picture from being whole (FR-ASP2), each with what closes it."""
+def _gaps_line(runner_state: str | None, reason: str, plans: dict[str, Any],
+               suite: dict[str, Any] | None = None) -> str | None:
+    """Gaps to close: what keeps the picture from being whole (FR-ASP2), each with what closes it. A measured
+    scheduled Test suite run is said instead of the assessment's older test picture (sweep SW-board-5)."""
     runs = {"unmapped": UNMAPPED, "assess_again": AGAIN,
             "unread": "the mapped runner's results are not read yet: " + reason.split(". ", 1)[-1].rstrip(".")}
-    parts = [runs.get(runner_state or ""),
+    tests = (suite_latest.said(suite) + ": the assessment's own test picture is older"
+             if suite and suite["verdict"] == "failed" else None if suite else runs.get(runner_state or ""))
+    parts = [tests,
              f"{_plural(plans['stale'], 'imported plan')} older than the code by {plans.get('stale_days')} days or "
              "more: check them before accepting them" if plans.get("stale") else None]
     said = [p for p in parts if p]
@@ -101,12 +111,13 @@ def headline(view: dict[str, Any]) -> dict[str, Any] | None:
     titles = {c["id"]: _title(c) for c in failed}
     noise = {c["id"] for c in failed if is_noise(c)}
     act = _worth(view.get("priority") or [], titles, noise)
-    state, reason = _runner_state(latest, view.get("runner"))
+    suite = view.get("suite")
+    state, reason = (None, "") if suite else _runner_state(latest, view.get("runner"))
     plans = (latest.get("precise") or {}).get("plans") or {}
     likely, proposed, dismissed = _sorted_out(failed)
     later = _put_off(failed)
     first = f"Worth acting on now: {_named(act, titles)}. {WHY_ACT}." if act else NOTHING + "."
-    return {"act": first, "gaps": _gaps_line(state, reason, plans),
+    return {"act": first, "gaps": _gaps_line(state, reason, plans, suite),
             "noise": _noise_line(likely, dismissed, len(proposed), later), "act_ids": act,
             "noise_ids": sorted(noise) + proposed, "later_ids": [c["id"] for c in later],
             "next": _next(act, len(likely), len(proposed), state, bool(plans.get("stale_open")))}
@@ -146,7 +157,8 @@ def _runner_state(latest: dict[str, Any], now: dict[str, Any] | None) -> tuple[s
 def _next(act: list[str], likely: int, proposed: int, runner_state: str | None,
           old_open: bool) -> list[dict[str, str]]:
     """The next steps from the state, most useful first: each a button in the view and a step in Ask Rihma."""
-    steps = [(act, "select_act", f"Tick the {len(act[:5])} worth acting on", "assessment_changes"),
+    tick = f"Tick the {len(act)} worth acting on" if len(act) <= 5 else f"Tick the first 5 of {len(act)} by priority"
+    steps = [(act, "select_act", tick, "assessment_changes"),
              (runner_state == "unmapped", "map_runner", "Map its test runner", "assessment_runner_map"),
              (runner_state == "assess_again", "assess_again", "Assess again", "run_assessment"),
              (runner_state == "unread", "runner_results", "Get its results read", "assessment_runner_map"),
@@ -308,4 +320,4 @@ def _steps(project: Any, steps: list[dict[str, str]]) -> list[dict[str, Any]]:
             for s in steps]
 
 
-__all__ = ["answer", "asks", "headline"]
+__all__ = ["answer", "asks", "headline", "said"]

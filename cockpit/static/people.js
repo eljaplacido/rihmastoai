@@ -78,8 +78,9 @@ export function inboxPersonaFilter(cards) {
   const counts = {};
   cards.forEach((c) => { counts[c.decide_as] = (counts[c.decide_as] || 0) + 1; });
   const pick = h("select", { id: "ib-as", "data-key": "ib-as", "data-control": "viewing_as" },
-    h("option", { value: "" }, "Every persona (" + cards.length + ")"),
-    Object.keys(counts).map((p) => h("option", { value: p, selected: S.inboxAs === p || null }, personaLabel(p) + " (" + counts[p] + ")")));
+    // the cards listed below: the headline above counts asks and actions too, so the number says what it counts
+    h("option", { value: "" }, "Every persona (" + plural(cards.length, "card") + ")"),
+    Object.keys(counts).map((p) => h("option", { value: p, selected: S.inboxAs === p || null }, personaLabel(p) + " (" + plural(counts[p], "card") + ")")));
   pick.addEventListener("change", () => { S.inboxAs = pick.value || null; nav.rerender(); });
   return h("div", { class: "filters ib-as-f" }, h("label", { for: "ib-as" }, "Cards you decide as"), pick);
 }

@@ -137,7 +137,8 @@ export function openHandoff(pid, opts) {
         say("Started " + u.label + " live in Console (" + (started.job && started.job.id ? started.job.id : "running") + "). Follow output live below.", "good");
         location.hash = "#/p/" + enc(pid) + "/console";
       }) }) : null;
-    acts.replaceChildren(
+    // replaceChildren writes a null as the text "null" (SW-shell-2): only the buttons this agent has
+    acts.replaceChildren(...[
       liveBtn,
       button("Copy the brief", { icon: "copy", kind: liveBtn ? "small" : "primary small", key: "ho-copy", onclick: () => act(acts, async () => {
         if (!needPerson()) return;
@@ -163,7 +164,7 @@ export function openHandoff(pid, opts) {
           say("Filed " + out.card + pick(": when a product owner accepts it, the AI build team does it with ", ": when a product owner accepts it, the factory's builder cell runs it with ")
             + data.run.label + ", checked after the run.", "good");
         }) })
-        : chip("nm", "info", "Run it with a runner: " + data.run.why_not));
+        : chip("nm", "info", "Run it with a runner: " + data.run.why_not)].filter(Boolean));
   }
   to.addEventListener("change", load);
   change.addEventListener("change", load);

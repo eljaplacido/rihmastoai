@@ -163,6 +163,30 @@ def waiting(project: Any, persona: str, now: dt.datetime, start: str, *, strict:
                         card=c["id"], card_kind=c["kind"], label=_card_label(c), age_hours=age,
                         new=bool(c.get("created") and (c["created"] > start if strict else c["created"] >= start)),
                         blocking=bool(c.get("blocking"))))
+    return out + _asks(project, persona, now, start, strict)
+
+
+def _asks(project: Any, persona: str, now: dt.datetime, start: str, strict: bool) -> list[dict[str, Any]]:
+    """The questions put to ``persona`` in People in the loop (kernel/hitl.py), as Decide what matters counts them: a
+    solo person is not nudged for one that is not required, but it still waits on them (SW-decide-3)."""
+    from kernel import hitl
+
+    if not project.path(hitl.FILE).exists():
+        return []
+    required = {a["id"] for a in hitl.blocking(project)}
+    out = []
+    for a in hitl.asks(project, state="open"):
+        to = a.get("to") or {}
+        if to.get("persona") not in (None, persona):
+            continue
+        age, need = hours_between(a.get("at"), now), a["id"] in required
+        out.append(item(f"{project.pid}/ask/{a['id']}", "waiting", "ask", str(a.get("text") or a["id"])[:200], project,
+                        at=a.get("at"), by={"type": "kernel", "name": "People in the loop"},
+                        rank=(0 if need else 9) * 10_000 - (age or 0),
+                        links=[{"label": "People in the loop", "href": href(project.pid, "loop")}],
+                        record={"project": project.pid, "ask": a["id"]}, label=f"{a['id']} asked of you"
+                        + ("" if need else " (not required)"), age_hours=age, blocking=need,
+                        new=bool(a.get("at") and (a["at"] > start if strict else a["at"] >= start))))
     return out
 
 

@@ -86,7 +86,8 @@ def _hubs(nodes: dict[str, dict[str, Any]], adj: dict[str, list[str]]) -> set[st
     """People, models, placeholders and the busiest nodes (more links than HUB_MIN and in the top 5%)."""
     degree = sorted(len(adj.get(i, [])) for i in nodes)
     cut = max(HUB_MIN, degree[int(len(degree) * 0.95)]) if len(degree) >= 20 else 10 ** 9
-    return {i for i, n in nodes.items() if n["kind"] in HUB_KINDS or n.get("family") == "gap" or len(adj.get(i, [])) > cut}
+    return {i for i, n in nodes.items()
+            if n["kind"] in HUB_KINDS or n.get("family") == "gap" or len(adj.get(i, [])) > cut}
 
 
 def _propagate(core: list[str], adj: dict[str, list[str]]) -> dict[str, str]:
@@ -159,8 +160,8 @@ def _parse(at: Any) -> datetime | None:
 
 
 def _times(nodes: dict[str, dict[str, Any]]) -> dict[str, str]:
-    when = {i: _parse(n.get("at")) for i, n in nodes.items() if n.get("at")}
-    when = {i: t for i, t in when.items() if t is not None}
+    parsed = {i: _parse(n.get("at")) for i, n in nodes.items() if n.get("at")}
+    when = {i: t for i, t in parsed.items() if t is not None}
     if not when:
         return {i: NO_TIME for i in nodes}
     lo, hi = min(when.values()), max(when.values())
@@ -186,7 +187,7 @@ def _own_persona(n: dict[str, Any]) -> str | None:
     d = n.get("detail") or {}
     if n["kind"] == "decision":
         return str(d["persona"]) if d.get("persona") else None
-    return PERSPECTIVE_PERSONA.get(d.get("perspective")) if n["kind"] == "assessment_check" else None
+    return PERSPECTIVE_PERSONA.get(d.get("perspective", "")) if n["kind"] == "assessment_check" else None
 
 
 def _within_two(start: str, adj: dict[str, list[str]], own: dict[str, str]) -> list[str]:
@@ -288,7 +289,7 @@ def summarise(nodes: dict[str, dict[str, Any]], edges: list[dict[str, Any]], key
     for i, k in key_of.items():
         if i in nodes:
             by_key[k].append(nodes[i])
-    degree = Counter()
+    degree: Counter[str] = Counter()
     for e in edges:
         degree[e["from"]] += 1
         degree[e["to"]] += 1

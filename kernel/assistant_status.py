@@ -23,6 +23,7 @@ LINK = re.compile(r"#/p/([a-z0-9][a-z0-9-]{0,99})")
 AREA_WORDS = {"assets", "asset", "levels", "level", "lore", "world", "textures", "models", "audio", "scenes",
               "areas", "area", "activity", "folders", "content", "maps", "characters", "datasets", "runs",
               "assetit", "tasot", "maailma", "alueet"}
+GENERIC_AREAS = {"areas", "area", "activity", "folders", "content", "alueet"}     # any area, none named
 
 
 def asks_areas(question: str) -> bool:
@@ -59,6 +60,8 @@ def areas_answer(project: Any, question: str) -> dict[str, Any] | None:
     # an area by its name or its own folder's name: "assets" names a monorepo's apps/game/assets
     named = [a for a in got.get("areas") or [] if {a["area"].lower(), a["area"].lower().rsplit("/", 1)[-1],
                                                    a["area"].lower().rsplit("/", 1)[-1].rstrip("s")} & said]
+    if not named and not said & GENERIC_AREAS:     # "how are runs going?" with no runs area: not an area question
+        return None
     head = f"{project.meta.get('title')}, by area, from its repository's records: "
     focus = "".join(_focus(got, a) for a in named[:2])
     return {"answer": head + focus + summary(got), "navigate": {"route": f"#/p/{project.pid}/overview",
@@ -87,50 +90,35 @@ def project_answer(project: Any, question: str) -> dict[str, Any] | None:
     return status_answer(project, question) if asks_status(question) or areas_answer(project, question) else None
 
 
-def _health_said(h: dict[str, Any], failing: str = "") -> str:
-    """Its health, with the first reasons when it is not on track (a failed baseline names its command), and the
-    checks failing (", and 1 check failing: Secret scan (see Health)")."""
-    why = "; ".join(str(r) for r in (h.get("reasons") or [])[:2])
-    state = h["status"].replace("_", " ")
-    return f"Health: {state} ({why}){failing}." if why and h["status"] != "on_track" else f"Health: {state}{failing}."
-
-
 def status_answer(project: Any, question: str = "") -> dict[str, Any]:
     """The project's state from its records, with Take me there to the first thing that moves it forward; a
     question about its assets, levels, lore or areas is answered from its areas (kernel/areas.py)."""
+    from kernel import ask_health_line
     from kernel.next_step import next_step
-    from kernel.status import health, now
+    from kernel.status import now
 
     by_area = areas_answer(project, question) if question else None
     if by_area is not None:
         return by_area
     line = now(project)["line"]
     nxt = next_step(project)
-    parts = [f"{project.meta.get('title')}: {line}{'' if line.endswith(('.', '!', '?')) else '.'}",
-             _health_said(health(project), _checks_failing(project))]
+    from kernel.govern_reads import title
+    from kernel.say_join import clause, tidy
+
+    parts = [f"{title(project)}: {line}{'' if line.endswith(('.', '!', '?')) else '.'}",
+             ask_health_line.said(project)]   # the build track, Health's checks and incidents read together
     if nxt.get("waits_for"):
         parts.append(f"It waits for {nxt['waits_for']}.")
     actions = [a for a in nxt.get("actions") or [] if a.get("label")]
     if actions:
-        parts.append("Next: " + "; ".join(a["label"] for a in actions[:3]) + ".")
+        parts.append("Next: " + "; ".join(clause(a["label"]) for a in actions[:3]) + ".")
     parts += _agents_line(project)
     first = actions[0] if actions else {}
     view = first.get("view") or "overview"
-    nav = {"route": f"#/p/{project.pid}/{view}", "control": first.get("control")}
-    return {"answer": " ".join(parts), "navigate": nav, "propose": [], "dropped": [], "sources": [], "by": "map",
+    nav = {"route": f"#/{first['page']}" if first.get("page") else f"#/p/{project.pid}/{view}",
+           "control": first.get("control")}
+    return {"answer": tidy(" ".join(parts)), "navigate": nav, "propose": [], "dropped": [], "sources": [], "by": "map",
             "matches": [a.get("id") for a in actions[:3]]}
-
-
-def _checks_failing(project: Any) -> str:
-    """", and 1 check failing: Secret scan" when an enabled check failed its last run (the Health view,
-    kernel/checks/health.py), as What's next says it; empty otherwise."""
-    from kernel.checks.health import project_health
-
-    try:
-        h = project_health(project)
-    except (OSError, ValueError, KeyError):
-        return ""
-    return f", and {h['line']} (see Health)" if h["failing"] else ""
 
 
 def _agents_line(project: Any) -> list[str]:
@@ -172,7 +160,7 @@ def _by_rule(factory: Any, project: Any, question: str, persona: str = "develope
     """Answers that need no model: what to fix first (every area's suggested fixes, then an assessment's findings,
     kernel/fixes_chat.py), what Rihmasto understood of the project, and why a job failed with what to do (from its
     own log)."""
-    from kernel import assess_priority, fixes_chat, job_words, understanding
+    from kernel import assess_priority, fixes_chat, health_chat, job_words, understanding
 
     fixes = fixes_chat.answer(factory, project, question, persona)   # across projects or within one (FR-FIX1)
     if fixes is not None:
@@ -183,4 +171,6 @@ def _by_rule(factory: Any, project: Any, question: str, persona: str = "develope
         known = understanding.answer(project)
         if known is not None:
             return known
-    return job_words.answer(factory, project) if job_words.asks_about_failure(question) else None
+    if not job_words.asks_about_failure(question):
+        return None
+    return health_chat.failure_first(factory, question, project, persona) or job_words.answer(factory, project)

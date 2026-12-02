@@ -106,13 +106,16 @@ AREAS: dict[str, str] = {}
 AREAS["health"] = "kernel.scorecard_checks"
 # <<< health
 # >>> automations: Automations: runs, coverage, suggestions
+AREAS["automations"] = "kernel.automation_score"   # what each project runs by itself, now vs should (FR-AUM1)
 # <<< automations
 # >>> signals: the Delivery square's signals and their sources
+AREAS["signals"] = "kernel.signal_scorecard"   # where each project's users are heard (FR-SIG1)
 # <<< signals
 # >>> swarm: the agent swarm: sessions, reach, nudges
 AREAS["swarm"] = "kernel.scorecard_swarm"
 # <<< swarm
 # >>> insights: Insights per persona
+AREAS["insights"] = "kernel.insights_scorecard"   # what runs where, and play-tests (FR-INS2)
 # <<< insights
 # >>> data: Data and context
 AREAS["data"] = "kernel.data_scorecard"
@@ -123,6 +126,18 @@ AREAS["graph"] = "kernel.graph_score"   # is each project's knowledge captured (
 # >>> status: project status, board and set-up
 AREAS["status"] = "kernel.status_area"
 # <<< status
+# >>> decide: what waits on a decision, and batches on Jobs
+AREAS["decide"] = "kernel.decide_score"   # what waits on a person, what Rihma can settle, standing rules (FR-DEC1)
+# <<< decide
+# >>> connect: connected vs needed (IT): where it lives, code host, models, data integrations
+AREAS["connect"] = "kernel.connect_needs"   # FR-CNX1
+# <<< connect
+# >>> context: the coding agents' context: their rules, drift, who reads what
+AREAS["context"] = "kernel.agent_rules_score"   # FR-AGR1
+# <<< context
+# >>> govern: governance and delivery, now vs should per area (FR-GOV1)
+AREAS["govern"] = "kernel.govern_scorecard"
+# <<< govern
 
 _REGISTERED: dict[str, Provider] = {}
 _LOADED: set[str] = set()
@@ -215,12 +230,17 @@ def _row(project: Any, cells: dict[str, Cell]) -> dict[str, Any]:
             "tally": counted, "worst": worst(counted)}
 
 
-def _area_rows(provider: Provider, projects: list[Any]) -> tuple[list[Column], list[dict[str, Any]]]:
+Measure = Callable[[Provider, Any], tuple[list[Column], dict[str, Cell]]]
+
+
+def _area_rows(provider: Provider, projects: list[Any],
+               measure: Measure = _measure) -> tuple[list[Column], list[dict[str, Any]]]:
     """One area's grid: its columns as the union over the projects, in the order they first appear."""
     columns: dict[str, Column] = {}
     rows = []
     for project in projects:
-        cols, cells = _measure(provider, project)
+        cols, cells = measure(provider, project)
+        cells = dict(cells)
         if not cols:
             continue   # the area does not apply to this project: no row
         for c in cols:
@@ -234,14 +254,15 @@ def _area_rows(provider: Provider, projects: list[Any]) -> tuple[list[Column], l
     return list(columns.values()), out
 
 
-def _all_rows(chosen: list[Provider], projects: list[Any]) -> tuple[list[Column], list[dict[str, Any]]]:
+def _all_rows(chosen: list[Provider], projects: list[Any],
+              measure: Measure = _measure) -> tuple[list[Column], list[dict[str, Any]]]:
     """Every area as one column: each cell is that area's summary on the project."""
     columns = [Column(p.area, p.title, f"{p.title}: the worst of its own cells", p.personas) for p in chosen]
     out = []
     for project in projects:
         cells = {}
         for p in chosen:
-            cols, area_cells = _measure(p, project)
+            cols, area_cells = measure(p, project)
             cells[p.area] = summary_cell(p, project.pid, cols, area_cells)
         out.append(_row(project, cells))
     return columns, out
@@ -259,67 +280,53 @@ def _sort_key(row: dict[str, Any]) -> tuple[Any, ...]:
     return (row["own"], *(-row["tally"].get(s, 0) for s in STATES if s not in ("ok", "na")), row["title"].lower())
 
 
+LINE_WORDS = {"failing": ("failing", "failing"), "look": ("needs a look", "need a look"),
+              "not_measured": ("not measured", "not measured"), "gap": ("missing something", "missing something")}
+
+
 def line(rows: list[dict[str, Any]]) -> str:
-    """One sentence for Ask Rihma, Home and What's next: how many projects have each kind of problem."""
+    """One sentence for Ask Rihma, Home and What's next: the projects, each counted once by its worst problem, so
+    the parts add up to the whole ("16 projects: 2 failing, 12 need a look, 2 with no problem found")."""
     if not rows:
         return "nothing to compare yet: no project, or no area measures one"
-    with_state = {s: sum(1 for r in rows if r["tally"].get(s)) for s in PROBLEMS}
-    said = [f"{n} {STATES[s]['word']}" for s, n in with_state.items() if n]
-    n = len(rows)
-    projects = f"{n} project{'s' if n != 1 else ''}"
-    return f"{projects}: " + ", ".join(said) if said else f"{projects}: everything measured is as it should be"
+    by_worst = {s: sum(1 for r in rows if worst(k for k, v in r["tally"].items() if v) == s) for s in PROBLEMS}
+    said = [f"{n} {LINE_WORDS[s][n != 1]}" for s, n in by_worst.items() if n]
+    n = sum(1 for r in rows if not r.get("own"))     # Rihmasto's own row is said apart, never as a project (FR-SWO1)
+    projects = f"{n} project{'s' if n != 1 else ''}" + (" and Rihmasto itself" if n < len(rows) else "")
+    if not said:
+        return f"{projects}: everything measured is as it should be"
+    rest = len(rows) - sum(by_worst.values())
+    return f"{projects}: " + ", ".join(said + ([f"{rest} with no problem found"] if rest else []))
 
 
 def grid(factory: Any, area: str | None = None, project: str | None = None,
-         persona: str | None = None) -> dict[str, Any]:
+         persona: str | None = None, *, measure: Measure = _measure) -> dict[str, Any]:
     """The scorecard: rows of projects (every visible one, or ``project`` alone) by the columns of ``area``, or by
     one column per area when ``area`` is none. Raises KeyError for an area no provider has, or a project the
-    factory does not have (``factory.project``)."""
+    factory does not have (``factory.project``). ``measure`` reads one area on one project (kernel/scorecard_kept.py
+    gives one that keeps the cells)."""
     known = {p.area: p for p in providers()}
     if area is not None and area not in known:
         raise KeyError(f"no scorecard area {area!r}; the areas are {', '.join(known) or 'none yet'}")
     projects = [factory.project(project)] if project else list(factory.projects())
     if area is not None:
-        columns, rows = _area_rows(known[area], projects)
+        columns, rows = _area_rows(known[area], projects, measure)
     else:
-        columns, rows = _all_rows(list(known.values()), projects)
+        columns, rows = _all_rows(list(known.values()), projects, measure)
     rows.sort(key=_sort_key)
     return {"area": area, "project": project, "persona": persona,
             "areas": [{"area": p.area, "title": p.title} for p in known.values()],
             "columns": _order(columns, persona), "rows": rows, "line": line(rows),
-            "tally": {s: sum(r["tally"].get(s, 0) for r in rows) for s in STATES if any(r["tally"].get(s) for r in rows)},
+            "tally": {s: sum(r["tally"].get(s, 0) for r in rows) for s in STATES
+                      if any(r["tally"].get(s) for r in rows)},
             "states": [{"state": s, **v} for s, v in STATES.items()]}
-
-
-RECENT_TTL = 60   # seconds a grid is reused while no project's ledger changed
-_RECENT: dict[tuple[Any, ...], tuple[float, tuple[Any, ...], dict[str, Any]]] = {}
-
-
-def _fingerprint(factory: Any) -> tuple[Any, ...]:
-    """Each project's ledger size and time: every signed write appends there, so a change made through Rihmasto
-    changes this at once."""
-    out = []
-    for p in factory.projects():
-        try:
-            st = p.ledger().path.stat()
-            out.append((p.pid, st.st_mtime_ns, st.st_size))
-        except OSError:
-            out.append((p.pid, None, None))
-    return tuple(out)
 
 
 def recent(factory: Any, area: str | None = None, project: str | None = None, persona: str | None = None, *,
            fresh: bool = False) -> dict[str, Any]:
-    """``grid`` for a page: the same answer reused for up to ``RECENT_TTL`` seconds while no project's ledger has
-    changed (what happens outside Rihmasto, such as a commit, shows within that time); ``fresh`` measures now.
-    The answer says when it was measured (``measured_at``)."""
-    import time
+    """``grid`` for a page, each area's cells on each project kept while that project's records stand
+    (kernel/scorecard_kept.py); ``fresh`` measures now. The answer says when its oldest cell was measured
+    (``measured_at``)."""
+    from kernel import scorecard_kept
 
-    key = (str(factory.home), area, project, persona)
-    now, mark = time.monotonic(), _fingerprint(factory)
-    hit = _RECENT.get(key)
-    if not fresh and hit is not None and now - hit[0] <= RECENT_TTL and hit[1] == mark:
-        return hit[2]
-    doc = grid(factory, area=area, project=project, persona=persona) | {"measured_at": factory.clock.stamp()}
-    _RECENT[key] = (now, mark, doc)
-    return doc
+    return scorecard_kept.recent(factory, area=area, project=project, persona=persona, fresh=fresh)

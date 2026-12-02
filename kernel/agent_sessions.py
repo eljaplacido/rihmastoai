@@ -26,6 +26,7 @@ kernel/local_agents.py keeps; nothing else of a conversation is read into Rihmas
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import shutil
@@ -135,23 +136,24 @@ def _rows(lines: list[str]) -> list[dict[str, Any]]:
 
 
 def _blocks(o: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    msg = o.get("message") if isinstance(o.get("message"), dict) else {}
-    content = msg.get("content") if isinstance(msg.get("content"), list) else []
+    msg = said if isinstance(said := o.get("message"), dict) else {}
+    content = parts if isinstance(parts := msg.get("content"), list) else []
     return msg, [b for b in content if isinstance(b, dict)]
 
 
-def _scan_tail(lines: list[str], repo: Path) -> dict[str, Any]:
-    """Everything the swarm reads from a session's last rows."""
+def _scan_tail(lines: list[str], repo: Path, cwd: str | None = None) -> dict[str, Any]:
+    """Everything the swarm reads from a session's last rows; ``cwd``, where it worked, reads its relative paths."""
     state: dict[str, Any] = {"last_at": None, "branch": None, "title": None, "prompt": None, "tools": {},
-                             "files": [], "seen": set()}
+                             "files": [], "seen": set(), "cwd": cwd, "turn_at": None}
     got: dict[str, Any] = {"now_doing": None, "todos": None, "context": None, "pending": False}
     tasks: dict[str, dict[str, Any]] = {}
     for o in _rows(lines):
         la._claude_tail_entry(o, repo, state)
+        state["turn_at"] = o.get("timestamp") if o.get("type") in TURNS and o.get("timestamp") else state["turn_at"]
         msg, blocks = _blocks(o)
         for blk in blocks:
             if blk.get("type") == "tool_use":
-                inp = blk.get("input") if isinstance(blk.get("input"), dict) else {}
+                inp = took if isinstance(took := blk.get("input"), dict) else {}
                 name = str(blk.get("name") or "tool")
                 got.update(now_doing={"tool": name, "target": _short_target(name, inp), "at": o.get("timestamp")},
                            pending=True)
@@ -193,28 +195,54 @@ def _context_said(ctx: dict[str, Any] | None) -> dict[str, Any] | None:
     return ctx | {"window": window, "pct": pct}
 
 
+def _last_at(stamp: Any, mtime: float) -> tuple[str | None, float]:
+    """A session's last moment: its last recorded entry's own time (SW-swarm-4: a copy, a sync or a resume listing
+    touches every file at once), else the file's modification time when no entry says one."""
+    try:
+        t = dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+        epoch = (t if t.tzinfo else t.replace(tzinfo=dt.UTC)).timestamp()
+    except ValueError:
+        epoch = mtime
+    return la._stamp(epoch), epoch
+
+
+# The entries that are the session's own work: a prompt or a reply. Claude Code also appends attachments and system
+# rows when a session is only opened or listed again, at that moment, to several sessions at once.
+TURNS = ("user", "assistant")
+
+
+def _last_stamp(path: Path, size: int) -> Any:
+    """The time of the last prompt or reply, else of the last entry that records one, from a session file's last few
+    kilobytes."""
+    rows = [o for o in _rows(_tail_lines(path, size, 16_384)) if o.get("timestamp")]
+    turns = [o for o in rows if o.get("type") in TURNS]
+    return (turns or rows or [{}])[-1].get("timestamp")
+
+
 def claude_session(path: Path, repo: Path, now: float, *, tail: int = TAIL_BYTES) -> dict[str, Any]:
     """One Claude Code session read in full (its first rows and its last ``tail`` bytes)."""
     st = path.stat()
     started, branch, cwd = _head(path)
-    got = _scan_tail(_tail_lines(path, st.st_size, tail), repo)
+    got = _scan_tail(_tail_lines(path, st.st_size, tail), repo, cwd)
     s = got["state"]
+    last, at = _last_at(s["turn_at"] or s["last_at"], st.st_mtime)
     return {"lane": lane_id("claude-code", path.stem), "id": path.stem, "harness": "claude-code",
             "harness_label": "Claude Code", "parsed": True, "transcript": str(path), "cwd": cwd,
-            "active": (now - st.st_mtime) <= la.ACTIVE_S, "started_at": started,
-            "last_active_at": la._stamp(st.st_mtime), "branch": s["branch"] or branch, "title": s["title"],
+            "active": (now - at) <= la.ACTIVE_S, "started_at": started,
+            "last_active_at": last, "branch": s["branch"] or branch, "title": s["title"],
             "last_prompt": s["prompt"], "tools": s["tools"], "files_touched": s["files"], "size_bytes": st.st_size,
             "now_doing": got["now_doing"], "todos": got["todos"], "context": _context_said(got["context"]),
-            "tool_pending": got["tool_pending"] and (now - st.st_mtime) > 120}
+            "tool_pending": got["tool_pending"] and (now - at) > 120}
 
 
 def _listed_only(path: Path, now: float) -> dict[str, Any]:
     st = path.stat()
     started, branch, cwd = _head(path)
+    last, at = _last_at(_last_stamp(path, st.st_size), st.st_mtime)
     return {"lane": lane_id("claude-code", path.stem), "id": path.stem, "harness": "claude-code",
             "harness_label": "Claude Code", "parsed": False, "transcript": str(path), "cwd": cwd,
-            "active": (now - st.st_mtime) <= la.ACTIVE_S, "started_at": started,
-            "last_active_at": la._stamp(st.st_mtime), "branch": branch, "title": None, "last_prompt": None,
+            "active": (now - at) <= la.ACTIVE_S, "started_at": started,
+            "last_active_at": last, "branch": branch, "title": None, "last_prompt": None,
             "tools": {}, "files_touched": [], "size_bytes": st.st_size, "now_doing": None, "todos": [],
             "context": None, "tool_pending": False}
 
@@ -269,8 +297,8 @@ def _cursor(project: Any, cursor: dict[str, Any], home: Path, appdata: Path | No
             s.pop("mtime", None)
             said = f"Cursor workspace: {plural(int(s.get('terminals') or 0), 'terminal')}, " \
                    f"{plural(int(s.get('transcripts') or 0), 'agent transcript')}"
-            rows.append(s | {"lane": lane_id("cursor", s["id"]), "parsed": True, "folder": w.get("folder"), "title": said,
-                             "folder_path": path, "match": w.get("match") or "same",
+            rows.append(s | {"lane": lane_id("cursor", s["id"]), "parsed": True, "folder": w.get("folder"),
+                             "title": said, "folder_path": path, "match": w.get("match") or "same",
                              "matched_by": f"Cursor opened {w.get('folder')}", "now_doing": None, "todos": [],
                              "context": None, "tool_pending": False})
     return rows
@@ -352,9 +380,32 @@ def sessions(project: Any, *, home: Path | None = None, appdata: Path | None = N
     return out
 
 
-def _epoch(stamp: Any) -> float:
-    import datetime as dt
+VIEW_SESSIONS = 20
 
+
+def project_view(project: Any, *, home: Path | None = None, appdata: Path | None = None) -> dict[str, Any]:
+    """The project's sessions in the shape the Board, the Trace, the live map and Ask read (``measured``,
+    ``sessions``, ``active_count``, ``harnesses``, ``cannot_see``): one source of coding-agent sessions for every
+    view, the same the Swarm draws (sweep SW-swarm-1)."""
+    try:
+        got = sessions(project, home=home, appdata=appdata)
+    except (OSError, ValueError, RuntimeError, KeyError) as e:
+        return {"measured": False, "sessions": [], "active_count": 0, "harnesses": {},
+                "cannot_see": [f"the coding agents' sessions could not be read: {e}"[:200]]}
+    rows = got["sessions"][:VIEW_SESSIONS]
+    here = [f for f in got["folders"] if f.get("here")]
+    harnesses: dict[str, dict[str, Any]] = {}
+    for r in got["sessions"]:
+        h = harnesses.setdefault(r["harness"], {"label": r["harness_label"], "sessions": 0, "active": 0})
+        h["sessions"] += 1
+        h["active"] += 1 if r.get("active") else 0
+    return {"measured": bool(here), "working_copy": here[0]["path"] if here else None,
+            "folders": [f["path"] for f in here], "sessions": rows, "total": len(got["sessions"]),
+            "active_count": sum(1 for r in got["sessions"] if r.get("active")), "harnesses": harnesses,
+            "cannot_see": got["cannot_see"]}
+
+
+def _epoch(stamp: Any) -> float:
     try:
         return dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp()
     except ValueError:
@@ -374,4 +425,5 @@ def detail(row: dict[str, Any], now: float | None = None) -> dict[str, Any]:
     return again | keep
 
 
-__all__ = ["claude_session", "clear_cache", "detail", "installed", "lane_id", "sessions", "window_of"]
+__all__ = ["claude_session", "clear_cache", "detail", "installed", "lane_id", "project_view", "sessions",
+           "window_of"]

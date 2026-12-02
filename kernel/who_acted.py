@@ -57,8 +57,9 @@ def for_answer(factory: Any, project: Any, out: dict[str, Any], model: Any = Non
 
     st = _enforced(factory, project)
     if str(out.get("by") or "map") in BY_RULE or model is None or out.get("note"):
+        source = "the cockpit map" if out.get("by") == "map" else "the records"     # what it rests on (SW-ask-8)
         return {"agent": "Ask Rihma", "role": "assistant", "how": "by rule", "harness": "Rihmasto's own rules",
-                "model": "no model", "where": "on this machine",
+                "model": "no model", "where": "on this machine", "source": source,
                 "gnomon": "no model call: the answer comes from the records and the cockpit's map; any action it "
                           "offers is checked against the Inbox rules and waits for your confirmation",
                 "enforcement": st["said"]}

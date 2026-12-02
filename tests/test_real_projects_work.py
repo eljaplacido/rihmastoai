@@ -71,11 +71,15 @@ class Adopted(FactoryTestCase):
         self.assertEqual(got["navigate"]["route"], f"#/p/{p.pid}/overview")
 
     def test_FR_RPJ1_AC_17_the_status_names_a_failing_check(self):
-        failing = {"failing": ["Secret scan"], "line": "1 check failing: Secret scan"}
-        with mock.patch("kernel.checks.health.project_health", return_value=failing):
-            said = status_answer(self.p)["answer"]
-        self.assertIn("and 1 check failing: Secret scan (see Health).", said)
+        from kernel.checks import store as cstore
+
         self.assertNotIn("check failing", status_answer(self.p)["answer"])
+        entry = cstore.enable(self.p, "custom", person=P, persona="it", config={"command": "exit 3"})
+        cstore.record(self.p, "custom", entry, {"verdict": "failed", "summary": "exit 3", "evidence": []},
+                      person=P, persona="it", via="person")
+        said = status_answer(self.p)["answer"]      # the one state (FR-PST1): never on track beside a failing check
+        self.assertIn("Health: at risk (", said)
+        self.assertIn("1 check failing: Custom check", said)
 
     def test_FR_RPJ1_AC_17_a_goal_to_change_the_code_is_planned_as_development_not_a_deployment(self):
         goal = "I want to add a --dry-run option to the deploy command"

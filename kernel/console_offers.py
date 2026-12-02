@@ -192,14 +192,34 @@ MAX_READ = 200_000
 
 def from_repository(repo: Path) -> list[dict[str, Any]]:
     """The commands found by rule in a repository's last commit, read straight from ``repo`` (its bare clone)
-    before the console's working copy is made at its first run: a first visit offers them too."""
+    before the console's working copy is made at its first run: a first visit offers them too. A commit never
+    changes, so what was found in it is kept by its id (FR-PRF1: every console view read up to 300 files again)."""
+    from kernel.kept_answers import head
+
+    if not repo.is_dir():
+        return []
+    sha = head(repo)
+    key = (os.path.normcase(str(repo)), sha)
+    if sha is not None and key in _FOUND:
+        return [dict(o) for o in _FOUND[key]]
+    found = _from_commit(repo)
+    if sha is not None:
+        _FOUND[key] = [dict(o) for o in found]
+        while len(_FOUND) > 64:
+            _FOUND.pop(next(iter(_FOUND)))
+    return found
+
+
+_FOUND: dict[tuple[str, str | None], list[dict[str, Any]]] = {}
+
+
+def _from_commit(repo: Path) -> list[dict[str, Any]]:
     import tempfile
 
     from kernel.adopt import detect_tests
     from kernel.attach import git
+    from kernel.git_batch import show_many
 
-    if not repo.is_dir():
-        return []
     try:
         listed = [f for f in git(repo, "ls-tree", "-r", "--name-only", "-z", "HEAD", check=False).split("\0") if f]
     except (OSError, RuntimeError):
@@ -207,14 +227,9 @@ def from_repository(repo: Path) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="rihma-offers-") as tmp:
         root = Path(tmp)
-        for rel in [f for f in listed if _READ_FIRST.match(f)][:300]:
-            try:
-                body = git(repo, "show", f"HEAD:{rel}", check=False)
-            except (OSError, RuntimeError):
-                continue
-            if len(body) <= MAX_READ:
-                (root / rel).parent.mkdir(parents=True, exist_ok=True)
-                (root / rel).write_text(body, encoding="utf-8")
+        for rel, body in show_many(repo, "HEAD", [f for f in listed if _READ_FIRST.match(f)][:300], MAX_READ).items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(body, encoding="utf-8")
         found += [_offer(tests_label(t["runner"]), " ".join(t["command"]), f"detected by rule: {t['basis']}")
                   for t in detect_tests(root, listed[:20000])]
         for read in (npm_scripts, make_targets, ci_steps):

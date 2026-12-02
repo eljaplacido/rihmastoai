@@ -103,7 +103,8 @@ def cluster_answer(factory: Any, project: Any, mode: str) -> dict[str, Any]:
             f"{len(clusters)} cluster{'s' if len(clusters) != 1 else ''}. "
             + ("; ".join(lines) + ". " if lines else "")
             + "Take me there opens the map; click a cluster for its members, why they are together, and Formalize.")
-    return _out(text, _route(project, f"cluster={view['mode']}"), "graph_cluster", sources=[c["id"] for c in clusters[:SHOWN]])
+    return _out(text, _route(project, f"cluster={view['mode']}"), "graph_cluster",
+                sources=[c["id"] for c in clusters[:SHOWN]])
 
 
 def _graph_fixes(factory: Any, project: Any, persona: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -146,9 +147,11 @@ def _depth_answer(factory: Any, persona: str) -> dict[str, Any]:
     thin = [d for d in view.get("depth") or [] if d["starter_only"] or d["fixes"]]
     rows, propose = _graph_fixes(factory, None, persona)
     if not thin:
-        text = "Every project's knowledge is captured as far as Rihmasto can tell: no project stands on starter records only."
+        text = ("Every project's knowledge is captured as far as Rihmasto can tell: no project stands on starter "
+                "records only.")
     else:
-        said = "; ".join(f"{d['title']}: " + ", ".join(x["title"].lower() for x in d["fixes"][:2]) for d in thin[:SHOWN])
+        said = "; ".join(f"{d['title']}: " + ", ".join(x["title"].lower() for x in d["fixes"][:2])
+                         for d in thin[:SHOWN])
         text = (f"{len(thin)} project{'s' if len(thin) != 1 else ''} miss part of their knowledge: {said}. "
                 + ("Rihma proposes the fixes below: one confirmation applies a fix to every project it fits."
                    if propose else ""))

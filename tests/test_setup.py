@@ -274,6 +274,23 @@ class ArchiveTest(Shapes):
         self.assertEqual([k for k in kinds if k.startswith("project_")],
                          ["project_archived", "project_restored", "project_archived", "project_removed"])
 
+    def test_FR_SET1_AC_6_an_archive_reason_keeps_a_paths_escape_never_a_control_character(self):
+        from kernel import archived_state
+
+        slipped = "its work is in C:\\dev" + "\x0b" + "ault now"      # "\v" read as an escape on the way in
+        said = "its work is in C:\\dev\\vault now"
+        new, old = self.new(title="Notes"), self.new(title="Old notes")
+        archive.archive(self.factory, new.pid, reason=slipped, **AINO)                 # stored as its escape
+        self.assertEqual(self.factory.project(new.pid).meta["archived"]["reason"], said)
+        old.update_meta(archived={"by": "Aino Example", "at": "2026-11-30T21:07:00Z", "reason": slipped})
+        old = self.factory.project(old.pid)                     # an older record: shown as its escape
+        for p in (self.factory.project(new.pid), old):
+            st = archived_state.state(p)
+            self.assertEqual(st["reason"], said)
+            self.assertIn(said, st["line"])
+        rows = {r["id"]: r for r in archive.archived(self.factory)}
+        self.assertEqual({rows[p]["archived"]["reason"] for p in (new.pid, old.pid)}, {said})
+
 
 class ChatTest(Shapes):
     def acts(self, out):

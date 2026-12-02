@@ -464,7 +464,7 @@ class PavedRoads:
         self.maturity.update(config.get("maturity") or {})
 
     @classmethod
-    def load(cls, source=None) -> "PavedRoads":
+    def load(cls, source=None) -> PavedRoads:
         """From a PavedRoads, a config dict, a Factory (its `paved_roads_path`), a path, or nothing."""
         if isinstance(source, PavedRoads):
             return source
@@ -507,11 +507,11 @@ class PavedRoads:
             out.append(f"road {name!r} does not serve the {env} environment")
         return out + make_road(name, cfg, docker=docker, az=az).missing()
 
-    def road(self, name: str, *, docker=None, az=None) -> "Road":
+    def road(self, name: str, *, docker=None, az=None) -> Road:
         return make_road(name, self.roads[name], docker=docker, az=az)
 
 
-def make_road(name: str, cfg: dict, *, docker=None, az=None) -> "Road":
+def make_road(name: str, cfg: dict, *, docker=None, az=None) -> Road:
     kind = cfg.get("kind")
     if kind == "local-process":
         return LocalProcessRoad(name, cfg)
@@ -526,7 +526,7 @@ def make_road(name: str, cfg: dict, *, docker=None, az=None) -> "Road":
     raise RoadError(f"road {name!r} has an unknown kind {kind!r}")
 
 
-def road_for_slot(state: dict, roads=None, *, docker=None, az=None) -> "Road":
+def road_for_slot(state: dict, roads=None, *, docker=None, az=None) -> Road:
     """The road a running slot was deployed with (its config re-read, else its kind alone)."""
     paved = PavedRoads.load(roads)
     cfg = paved.roads.get(state["road"]) or {"kind": state["kind"]}
@@ -1284,7 +1284,7 @@ def validate_containerapp(pkg: dict) -> list:
         problems.append("maxReplicas must be 1: the product keeps its data in files with one writer")
     identity = model.get("identity")
     if identity is not None:
-        ids = list((identity.get("userAssignedIdentities") or {}))
+        ids = list(identity.get("userAssignedIdentities") or {})
         if identity.get("type") != "UserAssigned" or len(ids) != 1 or not ids[0].startswith("/subscriptions/"):
             problems.append("identity must be one user-assigned identity resource id")
     return problems

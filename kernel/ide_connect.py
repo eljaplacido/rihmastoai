@@ -49,9 +49,9 @@ def folder_of(project: Any, folder: str | None = None) -> Path | None:
 
 
 def _shim(project: Any) -> str:
-    from kernel.console_term import cli_shim
-
     import os
+
+    from kernel.console_term import cli_shim
 
     shim = cli_shim(project.factory.home) / ("rihmasto.cmd" if os.name == "nt" else "rihmasto")
     return shim.as_posix()     # forward slashes: Claude Code runs hooks in a POSIX shell on Windows too
@@ -120,7 +120,7 @@ def live_events(folder: Path, pid: str) -> list[str]:
         _, data = _settings(folder)
     except (OSError, ValueError):
         return []
-    hooks = data.get("hooks") if isinstance(data.get("hooks"), dict) else {}
+    hooks = kept if isinstance(kept := data.get("hooks"), dict) else {}
     return [ev for ev, entries in hooks.items() if isinstance(entries, list) and any(
         _ours(str(h.get("command", "")), pid) for e in entries if isinstance(e, dict)
         for h in e.get("hooks", []) if isinstance(h, dict))]

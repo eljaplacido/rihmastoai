@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from alignment_fixture import make_repo  # noqa: E402
-from test_ui_drive import Browser, QuietRunner, find_chrome  # noqa: E402
+from test_ui_drive import SLOW, Browser, QuietRunner, find_chrome  # noqa: E402
 from test_ui_shape_models import NAMELESS, OVERFLOW  # noqa: E402
 
 from cockpit.server import make_server  # noqa: E402
@@ -77,6 +77,20 @@ class SetupUiTest(unittest.TestCase):
             self.shots.mkdir(parents=True, exist_ok=True)
             b.screenshot(self.shots / f"setup-{b.step.replace(' ', '-')}.png")
 
+    def click_recorded(self, selector: str, recorded, what: str) -> None:
+        """Click, then wait until the server has recorded it. A real click that lands while a loaded machine
+        draws the view anew hits nothing and is lost: it is clicked again while nothing was recorded. (A click
+        that did reach the server is never repeated: the page must then show what was recorded by itself.)"""
+        for _ in range(3):
+            self.browser.click(selector, what=what)
+            end = time.monotonic() + 10 * SLOW
+            while time.monotonic() < end:
+                if recorded():
+                    return
+                time.sleep(0.2)
+        raise AssertionError(f"[{self.browser.step}] {what}: three clicks and nothing recorded; the page: "
+                             f"{self.browser.state()}")
+
     def go(self, hash_: str, ready: str, what: str) -> None:
         self.browser.eval(f"location.hash = {json.dumps(hash_)}; true")
         self.browser.wait(ready, what)
@@ -114,7 +128,8 @@ class SetupUiTest(unittest.TestCase):
         self.sign_in(mode, label, width)
         self.step(f"set up {mode} {width}")
         self.go(f"#/p/{pid}/overview", "!!document.querySelector('[data-key=\"setup:checks\"]')", "Set up this project")
-        b.click('[data-key="setup:checks"]', what="the checks item's one click")
+        self.click_recorded('[data-key="setup:checks"]', lambda: bool(cstore.enabled(self.repo)),
+                            "the checks item's one click")
         b.wait("(document.querySelector('[data-key=\"setup-item:checks\"]') || {dataset: {}}).dataset.state === 'set_up'",
                "the checks item set up", timeout=25)
         self.assertEqual(cstore.enabled(self.repo)["secrets"]["by"]["person"], PERSON)

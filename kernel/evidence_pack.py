@@ -307,9 +307,11 @@ def _code(text: Any, limit: int = 120) -> str:
 # partial or no, never "compliant". A reviewer judges conformity, not the factory.
 CONTROLS = [
     {"control": "ai-act:art12", "topic": "record-keeping of an AI system's operation", "status": "partial",
-     "by": "ledger.jsonl, gnomon-runs.json: every factory run and decision; the product's own runtime logs are not here"},
+     "by": "ledger.jsonl, gnomon-runs.json: every factory run and decision; the product's own runtime logs are not "
+           "here"},
     {"control": "ai-act:art14", "topic": "human oversight", "status": "evidenced",
-     "by": "decisions.json: every decision signed by a named person and persona; the autonomy cap in capability-pack.json"},
+     "by": "decisions.json: every decision signed by a named person and persona; the autonomy cap in "
+           "capability-pack.json"},
     {"control": "ai-act:art15", "topic": "accuracy, robustness and cybersecurity", "status": "partial",
      "by": "evidence.json, gates.json, holdout-scores.json; no security scan yet"},
     {"control": "ai-act:art50", "topic": "transparency to people interacting with AI", "status": "no",

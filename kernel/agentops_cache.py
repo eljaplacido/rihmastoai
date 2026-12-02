@@ -7,6 +7,10 @@ fingerprint of what it was built from: the size and time of every file and folde
 and of the home (but its projects folder and lock files), and main's commit. A record written, a file added or main
 moved changes the fingerprint and the next read builds the packs again; a kept audit is never older than
 ``MAX_AGE`` seconds either. Nothing is written.
+
+Right after a restart a project's packs are not built yet: its audit is the sizes the snapshot kept, said as
+refreshing (kernel/context_packs.py ``restored``). An audit recorded or a proposal filed (kernel/agentops_actions.py)
+is a signed write and reads the packs ``whole()``: built, with every proposal they make.
 """
 
 from __future__ import annotations
@@ -15,6 +19,9 @@ import copy
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +29,17 @@ MAX_AGE = 300.0
 MAX_KEPT = 64
 _kept: OrderedDict[tuple[str, str], tuple[tuple, float, dict[str, Any]]] = OrderedDict()
 _lock = threading.Lock()
+_WHOLE: ContextVar[bool] = ContextVar("agentops_whole", default=False)
+
+
+@contextmanager
+def whole() -> Iterator[None]:
+    """Within it, a project's audit is built whole, never the sizes kept across a restart."""
+    token = _WHOLE.set(True)
+    try:
+        yield
+    finally:
+        _WHOLE.reset(token)
 
 
 def _stats(folder: Path, skip: tuple[str, ...] = ()) -> tuple:
@@ -62,6 +80,11 @@ def project_audit(factory: Any, project: Any) -> dict[str, Any]:
         if hit is not None and hit[0] == mark and now - hit[1] < MAX_AGE:
             _kept.move_to_end(key)
             return copy.deepcopy(hit[2])
+    from kernel.context_packs import restored
+
+    slim = None if _WHOLE.get() else restored(factory, project)   # after a restart: the sizes kept, built meanwhile
+    if slim is not None:
+        return copy.deepcopy(slim.value) | {"measured_at": slim.measured_at, "refreshing": True}
     got = ca.project_audit(factory, project, commands=False)
     mark = fingerprint(factory, project)       # after: building may keep its own caches beside the records
     with _lock:

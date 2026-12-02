@@ -19,6 +19,7 @@ import { localTime, word } from "./words.js";
 import { sheetButton, headToggles } from "./expand.js";
 import { cuts } from "./expandkeep.js";   // Expand only where the card cuts something (FR-CMP2)
 import { unreadableNote } from "./heal.js";   // a project that cannot be read is named (FR-NVL3)
+import { homeCard as nowShouldCard } from "./nowshould.js";   // now vs should for the lens (FR-INS2)
 
 const SIZES = ["S", "M", "L", "XL"];
 const SIZE_LABEL = { S: "Small", M: "Medium", L: "Wide", XL: "Wide and tall" };
@@ -233,6 +234,7 @@ export async function renderHome(seq) {
     h("div", { class: "home-setup", id: "home-auto" }),
     h("div", { class: "home-walk", id: "home-walk" }),
     h("div", { class: "home-setup", id: "home-health" }),
+    h("div", { class: "home-setup", id: "home-nvs" }),   // now vs should for the lens, per area (FR-INS2)
     h("div", { class: "home-setup", id: "home-asks" }),   // what waits on other agents (FR-XAG1)
     h("div", { class: "dash-notes", id: "dash-notes" }),
     h("div", { class: "cz-bar", id: "cz-bar", hidden: true }),
@@ -247,6 +249,7 @@ export async function renderHome(seq) {
   pausedCard($("#home-auto"));         // an automation the circuit breaker paused, and why (automations.js)
   if (nav.walk) nav.walk.homeCard($("#home-walk"));   // no project yet: a walkthrough is offered (FR-WLK1)
   healthCard($("#home-health"));       // checks failing or not measured (health.js, FR-CHK1)
+  nowShouldCard($("#home-nvs"));       // per area, how projects stand for this lens (nowshould.js, FR-INS2)
   homeAsksCard($("#home-asks"));       // asks to agents elsewhere, waiting (asks.js, FR-XAG1)
   renderGrid();
   if (S.customizing) startCustomize(resumed);

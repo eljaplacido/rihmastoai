@@ -261,6 +261,19 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 
 ### Fixed
 
+- **Pages open fast on a real home (FR-PRF1).** On a home of sixteen projects the scorecard took up to a minute cold
+  and was measured again after a minute or any project's write; Context health, Connections, the fixes, Agent
+  operations, Insights, a project's context map and console took 5 to 90 s. Each area's cells, where a project
+  lives, the fixes, the context packs and the sync alerts are now kept per project while its records, commits and
+  the home's settings stand (`kernel/kept_answers.py`): one project's write measures that project again, a kept
+  answer past its fresh time is served with when it was measured while it is measured again in the background, and
+  the cockpit measures them in the background when it starts (`cockpit/warm.py`, `RIHMA_NO_WARM=1` turns it off)
+  and writes what it keeps to the home's `_cockpit/kept.json`, read back at the next start, so the first page after
+  a restart is served at once, saying when it was measured.
+  Applying a fix reads only the named projects' fixes; git reads many files with one process; deploy targets are
+  matched by name on the few files that can be one.
+- The scorecard's sentence counts each project once, by its worst problem, so "16 projects: 2 failing, 14 need a
+  look" adds up (FR-SCO1-AC-7).
 - **Agent action ids are unique.** The queue keeps its last 100 asks and gave every new ask the same id after
   that, so an agent polling a pending action could read another action's verdict and a person could not decide
   it. Ids now count on from the highest ever kept; asks and decisions are written under the queue's lock.

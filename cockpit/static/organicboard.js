@@ -12,7 +12,7 @@
 import { h, fill, icon, chip, api, enc, button, plural } from "./core.js";
 import { pick, emptyState, localDateTime } from "./words.js";
 import { openDrawer } from "./tracedrawer.js";
-import { openAssistant, send as askRihma } from "./assistant.js";
+import { openAssistant, send as askRihma, takeThere } from "./assistant.js";
 import { scanButton, confidenceChip, handoffsBlock, ask } from "./projectstatus.js";
 
 const COLS = ["backlog", "in_progress", "review", "done"];
@@ -120,6 +120,13 @@ function summary(b) {
     Object.entries(by).map(([k, n]) => chip("neutral", SOURCE_ICON[k] || "list", n + " " + (words[k] || k))));
 }
 
+// A scan that read no folder: the next step is adding the folder, never another scan that reads nothing (SW-board-3).
+function addFolder(pid, b) {
+  if ((b.empty || {}).next !== "folder") return null;
+  return button("Add its folder", { icon: "arrow-right", kind: "primary", key: "ob:add-folder",    // the Overview's parts
+    onclick: () => takeThere({ route: "#/p/" + enc(pid) + "/overview", control: "parts" }) });
+}
+
 export function organicSection(pid, again) {
   const box = h("section", { class: "card ob-board", "data-id": "organic_board", "aria-labelledby": "ob-h" },
     h("p", { class: "muted small" }, "Reading the project's own work…"));
@@ -134,8 +141,13 @@ export function organicSection(pid, again) {
       h("h3", { class: "card-t", id: "ob-h" }, pick("The project's own work", "The project's own work (organic board)")),
       h("span", { class: "card-tools" }, confidenceChip((b.scan || {}).confidence, (b.scan || {}).at),
         scanButton(pid, () => { reload(); if (again) again(); }, { label: b.scanned ? "Scan again" : "Scan this project", kind: b.scanned ? "small" : "primary", key: "ob:scan" })));
+    const oldNote = b.old ? h("p", { class: "note small ob-old" }, icon("clock"), " ",
+      (b.old_shown ? plural(b.old, "card") + " that may be an old plan are shown, marked “maybe old”. "
+        : plural(b.old, "card") + " may be an old plan and are left out: "
+          + (b.old_why || []).map((r) => r.path + " (" + r.cards + "): " + r.why).join("; ") + ". "),
+      button(b.old_shown ? "Hide them" : "Show them", { kind: "small quiet", key: "ob-old", onclick: () => { st.old = !b.old_shown; save(pid, st); reload(); } })) : null;
     if (!b.scanned || !b.cards.length) {
-      fill(box, head, emptyState("organic_board", h("div", { class: "btns" }, b.scanned ? null : scanButton(pid, () => { reload(); if (again) again(); }, { key: "ob:scan-empty" }),
+      fill(box, head, oldNote, emptyState("organic_board", h("div", { class: "btns" }, b.scanned ? addFolder(pid, b) : scanButton(pid, () => { reload(); if (again) again(); }, { key: "ob:scan-empty" }),
         ask("Where does this project keep its open work, and how do I get it on the Board?", "Ask Rihma how", "ob:ask-empty")),
       { icon: "layers", what: b.empty.what, how: b.empty.how }), handoffsBlock(pid, b.handoffs, reload));
       return;
@@ -146,10 +158,6 @@ export function organicSection(pid, again) {
       fill(body, controls(pid, b, st, compactNow), lanes(pid, b, st));
     };
     b.redraw();
-    const oldNote = b.old ? h("p", { class: "note small ob-old" }, icon("clock"), " ",
-      (b.old_shown ? plural(b.old, "card") + " that may be an old plan are shown, marked “maybe old”. "
-        : plural(b.old, "card") + " may be an old plan (under an earlier run or a demonstration, or a list unchanged for weeks) and are left out. "),
-      button(b.old_shown ? "Hide them" : "Show them", { kind: "small quiet", key: "ob-old", onclick: () => { st.old = !b.old_shown; save(pid, st); reload(); } })) : null;
     fill(box, head, summary(b), oldNote, body, handoffsBlock(pid, b.handoffs, reload),
       h("p", { class: "muted small" }, pick("Below: Rihmasto's own tasks and checks, kept apart from the project's own work.",
         "Below: Rihmasto's contract tasks, decisions and sessions (the development lanes), never mixed in.")));

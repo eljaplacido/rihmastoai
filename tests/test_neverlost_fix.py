@@ -237,7 +237,7 @@ class NeverLostFixTest(CockpitTestCase):
         status, out, _ = self.call("POST", "/api/assistant", {"question": "I have 50 decisions: what blocks work? "
                                                               "assume the rest", "persona": "business_owner",
                                                               "person": "Aino"})
-        self.assertEqual((status, out["by"], out["navigate"]["route"]), (200, "triage", "#/triage"))
+        self.assertEqual((status, out["by"], out["navigate"]["route"]), (200, "triage", "#/decide"))
         self.assertEqual(out["triage_all"]["proposal"]["count"], t["proposal"]["count"])
         self.assertNotIn("Open a project", out["answer"])
         # confirming it is each project's own confirm, signed and recorded in each

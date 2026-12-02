@@ -14,13 +14,14 @@
    how to measure it, never zero. Reading writes nothing; the two writes are signed. */
 
 import { S, $, h, fill, icon, chip, api, enc, card, button, say, plural, signed, needPerson, act, num, ago, pageHead,
-  segmented, openModal, local, fmtMoney, mayAct, nav, AuthError } from "./core.js";
+  segmented, openModal, local, fmtMoney, fmtAt, mayAct, nav, AuthError } from "./core.js";
 import { bars, dataTable, sparkline, SERIES } from "./charts.js";
 import { lines, heatmap } from "./agentops_charts.js";
 import { pricesCard } from "./agentops_prices.js";
 import { pick, term, tw, emptyState, datum } from "./words.js";
 import { incidentPanel } from "./heal.js";
 import { evalTrendsCard } from "./itops.js";   // the eval sets over time (FR-ITO1)
+import { contextMatrix, codingAgentsCard } from "./agentrules.js";   // the coding agents' rules, per project (FR-AGR1)
 
 const WINDOWS = [["24h", "24 h"], ["7d", "7 days"], ["30d", "30 days"], ["all", "All"]];
 const KEY = "gf.agentops.window";
@@ -197,9 +198,11 @@ function context(d) {
   const packs = (c.packs || []).slice().sort((a, b) => b.with_system - a.with_system);
   const evals = c.evals || [];
   const read = c.platform && c.read ? h("p", { class: "small muted" }, "Packs read for the " + plural(c.read.length, "project") + " whose agents ran in the period.") : null;
+  // right after a restart: the sizes kept, said so, and no proposal to cut a pack until it is built again
+  const kept = c.refreshing ? h("p", { class: "small muted", role: "status" }, "Sizes as measured " + fmtAt(c.measured_at) + "; building them again now. Proposals to cut or reorder a pack follow once it is built.") : null;
   return card({ title: pick("What each AI helper is given", "Context packs against their budgets"), icon: "layers", id: "aop-context",
     info: "Each role's context pack as it would be sent now, with the system prompt, against its budget; the compression audit's findings; and Gnomon's own context cost and metrics evals when they ran." },
-  c.measured ? [read, asData(bars({ rows: packs.slice(0, 10).map((p) => ({ label: p.label + (d.project ? "" : " · " + p.title), value: p.with_system, display: short(p.with_system) + " / " + short(p.budget),
+  c.measured ? [read, kept, asData(bars({ rows: packs.slice(0, 10).map((p) => ({ label: p.label + (d.project ? "" : " · " + p.title), value: p.with_system, display: short(p.with_system) + " / " + short(p.budget),
     color: p.over_budget ? "var(--warning-mark)" : SERIES(1), sub: p.over_budget ? "over budget" : Math.round(p.prefix_ratio * 100) + "% stable prefix",
     href: "#/p/" + enc(p.project) + "/context" })), unit: "tokens" })),
   h("p", { class: "small" }, Object.keys(c.counts || {}).length ? "Audit findings: " + Object.entries(c.counts).map(([k, n]) => k.replace(/_/g, " ") + " " + n).join(" · ") + "." : "The compression audit finds nothing to cut.")]
@@ -324,7 +327,7 @@ const INFO = "Read from the records only: each agent run in the ledgers (Gnomon'
 export async function renderAgentOps(seq) {
   const main = $("#main");
   const holder = h("div", { class: "aop", "aria-live": "polite" });
-  fill(main, pageHead("Agent operations", LEDE(), { icon: "gauge", info: INFO }), holder);
+  fill(main, pageHead("Agent operations", LEDE(), { icon: "gauge", info: INFO }), holder, contextMatrix());
   document.title = "Agent operations · Rihmasto";
   if (seq !== undefined && seq !== S.seq) return;
   await load(holder, null);
@@ -337,5 +340,5 @@ export function render(p) {
   const head = h("div", { class: "q" }, h("h2", { class: "view-h", tabindex: "-1" }, h("span", { class: "vh-scope", "data-ud": "" }, p.meta.title + " · "), "Agent operations"),
     h("p", null, LEDE()));
   load(holder, p.meta.id);
-  return h("div", null, head, holder);
+  return h("div", null, head, holder, codingAgentsCard(p.meta.id));
 }

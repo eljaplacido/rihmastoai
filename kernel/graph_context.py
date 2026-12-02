@@ -173,7 +173,8 @@ def _rule(out: _Out, r: dict[str, Any], place: Any, ids: dict[str, str], base: s
     tests = [t for t in (r.get("tests") or []) if isinstance(t, str)]
     rid = out.node(f"rule:{ref}", "native_rule", ref, str(r.get("title") or r.get("statement") or ref),
                    record=_where(r), href=base + "overview", state="open",
-                   detail={"path": r.get("path"), "line": r.get("line"), "source": r.get("source"), "tests": len(tests)})
+                   detail={"path": r.get("path"), "line": r.get("line"), "source": r.get("source"),
+                           "tests": len(tests)})
     _place(out, rid, r.get("path"), place, ids)
     for tid in filter(None, (_test_file(out, t, place, ids, base) for t in tests[:6])):
         out.edge(rid, tid, "tested_by_file")

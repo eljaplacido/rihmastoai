@@ -86,10 +86,11 @@ class EvolutionRoutes:
         return 200, kdrift.report(self._project(pid))  # type: ignore[attr-defined]
 
     def get_investigate_sync(self, **_: object) -> Reply:
-        return 200, kdrift.investigate_sync(self.factory, None)
+        return 200, kdrift.investigate_sync(self.factory, None, fresh=False)
 
     def get_project_investigate_sync(self, pid: str, **_: object) -> Reply:
-        return 200, kdrift.investigate_sync(self.factory, self._project(pid))  # type: ignore[attr-defined]
+        return 200, kdrift.investigate_sync(self.factory, self._project(pid),  # type: ignore[attr-defined]
+                                            fresh=False)
 
     def post_investigate_sync(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)  # type: ignore[attr-defined]

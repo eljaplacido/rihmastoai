@@ -17,6 +17,7 @@ to people, without holdout details: kernel/custody.py), so the timeline can be e
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any
 
 from kernel import devhandoffs
@@ -30,10 +31,13 @@ LIMIT = 300
 WINDOWS = {"24h": 1, "7d": 7, "30d": 30}
 AUTOMATION_KINDS = ("automation_ran", "automation_suite", "automation_notice", "probe_check_enabled")
 SCRIPTED_MODELS = ("demo-builder",)     # kernel/demo.py BUILDER_NAME: a script stood in for the builder cell
+# Records whose ``by`` names the process that wrote them, never a person (kernel/incidents.py: a check's later run,
+# Gnomon's audit, the ledger sweep, the cockpit; a person who reports an incident signs it as ``person``).
+PROCESS_SIGNED = ("incident_opened", "incident_closed")
 
 
-def _person(pl: dict[str, Any]) -> str | None:
-    for key in ("person", "by", "decided_by"):
+def _person(pl: dict[str, Any], kind: str = "") -> str | None:
+    for key in ("person", "decided_by") if kind in PROCESS_SIGNED else ("person", "by", "decided_by"):
         value = pl.get(key)
         if isinstance(value, str) and is_person(value):
             return value
@@ -105,7 +109,7 @@ def actor(kind: str, pl: dict[str, Any]) -> dict[str, Any]:
     if kind == "model_run":
         return {"kind": "rihma", "name": "Rihma", "role": pl.get("role"),
                 "model": "scripted" if pl.get("runner") == "scripted" else pl.get("model")}
-    person = _person(pl)
+    person = _person(pl, kind)
     if kind == "dev_session_recorded":
         return {"kind": "agent", "name": pl.get("harness"), "harness": pl.get("harness"), "operator": person}
     if kind == "mcp_write":
@@ -114,6 +118,8 @@ def actor(kind: str, pl: dict[str, Any]) -> dict[str, Any]:
         return _automation_actor(aid, pl, person)
     if pl.get("automation") and not person:
         return {"kind": "automation", "name": str(pl.get("automation"))}
+    if kind in PROCESS_SIGNED and not person and isinstance(pl.get("by"), str) and pl["by"].strip():
+        return {"kind": "automation", "name": pl["by"]}        # SW-govern-1: "a later run of the check"
     if person:
         return {"kind": "person", "name": person, "persona": pl.get("persona")}
     return {"kind": "system", "name": "Rihmasto"}
@@ -201,13 +207,53 @@ def _channel_who(author: dict[str, Any]) -> dict[str, Any]:
     return {k: author.get(k) for k in keep if author.get(k)}
 
 
+TITLE_KEYS = ("title", "summary", "subject", "name", "message", "text")
+SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+
+
+def _sev_order(kv: tuple[str, int]) -> tuple[int, str]:
+    """The worst level first; a level Rihmasto does not know after the known ones."""
+    return (SEVERITY_ORDER.index(kv[0]) if kv[0] in SEVERITY_ORDER else len(SEVERITY_ORDER), kv[0])
+
+
+def _json_said(doc: dict[str, Any], ref: str) -> str:
+    """A JSON object an agent posted, in words: its title and what its lists hold (with their severities)."""
+    head = next((" ".join(doc[k].split()) for k in TITLE_KEYS if isinstance(doc.get(k), str) and doc[k].strip()),
+                "A structured message")
+    parts = []
+    for key, val in doc.items():
+        if isinstance(val, list) and val:
+            sev: dict[str, int] = {}
+            for x in val:
+                if isinstance(x, dict) and x.get("severity"):
+                    sev[str(x["severity"]).lower()] = sev.get(str(x["severity"]).lower(), 0) + 1
+            levels = ", ".join(f"{n} {w}" for w, n in sorted(sev.items(), key=_sev_order))   # every level said
+            parts.append(f"{len(val)} {key}" + (f" ({levels})" if levels else ""))
+    body = f"{head}: {'; '.join(parts[:3])}" if parts else head
+    return f"{body[:200]} (the full message: {ref})"
+
+
+def message_said(text: Any, ref: str = "") -> str:
+    """A channel message as the trace says it: its words, or a posted JSON object's title and counts, never raw
+    JSON (sweep SW-board-7)."""
+    raw = str(text or "").strip()
+    if raw.startswith("{"):
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            doc = None
+        if isinstance(doc, dict):
+            return _json_said(doc, ref)
+    return " ".join(raw.split())[:240]
+
+
 def _from_channel(project: Any) -> list[dict[str, Any]]:
     from kernel import agent_channel as ch
 
     out = []
     for m in ch.read(project)["messages"]:
         refs = _d(m.get("refs"))
-        said = " ".join(str(m.get("text") or "").split())[:240]
+        said = message_said(m.get("text"), m["id"])
         out.append({"id": m["id"], "source": "channel", "at": m.get("at"), "kind": m.get("kind"),
                     "who": _channel_who(_d(m.get("author"))), "what": said,
                     "task": (refs.get("tasks") or [None])[0], "record": {k: v for k, v in m.items() if k != "text"}})
@@ -246,13 +292,10 @@ def _keep(item: dict[str, Any], since: str | None, who: str | None, harness: str
 
 
 def _from_local_agents(project: Any) -> list[dict[str, Any]]:
-    """Local IDE and terminal sessions detected on this machine (kernel/local_agents.py)."""
-    from kernel import local_agents
+    """The coding agents' sessions on this machine, from the source the Swarm reads (kernel/agent_sessions.py)."""
+    from kernel import agent_sessions
 
-    try:
-        found = local_agents.scan(project)
-    except (OSError, ValueError, RuntimeError):
-        return []
+    found = agent_sessions.project_view(project)
     out = []
     for s in (found.get("sessions") or []):
         at = s.get("last_active_at") or s.get("started_at")

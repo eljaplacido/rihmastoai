@@ -214,7 +214,7 @@ class ConfidentialTest(HarnessCase):
         with self.assertRaisesRegex(hm.HarnessRefused, "cannot be declared private"):
             self.use(private=True)
         asked = kassistant.ask(self.factory, "What waits?", persona="developer", project_id=p.pid, model=self.model())
-        self.assertEqual(asked["by"], "map")                               # answered from the map, nothing sent
+        self.assertIn(asked["by"], ("map", "rule"))                        # answered by rule (FR-ASK1), nothing sent
 
     def test_FR_HMD1_AC_4_an_opencode_on_a_local_model_declared_private_may_serve_a_confidential_project(self):
         self.agent("opencode")

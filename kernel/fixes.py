@@ -135,9 +135,12 @@ def _load_areas(problems: list[str]) -> None:
 
 
 def collect(factory: Any, project: Any = None) -> tuple[list[Fix], list[str]]:
-    """Every area's fixes (on one project, when given) and what could not be read: (fixes, problems)."""
+    """Every area's fixes (on one project, when given) and what could not be read: (fixes, problems). An archived
+    project takes none: each would be refused there (FR-SWO1)."""
     fixes: list[Fix] = []
     problems: list[str] = []
+    if project is not None and project.meta.get("archived"):
+        return fixes, problems
     _load_areas(problems)
     for area in areas():
         try:
@@ -157,12 +160,37 @@ def collect(factory: Any, project: Any = None) -> tuple[list[Fix], list[str]]:
     return fixes, problems
 
 
-def find(factory: Any, ids: Iterable[str]) -> list[Fix]:
-    """The fixes with these ids, as the providers say them now; an id no provider says any more is refused."""
+def join(have: dict[str, Fix], fix: Fix) -> None:
+    """Add ``fix`` to ``have``: a fix with the same id there takes this one's projects, arguments and writes too."""
+    was = have.get(fix.id)
+    if was is None:
+        have[fix.id] = fix
+        return
+    have[fix.id] = Fix(**{**asdict(was), "projects": was.projects + [p for p in fix.projects if p not in was.projects],
+                          "args": {**was.args, **fix.args}, "writes": {**was.writes, **fix.writes}})
+
+
+def _on(factory: Any, pids: Iterable[str]) -> dict[str, Fix]:
+    """The fixes the providers say now on these projects only, each fix once across them (FR-PRF1: applying a fix
+    on two projects never measures the other twenty)."""
+    have: dict[str, Fix] = {}
+    for pid in dict.fromkeys(str(p) for p in pids):
+        try:
+            project = factory.project(pid)
+        except KeyError:
+            continue
+        for fix in collect(factory, project)[0]:
+            join(have, fix)
+    return have
+
+
+def find(factory: Any, ids: Iterable[str], projects: Iterable[str] | None = None) -> list[Fix]:
+    """The fixes with these ids, as the providers say them now (on these ``projects`` only, when named); an id no
+    provider says any more is refused."""
     wanted = [str(i) for i in ids if str(i or "").strip()]
     if not wanted:
         raise ValueError("name the fixes to apply")
-    have = {f.id: f for f in collect(factory)[0]}
+    have = _on(factory, projects) if projects else {f.id: f for f in collect(factory)[0]}
     gone = [i for i in wanted if i not in have]
     if gone:
         raise ValueError(f"no such fix now: {', '.join(gone)} (it may be fixed already; ask again what to fix)")
@@ -239,11 +267,11 @@ def _signer(person: str, persona: str) -> None:
         raise DecisionRefused(f"persona must be one of {', '.join(PERSONAS)}")
 
 
-def _chosen(factory: Any, fixes: Iterable[Fix | str]) -> list[Fix]:
-    """The fixes given, an id read as the providers say that fix now."""
+def _chosen(factory: Any, fixes: Iterable[Fix | str], projects: Iterable[str] | None = None) -> list[Fix]:
+    """The fixes given, an id read as the providers say that fix now (on these projects, when named)."""
     given = list(fixes)
     ids = [str(f) for f in given if not isinstance(f, Fix)]
-    return [f for f in given if isinstance(f, Fix)] + (find(factory, ids) if ids else [])
+    return [f for f in given if isinstance(f, Fix)] + (find(factory, ids, projects) if ids else [])
 
 
 def _run_all(factory: Any, items: list[tuple[Fix, str]], run: Callable[..., Any], who: dict[str, str],
@@ -251,7 +279,8 @@ def _run_all(factory: Any, items: list[tuple[Fix, str]], run: Callable[..., Any]
     """Each item in turn, as a step of the progress: (applied, refused, cancelled before it started)."""
     from kernel.progress import Cancelled
 
-    applied, refused = [], []
+    applied: list[dict[str, Any]] = []
+    refused: list[dict[str, str]] = []
     for n, (fix, pid) in enumerate(items):
         sid = f"{fix.id}@{pid}"
         try:
@@ -278,7 +307,8 @@ def apply(factory: Any, fixes: Iterable[Fix | str], *, person: str, persona: str
     as ``persona``. ``run(op, pid, args, person, persona)`` runs one operation on one project as its own cockpit
     route would, and raises on a refusal. Returns what was applied, refused and held back, with the batch's id."""
     _signer(person, persona)
-    chosen = _chosen(factory, fixes)
+    projects = None if projects is None else list(projects)
+    chosen = _chosen(factory, fixes, projects)
     items, held = plan(chosen, projects, skip)
     if not items:
         raise ValueError("nothing to apply: " + ("; ".join(f"{h['fix']} on {h['project']}: {h['why']}" for h in held)
@@ -309,4 +339,4 @@ def said(applied: list[Any], refused: list[Any], held: list[Any]) -> str:
 
 
 __all__ = ["CRITICAL_ALONE", "Fix", "FixRefused", "PRIORITIES", "PRIORITY_WORDS", "apply", "areas", "collect",
-           "find", "plan", "register", "unregister"]
+           "find", "join", "plan", "register", "unregister"]

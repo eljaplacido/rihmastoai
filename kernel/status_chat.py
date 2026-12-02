@@ -43,7 +43,8 @@ PRESET_USE = re.compile(r"\b(use|switch|move|set|point)\b.*\b(every|all|each)\b.
 PRESET_LIST = re.compile(r"\bwhich models\b|\blist (?:the )?models\b|\bmodels (?:does|do|can)\b", re.I)
 PRESET_WORDS = (("opencode zen", "opencode_zen"), ("zen", "opencode_zen"), ("opencode go", "opencode_go"),
                 ("opencode", "opencode_go"), ("openrouter", "openrouter"), ("open router", "openrouter"),
-                ("gpu machine", "gpu_machine"), ("gpu box", "gpu_machine"), ("lm studio", "lm_studio"), ("ollama", "ollama"), ("llama.cpp", "llama_cpp"),
+                ("gpu machine", "gpu_machine"), ("gpu box", "gpu_machine"), ("lm studio", "lm_studio"),
+                ("ollama", "ollama"), ("llama.cpp", "llama_cpp"),
                 ("llama cpp", "llama_cpp"), ("vllm", "vllm"), ("openai", "openai"))
 CARDS_SHOWN = 6
 
@@ -81,10 +82,9 @@ def scan_proposal(factory: Any, project: Any, persona: str) -> dict[str, Any] | 
 
 
 def _scan_answer(factory: Any, p: Any, persona: str) -> dict[str, Any]:
-    from kernel import project_origin
+    from kernel import project_scan
 
-    folders = project_origin.folders(p)
-    here = [f for f in folders if f["here"]]
+    here = project_scan.readable(p)   # its folders here, else Rihmasto's copy of its source, as the scan reads
     text = (f"I will read {_title(p)} where it is: {n(len(here), 'folder')} on this computer ("
             + ", ".join(f"{f['label']}" for f in here[:6]) + "), the to-do lists and memory of the coding-agent "
             "sessions that worked in them, its own task lists, epics, owners, decisions and deploy files. Nothing is "
@@ -100,6 +100,8 @@ def _status_answer(factory: Any, p: Any, persona: str) -> dict[str, Any]:
     from kernel import project_scan
 
     s = project_scan.summary(p)
+    if not s["scanned"] and not project_scan.readable(p):     # no folder: nothing to scan (sweep SW-board-3)
+        return _scan_answer(factory, p, persona)
     if not s["scanned"]:   # what Rihmasto's own records say (FR-V1-AC-7), then the scan for the project's own work
         from kernel.assistant_status import status_answer
 
@@ -107,7 +109,8 @@ def _status_answer(factory: Any, p: Any, persona: str) -> dict[str, Any]:
         return _out(f"{said} It was never scanned, so its own work is not read yet. Scan it: I read its folders and "
                     "agents where they are and put the work on the Board.",
                     f"#/p/{p.pid}/overview", "project_scan", [scan_proposal(factory, p, persona)])
-    lines = [s["said"], f"Confidence: {s['confidence']} (high under a day old, medium under a week, low beyond)."]
+    lines = [s["said"], "Confidence: none, it read no folder." if s["confidence"] == "nothing" else
+             f"Confidence: {s['confidence']} (high under a day old, medium under a week, low beyond)."]
     for r in s.get("roots") or []:
         a = r.get("activity") or {}
         if a.get("here") is False:
@@ -123,15 +126,32 @@ def _status_answer(factory: Any, p: Any, persona: str) -> dict[str, Any]:
 
 
 def _board_answer(factory: Any, p: Any, persona: str) -> dict[str, Any]:
-    from kernel import organic_board
+    from kernel import organic_board, project_scan
 
     b = organic_board.board(p)
+    if not b["scanned"] and not project_scan.readable(p):    # no folder: nothing to scan, add one (sweep SW-board-3)
+        out = _scan_answer(factory, p, persona)
+        return out | {"answer": out["answer"] + _contract_tasks(p)}
     if not b["scanned"]:
-        return _out(b["empty"]["what"] + " " + b["empty"]["how"], f"#/p/{p.pid}/board", "project_scan",
-                    [scan_proposal(factory, p, persona)])
+        return _out(b["empty"]["what"] + " " + b["empty"]["how"] + _contract_tasks(p), f"#/p/{p.pid}/board",
+                    "project_scan", [scan_proposal(factory, p, persona)])
+    lines = _board_lines(p, b)
+    gap = next((m for m in b["scan"].get("missing") or [] if m.get("key") == "folders"), None)
+    if gap:                     # the scan read no folder: the next step is adding one
+        return _out("\n".join([*lines, f"Next step: {gap['how']}."]), f"#/p/{p.pid}/overview", "parts")
+    return _out("\n".join(lines), f"#/p/{p.pid}/board", "dev_filters")
+
+
+def _board_lines(p: Any, b: dict[str, Any]) -> list[str]:
+    """The board's counts, the cards in progress and the open work by part; a scan that read no folder is no
+    picture, so it says so instead of a confidence."""
+    from kernel import organic_board
+
     c = b["counts"]
     doing = [x for x in b["cards"] if x["column"] == "in_progress"][:CARDS_SHOWN]
-    lines = [f"{_title(p)}'s board (from scan {b['scan'].get('id')}, {b['scan'].get('confidence')} confidence): "
+    conf = b["scan"].get("confidence")
+    conf = "which read no folder" if conf == "nothing" else f"{conf} confidence"
+    lines = [f"{_title(p)}'s board (from scan {b['scan'].get('id')}, {conf}): "
              f"{c.get('backlog', 0)} backlog, {c.get('in_progress', 0)} in progress, {c.get('review', 0)} in review, "
              f"{c.get('done', 0)} done."]
     lines += [f"- In progress: {x.get('code') or ''} {x['title']} ({x['source']['said']}, {x['part']}"
@@ -139,7 +159,16 @@ def _board_answer(factory: Any, p: Any, persona: str) -> dict[str, Any]:
     groups = organic_board.groups(b["cards"], "part")
     if len(groups) > 1:
         lines.append("By part: " + ", ".join(f"{g['key']} {g['total'] - g['counts']['done']} open" for g in groups))
-    return _out("\n".join(lines), f"#/p/{p.pid}/board", "dev_filters")
+    return lines
+
+
+def _contract_tasks(p: Any) -> str:
+    """" Its tasks in Rihmasto meanwhile: T-001 done." from the tasks Rihmasto keeps, or nothing."""
+    tasks = p.read("tasks.json", {}) or {}
+    rows = [(t, s) for t, s in tasks.items() if isinstance(s, dict)]
+    said = [f"{t} {str(s.get('status') or 'open').replace('_', ' ')}" for t, s in rows[:6]]
+    more = f", and {len(rows) - 6} more (Tasks)" if len(rows) > 6 else ""
+    return f" Its tasks in Rihmasto meanwhile ({len(rows)}): {', '.join(said)}{more}." if said else ""
 
 
 def _handoff_answer(p: Any) -> dict[str, Any]:
@@ -164,7 +193,8 @@ def _preset_answer(factory: Any, question: str, persona: str) -> dict[str, Any] 
     pid = _preset_in(question)
     if pid is None:
         return _out("Name the preset: OpenCode Go, OpenCode Zen, OpenRouter, Ollama, llama.cpp, LM Studio or a GPU "
-                    "machine on your network. Models setup has each as one click with Find models and Test.", "#/models",
+                    "machine on your network. Models setup has each as one click with Find models and Test.",
+                    "#/models",
                     "models_preset_all")
     try:
         planned = models_presets.plan(pid, factory)
@@ -207,22 +237,18 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
     if p is None:
         return None
     if SCAN.search(q) and not re.search(r"\b(secret|security|vulnerab)", q, re.I):
-        return _scan_answer(factory, p, persona)
+        from kernel.ask_do import ASKING
+
+        # "scan it" proposes a scan; "what does the scan say?" reads the latest one (a scan proposed when none ran)
+        return _status_answer(factory, p, persona) if ASKING.match(q) else _scan_answer(factory, p, persona)
     if HANDOFF.search(q):
         return _handoff_answer(p)
     named = p is not project
     if STATUS.search(q) or (named and re.search(r"\bstatus\b", q, re.I)):
         return _status_answer(factory, p, persona)
-    if BOARD.search(q) and re.search(r"\b(what|show|how many|which)\b", q, re.I) and _scanned(p):
-        return _board_answer(factory, p, persona)
+    if BOARD.search(q) and re.search(r"\b(what|show|how many|which)\b", q, re.I):
+        return _board_answer(factory, p, persona)   # never scanned: says so and proposes the scan (SW-ask-13)
     return None
-
-
-def _scanned(p: Any) -> bool:
-    """A board question is this area's once the project was scanned; before, the development board answers it."""
-    from kernel import project_scan
-
-    return project_scan.latest(p) is not None
 
 
 __all__ = ["OPS", "answer", "scan_proposal"]

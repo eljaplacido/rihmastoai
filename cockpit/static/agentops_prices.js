@@ -11,6 +11,7 @@ const per = (v, cur) => (v === null || v === undefined ? null : v + " " + cur);
 
 function priceOf(m, cur) {
   if (m.local) return chip("good", "cpu", pick("On your own machine", "Local"));
+  if (m.plan) return chip("good", "coins", "Covered by " + m.plan);   // a subscription plan, never "free" (FR-CNX1)
   if (!m.priced && m.unpriced) return chip("warning", "alert", "Not priced");
   if (!m.priced) return chip("neutral", "check", pick("Cost recorded with each use", "Priced when recorded"));
   return h("span", { class: "mono" }, per(m.input, cur) + " in · " + per(m.output, cur) + " out" + (m.cached !== null && m.cached !== undefined ? " · " + per(m.cached, cur) + " cached" : ""));

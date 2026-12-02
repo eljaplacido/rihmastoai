@@ -133,7 +133,8 @@ def main(argv: list[str] | None = None) -> int:
     s = report["summary"]
     print(f"{report['verdict'].upper()}  {s['named']} of {s['criteria']} criteria named by a test, "
           f"{s['not_measured']} not measured; required but not named: {', '.join(s['required_not_named']) or 'none'}")
-    print("named means a test claims the criterion; it is not verified until the test is seen failing at base and passing at head")
+    print("named means a test claims the criterion; it is not verified until the test is seen failing at base and "
+          "passing at head")
     return code
 
 

@@ -151,7 +151,8 @@ def _by_gh(ctx: Ctx, repo: str | None) -> dict[str, Any]:
 
 def _runs(out: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any]:
     """The run history kept on the result (FR-HLT1): Automations and the agent swarm read CI runs from here."""
-    keep = [{"name": _name(r), "status": r.get("status"), "conclusion": r.get("conclusion"),
+    keep = [{"name": _name(r), "workflow": r.get("workflowName") or r.get("name"), "path": r.get("path"),
+             "status": r.get("status"), "conclusion": r.get("conclusion"),
              "commit": str(r.get("head_sha") or r.get("headSha") or "")[:12],
              "at": r.get("created_at") or r.get("createdAt"), "url": r.get("html_url") or r.get("url")}
             for r in runs[:10] if isinstance(r, dict)]

@@ -13,7 +13,9 @@ from typing import Any
 
 ERROR = re.compile(r"^(?:[A-Za-z_.]*(?:Error|Refused|Exception)|error|refused|fatal): (.+)$")
 ASKS = re.compile(r"\b(what went wrong|why\b.{0,30}\bfail\w*|job\w* fail\w*|fail\w* (job|run|adoption)"
-                  r"|[JC]-\d{4}|mikä meni vikaan|miksi .{0,20}epäonnistu)", re.IGNORECASE)
+                  r"|J-\d{4}|mikä meni vikaan|miksi .{0,20}epäonnistu)", re.IGNORECASE)
+# A card (C-0003) or a task (T-002) is not a job: what it asks, or why it failed its gate, is in its own records
+NOT_JOB = re.compile(r"\b[CT]-\d{3,6}\b", re.IGNORECASE)
 WHAT_NEXT = {
     "private or not found": ("Sign in to GitHub on this machine (gh auth login) with an account that can read it, "
                              "then start the adoption again; or adopt a clone of it on this machine (New project, "
@@ -106,5 +108,5 @@ def answer(factory: Any, project: Any = None) -> dict[str, Any] | None:
 
 
 def asks_about_failure(question: str) -> bool:
-    """Whether a question asks why a job failed."""
-    return ASKS.search(question or "") is not None
+    """Whether a question asks why a job failed (not a card or a task it names)."""
+    return ASKS.search(question or "") is not None and NOT_JOB.search(question or "") is None

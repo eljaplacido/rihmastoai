@@ -163,7 +163,7 @@ export function lastError() {
 function whoLine(w) {
   if (!w) return null;
   const said = pick(
-    (w.how === "by rule" ? "Answered by Ask Rihma from the records, by rule: no AI model was asked."
+    (w.how === "by rule" ? "Answered by Ask Rihma from " + (w.source || "the records") + ", by rule: no AI model was asked."
       : "Answered by Ask Rihma with " + w.model + " through " + w.harness + ", " + w.where + ".")
       + " Rihmasto's checks: " + (w.how === "by rule" ? "nothing to enforce on an answer; any action waits for your yes." : "each proposal is checked against the Inbox rules."),
     "Who acted: " + w.agent + " (" + w.role + ") · " + w.harness + " · " + (w.model === "no model" ? w.model : "model " + w.model) + " · " + w.where + " · Gnomon: " + w.gnomon

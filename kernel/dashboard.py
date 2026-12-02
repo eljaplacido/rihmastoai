@@ -221,9 +221,8 @@ def catalogue_state(project: Project) -> str:
     undo a validation people gave."""
     from kernel.deliver import in_production, release_reach, releases
 
-    meta = project.meta
-    if in_production(project) or (meta.get("source_kind") == "adopted" and meta.get("maturity") == "production"):
-        return "in_use"           # an adopted system its owner says is in production is used today (adopted_state.py)
+    if in_production(project):        # live, by its one definition (kernel/deliver.py, FR-SWO1)
+        return "in_use"
     reached = {release_reach(rel) for rel in releases(project)}
     for state in ("pilot", "trying"):
         if state in reached:
@@ -287,3 +286,21 @@ def asks_waiting(project: Project) -> list[dict[str, Any]]:
              "payload": {"family": a.get("family"), "ask_kind": a.get("kind"), "to_person": a["to"].get("person"),
                          "external": bool(a["to"].get("external"))}}
             for a in hitl.asks(project, state="open")]
+
+
+QUEUE_ROWS = ("action", "assumption")     # what Decide what matters counts beside the cards and asks
+
+
+def with_queue(decisions: list[dict[str, Any]],
+               q: dict[str, Any] | None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Home's decisions and their figure from one selection, Decide what matters' (kernel/decide_queue.py, FR-SWO1):
+    its agent actions and blocking assumptions join the cards and asks, each opening where it is decided, and the
+    figure is its open count. Without the queue, the list counts itself."""
+    if q is None:
+        ages = [d["age_hours"] for d in decisions if d["age_hours"] is not None]
+        return decisions, {"open": len(decisions), "oldest_h": max(ages, default=None)}
+    extra = [{"project": i["project"], "project_title": i["project_title"], "card": i["ref"], "kind": i["kind"],
+              "title": i["title"], "deciders": i["deciders"], "verdicts": [], "age_hours": i["wait_h"],
+              "blocking": i["blocking"], "payload": {}, "href": i["href"]}
+             for i in q["items"] if i["source"] in QUEUE_ROWS]
+    return sorted(decisions + extra, key=lambda d: -(d["age_hours"] or 0)), q["stats"]

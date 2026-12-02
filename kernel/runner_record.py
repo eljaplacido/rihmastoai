@@ -213,7 +213,7 @@ def words(rec: dict[str, Any]) -> str:
 def _shape(best: dict[str, Any] | None, found: list[dict[str, Any]], last: dict[str, Any] | None) -> dict[str, Any]:
     others = [_brief(p) for p in found if p is not best]
     if best is None:
-        rec = {"command": None, "cwd": "", "results": "", "roots": [], "runs": None,
+        rec: dict[str, Any] = {"command": None, "cwd": "", "results": "", "roots": [], "runs": None,
                "source": {"kind": "none", "said": NONE}, "chosen": False}
     else:
         first = best["roots"][0]

@@ -67,7 +67,7 @@ road delivers an adopted repository yet.
 **Conceptualise.** [Shape it in chat](guides/shape-in-chat.md) or a folder of documents through
 [inputs](guides/inputs.md); then either socratic mode to think it through
 ([how it works](how-it-works.md#1-intake)) or the prototype posture at explore for a quick mock-up
-([postures](guides/postures.md)); [signals and concepts](guides/signals-and-concepts.md) for validating
+([postures](guides/postures.md)); [signals and concepts](guides/signals-and-concepts.md) (and [the Square: where your users talk](guides/square-and-signals.md)) for validating
 a concept on the delivery square; [change anything](guides/change-anything.md) to firm it up later.
 
 **Monitor deployed capabilities and keep them running.** Wherever your software or agentic capabilities
@@ -202,10 +202,20 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
 - [Project status](guides/project-status.md): Scan this project (the main folder and every part, its own
   work structures, the agents' to-dos), the organic Board that scales, hand-offs you can follow and one-click
   model presets.
+- [Connections](guides/connections.md): what is connected and what each project needs, with who set each one up,
+  its Test and Disconnect, the fixes Rihma applies on a confirmation, audit only or apply, each model role's last
+  Test and the runs with no price.
 - [Health by cause](guides/health.md): what each failing or unmeasured check means, whether it is real, how far
   it reaches and its one fix, which Rihma applies on one confirmation; secret-scan hits marked as fixtures.
+- [Governance and delivery](guides/governance.md): every project now against what it should be for its
+  assessment, IT checks, Gnomon safety, enforcement, delivery, record of events and catalogue; per area audit
+  and trace or enforce and apply; a change followed from the report to where it runs.
 - [The agent swarm](guides/agent-swarm.md): every coding-agent session as a lane, nudges that reach a running
   session through its hooks, whether each agent can hear you, and hand-offs followed until answered.
+- [Decide what matters](guides/decide.md): what waits on you in every project by cause and age, every row opening
+  its record, Rihma's proposals settled in one signed batch, the standing rules, and batches item by item on Jobs.
+- [The coding agents' context](guides/agent-context.md): which coding agent reads which rules on every project,
+  Rihmasto's record against the code, where the rules disagree, Rihma's fixes, and who did what.
 - [MCP](mcp.md): the MCP server for your own coding agent, with its tools, resources and safety
   boundary.
 - [Small capabilities](guides/small-capabilities.md): an automation, a single workflow or one agentic

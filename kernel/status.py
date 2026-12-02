@@ -20,7 +20,7 @@ from statistics import median
 from typing import Any
 
 from kernel.canon import Canon
-from kernel.insight import _main_test_names, alignment
+from kernel.insight import _main_test_names
 from kernel.store import Project
 
 DECISION_KINDS = ("question", "approval", "validation", "deploy_gate", "escalation", "holdout_ruling", "road",
@@ -147,17 +147,30 @@ PANEL_UNUSABLE = ("The model gave no usable answer to the panel: check Models se
                   "again.")
 
 
+def _refused(project, since: Any) -> dict | None:
+    from kernel.run_refusal import standing
+
+    got = standing(project)
+    if got is None:
+        return None
+    return {"state": "refused", "line": f"Refused: {got['said']}.", "since": since, "reason": "confidential",
+            "roles": got["roles"]}
+
+
 def now(project) -> dict:
     canon, meta = Canon(project), project.meta
     # every open card that waits on a person, as the Inbox lists it (FR-AOP3): a change whatever its triage, an update;
     # a question or an enforcement card only when it holds the work
-    waiting = [c for c in canon.cards() if (c["kind"] in DECISION_KINDS or c["kind"] in ("enforcement", "update"))
-               and (c["kind"] not in ("question", "enforcement") or c.get("blocking"))]
+    waiting = [c for c in canon.cards() if (c["kind"] in DECISION_KINDS or c["kind"] in ("enforcement", "update")
+                                            or (c["kind"] == "concept" and project.pid.startswith("_")))
+               and (c["kind"] not in ("question", "enforcement") or c.get("blocking"))]   # Rihmasto's own: its concepts
     tasks = project.read("tasks.json", {}) or {}
     building = [t for t, s in tasks.items() if s.get("status") == "building"]
     records = project.ledger().records()
     last = records[-1] if records and isinstance(records[-1], dict) else {}
     since = (last.get("event") or {}).get("at")
+    if meta.get("archived"):                # read-only until restored (FR-SWO1): never "Ready" or a wait
+        return {"state": "archived", "line": "Archived: read-only until a person restores it.", "since": since}
     if meta.get("halted"):
         return {"state": "failed", "line": "A person stopped the build.", "since": since}
     if meta.get("panel_unusable"):          # the model answered nothing usable: the concept is not done (FR-NVL3)
@@ -172,6 +185,9 @@ def now(project) -> dict:
         rounds = len(tasks[building[0]].get("rounds", []))
         line = f"Building {building[0]}: {title[:70]}" + (f" (repair round {rounds})" if rounds else "")
         return {"state": "working", "line": line, "since": since}
+    refused = _refused(project, since)      # a run refused while a role is hosted is never "ready" (FR-NXT1)
+    if refused:
+        return refused
     rels = _releases(project)
     held, blocked, extra = _holding(project, rels)
     if waiting:
@@ -313,6 +329,11 @@ def failed_baseline(project) -> str:
     base = project.read("baseline.json") or {}
     if base.get("verdict") != "failed":
         return ""
+    from kernel import suite_latest
+
+    suite = suite_latest.latest(project, after=base.get("at"))     # a measured run since the baseline (SW-board-5)
+    if suite:
+        return "" if suite["verdict"] == "passed" else suite_latest.said(suite) + " (the baseline is older)"
     from kernel.native_apply import baseline_passes_by_root
 
     if baseline_passes_by_root(project):      # its own test roots ran and pass: a run from the root misled (FR-SRC1)
@@ -324,23 +345,13 @@ def failed_baseline(project) -> str:
 
 
 def health(project) -> dict:
-    canon = Canon(project)
+    """On track, at risk or off track with each reason: the one state every surface reads (kernel/project_state.py,
+    FR-PST1), and the forecast."""
+    from kernel import project_state
+
+    st = project_state.state(project)
+    status, reasons = project_state.health_status(st), [r["why"] for r in st["reasons"]]
     tasks = project.read("tasks.json", {}) or {}
-    reasons, status = [], "on_track"
-    if project.meta.get("halted") or any(s.get("status") == "stopped" for s in tasks.values()):
-        status = "off_track"
-        reasons.append("a person stopped the build")
-    reasons += [f"{c['id']}: {c['title']}" for c in canon.cards(kind="escalation")]
-    reasons += [f"{c['id']}: {c['title']}" for c in canon.cards(kind="holdout_ruling")]
-    reasons += [f"{c['id']}: {c['title']}" for c in canon.cards(kind="incident")]
-    reasons += [f"assumption {a['id']} is overdue (due {a['due']})" for a in canon.overdue()]
-    reasons += [f["text"] for f in alignment(project) if f["kind"] == "stale_approval"]
-    rels = _releases(project)
-    if rels and rels[-1].get("state") == "failed":
-        reasons.append(f"release {rels[-1]['number']} stopped")
-    reasons += list(filter(None, [failed_baseline(project)]))       # an adopted baseline whose tests fail
-    if reasons and status == "on_track":
-        status = "at_risk"
     started, durations = {}, []
     for rec in project.ledger().records():
         if not isinstance(rec, dict):
@@ -361,4 +372,4 @@ def health(project) -> dict:
                 "eta_minutes": round(left * per) if per is not None else None,
                 "basis": f"{len(durations)} merged task(s) in this project" if durations
                 else "not measured: no task merged yet"}
-    return {"status": status, "reasons": reasons, "forecast": forecast}
+    return {"status": status, "reasons": reasons, "notices": [r["why"] for r in st["notices"]], "forecast": forecast}

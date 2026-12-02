@@ -28,18 +28,27 @@ def _days(now: dt.datetime) -> list[str]:
     return [(now.date() - dt.timedelta(days=DAYS - 1 - i)).isoformat() for i in range(DAYS)]
 
 
-def _git_activity(path: Path, now: dt.datetime) -> dict[str, Any]:
+def _git_activity(path: Path, now: dt.datetime, rev: str | None = None, branch: str | None = None) -> dict[str, Any]:
+    """A git folder's activity; at ``rev`` in Rihmasto's copy (a clone behind its fetched origin, read at the
+    origin's head), with nothing uncommitted to say there."""
     days = _days(now)
-    stamps = (git_read(path, "log", f"--since={DAYS + 1}.days", "--format=%ct", timeout=15) or "").split()
+    at_rev = [rev] if rev else []
+    stamps = (git_read(path, "log", *at_rev, f"--since={DAYS + 1}.days", "--format=%ct", timeout=15) or "").split()
     dates = [dt.datetime.fromtimestamp(int(t), dt.UTC).date().isoformat() for t in stamps if t.isdigit()]
     daily = [dates.count(d) for d in days]           # by the day in UTC, as the folders' own dates
-    last = (git_read(path, "log", "-1", "--format=%h%x09%cI%x09%s", timeout=10) or "").strip()
+    last = (git_read(path, "log", "-1", *at_rev, "--format=%h%x09%cI%x09%s", timeout=10) or "").strip()
     head, at, subject = (last.split("\t", 2) + ["", "", ""])[:3] if last else ("", "", "")
-    dirty = [x for x in (git_read(path, "status", "--porcelain", timeout=15) or "").splitlines() if x.strip()]
-    branch = (git_read(path, "rev-parse", "--abbrev-ref", "HEAD", timeout=5) or "").strip() or None
     return {"kind": "git", "daily": daily, "recent": sum(daily[-RECENT:]), "unit": "commits",
             "last_at": at or None, "last": {"id": head, "subject": subject[:160]} if head else None,
-            "uncommitted": len(dirty), "branch": branch}
+            "uncommitted": None if rev else _uncommitted(path), "branch": branch or _branch(path)}
+
+
+def _uncommitted(path: Path) -> int:
+    return len([x for x in (git_read(path, "status", "--porcelain", timeout=15) or "").splitlines() if x.strip()])
+
+
+def _branch(path: Path) -> str | None:
+    return (git_read(path, "rev-parse", "--abbrev-ref", "HEAD", timeout=5) or "").strip() or None
 
 
 def _folder_activity(path: Path, now: dt.datetime) -> dict[str, Any]:
@@ -76,7 +85,8 @@ def activity(folder: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
         return {"kind": folder.get("kind"), "here": False, "why": "not on this computer"
                 + (f" (it is on {folder['machine']})" if folder.get("machine") else "")}
     try:
-        got = _git_activity(path, now) if folder.get("kind") == "git" else _folder_activity(path, now)
+        got = (_git_activity(path, now, folder.get("rev"), folder.get("branch")) if folder.get("kind") == "git"
+               else _folder_activity(path, now))
     except OSError as exc:
         return {"kind": folder.get("kind"), "here": True, "why": f"could not be read: {exc}"}
     return got | {"here": True}

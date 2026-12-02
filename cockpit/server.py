@@ -76,6 +76,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import threading
@@ -86,149 +87,158 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from cockpit import people_routes as kpeople  # solo or team, users, groups, agents (FR-PPL1)
+from cockpit import solo_routes as ksolo_routes
+from cockpit import warm
+from cockpit.about_routes import ROUTES as ABOUT_ROUTES  # About and help: the version, the machine, the guides
+from cockpit.about_routes import UNLOCKED as ABOUT_UNLOCKED
+from cockpit.about_routes import AboutRoutes
 from cockpit.adopted_routes import ROUTES as ADOPTED_ROUTES
 from cockpit.adopted_routes import AdoptedRoutes
 from cockpit.agent_routes import ROUTES as AGENT_ROUTES
 from cockpit.agent_routes import AgentContextRoutes
 from cockpit.agentobs_routes import ROUTES as AGENTOBS_ROUTES
 from cockpit.agentobs_routes import AgentObsRoutes
-from cockpit.gnomon_posture_routes import ROUTES as GNOMON_POSTURE_ROUTES   # each project's Gnomon posture (FR-GNP1)
-from cockpit.gnomon_posture_routes import GnomonPostureRoutes
-from cockpit.scorecard_routes import ROUTES as SCORECARD_ROUTES   # now vs should, by area (FR-SCO1)
-from cockpit.scorecard_routes import ScorecardRoutes
+from cockpit.agentops_routes import ROUTES as AGENTOPS_ROUTES  # Agent operations, the AI architect's (FR-AOP1)
+from cockpit.agentops_routes import AgentOpsRoutes
 from cockpit.align_routes import ROUTES as ALIGN_ROUTES
 from cockpit.align_routes import AlignRoutes
-from cockpit.align_triage_routes import ROUTES as ALIGN_TRIAGE_ROUTES   # origin, impact, triage (FR-ORG1)
+from cockpit.align_triage_routes import ROUTES as ALIGN_TRIAGE_ROUTES  # origin, impact, triage (FR-ORG1)
 from cockpit.align_triage_routes import AlignTriageRoutes
-from cockpit.assess_precise_routes import ROUTES as ASSESS_PRECISE_ROUTES   # a precise assessment (FR-ASP1)
+from cockpit.ask_routes import ROUTES as ASK_ROUTES  # machines, asks between agents, the doctor (FR-XAG1)
+from cockpit.ask_routes import UNLOCKED as ASK_UNLOCKED
+from cockpit.ask_routes import AskRoutes
+from cockpit.assess_precise_routes import ROUTES as ASSESS_PRECISE_ROUTES  # a precise assessment (FR-ASP1)
 from cockpit.assess_precise_routes import AssessPreciseRoutes
 from cockpit.automation_routes import ROUTES as AUTOMATION_ROUTES
 from cockpit.automation_routes import UNLOCKED as AUTOMATION_UNLOCKED
 from cockpit.automation_routes import AutomationRoutes, Scheduler
+from cockpit.bridge_routes import ROUTES as BRIDGE_ROUTES  # the agent bridge and channel (FR-BRG1, FR-CHN1)
+from cockpit.bridge_routes import BridgeRoutes
+from cockpit.connect_routes import ROUTES as CONNECT_ROUTES  # connected vs needed, IT's one view (FR-CNX1)
+from cockpit.connect_routes import UNLOCKED as CONNECT_UNLOCKED
+from cockpit.connect_routes import ConnectRoutes
 from cockpit.console_routes import ROUTES as CONSOLE_ROUTES  # the console and Health (FR-CON1, FR-CHK1)
 from cockpit.console_routes import UNLOCKED as CONSOLE_UNLOCKED
 from cockpit.console_routes import ConsoleRoutes
+from cockpit.context_routes import ROUTES as CONTEXT_ROUTES  # the data and context layer (FR-CTX1)
+from cockpit.context_routes import ContextRoutes
+from cockpit.decide_routes import ROUTES as DECIDE_ROUTES  # what waits on a decision, batches on Jobs (FR-DEC1)
+from cockpit.decide_routes import UNLOCKED as DECIDE_UNLOCKED
+from cockpit.decide_routes import DecideRoutes
+from cockpit.destination_routes import ROUTES as DEST_ROUTES  # where the capability goes, publishing (FR-DST1)
+from cockpit.destination_routes import UNLOCKED as DEST_UNLOCKED
+from cockpit.destination_routes import DestinationRoutes
+from cockpit.dev_routes import ROUTES as DEV_ROUTES  # the development board, trace and briefing (FR-DEV1)
+from cockpit.dev_routes import DevRoutes
+from cockpit.enforcement_routes import ROUTES as ENFORCEMENT_ROUTES  # levels per environment (FR-ENF1)
+from cockpit.enforcement_routes import EnforcementRoutes
+from cockpit.eval_routes import ROUTES as EVAL_ROUTES  # Gnomon's audits and evals, the role evals (FR-EVL1)
+from cockpit.eval_routes import EvalRoutes
+from cockpit.evolution_routes import ROUTES as EVOLUTION_ROUTES  # lenses, agent drift, sync, research, telegram
+from cockpit.evolution_routes import UNLOCKED as EVOLUTION_UNLOCKED
+from cockpit.evolution_routes import EvolutionRoutes
+from cockpit.fixes_routes import ROUTES as FIXES_ROUTES  # fixes and batch apply (F2, FR-FIX1)
+from cockpit.fixes_routes import FixesRoutes
+from cockpit.gnomon_posture_routes import ROUTES as GNOMON_POSTURE_ROUTES  # each project's Gnomon posture (FR-GNP1)
+from cockpit.gnomon_posture_routes import GnomonPostureRoutes
+from cockpit.govern_routes import ROUTES as GOVERN_ROUTES  # governance and delivery (FR-GOV1)
+from cockpit.govern_routes import GovernRoutes
+from cockpit.graph_routes import ROUTES as GRAPH_ROUTES  # the Knowledge graph (FR-GRV1)
+from cockpit.graph_routes import WIDGET as GRAPH_WIDGET
+from cockpit.graph_routes import GraphRoutes
+from cockpit.heal_routes import ROUTES as HEAL_ROUTES  # incidents, remedies, fixes, feedback (FR-HEAL1)
+from cockpit.heal_routes import UNLOCKED as HEAL_UNLOCKED
+from cockpit.heal_routes import HealRoutes, Watcher, server_error
 from cockpit.health_routes import ROUTES as HEALTH_ROUTES
 from cockpit.health_routes import UNLOCKED as HEALTH_UNLOCKED
 from cockpit.health_routes import HealthRoutes, serve_here
+from cockpit.hitl_routes import ROUTES as HITL_ROUTES  # people in the loop, outside reviewers (FR-HITL1)
+from cockpit.hitl_routes import HitlRoutes
 from cockpit.inbox_elsewhere import elsewhere as inbox_elsewhere  # cards that wait on another role held (FR-ENF2)
+from cockpit.insights_routes import ROUTES as INSIGHTS_ROUTES
+from cockpit.insights_routes import InsightsRoutes
+from cockpit.itdata_routes import ROUTES as ITDATA_ROUTES  # IT's view of integrations and data (FR-ITD1)
+from cockpit.itdata_routes import UNLOCKED as ITDATA_UNLOCKED
+from cockpit.itdata_routes import ItDataRoutes
+from cockpit.itops_routes import ROUTES as ITOPS_ROUTES  # what IT checks, eval sets, any assessment (FR-ITO1)
+from cockpit.itops_routes import UNLOCKED as ITOPS_UNLOCKED
+from cockpit.itops_routes import ItOpsRoutes
 from cockpit.journey_routes import ROUTES as JOURNEY_ROUTES  # guided journeys and the next step (FR-JRN1)
 from cockpit.journey_routes import UNLOCKED as JOURNEY_UNLOCKED
 from cockpit.journey_routes import JourneyRoutes
-from cockpit.insights_routes import ROUTES as INSIGHTS_ROUTES
-from cockpit.insights_routes import InsightsRoutes
-from cockpit.runner_routes import ROUTES as RUNNER_ROUTES
-from cockpit.runner_routes import RunnerRoutes
+from cockpit.landing_routes import ROUTES as LANDING_ROUTES  # Start here, tasks you open, whole logs (FR-LND1)
+from cockpit.landing_routes import LandingRoutes
+from cockpit.native_routes import ROUTES as NATIVE_ROUTES  # a project's own sources (FR-SRC1)
+from cockpit.native_routes import NativeSourceRoutes
+from cockpit.neverlost_routes import ROUTES as NVL_ROUTES  # never lost, who acted, decision triage (FR-NVL1)
+from cockpit.neverlost_routes import NeverLostRoutes
+from cockpit.neverlost_routes import answer_with_who as knvl_answer
+from cockpit.observe_routes import ROUTES as OBSERVE_ROUTES  # observer links, a read-only view shared (FR-SHR1)
+from cockpit.observe_routes import UNLOCKED as OBSERVE_UNLOCKED
+from cockpit.observe_routes import ObserveRoutes
+from cockpit.pick_routes import ROUTES as PICK_ROUTES  # choose a folder or a file by browsing (FR-PICK1)
+from cockpit.pick_routes import UNLOCKED as PICK_UNLOCKED
+from cockpit.pick_routes import PickRoutes
+from cockpit.progress_routes import ASSESS_WAIT_S, ProgressRoutes, adoption_progress
+from cockpit.progress_routes import ROUTES as PROGRESS_ROUTES  # live progress for long jobs (FR-PRG1)
+from cockpit.progress_routes import UNLOCKED as PROGRESS_UNLOCKED
 from cockpit.review_routes import ROUTES as REVIEW_ROUTES
 from cockpit.review_routes import ReviewRoutes
+from cockpit.road_routes import ROUTES as ROAD_ROUTES  # paved roads and integration kinds (FR-GCP1, FR-GDR1)
+from cockpit.road_routes import RoadRoutes
+from cockpit.runner_routes import ROUTES as RUNNER_ROUTES
+from cockpit.runner_routes import RunnerRoutes
+from cockpit.scorecard_routes import ROUTES as SCORECARD_ROUTES  # now vs should, by area (FR-SCO1)
+from cockpit.scorecard_routes import ScorecardRoutes
+from cockpit.setup_routes import ROUTES as SETUP_ROUTES  # set up, suggest, describe, archive (FR-SET1)
+from cockpit.setup_routes import UNLOCKED as SETUP_UNLOCKED
+from cockpit.setup_routes import SetupRoutes, refuse_archived
 from cockpit.shape_routes import ROUTES as CHAT_ROUTES
 from cockpit.shape_routes import UNLOCKED as CHAT_UNLOCKED
 from cockpit.shape_routes import ChatRoutes
-from cockpit.walkthrough_routes import ROUTES as WALK_ROUTES
-from cockpit.walkthrough_routes import UNLOCKED as WALK_UNLOCKED
-from cockpit.walkthrough_routes import WalkRoutes
-from cockpit.road_routes import ROUTES as ROAD_ROUTES  # paved roads and integration kinds (FR-GCP1, FR-GDR1)
-from cockpit.road_routes import RoadRoutes
-from cockpit.viewlayout_routes import ROUTES as VIEW_LAYOUT_ROUTES  # Customize on every view, per person (FR-UXO1)
-from cockpit.viewlayout_routes import ViewLayoutRoutes
-from cockpit.bridge_routes import ROUTES as BRIDGE_ROUTES   # the agent bridge and channel (FR-BRG1, FR-CHN1)
-from cockpit.bridge_routes import BridgeRoutes
+from cockpit.signal_routes import ROUTES as SIGNAL_ROUTES  # the Square's signals and their sources (FR-SIG1)
+from cockpit.signal_routes import UNLOCKED as SIGNAL_UNLOCKED
+from cockpit.signal_routes import SignalRoutes
 from cockpit.source_routes import ROUTES as SOURCE_ROUTES
 from cockpit.source_routes import UNLOCKED as SOURCE_UNLOCKED
 from cockpit.source_routes import SourceRoutes
-from cockpit.progress_routes import ROUTES as PROGRESS_ROUTES   # live progress for long jobs (FR-PRG1)
-from cockpit.progress_routes import UNLOCKED as PROGRESS_UNLOCKED
-from cockpit.progress_routes import ASSESS_WAIT_S, ProgressRoutes, adoption_progress
-from cockpit.pick_routes import ROUTES as PICK_ROUTES   # choose a folder or a file by browsing (FR-PICK1)
-from cockpit.pick_routes import UNLOCKED as PICK_UNLOCKED
-from cockpit.pick_routes import PickRoutes
-from cockpit.context_routes import ROUTES as CONTEXT_ROUTES   # the data and context layer (FR-CTX1)
-from cockpit.context_routes import ContextRoutes
-from cockpit.graph_routes import ROUTES as GRAPH_ROUTES   # the Knowledge graph (FR-GRV1)
-from cockpit.graph_routes import WIDGET as GRAPH_WIDGET
-from cockpit.graph_routes import GraphRoutes
-from cockpit.dev_routes import ROUTES as DEV_ROUTES   # the development board, trace and briefing (FR-DEV1)
-from cockpit.dev_routes import DevRoutes
-from cockpit.destination_routes import ROUTES as DEST_ROUTES   # where the capability goes, publishing (FR-DST1)
-from cockpit.destination_routes import UNLOCKED as DEST_UNLOCKED
-from cockpit.destination_routes import DestinationRoutes
-from cockpit.itdata_routes import ROUTES as ITDATA_ROUTES   # IT's view of integrations and data (FR-ITD1)
-from cockpit.itdata_routes import UNLOCKED as ITDATA_UNLOCKED
-from cockpit.itdata_routes import ItDataRoutes
-from cockpit.native_routes import ROUTES as NATIVE_ROUTES   # a project's own sources (FR-SRC1)
-from cockpit.native_routes import NativeSourceRoutes
-from cockpit.setup_routes import ROUTES as SETUP_ROUTES   # set up, suggest, describe, archive (FR-SET1)
-from cockpit.setup_routes import UNLOCKED as SETUP_UNLOCKED
-from cockpit.setup_routes import SetupRoutes, refuse_archived
-from cockpit import people_routes as kpeople   # solo or team, users, groups, agents (FR-PPL1)
-from cockpit import solo_routes as ksolo_routes
-from kernel import team_access as kteam_access
-from cockpit.eval_routes import ROUTES as EVAL_ROUTES   # Gnomon's audits and evals, the role evals (FR-EVL1)
-from cockpit.eval_routes import EvalRoutes
-from cockpit.heal_routes import ROUTES as HEAL_ROUTES   # incidents, remedies, fixes, feedback (FR-HEAL1)
-from cockpit.heal_routes import UNLOCKED as HEAL_UNLOCKED
-from cockpit.heal_routes import HealRoutes, Watcher, server_error
-from cockpit.about_routes import ROUTES as ABOUT_ROUTES   # About and help: the version, the machine, the guides
-from cockpit.about_routes import UNLOCKED as ABOUT_UNLOCKED
-from cockpit.about_routes import AboutRoutes
-from cockpit.neverlost_routes import ROUTES as NVL_ROUTES   # never lost, who acted, decision triage (FR-NVL1)
-from cockpit.neverlost_routes import NeverLostRoutes
-from cockpit.neverlost_routes import answer_with_who as knvl_answer
-from cockpit.agentops_routes import ROUTES as AGENTOPS_ROUTES   # Agent operations, the AI architect's (FR-AOP1)
-from cockpit.agentops_routes import AgentOpsRoutes
-from cockpit.enforcement_routes import ROUTES as ENFORCEMENT_ROUTES   # levels per environment (FR-ENF1)
-from cockpit.enforcement_routes import EnforcementRoutes
-from cockpit.hitl_routes import ROUTES as HITL_ROUTES   # people in the loop, outside reviewers (FR-HITL1)
-from cockpit.hitl_routes import HitlRoutes
-from cockpit.itops_routes import ROUTES as ITOPS_ROUTES   # what IT checks, eval sets, any assessment (FR-ITO1)
-from cockpit.itops_routes import UNLOCKED as ITOPS_UNLOCKED
-from cockpit.itops_routes import ItOpsRoutes
-from cockpit.team_routes import ROUTES as TEAM_ROUTES   # teams, their words and what applies where (FR-TM1)
-from cockpit.team_routes import TeamRoutes
-from cockpit.ask_routes import ROUTES as ASK_ROUTES   # machines, asks between agents, the doctor (FR-XAG1)
-from cockpit.ask_routes import UNLOCKED as ASK_UNLOCKED
-from cockpit.ask_routes import AskRoutes
-from kernel import ask_page as kask_page   # an agent elsewhere answers its ask at /x/ (FR-XAG1)
-from cockpit.structure_routes import ROUTES as STRUCTURE_ROUTES   # Rihmasto's structure, where the work went (FR-STR1)
-from cockpit.structure_routes import StructureRoutes
-from kernel import structure_cards as kstructure_cards
-from kernel import structure_policy as kstructure
-from cockpit.landing_routes import ROUTES as LANDING_ROUTES   # Start here, tasks you open, whole logs (FR-LND1)
-from cockpit.landing_routes import LandingRoutes
-from kernel import hitl_page as khitl_page   # the outside reviewer's page at /r/ (FR-HITL1)
-from cockpit.observe_routes import ROUTES as OBSERVE_ROUTES   # observer links, a read-only view shared (FR-SHR1)
-from cockpit.observe_routes import UNLOCKED as OBSERVE_UNLOCKED
-from cockpit.observe_routes import ObserveRoutes
-from cockpit.evolution_routes import ROUTES as EVOLUTION_ROUTES   # lenses, agent drift, sync, research, telegram
-from cockpit.evolution_routes import UNLOCKED as EVOLUTION_UNLOCKED
-from cockpit.evolution_routes import EvolutionRoutes
-from cockpit.fixes_routes import ROUTES as FIXES_ROUTES   # fixes and batch apply (F2, FR-FIX1)
-from cockpit.fixes_routes import FixesRoutes
-from cockpit.swarm_routes import ROUTES as SWARM_ROUTES   # the agent swarm, nudges (FR-SWM1)
-from cockpit.swarm_routes import SwarmRoutes
-from cockpit.status_routes import ROUTES as STATUS_ROUTES   # project status, organic board, presets (FR-STA1)
+from cockpit.status_routes import ROUTES as STATUS_ROUTES  # project status, organic board, presets (FR-STA1)
 from cockpit.status_routes import UNLOCKED as STATUS_UNLOCKED
 from cockpit.status_routes import StatusRoutes
-from kernel import observe_page as kobserve_page   # the guest's page at /o/ (FR-SHR1)
-from kernel import telegram_bot as ktelegram_bot   # opt-in 2-way Telegram webhook at /t/webhook/<pid>
+from cockpit.structure_routes import ROUTES as STRUCTURE_ROUTES  # Rihmasto's structure, where the work went (FR-STR1)
+from cockpit.structure_routes import StructureRoutes
+from cockpit.swarm_routes import ROUTES as SWARM_ROUTES  # the agent swarm, nudges (FR-SWM1)
+from cockpit.swarm_routes import SwarmRoutes
+from cockpit.team_routes import ROUTES as TEAM_ROUTES  # teams, their words and what applies where (FR-TM1)
+from cockpit.team_routes import TeamRoutes
+from cockpit.viewlayout_routes import ROUTES as VIEW_LAYOUT_ROUTES  # Customize on every view, per person (FR-UXO1)
+from cockpit.viewlayout_routes import ViewLayoutRoutes
+from cockpit.walkthrough_routes import ROUTES as WALK_ROUTES
+from cockpit.walkthrough_routes import UNLOCKED as WALK_UNLOCKED
+from cockpit.walkthrough_routes import WalkRoutes
 from kernel import access as kaccess
 from kernel import access_isolation as kisolation
 from kernel import adopted_state as kadopted
 from kernel import agentops_prices as kagentops_prices
+from kernel import archived_state as karchived_state
+from kernel import ask_page as kask_page  # an agent elsewhere answers its ask at /x/ (FR-XAG1)
 from kernel import assess as kassess
 from kernel import assess_cards as kassess_cards
 from kernel import assistant as kassistant
+from kernel import assistant_howto as khowto
 from kernel import autonomy as kautonomy
 from kernel import autopilot as kautopilot
-from kernel import assistant_howto as khowto
 from kernel import card_words as kcard_words
 from kernel import confidential as kconfidential
 from kernel import console_run as kconsole_run
 from kernel import dashboard as kdash
+from kernel import decide_queue
 from kernel import delegation as kdelegation
 from kernel import embeds as kembeds
 from kernel import evidence_loop as kevidence_loop
 from kernel import evidence_pack as kevidence
+from kernel import hitl_page as khitl_page  # the outside reviewer's page at /r/ (FR-HITL1)
 from kernel import incidents as kincidents
 from kernel import input_summary as kinputs
 from kernel import job_registry as kjob_registry
@@ -237,12 +247,13 @@ from kernel import lanes_home as klanes_home
 from kernel import material as kmaterial
 from kernel import modules as kmodules
 from kernel import next_step as knext
+from kernel import observe_page as kobserve_page  # the guest's page at /o/ (FR-SHR1)
 from kernel import outputs as koutputs
 from kernel import packs as kpacks
 from kernel import plan as kplan
 from kernel import posture as kposture
-from kernel import progress as kprogress
 from kernel import profiles as kprofiles
+from kernel import progress as kprogress
 from kernel import project_material as kadded
 from kernel import project_settings as ksettings
 from kernel import recovery as krecovery
@@ -251,8 +262,12 @@ from kernel import shared_read as kshared
 from kernel import signals as ksignals
 from kernel import solo as ksolo
 from kernel import source_guard as ksource
+from kernel import structure_cards as kstructure_cards
+from kernel import structure_policy as kstructure
+from kernel import task_detail as ktasks  # a task's source and a person's marks on the list (FR-LND1)
+from kernel import team_access as kteam_access
+from kernel import telegram_bot as ktelegram_bot  # opt-in 2-way Telegram webhook at /t/webhook/<pid>
 from kernel import track as ktrack
-from kernel import task_detail as ktasks   # a task's source and a person's marks on the list (FR-LND1)
 from kernel import walkthrough_intent as kwalk_intent
 from kernel import who_acted as kwho_acted
 from kernel.canon import CARD_DECIDERS, CARD_VERDICTS, PERSPECTIVES, Canon, DecisionRefused, deciders_of
@@ -263,6 +278,7 @@ from kernel.insight import alignment, change_impact, impact
 from kernel.intake import MATURITY_MEANING, render_brief
 from kernel.learn import FACTORY_PID, FACTORY_TITLE, factory_project, immune_memory, model_reliability
 from kernel.lenses import LENSES, lens_for, project_context
+from kernel.next_order import waiting_on  # what waits on the person, cards and asks, counted once (FR-NXT1)
 from kernel.observations import TRIGGERS, apply_updates, observations
 from kernel.people import PERSONAS, Identity, is_person
 from kernel.pricing import load_prices
@@ -585,6 +601,13 @@ UNLOCKED |= ASK_UNLOCKED
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in FIXES_ROUTES]    # fixes, batch apply (F2)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in SWARM_ROUTES]    # the agent swarm (FR-SWM1)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in STATUS_ROUTES]   # project status (FR-STA1)
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in SIGNAL_ROUTES]   # the Square's signals (FR-SIG1)
+UNLOCKED |= SIGNAL_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in DECIDE_ROUTES]   # decisions, batches (FR-DEC1)
+UNLOCKED |= DECIDE_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in CONNECT_ROUTES]  # connected vs needed (FR-CNX1)
+UNLOCKED |= CONNECT_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in GOVERN_ROUTES]   # governance (FR-GOV1)
 
 
 class FileResponse:
@@ -704,6 +727,7 @@ class CockpitServer(ThreadingHTTPServer):
         self.cockpit_dir = factory.home / "_cockpit"
         self.layouts_dir = self.cockpit_dir / "layouts"
         self.exports_dir = self.cockpit_dir / "exports"
+        self.kept: set = set()       # the connections pages keep open for their reads (CockpitHandler)
         super().__init__((LOOPBACK, int(port)), CockpitHandler)
         host, real_port = self.server_address[:2]
         if host != LOOPBACK:
@@ -726,6 +750,14 @@ class CockpitServer(ThreadingHTTPServer):
         kconsole_run.JOBS.at_least(kjob_registry.highest(self.jobs, "C-"))
         if hasattr(self.runner, "at_least"):
             self.runner.at_least(kjob_registry.highest(self.jobs, "J-"))
+
+    def server_close(self) -> None:
+        """Closed with the connections the pages kept open: no handler of a closed cockpit answers again, and a page's
+        next read reaches whichever cockpit listens now."""
+        super().server_close()
+        for conn in list(self.kept):
+            with contextlib.suppress(OSError):
+                conn.shutdown(socket.SHUT_RDWR)
 
     # sign-in
 
@@ -1031,7 +1063,7 @@ def _offer_scope(factory: Factory, here: str, there: str, out: dict) -> dict:
     """Asked inside one project about another it names: the answer stays about the project the person is in, and
     says how to ask about the other one (its records never show here unasked)."""
     def title(pid: str) -> str:
-        return str(factory.project(pid).meta.get("title") or pid)
+        return _factory_label(pid, str(factory.project(pid).meta.get("title") or pid))
 
     note = (f"You are in {title(here)} and I answer about it; your question names {title(there)}. To ask about "
             f"{title(there)}, open it and ask there.\n\n")
@@ -1092,6 +1124,40 @@ class CockpitHandler(BaseHTTPRequestHandler):
     server: CockpitServer
     server_version = "RihmaCockpit/1"
     sys_version = ""
+    # A read keeps its connection open for the next one (HTTP/1.1): the page loads some ninety modules and polls its
+    # reads, and a new connection for each ran a busy Windows machine out of ports (a refused or reset read, then a
+    # page saying the server stopped). A write, or a request with a body, still closes its connection when
+    # answered. An idle kept connection is closed after two minutes.
+    protocol_version = "HTTP/1.1"
+    timeout = 120
+
+    def end_headers(self) -> None:
+        if not self.close_connection and (self.command != "GET" or self.headers.get("Content-Length", "0") != "0"
+                                          or "Transfer-Encoding" in self.headers):
+            self.send_header("Connection", "close")
+        super().end_headers()
+
+    def setup(self) -> None:
+        super().setup()
+        self.server.kept.add(self.connection)
+
+    def finish(self) -> None:
+        self.server.kept.discard(self.connection)
+        super().finish()
+
+    def send_response(self, code: int, message: str | None = None) -> None:
+        self.answered = True
+        super().send_response(code, message)
+
+    def handle_one_request(self) -> None:
+        self.answered = False
+        try:
+            super().handle_one_request()
+        except ConnectionError:        # the browser closed the connection, or gave up on the answer: nothing to say
+            self.close_connection = True
+            return
+        if not self.answered:          # nothing was sent: the client is never left waiting on a kept connection
+            self.close_connection = True
 
     def log_message(self, fmt, *args):
         kincidents.LOG.add(f"{self.log_date_time_string()} - {fmt % args}")   # an incident keeps the lines around it
@@ -1351,7 +1417,9 @@ class CockpitHandler(BaseHTTPRequestHandler):
         api.request_origin = self.headers.get("Origin") or f"http://{self.headers.get('Host', '')}"   # FR-CON1
         api.forwarded = bool(self.headers.get("X-Forwarded-For") or self.headers.get("Forwarded"))   # FR-PICK1
         try:   # enforced access: the records name the identity; untrusted work goes through IT's runner
-            with kaccess.signing(identity), kisolation.serving(self.server.factory), kjournal.all_or_nothing():
+            # the background measure gives way to a page being served (cockpit/warm.py)
+            with (kaccess.signing(identity), kisolation.serving(self.server.factory), kjournal.all_or_nothing(),
+                  warm.serving(self.server)):
                 if method != "GET":             # a write of a module not enabled there is refused (FR-MOD2)
                     kmodules.require_route(self.server.factory, name, match.groupdict().get("pid"))
                     refuse_archived(self.server.factory, name, match.groupdict().get("pid"))   # FR-SET1
@@ -1382,7 +1450,7 @@ class CockpitHandler(BaseHTTPRequestHandler):
             return self._file(status, out)
         self._json(status, out)
 
-    def _file(self, status: int, out: "FileResponse") -> None:
+    def _file(self, status: int, out: FileResponse) -> None:
         body = out.path.read_bytes()
         self.send_response(status)
         self.send_header("Content-Type", out.ctype)
@@ -1487,7 +1555,7 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
           AboutRoutes, NeverLostRoutes, AgentOpsRoutes, DevRoutes, EnforcementRoutes, HitlRoutes,
           ItOpsRoutes, AlignTriageRoutes, StructureRoutes, ObserveRoutes, AssessPreciseRoutes, LandingRoutes,
           TeamRoutes, AskRoutes, EvolutionRoutes, ScorecardRoutes, FixesRoutes,
-          SwarmRoutes, StatusRoutes):
+          SwarmRoutes, StatusRoutes, SignalRoutes, DecideRoutes, ConnectRoutes, GovernRoutes):
     def __init__(self, server: CockpitServer, access: kaccess.Access | None = None,
                  identity: Identity | None = None):
         self.server = server
@@ -1688,7 +1756,8 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
             "plan_editors": list(CARD_DECIDERS["approval"]),
             "criterion_kinds": list(CRITERION_KINDS),
             # the redesigned cockpit: lenses, the widget library and its presets, the theme's fixed sets
-            "lenses": {k: {"label": v["label"], "icon": v["icon"], "question": v["question"]} for k, v in LENSES.items()},
+            "lenses": {k: {"label": v["label"], "icon": v["icon"], "question": v["question"]}
+                       for k, v in LENSES.items()},
             "persona_lens": {p: lens_for(p) for p in PERSONAS},
             "widgets": {k: {"title": t, "icon": i, "question": q} for k, (t, i, q) in WIDGETS.items()},
             "lens_defaults": {k: [{"type": t, "size": s} for t, s in v] for k, v in LENS_DEFAULTS.items()},
@@ -1810,6 +1879,7 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
             "evidence_summary": summary,
             "stage_summary": self._stage_summary(meta, canon, spec, contract, tasks, releases, summary["counts"]),
             "adopted": self._status(kadopted.state, project, problems),   # its real state, not stages (FR-RPJ1)
+            "archived": karchived_state.state(project),   # archived: who, when, why, where its work is (FR-SWO1)
             "understood": _understood(project),          # what Rihmasto understood of it, to judge and correct
             "goal": canon.goal,
             "brief": canon.brief,
@@ -1932,7 +2002,8 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
         others = [{"id": c["id"], "kind": c["kind"], "title": c["title"], "deciders": list(c.get("deciders") or [])}
                   for c in canon.cards(state="open") if c["id"] not in mine][:10]
         return 200, {"persona": persona, "cards": cards, "others": others,
-                     "elsewhere": inbox_elsewhere(self, [project], persona)}   # holds work, another role (FR-ENF2)
+                     "elsewhere": inbox_elsewhere(self, [project], persona),   # holds work, another role (FR-ENF2)
+                     "waiting": waiting_on(self.factory, project, persona)}   # counted once, asks too (FR-NXT1)
 
     def get_impact(self, pid: str, query: dict, **_):
         """Impact if changed, for any requirements: ``?requirements=R-1,R-2`` (FR-P5)."""
@@ -2631,7 +2702,8 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
         if project is not None and project.meta.get("autonomy_cap") is not None:
             cap = min(cap, int(project.meta["autonomy_cap"]))
         return {"cap": cap, "name": kautonomy.LEVELS[cap], "meaning": kautonomy.MEANING[cap],
-                "levels": [{"level": n, "name": kautonomy.LEVELS[n], "meaning": kautonomy.MEANING[n], "allowed": n <= cap}
+                "levels": [{"level": n, "name": kautonomy.LEVELS[n], "meaning": kautonomy.MEANING[n],
+                            "allowed": n <= cap}
                            for n in kautonomy.LEVELS]}
 
     def _stamp(self) -> str:
@@ -2654,8 +2726,8 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
                 kind = c["kind"]
                 if kind == "question" and not c.get("blocking"):
                     continue
-                if is_factory and kind not in ("concept", "approval"):
-                    continue
+                if is_factory and kind not in ("concept", "approval", "change"):   # a proposal to change Rihmasto
+                    continue                                                          # itself waits too (FR-SWO1)
                 age = None
                 if c.get("created"):
                     try:
@@ -2765,7 +2837,9 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
                 tl = safe("timeline", lambda p=p: kdash.timeline(p))
                 if tl is not None:
                     timelines[p.pid] = dict(tl, title=p.meta.get("title"))
-        decisions = safe("decisions", self._decision_items, [])
+        # what waits on a person, as Decide what matters and the Inbox count it: one selection (FR-SWO1)
+        decisions, waits = kdash.with_queue(safe("decisions", self._decision_items, []),
+                                            safe("decide", lambda: decide_queue.queue(f), None))
         queue = safe("queue", lambda: kdash.queue(f), {"items": [], "count": 0})
         gate_trend = safe("gate_trend", lambda: kdash.gate_trend(f), {"series": [], "rounds": 0, "pass_rate": None})
         coverage = safe("coverage", lambda: kdash.coverage(f), {"projects": [], "total": {}, "proven_share": None})
@@ -2790,12 +2864,11 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
         proven = cov_total.get("verified", 0) + cov_total.get("held_out", 0)
         counts = catalogue.get("counts") or {}
         done = sum(1 for r in rows if (r["now"] or {}).get("state") == "done")
-        oldest = max((d["age_hours"] for d in decisions if d["age_hours"] is not None), default=None)
         kpis = {
             "in_flight": {"value": len(products) - done, "of": len(products), "provenance": "observed",
                           "basis": "projects not yet done, of all projects"},
-            "decisions": {"value": len(decisions), "oldest_hours": oldest, "provenance": "observed",
-                          "basis": "open cards and asks waiting on a person, across projects"},
+            "decisions": {"value": waits["open"], "oldest_hours": waits["oldest_h"], "provenance": "observed",
+                          "basis": "what waits on a person across projects, as Decide what matters counts it"},
             "first_round": {"value": g.get("first_round_rate"), "num": g.get("first_round_passed", 0),
                             "of": g.get("tasks_gated", 0), "provenance": "derived",
                             "basis": "tasks that passed their gate on the first round, of tasks gated",
@@ -2991,10 +3064,11 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
                 shown.append(s["id"])
         feedback, production = self._end_user_feedback(), []
         for p in self._products():
-            if p.meta.get("stage") == 7:
+            if p.pid in sq.get("live", ()):        # live by its one definition, as the counter (FR-SWO1)
                 production.append({"project": p.pid, "title": p.meta.get("title"), "now": self._status(now, p),
                                    "health": self._status(health, p),
                                    "profile": p.meta.get("profile") or kprofiles.DEFAULT_PROFILE})
+        listed = ksignals.said_gone(f, listed)   # a signal whose project was archived says so (FR-SIG1)
         return 200, {**self._square_counts(sq, feedback), "signals_list": listed, "signals_shown": shown,
                      "signals_all": every or len(listed) == len(newest_first), "concepts": concepts,
                      "feedback": feedback[:40], "production": production, "people": self._people_by_corner(),
@@ -3032,7 +3106,8 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
                 view["project_title"] = _factory_label(p.pid, p.meta.get("title", p.pid))
                 cards.append(view)
         return 200, {"persona": persona, "cards": cards, "count": len(cards),
-                     "elsewhere": inbox_elsewhere(self, self.factory.projects(), persona)}   # FR-ENF2
+                     "elsewhere": inbox_elsewhere(self, self.factory.projects(), persona),   # FR-ENF2
+                     "waiting": waiting_on(self.factory, None, persona)}   # the badge's one count (FR-NXT1)
 
     def get_ui_map(self, **_):
         return 200, kassistant.ui_map()
@@ -3794,6 +3869,8 @@ def main(argv: list | None = None) -> int:
     # automations tick every minute while the cockpit runs (cockpit/automation_routes.py, FR-AUT1)
     server.automation_scheduler = Scheduler(factory, model=server.shape_model).start()
     server.heal_watcher = Watcher(server).start()   # failed jobs and recorded failures become incidents (FR-HEAL1)
+    server.pages = warm.Pages()                      # the pages served now, which the background measure gives way to
+    server.warmer = warm.start(factory, pages=server.pages)  # the slow read models measured in the background (FR-PRF1)
     server.public_origin = public
     print(f"Rihma cockpit for {factory.home}", flush=True)
     serve_here(server, factory)     # Open a terminal here, and checks on their schedule (FR-CON1, FR-CHK1)

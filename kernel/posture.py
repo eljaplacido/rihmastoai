@@ -427,7 +427,8 @@ def track_posture(project: Any) -> dict[str, Any]:
         drift.append(f"mode {meta.get('mode')} is looser than {p['label']}'s {p['mode']}")
     return {"posture": rec["name"], "keeps": not drift, "drift": drift,
             "basis": f"the {p['label']} posture: " + ("; ".join(drift) if drift else
-                                                    f"maturity {meta.get('maturity')} and mode {meta.get('mode')} keep it")}
+                                                    f"maturity {meta.get('maturity')} and mode {meta.get('mode')} keep "
+                                                    "it")}
 
 
 def summary(project: Any) -> dict[str, Any] | None:

@@ -794,7 +794,7 @@ class EvidenceNowAndHealthTest(CockpitTestCase):
             self.assertEqual(view["health"], self.as_json(health(p)))
             self.assertEqual(self.call("GET", f"/api/projects/{p.pid}/now")[:2], (200, view["now"]))
             self.assertEqual(self.call("GET", f"/api/projects/{p.pid}/health")[:2], (200, view["health"]))
-            self.assertEqual(set(view["health"]), {"status", "reasons", "forecast"})
+            self.assertEqual(set(view["health"]), {"status", "reasons", "notices", "forecast"})   # notices: FR-PST1
             self.assertEqual(set(view["health"]["forecast"]),
                              {"tasks_left", "tasks_total", "median_task_minutes", "eta_minutes", "basis"})
         self.assertEqual((before[0], before[1]), (self.snapshot(waiting), self.snapshot(built)))   # reads only

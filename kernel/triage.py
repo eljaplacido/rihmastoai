@@ -57,7 +57,12 @@ def _for(persona: str | None, row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _blocking(card: dict[str, Any]) -> bool:
+    """Whether an open card holds work up: marked blocking, or of a kind work waits on. The one rule Decide, Track
+    and Ask's status use (sweep SW-decide-1): a road or trust card holds work only when it is marked blocking."""
     return card.get("blocking") is True or (card["kind"] in BLOCKS and card["kind"] != "question")
+
+
+holds_work = _blocking
 
 
 def _proposal_of(canon: Canon, card: dict[str, Any]) -> str:

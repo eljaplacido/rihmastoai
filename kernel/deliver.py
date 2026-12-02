@@ -176,12 +176,14 @@ def summary(rel: dict) -> dict:
 
 
 def in_production(project: Project) -> bool:
-    """Whether the project runs in production: its production slot holds a current release, or it
-    is an adopted solution the factory monitors where it already runs."""
+    """Whether the project is live, the one definition every count of live reads (Home, the Square's counter and its
+    In production list, the catalogue; FR-SWO1): its production slot holds a current release, or it is an adopted
+    solution that already runs, one the factory monitors where it runs or one its owner says is in production."""
     if slot_state(project, "production", "current"):
         return True
     meta = project.meta
-    return meta.get("source_kind") == "adopted" and meta.get("intent") == "monitor"
+    return meta.get("source_kind") == "adopted" and (meta.get("intent") == "monitor"
+                                                     or meta.get("maturity") == "production")
 
 
 def release_reach(rel: dict) -> str | None:
@@ -323,7 +325,8 @@ class _Delivery:
         revision = _git(self.project.path("repo.git"), "rev-parse", "main")
         maturity = self.project.meta["maturity"]
         rel = latest_release(self.project)
-        if rel and rel["state"] in ("waiting", "running") and (rel["revision"], rel["maturity"]) != (revision, maturity):
+        if (rel and rel["state"] in ("waiting", "running")
+                and (rel["revision"], rel["maturity"]) != (revision, maturity)):
             self.rel = rel
             self.supersede(revision, maturity)
             rel = None
@@ -484,7 +487,8 @@ class _Delivery:
                                      "roads": sorted({str(rel["roads"][e]["name"]) for e in gaps})},
                                payload={"missing": gaps, "paved_roads": str(self.project.factory.paved_roads_path),
                                         "problems": self.paved.problems}, blocking=True)
-        rel["cards"].append({"step": "road", "card": card["id"], "kind": "road", "decision": None, "opened": self.now()})
+        rel["cards"].append({"step": "road", "card": card["id"], "kind": "road", "decision": None,
+                             "opened": self.now()})
         rel["state"], rel["waiting_on"] = "waiting", card["id"]
         self.save()
         self.log("road_refused", card=card["id"], missing=gaps)
@@ -654,7 +658,8 @@ class _Delivery:
         if report["verdict"] in ("passed", "not applicable"):
             return {"outcome": "passed", "native": native}
         first = native["failing"][0] if native["failing"] else None
-        native["why"] = (f"holdout {first['criterion']} failed at step {first.get('failed_step')}: {first.get('reason')}"
+        native["why"] = (f"holdout {first['criterion']} failed at step {first.get('failed_step')}: "
+                         f"{first.get('reason')}"
                          if first else f"holdouts not measured: missing {', '.join(report['missing'])}")
         return {"outcome": "failed", "native": native}
 

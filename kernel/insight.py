@@ -158,7 +158,8 @@ def alignment(project) -> list:
                    if x["kind"] == d["kind"] and _gives_again(x, d) and x["approving"] and x["at"] >= d.get("stale_at", "")]
         if not regiven:
             findings.append({"kind": "stale_approval", "decision": d["id"],
-                             "text": f"{d['id']} ({d['kind']} by {d['person']}) went stale: {d.get('stale_reason', '')}",
+                             "text": f"{d['id']} ({d['kind']} by {d['person']}) went stale: "
+                                     f"{d.get('stale_reason', '')}",
                              "refs": {"decision": d["id"]}})
     for a in canon.assumptions():
         q = questions.get(a.get("question") or "")

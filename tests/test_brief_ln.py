@@ -321,6 +321,15 @@ RECORD_NOTHING |= ask_fakes.RECORD_NOTHING   # Test connection: one read-only te
 # <<< status
 # >>> fixes
 # <<< fixes
+# >>> decide
+RECORD_NOTHING |= {"post_job_batch_cancel"}   # with no batch running it only says so; a real stop: tests/test_decide.py
+# <<< decide
+# >>> connect
+# <<< connect
+# >>> context
+# <<< context
+# >>> govern
+# <<< govern
 # An automation the write routes set (kernel/automations.py): a change proposal when a release is done.
 AUTOMATION = {"name": "When a release is done", "trigger": {"kind": "event", "types": ["release_done"]},
               "action": {"kind": "change", "text": "{project} released: check the docs"}}
@@ -415,13 +424,19 @@ def evolution_writes(w: dict, case=None) -> list:
         *__import__("health_fakes").write_rows(case, w),   # a secret-scan hit marked a fixture (FR-HLT1)
         # <<< health
         # >>> automations: Automations
+        ("put_automations_mode", "PUT", f"/api/projects/{b}/automations/mode",   # FR-AUM1: audit only here
+         lambda who, got: {"mode": "audit", "person": who, "persona": "developer"}),
         # <<< automations
         # >>> signals: the Delivery square's signals and their sources
+        *__import__("signal_fakes").write_rows(case, w),   # connect, read, theme to change, stop, mark (FR-SIG1)
         # <<< signals
         # >>> swarm: the agent swarm
         *__import__("swarm_fakes").write_rows(case, w),   # nudge an agent, withdraw it (FR-SWM1)
         # <<< swarm
         # >>> insights: Insights per persona
+        ("post_playtest", "POST", f"/api/projects/{b}/playtest",   # a play-test of the whole build (FR-INS2)
+         lambda who, got: {"subsystem": "*", "verdict": "passed", "notes": "the first minutes play through",
+                           "person": who, "persona": "developer"}),
         # <<< insights
         # >>> data: Data and context
         *data_fixture.write_rows(case, w),   # an adopted project's code synced from where it lives (FR-DAT1)
@@ -436,6 +451,21 @@ def evolution_writes(w: dict, case=None) -> list:
         # >>> fixes: fixes and batch apply (F2)
         *fixes_fakes.write_rows(case, w),
         # <<< fixes
+        # >>> decide: what waits on a decision, and batches on Jobs
+        *__import__("decide_fakes").write_rows(case, w),   # Rihma's proposal settled, signed (FR-DEC1)
+        # <<< decide
+        # >>> connect: connected vs needed (FR-CNX1)
+        *__import__("connect_fakes").write_rows(case, w),   # register, test, audit only, take the machine out
+        # <<< connect
+        # >>> context: the coding agents' context
+        *__import__("agent_rules_fakes").write_rows(case, w),   # the agents' rules recorded (FR-AGR1)
+        # <<< context
+        # >>> govern: governance and delivery (FR-GOV1)
+        ("post_govern_mode", "POST", "/api/govern/mode",   # enforce the ledger area on the built project
+         lambda who, got: {"area": "ledger", "mode": "enforce", "project": b, "person": who, "persona": "compliance"}),
+        ("post_ledger_anchor", "POST", f"/api/projects/{b}/ledger/anchor",   # anchor its record of events now
+         lambda who, got: {"person": who, "persona": "compliance"}),
+        # <<< govern
     ]
 
 

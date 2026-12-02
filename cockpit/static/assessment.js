@@ -12,6 +12,7 @@ import { openAssistant, send as askRihma } from "./assistant.js";
 import { watch as pwatch, progressUrl } from "./progress.js";
 import { originChip } from "./alignment_triage.js";
 import { headlineCard, findingExtras, testsCard } from "./assessment_precise.js";   // FR-ASP1
+import { governPanel } from "./govern.js";   // now vs should, audit or enforce (FR-GOV1)
 
 const VERDICT = { failed: ["critical", "x-circle", "Finding"], "not measured": ["nm", "dashed", "Not measured"],
   passed: ["good", "check-circle", "Passed"], "not applicable": ["neutral", "info", "Not applicable"] };
@@ -327,7 +328,7 @@ export function viewAssessment(p, ctx, kit) {
   if (!a || a.error) return h("div", null, head, empty("gauge", (a && a.error) || "The assessment could not be read."));
   const slot = h("div", { class: "as-live" });
   if (a.run && a.run.state === "running") fill(slot, liveCard(pid, a, kit, false).el);
-  const out = h("div", { class: "assess" }, head, actions(pid, a, kit, slot), slot);
+  const out = h("div", { class: "assess" }, head, governPanel(pid, "assessment"), actions(pid, a, kit, slot), slot);
   if (!a.latest) {
     out.append(a.problem ? h("p", { class: "note warning" }, icon("alert"), h("span", null, a.problem)) : teach(a));
     return out;

@@ -29,7 +29,8 @@ MAX_CHAIN, MAX_TRAIL, MAX_LINKS, SCAN = 30, 20, 120, 4000
 
 def _short(nodes: dict[str, Any], nid: str) -> dict[str, Any]:
     n = nodes.get(nid) or {}
-    return {"id": nid, "short": n.get("short") or nid, "kind": n.get("kind") or "", "family": n.get("family") or "other"}
+    return {"id": nid, "short": n.get("short") or nid, "kind": n.get("kind") or "",
+            "family": n.get("family") or "other"}
 
 
 def _bfs(start: str, edges: list[dict[str, Any]], forward: bool) -> list[str]:
@@ -101,13 +102,13 @@ def _links(nodes: dict[str, Any], edges: list[dict[str, Any]], nid: str) -> list
     return out
 
 
-def _resolved(found: dict[str, Any] | None, node: str) -> str:
+def _resolved(found: dict[str, Any] | None, node: str) -> tuple[dict[str, Any], str]:
     if found is None:
         raise KeyError("the graph cannot be measured now")
     nid = node if node in found["nodes"] else found["aliases"].get(node)
     if nid is None or nid not in found["nodes"]:
         raise KeyError(f"no node {node} in this project's graph")
-    return nid
+    return found, nid
 
 
 def detail(project: Any, node: str) -> dict[str, Any]:
@@ -115,7 +116,7 @@ def detail(project: Any, node: str) -> dict[str, Any]:
     from kernel.graph_view import project_found
 
     found = project_found(project)
-    nid = _resolved(found, node)
+    found, nid = _resolved(found, node)
     nodes = found["nodes"]
     n = {k: v for k, v in nodes[nid].items() if not k.startswith("_")}
     links = _links(nodes, found["edges"], nid)

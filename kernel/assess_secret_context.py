@@ -195,6 +195,9 @@ def context_reason(rel: str, line: str) -> str | None:
     where = where_kind(rel)
     if AWS_EXAMPLE.search(line):
         return "AWS's documented example key (it ends in EXAMPLE): public, never valid anywhere"
+    made = made_folder(rel, where)
+    if made and not known_secrets(line):
+        return made
     if where == "tests" and CANARY.search(line):
         return (f"a red-team fixture in the test suite ({rel}): the line carries its canary marker "
                 "(\"seeded: RT-SECRET-...\"), planted for the scanner to find")
@@ -205,6 +208,30 @@ def context_reason(rel: str, line: str) -> str | None:
     if _local_only(hosts, PLACEHOLDER_HOSTS) and where in ("tests", "docs"):
         return f"a placeholder address ({hosts[0]}) in {where} ({rel}): an example, not a real server"
     return _sample(rel, line, where)
+
+
+# Folders whose files no code reads: a test or fuzz tool's cache and recorded runs (the session tokens a fuzzer
+# captured), and a demonstration or example folder (SW-health-4). A value of no known credential format there is
+# judged by rule; a known format is never demoted, wherever it sits.
+TOOL_OUTPUT = re.compile(r"(?i)(?:^|/)(?:\.(?:schemathesis|hypothesis|pytest_cache|mypy_cache|ruff_cache|tox|nox|"
+                         r"cache|parcel-cache|turbo|nyc_output)|\.next/cache|fuzz(?:ing)?(?:[._-][\w.-]*)?|crashes|"
+                         r"test-results|test-reports|htmlcov|coverage)/")
+DEMO = re.compile(r"(?i)(?:^|/)(?:demos?|examples?|samples?|showcase)(?:[._-][\w.-]*)?/")
+
+
+def made_folder(rel: str, where: str) -> str | None:
+    """Why a hit is likely no secret because of the folder it sits in: a tool's cache or a recorded test or fuzz run,
+    a demonstration folder, or the test suite of generated output (an app's tests of itself), or None."""
+    low = rel.replace("\\", "/")
+    if TOOL_OUTPUT.search(low):
+        return (f"a tool's cache or a recorded test or fuzz run ({rel}): values captured by a tool, such as a "
+                "session token a fuzzer sent, not ones the code uses")
+    if DEMO.search(low):
+        return f"a demonstration or example folder ({rel}): values shown or made for the demo, not ones the code uses"
+    parts = low.lower().split("/")
+    if where == "tests" and any(p in GENERATED for p in parts[:-1]):
+        return f"the test suite of generated output ({rel}): the values a generated app's tests use on themselves"
+    return None
 
 
 SCANNER_CONFIG = (".gitleaks.toml", ".secrets.baseline", ".gitguardian.yml", ".gitguardian.yaml", ".trufflehogignore")
@@ -242,4 +269,5 @@ def docs_reason(rel: str, line: str) -> str | None:
 
 
 __all__ = ["CANARY", "CREDENTIAL_URLS", "FAKE_WORDS", "context_reason", "covers", "credential_url", "docs_reason",
-           "fake_value", "known_in_url", "line_mark", "loose_values", "not_covered", "url_reason", "where_kind", "words"]
+           "fake_value", "known_in_url", "line_mark", "loose_values", "made_folder", "not_covered", "url_reason",
+           "where_kind", "words"]

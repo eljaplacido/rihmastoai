@@ -7,7 +7,7 @@ import {
   S, h, icon, chip, fill, api, act, say, signed, needPerson, decides, personaLabel, link, enc, num, pct, plural,
   fmtAge, ago, fmtAt, fmtMoney, fmtMinutes, avatar, profileOf, profileChip, nowChip, healthChip, empty, button,
   KIND_LABEL, KIND_ICON, VERDICT_LABEL, CATALOGUE_STATE, HEALTH, EVIDENCE, NOW_STATE, FACTORY_PID, nav, stageName,
-  download, attachTip, infoButton, orList, mayAct,
+  download, attachTip, infoButton, orList, mayAct, everything, inboxPersona,
 } from "./core.js";
 import { columns, bars, stack100, segbar, waterfall, dataTable, legend, meter, SERIES, STATUS_MARK, tipBox } from "./charts.js";
 import { TRACK, trackState } from "./track.js";
@@ -146,6 +146,8 @@ export function decideButtons(item, opts) {
     return waitsOnMe(item) ? h("a", { class: "btn small", href: link(item.project, "loop"), "data-control": "hitl_answer" }, "Answer")
       : h("span", { class: "muted small" }, "Waits on " + orList(item.deciders || []));
   }
+  // an agent's action or an assumption to confirm (Decide what matters' rows, FR-SWO1): decided where it is
+  if (item.href && !(item.verdicts || []).length) return h("a", { class: "btn small", href: item.href }, "Open");
   if (!decides(kind, item.deciders)) return h("span", { class: "muted small" }, "Waits on " + orList(item.deciders || []));
   const box = h("div", { class: "inline-decide" });
   const verdicts = (item.verdicts || []).filter((v) => !(kind === "question" && v === "assume"));
@@ -177,7 +179,7 @@ function decisionRow(it) {
   return h("li", { class: "dec-row" + (mine ? " mine" : "") },
     h("span", { class: "dec-ic" }, icon(KIND_ICON[it.kind] || "inbox")),
     h("div", { class: "dec-b" },
-      h("a", { class: "dec-t", href: it.project === FACTORY_PID ? (it.kind === "concept" ? "#/square" : link(it.project, "inbox", it.card))
+      h("a", { class: "dec-t", href: it.href ? it.href : it.project === FACTORY_PID ? (it.kind === "concept" ? "#/square" : link(it.project, "inbox", it.card))
         : it.kind === "ask" ? link(it.project, "loop") : link(it.project, it.kind === "change" ? "changes" : "inbox", it.card) }, cardTitleEl(it.title)),
       h("div", { class: "dec-m" }, h("span", null, KIND_LABEL[it.kind] || it.kind), h("span", null, titleOf(it.project, it.project_title)),
         technical() ? h("span", { class: "mono" }, it.card) : null, h("span", { tip: "how long it has waited" }, icon("clock"), fmtAge(it.age_hours)),
@@ -230,7 +232,9 @@ function squareCorners(sq) {
       sub: pick("A business owner or product owner approves each", "a business owner or product owner validates"), href: "#/square" },
     { id: "factory", icon: "factory", label: squareWord("factory"), value: (sq.pipeline || {}).total || 0, unit: "projects",
       bands: tech ? bands.map((b) => ({ label: b.band, count: b.count })) : null,
-      sub: tech ? null : band("Decide") + band("Shape") + " being shaped, " + band("Deliver") + " being built, " + band("Run") + " live",
+      // each project once, live by the same definition as the Live corner (kernel/signals.py corners, FR-SWO1)
+      sub: tech ? null : sq.corners ? sq.corners.shaping + " being shaped, " + sq.corners.building + " being built, " + sq.corners.live + " live"
+        : band("Decide") + band("Shape") + " being shaped, " + band("Deliver") + " being built, " + band("Run") + " live",
       href: "#/projects" },
     { id: "testing", icon: "users", label: squareWord("testing"), value: sq.end_user_feedback_waiting, unit: pick("pieces of feedback waiting", "feedback waiting"),
       sub: pick("Feedback becomes a change request", "feedback flows back as changes"), href: "#/square" },
@@ -320,8 +324,9 @@ DEF.decisions = {
       items.forEach((i) => { by[i.kind] = (by[i.kind] || 0) + 1; });
       return bars({ rows: Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: KIND_LABEL[k] || k, icon: KIND_ICON[k], value: n })), unit: "cards waiting" });
     }
-    const mine = items.filter(waitsOnMe).length;
-    return h("div", null, h("p", { class: "w-sum" }, h("b", null, String(mine)), " yours to decide as " + personaLabel(S.persona),
+    // the badge's own count when it is read (cards, questions put to you, agents waiting: FR-NXT1), so the two agree
+    const mine = S.inboxCountOf === inboxPersona() ? S.inboxCount : items.filter(waitsOnMe).length;
+    return h("div", null, h("p", { class: "w-sum" }, h("b", { "data-yours": "1" }, String(mine)), everything() ? " yours (any persona you hold)" : " yours to decide as " + personaLabel(S.persona),
       h("span", { class: "muted" }, " · " + items.length + " waiting in all")),
     h("ul", { class: "dec-list" }, items.slice(0, upTo(w, w.size === "S" ? 4 : 8)).map(decisionRow)),
     items.length > 8 ? h("a", { class: "more-link", href: "#/inbox" }, "All " + items.length + " in the Inbox", icon("arrow-right")) : null);
@@ -400,6 +405,7 @@ export function liveState(r) {
   if (n.state === "waiting_on_you") return { tone: "warning", icon: "user", word: "Waiting on a person" };
   if (n.state === "done") return { tone: "good", icon: "check-circle", word: "Done" };
   if (n.state === "failed") return { tone: "critical", icon: "x-circle", word: "Failed" };
+  if (n.state === "refused") return { tone: "critical", icon: "shield", word: "Refused" };   // FR-NXT1
   if (last.bucket === "apparatus_failure" && /^Building /.test(n.line || "")) {
     return { tone: "serious", icon: "alert", word: "Apparatus failure",
       line: last.task + " round " + last.round + ": the harness failed, not the work. The next Advance retries it." };

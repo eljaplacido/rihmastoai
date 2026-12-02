@@ -34,6 +34,8 @@ _ARCHIVE = re.compile(r"\b(?:archive|arkistoi\w*|hide)\b")
 _RESTORE = re.compile(r"\b(?:restore|unarchive|palauta)\b")
 _REMOVE = re.compile(r"\b(?:remove|delete|poista|clean up|siivoa)\b")
 _FOR_GOOD = re.compile(r"\b(?:for good|permanently|pysyvästi|lopullisesti)\b")
+# "restore it", "delete this project": the open project, when the words name no other (SW-ask-do-3, SW-ask-do-4)
+_THIS = re.compile(r"\b(?:restore|unarchive|palauta|remove|delete|poista)\s+(?:it|this(?: project)?|tämä|se)\b")
 
 
 def _said(question: str) -> str:
@@ -87,10 +89,12 @@ def setup_answer(factory: Any, project: Any, persona: str) -> dict[str, Any]:
 
 
 def suggest_answer(factory: Any, project: Any, persona: str) -> dict[str, Any]:
+    from kernel.automation_score import rank
     from kernel.automation_suggest import scan
 
     s = scan(factory, project.pid)
-    offered = [x for x in s["suggestions"] if x["state"] == "offered"]
+    offered = sorted((x for x in s["suggestions"] if x["state"] == "offered"),   # by evidence first (FR-AUM1)
+                     key=lambda x: rank(project, x, s["facts"])[0])
     proposals = [ops.proposal(factory, "accept_suggestion", {"suggestion": x["id"]}, persona=persona, project=project,
                               summary=f"{x['label']}: {x['reason']}") for x in offered[:6]]
     text = (f"For {s['title']} I suggest {plural(len(offered), 'automation')} from its shape and state: "
@@ -144,7 +148,7 @@ def duplicates_answer(factory: Any, persona: str) -> dict[str, Any]:
 
 
 def _remove(factory: Any, said: str, project: Any, persona: str) -> dict[str, Any] | None:
-    target = _named(factory, said, archived=True)
+    target = _named(factory, said, archived=True) or _here(project, said)
     if target is not None:
         from kernel.project_archive import confirmation
 
@@ -162,11 +166,18 @@ def _remove(factory: Any, said: str, project: Any, persona: str) -> dict[str, An
                    matches=["archive_project", "remove_project"])
 
 
+def _here(project: Any, said: str) -> Any:
+    """The open archived project the words point at ("restore it"), or None."""
+    from kernel.project_archive import is_archived
+
+    return project if project is not None and _THIS.search(said) and is_archived(project) else None
+
+
 def archive_answer(factory: Any, said: str, project: Any, persona: str) -> dict[str, Any] | None:
     if _DUPLICATES.search(said):
         return duplicates_answer(factory, persona)
     if _RESTORE.search(said):
-        target = _named(factory, said, archived=True)
+        target = _named(factory, said, archived=True) or _here(project, said)
         if target is None:
             return None
         p = ops.proposal(factory, "restore_project", {"project": target.pid}, persona=persona,
@@ -210,7 +221,8 @@ def routed(factory: Any, project: Any, question: str, *, persona: str, model: An
 
 def _archiving(factory: Any, said: str, project: Any, persona: str) -> dict[str, Any] | None:
     asks = _ARCHIVE.search(said) or _RESTORE.search(said) or _REMOVE.search(said)
-    return archive_answer(factory, said, project, persona) if asks and _is_about_projects(factory, said) else None
+    about = asks and (_is_about_projects(factory, said) or _here(project, said) is not None)
+    return archive_answer(factory, said, project, persona) if about else None
 
 
 def _in_project(factory: Any, said: str, project: Any, persona: str) -> dict[str, Any] | None:

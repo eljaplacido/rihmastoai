@@ -37,7 +37,8 @@ export const PAGE_ROUTES = {
   "itops": "#/p/{pid}/itops",
   "gnomon_posture": "#/p/{pid}/gnomon_posture",
   "share": "#/share",
-  "feedback": "#/feedback"
+  "feedback": "#/feedback",
+  "govern_all": "#/govern"
 };
 export const TOP_PAGES = Object.keys(PAGE_ROUTES).filter((k) => !PAGE_ROUTES[k].includes("{pid}"));
 export const PROJECT_VIEWS = Object.keys(PAGE_ROUTES).filter((k) => PAGE_ROUTES[k].includes("{pid}"));
@@ -68,6 +69,7 @@ export const PAGES = {
   agentops_all: { label: "Agent operations", icon: "gauge" },   // the AI architect's view (agentops.js, FR-AOP1)
   share: { label: "Share", icon: "eye" },   // observer links: a read-only view of your work (share.js, FR-SHR1)
   feedback: { label: "Your feedback", icon: "check-circle" },   // what you reported, until it is fixed (FR-FBL1)
+  govern_all: { label: "Governance and delivery", icon: "shield" },   // now vs should per project and area (govern.js, FR-GOV1)
 };
 export const VIEWS = {
   overview: { label: "Overview", icon: "home" },
@@ -114,7 +116,7 @@ const KIND_TECH = {
   incident: "Incident", change: "Change", escalation: "Escalation", road: "Paved road", trust: "Trust",
   holdout_ruling: "Holdout ruling", concept: "Concept", update: "Update", go_ahead: "Go-ahead",
   runner: "Cell runner", enforcement: "Enforcement review", structure: "Rihmasto's structure",
-  ask: "Ask (people in the loop)",
+  ask: "Ask (people in the loop)", agent_action: "Agent action", assumption: "Assumption to confirm",
 };
 // A card kind in the reader's words (words.js sets wordHooks.kind): "Stuck task" to a business owner, "Escalation" to a developer.
 export const KIND_LABEL = new Proxy(KIND_TECH, { get: (t, k) => (wordHooks.kind && wordHooks.kind(k)) || t[k] });
@@ -148,7 +150,10 @@ export const NOW_STATE = {
   waiting_on_you: { tone: "warning", icon: "user", word: "Waiting on a person" },
   done: { tone: "good", icon: "check-circle", word: "Done" },
   failed: { tone: "critical", icon: "x-circle", word: "Failed" },
+  // a confidential project's run refused while a role is hosted: never "Ready" (kernel/run_refusal.py, FR-NXT1)
+  refused: { tone: "critical", icon: "shield", word: "Refused" },
   paused: { tone: "neutral", icon: "pause", word: "Paused" },
+  archived: { tone: "neutral", icon: "folder", word: "Archived" },   // read-only until restored (FR-SWO1)
 };
 export const EVIDENCE = {
   verified: { tone: "good", icon: "check-circle", word: "Verified" },
@@ -178,6 +183,7 @@ export const ACCENTS = ["amber", "teal", "violet", "blue", "green", "rose"];
 export const S = {
   token: null, persona: "business_owner", person: "", personas: [], meta: null, route: null,
   lens: null, lensPinned: false, project: null, context: null, inbox: null, projects: null, inboxCount: 0,
+  inboxCountOf: null,
   allViews: false, showSettled: false, onlyMine: false, onlyWaiting: false, oneAtATime: false,
   alignOpen: {}, skipped: {}, focusNext: null, jumped: false, timer: null, seq: 0, dashboard: null,
   layout: null, layoutPreset: true, theme: null, customizing: false, uiMap: null, running: [],
@@ -252,8 +258,16 @@ function setAttrs(el, attrs) {
     } else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
     else if (k === "tip") attachTip(el, v);
     else if (v === true) el.setAttribute(k, "");
-    else el.setAttribute(k, String(v));
+    else el.setAttribute(k, textOf(v));
   }
+}
+// The words of a value h() would show: a string as it is, a node by its text, a list joined. An attribute or a
+// label built from a title that holds an element reads its words, never "[object HTMLSpanElement]".
+export function textOf(v) {
+  if (v === null || v === undefined || v === false) return "";
+  if (Array.isArray(v)) return v.map(textOf).join("");
+  if (typeof Node !== "undefined" && v instanceof Node) return (v.textContent || "").replace(/\s+/g, " ").trim();
+  return String(v);
 }
 function append(el, kids) {
   for (const kid of kids.flat(Infinity)) {
@@ -332,6 +346,25 @@ export function fmtAt(s) { return s ? String(s).replace("T", " ").replace(/:\d\d
 export function short(hash) { return hash ? String(hash).slice(0, 12) + "…" : "none"; }
 export function cap(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
 export function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
+// What waits on the person, counted once as Decide what matters counts it: the cards they decide, the questions put
+// to them and the agents waiting for them (kernel/next_order.py waiting_on, FR-NXT1); the cards when it was not read.
+export function waitingOnYou(inbox) {
+  const w = (inbox || {}).waiting || {};
+  return typeof w.count === "number" ? w.count : ((inbox || {}).cards || []).length;
+}
+// The count read for the badge, kept with the lens it was read for: Home's figure uses it only for that lens, and
+// takes the new one when it is read after Home was drawn (never 0 or another persona's count shown as fresh).
+export function setWaiting(inbox) {
+  S.inboxCount = waitingOnYou(inbox);
+  S.inboxCountOf = inboxPersona();
+  document.querySelectorAll("[data-yours]").forEach((b) => { b.textContent = String(S.inboxCount); });
+}
+export function waitingOnYouSaid(inbox) {
+  const n = waitingOnYou(inbox);
+  const beside = (((inbox || {}).waiting || {}).beside || []).length;
+  return plural(n, "decision") + (n === 1 ? " waits" : " wait") + " for you" + (beside ? ": " + plural(((inbox || {}).cards || []).length, "card")
+    + " below, " + plural(beside, "question or agent", "questions and agents") + " in the strip above" : "");
+}
 export function num(n) { return n === null || n === undefined ? "not measured" : Number(n).toLocaleString("en-US"); }
 export function pct(r, digits) {
   if (r === null || r === undefined) return null;
@@ -485,12 +518,17 @@ export async function api(method, path, body, again = true) {
     opts.body = JSON.stringify(body || {});
   }
   let res;
-  try {
-    res = await fetch(path, opts);
-  } catch (e) {
-    const down = new Error("The cockpit server did not answer: it may have stopped. Start it again, then try again.");
-    down.down = true;   // nothing to report while it is down: the page says so instead of offering Report it
-    throw down;
+  for (let tries = 1; !res; tries++) {
+    try {
+      res = await fetch(path, opts);
+    } catch (e) {
+      // A read the machine dropped (a busy computer refuses or resets a connection now and then) is asked again
+      // twice before the page says the server is down. A write is never sent twice.
+      if (method === "GET" && tries < 3) { await new Promise((done) => setTimeout(done, 400 * tries)); continue; }
+      const down = new Error("The cockpit server did not answer: it may have stopped. Start it again, then try again.");
+      down.down = true;   // nothing to report while it is down: the page says so instead of offering Report it
+      throw down;
+    }
   }
   let data = null;
   try { data = await res.json(); } catch (e) { data = null; }
@@ -647,7 +685,7 @@ export function openMenu(anchor, items, label) {
     btns.push(b);
     return b;
   }));
-  pop.setAttribute("aria-label", label || "Menu");
+  pop.setAttribute("aria-label", textOf(label) || "Menu");
   pop.hidden = false;
   const r = anchor.getBoundingClientRect();
   const w = pop.offsetWidth;
@@ -677,11 +715,13 @@ export function openMenu(anchor, items, label) {
 
 // An ⓘ button: the long explanation lives here, not on the page.
 export function infoButton(title, body) {
-  const b = h("button", { type: "button", class: "icon-btn info-btn", "aria-label": "About " + title, "aria-expanded": "false" }, icon("info"));
+  const name = textOf(title);
+  const b = h("button", { type: "button", class: "icon-btn info-btn", "aria-label": "About " + name, "aria-expanded": "false" }, icon("info"));
   b.addEventListener("click", () => {
-    openMenu(b, [], title);
+    openMenu(b, [], name);
     const pop = $("#menu-pop");
-    fill(pop, h("div", { class: "info-pop" }, h("b", null, title), typeof body === "string" ? h("p", null, body) : body));
+    // the title's words, never its element: an element appended here would leave the card's own heading empty
+    fill(pop, h("div", { class: "info-pop" }, h("b", null, name), typeof body === "string" ? h("p", null, body) : body));
     pop.setAttribute("role", "dialog");
   });
   return b;

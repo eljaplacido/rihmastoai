@@ -150,8 +150,9 @@ function partsCard(pid) {
       h("b", null, r.main ? "Main source" : r.label), " ", h("span", { class: "muted small mono" }, r.path),
       h("div", { class: "small" }, !r.reachable ? (r.why || "not on this machine")
         : r.kind === "git" ? plural(r.commits_recent || 0, pick("saved change", "commit")) + " this week" + (r.last_commit ? ", last: " + r.last_commit.subject : "") + (r.uncommitted ? "; " + r.uncommitted + " not committed" : "")
-          : plural(r.changed_recent || 0, "file") + " changed this week" + ((r.newest || []).length ? "; newest: " + r.newest.slice(0, 3).join(", ") : ""))));
-    const path = h("input", { type: "text", class: "inp", placeholder: "C:\path\to\another\repo-or-folder", "aria-label": "A folder this project is made of" });
+          : plural(r.changed_recent || 0, "file") + " changed this week" + ((r.newest || []).length ? "; newest: " + r.newest.slice(0, 3).join(", ") : "")),
+      r.main ? null : removePart(pid, r, paint)));
+    const path = h("input", { type: "text", class: "inp", placeholder: "C:\\path\\to\\another\\repo-or-folder", "aria-label": "A folder this project is made of" });
     const add = button("Add as a part", { icon: "plus", kind: "small", key: "part-add", onclick: async () => {
       if (!needPerson() || !path.value.trim()) return;
       try {
@@ -165,6 +166,19 @@ function partsCard(pid) {
   paint();
   return card({ title: "What this project is made of", icon: "layers", id: "parts", cls: "ait-card", dataId: "parts",
     info: "A product often lives in several repositories and folders. Rihmasto reads each where it is and copies nothing." }, body);
+}
+
+// Take a part out of the project, signed; its folder is untouched (the same as asking Rihma "remove the <name> part").
+function removePart(pid, r, paint) {
+  return button("Remove", { icon: "x", kind: "small quiet", key: "part-remove:" + r.label, "data-control": "parts_remove",
+    aria: "Remove the part " + r.label + " (its folder is untouched)", onclick: async () => {
+      if (!needPerson()) return;
+      try {
+        await api("POST", "/api/projects/" + enc(pid) + "/parts", Object.assign({ remove: r.path }, signed()));
+        say("Removed the part " + r.label + "; its folder is untouched", "good");
+        paint();
+      } catch (e) { say("Not removed: " + e.message, "warning"); }
+    } });
 }
 
 // The two cards, filled in once the project's repository is read; null for a project Rihmasto builds itself.

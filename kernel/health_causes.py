@@ -64,7 +64,8 @@ CAUSES: dict[str, Cause] = {c.id: c for c in (
        "automatic checks on its main line: it may have none set up yet.", "setup",
        "Set up automatic checks for the project on GitHub, or turn this check off."),
     _C("secrets_real", "A saved password or key, confirmed real", "A person confirmed a value saved in the "
-       "project's code is a real password or key.", "real", "Replace it at its provider, take it out of the file, and remove it from the code's history."),
+       "project's code is a real password or key.", "real", "Replace it at its provider, take it out of the file, and "
+                                                            "remove it from the code's history."),
     _C("secrets_look", "A value that may be a real key", "The secret scan found values with no sign of being a "
        "fixture or an example: a person decides whether each is real.", "look",
        "Open the files: mark each a fixture (with why), or confirm it real, which starts its rotation."),
@@ -72,8 +73,8 @@ CAUSES: dict[str, Cause] = {c.id: c for c in (
        "each hit, so test samples, documentation examples and local values were all counted as leaks.", "setup",
        "Run the secret scan again: each hit is judged by rule, and only values that may be real stay.",
        "secrets_rejudge", True),
-    _C("secrets_noise", "Secret hits found not to be secrets", "Every hit is a test sample, a documentation example or a "
-       "local development value, judged by rule or marked by a person.", "noise",
+    _C("secrets_noise", "Secret hits found not to be secrets", "Every hit is a test sample, a documentation example or "
+       "a local development value, judged by rule or marked by a person.", "noise",
        "Nothing to do; the judged hits stay listed, and a mark can be revoked."),
     _C("scan_partial", "The secret scan skipped files", "Some files were too large or unreadable, so too few were "
        "checked to say pass or fail.", "setup", "Exclude the folders of large generated files from the scan, or "
@@ -165,7 +166,7 @@ def _tests_cause(project: Any, text: str) -> str | None:
             mapped = runner_record.chosen(project, runs="here") or {}
             if runner_record.proposal(project) or any(r.get("cwd") for r in mapped.get("roots") or []):
                 return "tests_wrong_folder"
-        except (OSError, ValueError, KeyError):
+        except (AttributeError, OSError, ValueError, KeyError):    # a run's record read without its project
             pass
     return "tests_missing_deps"
 
@@ -197,6 +198,28 @@ def of(cause_id: str | None) -> Cause | None:
     return CAUSES.get(str(cause_id)) if cause_id else None
 
 
+# A run's outcome by its cause's realness: one verdict for Health, incidents, run lanes, Swarm and Ask (SW-health-1)
+OUTCOME = {"real": "failed", "look": "look", "setup": "not_measured", "noise": "ok"}
+
+
+def run_outcome(row: dict[str, Any], project: Any = None) -> str | None:
+    """How one check run ended, as Health reads it: ``failed`` only for a real failure; ``look`` when a person
+    decides (a value that may be a real key), ``not_measured`` for a setup gap, ``ok`` for a pass or judged noise.
+    ``row`` is a ``check_ran`` payload or a kept result; None when it carries no verdict."""
+    verdict = str(row.get("verdict") or "").lower()
+    if verdict in ("passed", "pass", "ok"):
+        return "ok"
+    if verdict not in ("failed", "fail", "not measured", "not_measured"):
+        return None
+    try:
+        cause = of(classify(project, row))
+    except (AttributeError, LookupError, OSError, TypeError, ValueError):
+        cause = None
+    if cause is None:
+        return "failed" if verdict.startswith("fail") else "not_measured"
+    return OUTCOME[cause.realness]
+
+
 # -- a project's checks with their causes ----------------------------------------------------------------------
 
 def _row_state(cause: Cause | None, verdict: str | None) -> str:
@@ -215,7 +238,7 @@ def check_row(project: Any, key: str, entry: dict[str, Any]) -> dict[str, Any]:
     from kernel.checks import store as cstore
 
     kind = str(entry.get("kind") or key.split(":")[0])
-    last = (cstore.results(project, key, 1) or [None])[-1]
+    last = rows[-1] if (rows := cstore.results(project, key, 1)) else None
     if last is None:
         return {"check": key, "kind": kind, "last": None, "verdict": None, "judged": None,
                 "cause": CAUSES["not_run"].public(), "state": "not_measured"}
@@ -344,5 +367,5 @@ def _count(n: int, one: str, many: str) -> str:
     return " ".join((str(n), many if n != 1 else one))
 
 
-__all__ = ["CAUSES", "Cause", "REALNESS", "REALNESS_WORDS", "SETUP", "board", "check_row", "classify", "has_code", "headline",
-           "of", "project_rows"]
+__all__ = ["CAUSES", "Cause", "OUTCOME", "REALNESS", "REALNESS_WORDS", "SETUP", "board", "check_row", "classify",
+           "has_code", "headline", "of", "project_rows", "run_outcome"]

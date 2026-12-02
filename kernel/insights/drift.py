@@ -201,7 +201,8 @@ def _charts(c: Row, tiles: list[Row]) -> list[Row]:
                       {"key": "open", "label": "Open", "hatch": True}], basis="the canon's assumptions",
               why="no assumption was made in this scope", how="the factory assumes an answer in assume or mixed mode"),
         chart("context_use", "Largest prompt against the window", "bars", unit="%",
-              rows=use, line=f"The largest prompt reached {first(use, 'value')}% of its window ({first(use, 'label')}).",
+              rows=use, line=f"The largest prompt reached {first(use, 'value')}% of its window "
+                             f"({first(use, 'label')}).",
               basis="the largest model_call prompt in each run's trail, over its context window",
               why="no run in the window has both a window and its trail's prompt sizes",
               how="keep the lanes' .gnomon-audit folders; Gnomon 0.6.6 records the window"),

@@ -103,6 +103,7 @@ function ownFindings(pid, own) {
   }
   return h("div", { "data-control": "evals_own_findings" }, head,
     h("p", { class: "muted small" }, own.open + " open, read " + ago(own.read_at) + " from " + own.sources.map((s) => s.glob).join(", ")),
+    own.no_status ? h("p", { class: "muted small" }, own.no_status) : null,
     own.findings.length ? h("ul", { class: "emb-list", id: "ev-own-findings" }, own.findings.map((f) => h("li", { class: "mdl-row", "data-key": "own-finding:" + f.id },
       h("div", { class: "mdl-main", "data-ud": "" },     // the project's own words
         h("div", { class: "mdl-chips" }, chip(SEV_TONE[f.severity] || "neutral", "alert", f.severity), h("span", { class: "mono muted small" }, " " + f.id),

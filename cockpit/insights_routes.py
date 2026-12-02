@@ -4,7 +4,9 @@
 - ``GET /api/insights/tile?dimension=&key=&window=&project=``: one tile, for a widget pinned on Home (with no
   key, the tiles of the dimension that can be pinned);
 - ``GET /api/insights/export?format=json|csv|otlp-json&dimension=&window=&project=``: the export as text, which
-  the page saves as a file. Nothing is sent anywhere (D-0017).
+  the page saves as a file. Nothing is sent anywhere (D-0017);
+- Insights per persona (FR-INS2): the lens, the play-test map and its signed record, and what a project runs
+  (cockpit/insights_lens_routes.py).
 """
 
 from __future__ import annotations
@@ -12,6 +14,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from cockpit.insights_lens_routes import ROUTES as LENS_ROUTES
+from cockpit.insights_lens_routes import InsightsLensRoutes
 from kernel import insights as kinsights
 from kernel.insights.export import FORMATS, export
 
@@ -19,6 +23,7 @@ ROUTES = [
     ("GET", r"/api/insights", "get_insights"),
     ("GET", r"/api/insights/tile", "get_insights_tile"),
     ("GET", r"/api/insights/export", "get_insights_export"),
+    *LENS_ROUTES,
 ]
 PID = re.compile(r"[a-z0-9][a-z0-9-]{0,80}")
 EXTENSION = {"json": "json", "csv": "csv", "otlp-json": "otlp.json"}
@@ -41,7 +46,7 @@ def _args(query: dict[str, Any]) -> tuple[str | None, str | None, str]:
     return dimension, query.get("project") or None, window
 
 
-class InsightsRoutes:
+class InsightsRoutes(InsightsLensRoutes):
     """Mixed into the cockpit's Api: it has ``factory``."""
 
     factory: Any

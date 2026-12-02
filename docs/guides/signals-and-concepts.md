@@ -10,6 +10,10 @@ outside. Rihma records each as it arrives, and a person decides what becomes wor
 - An **observation** is an event from outside: a new model, a CVE, eval drift, a compliance
   deadline, low use. Within the autonomy cap it opens an **update** card.
 
+Most signals are no longer typed in: the Square finds where each project's users already talk and collects it on
+your confirmation ([square-and-signals.md](square-and-signals.md)). Logging one by hand, below, is for what arrives in
+a meeting or a call.
+
 The code is [kernel/signals.py](../../kernel/signals.py) and
 [kernel/observations.py](../../kernel/observations.py).
 

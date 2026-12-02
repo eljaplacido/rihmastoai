@@ -154,9 +154,10 @@ def register(ns: dict[str, Any]) -> None:
                                                         required=False, limit=64),
                                             "summary": p("What changed, in plain words.", required=False,
                                                          limit=600), **agent_args},
-                                 "description": "Say you took a piece of feedback on Rihmasto, or fixed it in a commit. "
-                                                "The person who reported it sees it in Your feedback, and whether "
-                                                "the fix runs in their cockpit yet. pid is the Rihmasto project."},
+                                 "description": "Say you took a piece of feedback on Rihmasto, or fixed it in a "
+                                                "commit. The person who reported it sees it in Your feedback, and "
+                                                "whether the fix runs in their cockpit yet. pid is the Rihmasto "
+                                                "project."},
         "rihma_action_status": {"title": "Check pending action status", "read": True,
                                 "params": {"pid": pid_arg,
                                            "request_id": p("Optional: the action request id (ACT-0001).",

@@ -104,7 +104,7 @@ class NeverLostTest(CockpitTestCase):
         status, out, _ = self.call("POST", "/api/assistant", {"question": "what blocks work? triage my decisions",
                                                               "persona": "developer", "person": "Ida Example"})
         self.assertEqual((status, out["by"]), (200, "triage"))
-        self.assertEqual(out["navigate"]["route"], "#/triage")
+        self.assertEqual(out["navigate"]["route"], "#/decide")
         self.assertEqual(out["triage_all"]["blocking"][0]["project"], asking.pid)
         # a question about something else is not taken
         self.assertIsNone(neverlost.chat_answer(self.factory, built, "Why did the gate fail on T-001?"))

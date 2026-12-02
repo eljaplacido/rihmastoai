@@ -111,12 +111,14 @@ class UiHomeTest(unittest.TestCase):
         self.sign_in()
 
         self.step("an open question waits on a person")
-        raw = b.eval(fetch("/api/dashboard"))["body"]["kpis"]["decisions"]["value"]   # blocking cards only
+        raw = len(b.eval(fetch("/api/dashboard"))["body"]["decisions"])   # the server's list: blocking questions only
+        waits = b.eval(fetch("/api/decide"))["body"]["stats"]["open"]     # Decide counts every open question (FR-SWO1)
+        self.assertEqual(waits, raw + 1)
         figure = ("(Array.from(document.querySelectorAll('#grid .kpi')).find((k) => k.getAttribute('aria-label')"
                   " === 'Decisions waiting') || {}).querySelector('.kpi-v').textContent")
-        self.assertEqual(b.wait(figure, "the decisions figure"), str(raw + 1))
+        self.assertEqual(b.wait(figure, "the decisions figure"), str(waits))
         summary = b.eval("document.querySelector('#grid [data-type=\"decisions\"] .w-sum').textContent")
-        self.assertIn(f"{raw + 1} waiting in all", summary)
+        self.assertIn(f"{waits} waiting in all", summary)
 
         self.step("a lens is drawn before its fresh read")
         paused, note = [], b._note

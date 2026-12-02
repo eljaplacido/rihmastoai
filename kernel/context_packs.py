@@ -11,9 +11,13 @@ why instead.
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from kernel import context_parts as cp
+from kernel.kept_answers import Kept
+
+_KEPT = Kept("context packs", size=256)
 
 HOLDOUTS_OUT = {"what": "the holdout scenarios", "why": "they stay in the holdout custody, outside the project "
                                                         "folder; no builder, verifier or assistant is given them"}
@@ -238,10 +242,65 @@ def build(factory: Any, project: Any, pack_id: str, *, target: str | None = None
     return out
 
 
-def every(factory: Any, project: Any, *, persona: str | None = None) -> list[dict[str, Any]]:
+def every(factory: Any, project: Any, *, persona: str | None = None, fresh: bool = False) -> list[dict[str, Any]]:
     """Every pack of the project, in the order the work reaches them, or why one cannot be built yet."""
+    return copy.deepcopy(kept(factory, project, persona=persona, fresh=fresh).value)
+
+
+def kept(factory: Any, project: Any, *, persona: str | None = None, fresh: bool = False) -> Any:
+    """``every``'s packs as kept (kernel/kept_answers.py ``Got``, with when they were built), while the project's
+    records, its commits and the home's settings stand (FR-PRF1): Context health, Agent operations and the context
+    map all read them, and building them runs git and the MCP tools. Past their fresh time they are served and
+    built again in the background."""
+    from kernel import kept_answers
+
+    key = (str(factory.home), project.pid, persona)
+    return _KEPT.get(key, kept_answers.project_mark(project), lambda: _every(factory, project, persona), fresh=fresh,
+                     stale_ok=True)
+
+
+def restored(factory: Any, project: Any, persona: str | None = None) -> Any:
+    """Right after a restart no pack of the project is kept (their text is never written down): its context audit
+    read back from the snapshot (cockpit/kept_snapshot.py, a ``Got`` with each pack's sizes, never its text), while
+    its packs are built in the background; None once a pack of it is kept, or when there is no such audit."""
+    from kernel import kept_answers
+    from kernel.context_audit import AUDITS
+
+    home = str(factory.home)
+    audit = AUDITS.peek((home, project.pid, None, False))
+    if audit is None or any(_KEPT.peek((home, project.pid, who)) for who in {None, persona}):
+        return None
+    kept_answers.refresh(_KEPT, (home, project.pid, persona), kept_answers.project_mark(project),
+                         lambda: _every(factory, project, persona))
+    return audit
+
+
+def rows(factory: Any, project: Any, *, persona: str | None = None) -> tuple[list[dict[str, Any]], str, bool]:
+    """The context map's packs, one row each, with when they were built and whether they are being built again;
+    right after a restart, the sizes last measured (``restored``; SW-perf-2: the first context map waited 4 to
+    16 s while every project's packs were built)."""
+    audit = restored(factory, project, persona)
+    if audit is None:
+        got = kept(factory, project, persona=persona)
+        return ([p if "unavailable" in p else cp.summary(p) for p in copy.deepcopy(got.value)], got.measured_at,
+                got.stale)
+    order = {pid: i for i, pid in enumerate(PACKS)}
+    return (sorted(copy.deepcopy(audit.value.get("packs") or []), key=lambda r: order.get(r.get("id"), len(order))),
+            audit.measured_at, True)
+
+
+# The packs a persona changes (Ask Rihma's snapshot is the persona's own, the MCP tools answer as it): another
+# persona's packs build these two and take the rest from the packs kept for no persona.
+PERSONA_PACKS = ("assistant", "mcp")
+
+
+def _every(factory: Any, project: Any, persona: str | None) -> list[dict[str, Any]]:
+    base = {p["id"]: p for p in kept(factory, project).value} if persona is not None else {}
     out = []
     for pack_id in PACKS:
+        if pack_id in base and pack_id not in PERSONA_PACKS:
+            out.append(copy.deepcopy(base[pack_id]))
+            continue
         try:
             out.append(build(factory, project, pack_id, persona=persona))
         except Unavailable as exc:

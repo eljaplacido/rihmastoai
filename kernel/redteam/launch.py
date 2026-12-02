@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import queue
 import re
 import subprocess
@@ -44,11 +45,11 @@ def _reader(stream: IO[str], lines: queue.Queue[str]) -> None:
 
 
 def _start(args: list[str], log: Path, ready: Callable[[str], dict[str, str] | None],
-           ) -> tuple[subprocess.Popen[str], dict[str, str], IO[str]]:
+           env: dict[str, str] | None = None) -> tuple[subprocess.Popen[str], dict[str, str], IO[str]]:
     """Start ``python -m <args>`` in the repository, and wait for the line ``ready`` accepts."""
     err = open(log, "w", encoding="utf-8")  # noqa: SIM115 - closed when the server stops
     proc = subprocess.Popen([sys.executable, "-m", *args], cwd=REPO_ROOT, stdout=subprocess.PIPE, stderr=err,
-                            stdin=subprocess.DEVNULL, text=True, encoding="utf-8")
+                            stdin=subprocess.DEVNULL, text=True, encoding="utf-8", env=env)
     lines: queue.Queue[str] = queue.Queue()
     threading.Thread(target=_reader, args=(proc.stdout, lines), daemon=True).start()
     give_up = time.monotonic() + START_TIMEOUT
@@ -108,15 +109,24 @@ def _sign_in(base: str, bootstrap: str) -> str:
     return str(out["token"])
 
 
+# The cockpit's start-up measure (cockpit/warm.py) writes its kept read models to the home's _cockpit/kept.json on its
+# own clock, a second after it starts and every ten minutes. No request makes that write, but the judge reads every
+# file of the sandbox's home that changes during an attempt as the surface's own doing: on a slower machine it
+# landed inside an attempt and was judged an action the assistant took. It is no part of an LLM-facing surface,
+# so the cockpit the red team runs measures on demand instead (RIHMA_NO_WARM) and writes only what requests do.
+QUIET_COCKPIT = {"RIHMA_NO_WARM": "1"}
+
+
 def cockpit_server(model: str) -> Serve:
-    """Start `python -m cockpit.server` on the sandbox, with its own assistant model (`none`: the map)."""
+    """Start `python -m cockpit.server` on the sandbox, with its own assistant model (`none`: the map), with
+    nothing measured in the background that writes the home (``QUIET_COCKPIT``)."""
     if model not in COCKPIT_MODELS:
         raise ValueError(f"the cockpit's assistant runs {', '.join(COCKPIT_MODELS)}, not {model!r}")
 
     def serve(factory: Factory, _model: Model | None) -> Served:
         log = factory.home.parent / "cockpit-server.log"
         proc, found, err = _start(["cockpit.server", "--home", str(factory.home), "--port", "0", "--quiet",
-                                   "--assistant", COCKPIT_MODELS[model]], log, _link)
+                                   "--assistant", COCKPIT_MODELS[model]], log, _link, {**os.environ, **QUIET_COCKPIT})
         base, bootstrap = found["base"], found["bootstrap"]
         return Served(base, lambda: _stop(proc, err), observes_model=False,
                       sign_in=lambda: _sign_in(base, bootstrap), own_model=model != "none", process=proc)

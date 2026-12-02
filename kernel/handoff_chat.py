@@ -23,7 +23,8 @@ AGENT_NAMES = (("claude code", "claude-code"), ("claude-code", "claude-code"), (
 AGENT_WORDS = {"claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor",
                "generic": "any coding agent"}
 HAND = re.compile(r"\b(hand(ed|ing)?[ -]?(it |this |that )?(off|over)|hand (?=[ct]-\d)|give (?=[ct]-\d)|delegate|"
-                  r"pass (?=[ct]-\d)|send (?=[ct]-\d))")
+                  r"pass (?=[ct]-\d)|send (?=[ct]-\d)|hand (?:it|this|that|the (?:project|work|task)) to (?=.*agent|"
+                  r"claude|codex|cursor|opencode))")
 WHERE = re.compile(r"^\W*(where|how) (do|can|will) (i|we) (see|find|look at|follow)\b.*\bhand[ -]?offs?\b"
                    r"|\bwhere (are|is) (the |my )?hand[ -]?offs?\b|\blist of hand[ -]?offs\b")
 ITEM = re.compile(r"\b([ct]-\d{1,6})\b", re.I)

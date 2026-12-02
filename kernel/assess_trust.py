@@ -159,7 +159,8 @@ def personal_data(repo: Repo) -> dict[str, Any]:
                                                       r"record[-_]of[-_]processing", base(f))
             and f.lower().endswith((".md", ".rst", ".txt", ".adoc"))]
     if docs:
-        return _comp("personal_data", title, "passed", summary="a document named for it; what it says is not checked by rule",
+        return _comp("personal_data", title, "passed", summary="a document named for it; what it says is not checked "
+                                                               "by rule",
                      evidence=hints[:2] + [{"file": docs[0], "fact": "a document on personal data, by its name"}])
     section = repo.find(PRIVACY_HEADING, [f for f in repo.files if f.lower().endswith(".md")], limit=1)
     if section:

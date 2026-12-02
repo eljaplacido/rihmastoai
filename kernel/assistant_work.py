@@ -163,9 +163,12 @@ def _baseline_runs(project: Any) -> list[str]:
 def _stated(project: Any, kinds: tuple[str, ...] = ("test", "run", "build")) -> list[str]:
     """The commands the project's own instructions state (agent_context.json), its tests first."""
     ctx = project.read("agent_context.json", None)
+    from kernel.agent_context_use import uncomment
+
     ctx = ctx if isinstance(ctx, dict) else {}
-    return [s["command"] for kind in kinds for s in ctx.get("stated") or []
-            if isinstance(s, dict) and s.get("kind") == kind and s.get("command")]
+    said = [uncomment(str(s["command"]))[0] for kind in kinds for s in ctx.get("stated") or []   # a read taken
+            if isinstance(s, dict) and s.get("kind") == kind and s.get("command")]           # before AGC1-AC-5
+    return list(dict.fromkeys(c for c in said if c))
 
 
 def _run_note(project: Any) -> str:
@@ -209,7 +212,10 @@ def _tests_lines(project: Any) -> list[str]:
     own = own_tests(project)          # its own test roots ran: they say its tests, not the root's suite (FR-SRC2)
     said = f" ({', '.join(f'`{c}`' for c in own['commands'])})" if own and own["commands"] else ""
     out = [f"{own['line'][0].upper()}{own['line'][1:]}{said}."] if own else []
-    if runs and not own:
+    way = _runner_fix(project)
+    if way:
+        out.append(way)
+    elif runs and not own:
         verdict = (project.read("baseline.json", {}) or {}).get("verdict")
         out.append(f"Its tests, as the adoption's baseline ran them{f' ({verdict})' if verdict else ''}: "
                    + ", ".join(f"`{r}`" for r in runs) + ".")
@@ -218,6 +224,20 @@ def _tests_lines(project: Any) -> list[str]:
         out.append("Its own instructions state: " + ", ".join(f"`{c}`" for c in more[:3])
                    + " (buttons in the Console).")
     return out
+
+
+def _runner_fix(project: Any) -> str | None:
+    """When the tests ran otherwise than the project's own checks run them (from the wrong folder), the way they do,
+    and the fix that maps it (FR-SWO1): never the command that ran wrong, offered as if it worked."""
+    from kernel.start_here_facts import health_fix
+
+    fix = health_fix(project, "tests")
+    roots = ((fix or {}).get("args") or {}).get(project.pid, {}).get("roots") or []
+    if not roots or fix is None:
+        return None
+    way = ", ".join(f"`{r['command']}` in {r['cwd'] or 'its top folder'}" for r in roots[:3])
+    return (f"Its tests did not run the way its own automatic checks run them, so no test ran; those run {way}. "
+            f"Run them that way, or press {fix['title']} in Rihma suggests on its Overview.")
 
 
 def _attached_steps(project: Any, who: str) -> list[str]:

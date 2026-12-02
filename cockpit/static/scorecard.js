@@ -12,8 +12,9 @@
    A cell with no onCell opens its evidence link. Every state has an icon and a word: colour is never the only
    cue, and not measured is hatched, never drawn as zero. Classes only (scorecard.css); sizes through the CSSOM. */
 
-import { h, icon, link } from "./core.js";
+import { ago, h, icon, link } from "./core.js";
 import { dataTable, tipBox } from "./charts.js";
+import { titleOf } from "./words.js";
 
 // The vocabulary, as kernel/scorecard.py STATES says it; the payload's own list wins when it has one.
 export const STATES = {
@@ -84,12 +85,18 @@ export function matrix(data, opts) {
       h("span", { class: "nvs-col-t" }, c.label), h("span", { class: "nvs-col-n" }, headCount(data, c.key))))),
   rows.map((r) => h("div", { class: "nvs-r", role: "row" },
     h("a", { class: "nvs-row" + (r.own ? " own" : ""), role: "rowheader",
-      href: o.rowHref ? o.rowHref(r) : link(r.project, "overview") }, r.title),
-    cols.map((c) => cell(r.cells[c.key] || { state: "na" }, { states, control: o.control, rowLabel: r.title,
+      href: o.rowHref ? o.rowHref(r) : link(r.project, "overview") }, titleOf(r.project, r.title)),
+    cols.map((c) => cell(r.cells[c.key] || { state: "na" }, { states, control: o.control, rowLabel: titleOf(r.project, r.title),
       role: "gridcell", colLabel: c.label, onCell: o.onCell ? (x) => o.onCell(x, r, c) : null })))));
   keys(grid, cols.length);
-  return h("div", { class: "nvs" }, data.line ? h("p", { class: "nvs-line" }, data.line) : null,
+  return h("div", { class: "nvs" }, data.line ? h("p", { class: "nvs-line" }, data.line, asOf(data)) : null,
     h("div", { class: "nvs-wrap" }, grid), legend(data));
+}
+
+// A kept grid says when it was measured, and that it is being measured again (FR-PRF1): never shown as just now.
+export function asOf(data) {
+  if (!data.measured_at) return null;
+  return h("span", { class: "nvs-asof" }, " (measured " + ago(data.measured_at) + (data.refreshing ? ", measuring again" : "") + ")");
 }
 
 export function strip(data, opts) {
@@ -97,7 +104,7 @@ export function strip(data, opts) {
   const r = (data.rows || [])[0];
   if (!r) return h("p", { class: "nvs-empty" }, o.empty || "Nothing measures this project yet.");
   const states = vocab(data);
-  const list = h("ul", { class: "nvs-strip", "aria-label": o.title || r.title + ": now against what it should be" },
+  const list = h("ul", { class: "nvs-strip", "aria-label": o.title || titleOf(r.project, r.title) + ": now against what it should be" },
     (data.columns || []).map((c) => {
       const x = r.cells[c.key] || { state: "na" };
       return h("li", { class: "nvs-tile s-" + x.state + (c.focus ? " focus" : "") },
@@ -120,7 +127,7 @@ export function legend(data) {
 
 export function table(data) {
   const states = vocab(data);
-  const cols = [{ label: "Project", value: (r) => r.title }].concat((data.columns || []).map((c) => ({
+  const cols = [{ label: "Project", value: (r) => titleOf(r.project, r.title) }].concat((data.columns || []).map((c) => ({
     label: c.label, value: (r) => {
       const x = r.cells[c.key];
       if (!x) return null;

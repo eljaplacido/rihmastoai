@@ -91,6 +91,21 @@ _PATHS = tuple((re.compile(r"(^|/)" + rule + r"$"), sub) for rule, sub in (
     (r"\.claude/commands/.+\.md", "command")))
 
 
+# A folder of sample, template or fixture projects: a project inside one (blueprint/run-a/) carries its own AI tools'
+# files, which speak for that sample, not for the project that keeps it.
+_SAMPLES = re.compile(r"(?i)^(blueprints?|examples?|samples?|templates?|fixtures?|test-?data|scaffolds?|starters?|"
+                      r"boilerplates?)$")
+
+
+def sample_of(rel: str) -> str | None:
+    """The sample project a file is in (``blueprint/run-a/`` for ``blueprint/run-a/CLAUDE.md``), or None. A file
+    directly in such a folder (``examples/CLAUDE.md``), or inside a tool's folder (``.claude/skills/x/templates/``),
+    is the project's own."""
+    folders = [p for p in _folder(rel.replace("\\", "/")).split("/") if p]
+    at = next((i for i, p in enumerate(folders[:-1]) if _SAMPLES.match(p)), None)
+    return None if at is None else "/".join(folders[:at + 2]) + "/"
+
+
 def sub_kind(rel: str) -> str | None:
     """What a file is to the project's AI tools, by its path, or None when it is none of theirs."""
     low = rel.replace("\\", "/").lower()
@@ -385,14 +400,27 @@ def _bundle(skills: list[dict[str, Any]], files: list[str]) -> None:
             skill["files"].append(rel[len(home):])
 
 
+def _own(entries: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """The project's own files, and the sample projects whose files are listed apart (``sample_of``)."""
+    mine, samples = [], set()
+    for e in entries:
+        where = sample_of(e["path"])
+        if where:
+            samples.add(where)
+        else:
+            mine.append(e)
+    return mine, sorted(samples)
+
+
 def assemble(entries: Iterable[dict[str, Any]], *, keep_text: bool = False) -> dict[str, Any]:
     """The project's agent context from its files' entries: grouped, skills with their bundled files, and the
     build, test and lint commands its instructions state."""
     from kernel.agent_context_use import stated_commands
 
-    entries = list(entries)
+    entries, samples = _own(entries)
     ctx: dict[str, Any] = {"schema": SCHEMA, "by": f"rule (kernel/agent_context.py), no model; {NOT_RUN}",
-                           **{g: [] for g in GROUPS}, "not_read": [], "catalogue_note": CATALOGUE_NOTE}
+                           **{g: [] for g in GROUPS}, "not_read": [], "catalogue_note": CATALOGUE_NOTE,
+                           "samples": samples[:MAX_ROWS]}
     for e in entries:
         if e.get("not_read"):
             ctx["not_read"].append({k: e[k] for k in ("path", "sub", "not_read")})
@@ -454,13 +482,10 @@ def from_git(repo: str | Path, revision: str, *, keep_text: bool = False) -> dic
     repo = Path(repo)
     if not revision or revision.startswith("-"):
         raise ValueError(f"{revision!r} is not a revision")
+    from kernel.git_batch import blobs
+
     names = [n.decode("utf-8", "surrogateescape") for n in _git(repo, "ls-tree", "-r", "-z", "--name-only",
                                                                  revision).split(b"\0") if n]
-
-    def read(rel: str) -> bytes | None:
-        try:
-            return _git(repo, "cat-file", "blob", f"{revision}:{rel}")
-        except RuntimeError:
-            return None
-
-    return recognise(names, read, keep_text=keep_text) | {"revision": revision}
+    # every file it reads, with one git process (FR-PRF1: one process per file took seconds per project)
+    held = blobs(repo, revision, [rel for rel in names if sub_kind(rel) not in (None, "personal", "skill_file")])
+    return recognise(names, held.get, keep_text=keep_text) | {"revision": revision}

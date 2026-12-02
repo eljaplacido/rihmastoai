@@ -22,13 +22,12 @@ import contextlib
 import io
 import json
 import re
-import threading
-import time
 from pathlib import Path
 from typing import Any
 
 from kernel import context_packs as packs
 from kernel import context_parts as cp
+from kernel.kept_answers import Kept
 
 MIN_LINE = 80
 NEEDS_CONVENTIONS = ("intake", "builder", "handoff")
@@ -182,50 +181,34 @@ def health(audits: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 # One project's audit, kept while nothing it is built from changed (FR-NVL3: Context health over 30 projects took
-# 15 s on every open). The key is the project's records as they stand: a new ledger record, a changed project.json,
-# spec, contract or task list, or the factory's settings measure it again; and at most every KEEP_SECONDS anyway.
-_KEPT: dict[tuple[str, str, str | None, bool], tuple[tuple[Any, ...], float, dict[str, Any]]] = {}
+# 15 s on every open; FR-PRF1: 17 to 90 s on a real home). The mark is the project's records, its commits and the
+# home's settings (kernel/kept_answers.py): a change measures that project again. Past KEEP_SECONDS a kept audit is
+# served, saying when it was measured, and measured again in the background.
 KEEP_SECONDS = 300.0
-_LOCK = threading.Lock()
+AUDITS = Kept("context audits", fresh_s=KEEP_SECONDS, size=512)
 
 
-def _stamp(*paths: Path) -> tuple[Any, ...]:
-    out: list[Any] = []
-    for path in paths:
-        try:
-            st = path.stat()
-            out.append((st.st_size, st.st_mtime_ns))
-        except OSError:
-            out.append(None)
-    return tuple(out)
+def _kept_audit(factory: Any, project: Any, persona: str | None, commands: bool, fresh: bool = False) -> Any:
+    from kernel.kept_answers import project_mark
 
-
-def _kept_audit(factory: Any, project: Any, persona: str | None, commands: bool) -> dict[str, Any]:
-    home = Path(factory.home)
-    key = (str(home), project.pid, persona, commands)
-    stamp = _stamp(*(project.path(n) for n in ("ledger.jsonl", "project.json", "spec.json", "contract.json",
-                                                   "tasks.json", "agent_context.json")),
-                   *(home / n for n in ("modules.json", "context.json", "harness_enforcement.json")))
-    with _LOCK:
-        kept = _KEPT.get(key)
-    if kept is not None and kept[0] == stamp and time.monotonic() - kept[1] < KEEP_SECONDS:
-        return kept[2]
-    made = project_audit(factory, project, persona=persona, commands=commands)
-    with _LOCK:
-        _KEPT[key] = (stamp, time.monotonic(), made)
-    return made
+    key = (str(Path(factory.home)), project.pid, persona, commands)
+    return AUDITS.get(key, project_mark(project),
+                      lambda: project_audit(factory, project, persona=persona, commands=commands), fresh=fresh,
+                      stale_ok=True)
 
 
 def audit(factory: Any, pid: str | None = None, *, persona: str | None = None,
-          commands: bool = True) -> dict[str, Any]:
+          commands: bool = True, fresh: bool = False) -> dict[str, Any]:
     """The audit of one project, or of every product in the factory, with the health per role and what FR-CTX1
-    compressed. Writes nothing."""
+    compressed, and when the oldest project's audit was measured. Writes nothing."""
     projects = [factory.project(pid)] if pid else [p for p in factory.projects() if not p.pid.startswith("_")]
-    audits = [_kept_audit(factory, p, persona, commands) for p in projects]
+    kept = [_kept_audit(factory, p, persona, commands, fresh) for p in projects]
+    audits = [k.value for k in kept]
     findings = [f for a in audits for f in a["findings"]]
     counts: dict[str, int] = {}
     for f in findings:
         counts[f["kind"]] = counts.get(f["kind"], 0) + 1
     return {"schema": "rihmasto.context-audit/1", "scope": pid or "factory", "tokens": "estimated: characters / 4",
             "health": health(audits), "findings": findings, "counts": counts, "fixes": FIXES,
-            "projects": [{k: v for k, v in a.items() if k != "_packs"} for a in audits]}
+            "projects": [{k: v for k, v in a.items() if k != "_packs"} for a in audits],
+            "measured_at": min((k.measured_at for k in kept), default=None), "refreshing": any(k.stale for k in kept)}

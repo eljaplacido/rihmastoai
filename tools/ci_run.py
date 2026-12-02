@@ -5,13 +5,18 @@ The browser tests (every module that drives Chrome, directly or through another 
 process, one after another: two Chromes and two cockpits starting at once on a small CI machine time out at random
 (the sign-in page never arrives), so they never run side by side. The other modules are shared out by file size
 among the remaining processes. Each runs ``python -m unittest`` on its share from the repository root (the tests put
-``tests/`` on their own path). Exit status is 0 only when every process passed.
+``tests/`` on their own path). Exit status is 0 only when every process passed, or when the only failures are a few
+browser tests that then pass run again ALONE once everything else has finished (FR-T1-AC-20): on a small CI machine
+a browser wait can time out while two other processes load it, and the log names each test that needed the quiet
+rerun. A browser test that fails alone too, any failure outside the browser process, or more than RERUN_MAX browser
+failures, fails the run.
 Usage: ``python tools/ci_run.py --shards 2`` (one browser process and one other).
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -21,6 +26,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 DRIVER = "test_ui_drive"
+SHARDS_ENV = "RIHMA_SUITE_SHARDS"
+SHARDS = [1]          # how many processes this run starts (main sets it)
+RERUN_MAX = 5         # more browser failures than this is no load hiccup: the run fails without a rerun
+FAILED = re.compile(r"^(?:FAIL|ERROR): \S+ \(([\w.]+)\)", re.M)
 IMPORT = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.M)
 
 
@@ -62,13 +71,17 @@ def share(names: list[str], count: int) -> list[list[str]]:
     return out
 
 
-def run_one(index: int, names: list[str], results: dict[int, int]) -> None:
+def run_one(index: int, names: list[str], results: dict[int, int], outs: dict[int, list[str]] | None = None) -> None:
     results[index] = 1          # failed until the process says otherwise: a crash here must never read as a pass
+    # SHARDS_ENV tells a test that measures time that it shares the machine with the other processes.
     proc = subprocess.Popen([sys.executable, "-u", "-m", "unittest", "-v", *names], cwd=ROOT, text=True,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
+                            env={**os.environ, SHARDS_ENV: str(SHARDS[0])})
     assert proc.stdout is not None
     for line in proc.stdout:
         print(f"[{index}] {line.rstrip()}", flush=True)
+        if outs is not None:
+            outs.setdefault(index, []).append(line)
     results[index] = proc.wait()
 
 
@@ -81,6 +94,27 @@ def plan(shards: int) -> list[list[str]]:
     return [p for p in [browser, *share(rest, max(1, shards - 1))] if p]
 
 
+def failed_tests(lines: list[str]) -> list[str]:
+    """The ids of the tests a unittest run reported FAIL or ERROR for, in order, once each."""
+    return list(dict.fromkeys(FAILED.findall("".join(lines))))
+
+
+def quiet_rerun(bad: list[int], outs: dict[int, list[str]]) -> bool:
+    """Whether the only failures were a few browser tests (process 0) that pass when run again alone."""
+    if bad != [0]:
+        return False
+    tests = failed_tests(outs.get(0, []))
+    if not tests or len(tests) > RERUN_MAX:
+        return False
+    print(f"browser tests that failed while the machine was shared, run again alone: {', '.join(tests)}", flush=True)
+    again: dict[int, int] = {}
+    SHARDS[0] = 1
+    run_one(9, tests, again)
+    ok = again.get(9, 1) == 0
+    print(f"quiet rerun: {'passed' if ok else 'FAILED again'}: {', '.join(tests)}", flush=True)
+    return ok
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shards", type=int, default=2)
@@ -90,14 +124,18 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parts = plan(args.shards)
+    SHARDS[0] = len(parts)
     results: dict[int, int] = {}
-    threads = [threading.Thread(target=run_one, args=(i, p, results)) for i, p in enumerate(parts)]
+    outs: dict[int, list[str]] = {}
+    threads = [threading.Thread(target=run_one, args=(i, p, results, outs)) for i, p in enumerate(parts)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
     bad = [i for i in range(len(parts)) if results.get(i, 1) != 0]      # a missing result is a failure
     print(f"shards: {len(parts)}; failed: {bad or 'none'}", flush=True)
+    if bad and quiet_rerun(bad, outs):
+        return 0
     return 1 if bad else 0
 
 

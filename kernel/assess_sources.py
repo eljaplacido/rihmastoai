@@ -24,6 +24,7 @@ import re
 from pathlib import PurePosixPath
 from typing import Any
 
+from kernel import finding_state
 from kernel.assess_repo import Repo, at, result
 
 ISSUE_LOG = re.compile(r"(?i)(^|/)(issues?|findings|bugs|defects|problems)\.jsonl$")
@@ -121,7 +122,8 @@ def _first(row: dict[str, Any], keys: tuple[str, ...]) -> str:
 
 def _issue(row: dict[str, Any], n: int) -> dict[str, Any] | None:
     status = _first(row, ("status", "state")).strip().lower()
-    if status in CLOSED or True in (row.get("closed"), row.get("resolved")):
+    if (status in CLOSED or (status and not finding_state.is_open({"status": status}))
+            or True in (row.get("closed"), row.get("resolved"))):
         return None
     title = _first(row, ("title", "summary", "name", "text", "description"))
     if not title.strip():

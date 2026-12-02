@@ -9,6 +9,10 @@ import { S, $, h, fill, icon, chip, api, act, say, signed, needPerson, enc, butt
   openModal, closeModal, segmented, ago, nav, personaLabel } from "./core.js";
 import { pathField } from "./picker.js";
 import { suggestionsCard, describeCard } from "./setup.js";   // suggested and described automations (FR-SET1)
+import { fixesPanel } from "./fixes.js";
+// what runs where, the coverage, the runs and their traces, audit or apply (FR-AUM1)
+import { kpiStrip, coverageCard, whereCard, openItem, itemFromRoute, modeCard } from "./automation_map.js";
+import { runsCard, openTrace } from "./automation_runs.js";
 
 const STATE = { active: ["good", "play", "Active"], paused: ["warning", "pause", "Paused"] };
 const OUTCOME = { done: ["good", "check-circle"], nothing: ["neutral", "dashed"], would: ["info", "eye"],
@@ -258,6 +262,27 @@ function templates(again, preset) {
     })));
 }
 
+// -- what runs where, its coverage and its runs (FR-AUM1) ----------------------------------------------------
+
+/* The numbers, Rihma's ranked suggestions, the coverage, where things run and the runs, for every project or one.
+   The map is read after the list is drawn (it reads each project's folders), so the page never waits on it. */
+function overview(pid, again) {
+  const opts = { again, project: pid || null, trace: (run) => openTrace(run, { again }) };
+  const kpis = h("div", { "data-slot": "amp-kpis" }, h("p", { class: "muted small" }, "Counting what runs by itself…"));
+  const where = h("div", { "data-slot": "amp-where" });
+  const url = "/api/automations/map" + (pid ? "?project=" + enc(pid) : "");
+  api("GET", url).then((map) => {
+    fill(kpis, h("p", { class: "amp-said", "data-ud": "" }, map.kpis.said), kpiStrip(map, opts));
+    fill(where, whereCard(map, opts));
+    const want = itemFromRoute();
+    const found = want.item && (map.items || []).find((it) => it.id === want.item);
+    if (found) openItem(found, opts);
+    else if (want.run) openTrace(want.run, { again });
+  }).catch((e) => fill(kpis, h("p", { class: "note warning" }, icon("alert"), h("span", null, "What runs where could not be read: " + e.message))));
+  return h("div", { class: "amp-overview" }, kpis, fixesPanel({ project: pid || null, area: "automations" }),
+    coverageCard(opts), where, runsCard(opts));
+}
+
 // -- the factory-wide page -----------------------------------------------------------------------------
 
 function shownRows(rows) {
@@ -273,7 +298,9 @@ export async function renderAutomations(seq) {
   if (seq !== S.seq) return;
   OFFERS = data;
   document.title = "Automations · Rihmasto";
-  const again = () => renderAutomations(S.seq);
+  // Bound to the route that drew this page: Run now's 1.5 s and 6 s refreshes must never draw the factory page over
+  // the page a person went to meanwhile (a project's Automations tab); only route() moves S.seq.
+  const again = () => (seq === S.seq ? renderAutomations(seq) : undefined);
   const list = h("ul", { class: "emb-list amn-list", id: "amn-list" });
   const draw = () => {
     const rows = shownRows(data.automations);
@@ -292,14 +319,15 @@ export async function renderAutomations(seq) {
       [["", "For whichever project"]].concat(data.projects.map((p) => [p.id, p.title])).map(([v, l]) => h("option", { value: v, selected: v === F.project ? true : null }, l))));
   const sched = data.scheduler || {};
   fill(main,
-    pageHead("Automations", pick("Rules that run by themselves, like “tell me when a release is ready”. They never decide for you.",
-      "A trigger, an optional guard, an action and a scope, run with your rights. An automation never decides a card."), {
+    pageHead("Automations", pick("What runs by itself for each project, where it runs and why, and what Rihma would set up next. Nothing here decides for you.",
+      "What runs by itself (automations, scheduled checks, CI workflows, git hooks), where, why, and each run traced; what Rihma would set up next. An automation never decides a card."), {
       icon: "clock", actions: [button("New automation", { icon: "plus", kind: "primary", "data-control": "automations_new", key: "amn-new",
         onclick: () => openBuilder({ scope: { kind: "factory" } }, again) })] }),
     h("p", { class: "note" + (sched.running ? "" : " warning") }, icon(sched.running ? "check-circle" : "info"), h("span", null, sched.running
       ? pick("The cockpit checks them every minute" + (sched.last ? "; last checked " + ago(sched.last.at) : "") + ".",
         "The cockpit runs them every minute" + (sched.last ? "; last tick " + ago(sched.last.at) : "") + ".")
       : "The cockpit's scheduler is not running here. Without it, run `rihmasto automations tick` every minute: `rihmasto automations install-help` prints the line for cron or Windows Task Scheduler.")),
+    overview(null, again),
     describeCard(F.project || "", openBuilder, again), suggestPicker(data.projects, again),
     templates(again, null), filters, card({ title: "Automations", icon: "clock", id: "amn-all" }, list,
       (data.removed || []).length ? h("p", { class: "muted small", "data-removed": "" }, "Removed: ",
@@ -342,9 +370,10 @@ async function drawTab(box, pid) {
   }));
   const preset = { kind: "project", projects: [pid] };
   fill(box, h("div", { class: "q" }, h("h2", { id: "view-title", tabindex: "-1" }, "Automations"),
-    h("p", null, "What runs on its own for this project, and in whose name. An automation never decides a card.")),
+    h("p", null, "What runs on its own for this project, where, and in whose name. An automation never decides a card.")),
   h("div", { class: "btns" }, button("New automation", { icon: "plus", kind: "primary", "data-control": "automations_new", key: "amn-new:" + pid,
     onclick: () => openBuilder({ scope: preset }, again) }), h("a", { class: "btn quiet", href: "#/automations", "data-control": "automations_open", "data-key": "amn-all:" + pid }, icon("clock"), h("span", { class: "lbl" }, "Every automation"))),
+  modeCard(pid, mine.mode, again), overview(pid, again),
   card({ title: "Tags", icon: "flag", id: "amn-tags-card", info: "An automation scoped to a tag reaches every project that carries it." },
     h("div", { class: "field" }, h("label", { for: "amn-tags" }, "Tags (separate with commas)"), tags), h("div", { class: "btns" }, saveTags)),
   suggestionsCard(pid, again), describeCard(pid, openBuilder, again),   // FR-SET1 (setup.js)

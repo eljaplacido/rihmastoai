@@ -18,14 +18,17 @@ HEALTH = re.compile(r"\b(?:healthy|health of|how is (?:it|this|the project) doin
                     r"alright)|terve|kunnossa)\b", re.I)
 FAILED = re.compile(r"\b(?:what (?:failed|fails|is failing|broke|went wrong)|what'?s (?:failing|broken|wrong)|"
                     r"what should i do (?:about|with) (?:it|that|this|the (?:failure|failures|error))|anything failing|"
-                    r"mikä epäonnistui)", re.I)
+                    r"(?:what|which) checks? (?:are |is )?(?:failing|failed|red|broken)|mikä epäonnistui)", re.I)
+# "Which checks fail?" names the failing checks (FR-PST1), never only the suggested ones
+FAILING_CHECKS = re.compile(r"\b(?:what|which|any) (?:checks?|tests?)\b.{0,20}\b(?:fail\w*|red|broken)\b|"
+                            r"\bmitkä (?:tarkistukset|testit)\b.{0,20}\bepäonnistu", re.I)
 CHECKS = re.compile(r"\b(?:what|which) checks\b|\bchecks? should\b|\brecommended checks\b|\bmitä tarkistuksia\b", re.I)
 AUTOMATION = re.compile(r"\b(AU-\d{3,6})\b", re.I)
 # op -> (label, method, path template, the arguments it needs, the arguments it sends, the map's control)
 OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
     "mark_check_secret": ("Mark secret-scan hits a fixture, or confirm them real", "POST",
-                          "/api/projects/{pid}/checks/secrets/marks", ("files", "verdict"), ("files", "verdict", "reason"),
-                          "health_secret_mark"),
+                          "/api/projects/{pid}/checks/secrets/marks", ("files", "verdict"),
+                          ("files", "verdict", "reason"), "health_secret_mark"),
 }
 MARK = re.compile(r"\bmark\s+(?P<files>[\w./\\-]+(?:\s*(?:,|and)\s*[\w./\\-]+)*)\s+(?:as\s+)?(?:an?\s+)?"
                   r"(?P<verdict>fixtures?|real)\b(?:\s*(?:because|:|-)\s*(?P<reason>.+))?", re.I)
@@ -42,26 +45,36 @@ def _out(answer: str, route: str, control: str, why: str, pid: str | None, match
             "dropped": [], "sources": [], "by": "rule", "matches": matches}
 
 
-def _state(factory: Any, project: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    """(failing checks, open incidents, the project's health)."""
-    from kernel import immune
-    from kernel import incidents as inc
-    from kernel.checks import health as chealth
-
-    health = chealth.project_health(project)
-    failing = [r for r in health["checks"] if r["state"] in ("failed", "not measured")]
-    open_ = [i for i in inc.incidents(factory, pid=project.pid) if i["state"] not in inc.DONE]
-    for i in open_:
-        i["first_remedy"] = next((r.get("label") for r in immune.offered(factory, i)["remedies"]
-                                  if r.get("kind") != "investigate"), None)
-    return failing, open_, health
-
-
 def _check_line(r: dict[str, Any]) -> str:
     summary = str((r.get("last") or {}).get("summary") or "").strip()
     cause = r.get("cause") or {}
     said = f": {cause['title']}, {cause['realness_said']}" if cause else ""
-    return f"{r['label']} {r['state']}" + (f" ({summary[:160]})" if summary else "") + said
+    return f"{r['label']} {r['standing']}" + (f" ({summary[:160]})" if summary else "") + said
+
+
+def _gap_lines(rows: list[dict[str, Any]]) -> list[str]:
+    """Checks that could not be measured, one line per cause (what is missing and its fix), never as failures."""
+    by: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        by.setdefault(str((r.get("cause") or {}).get("id")), []).append(r)
+    out = []
+    for group in by.values():
+        cause = group[0].get("cause") or {}
+        out.append(f"{', '.join(r['label'] for r in group)}: {cause.get('title') or 'not measured'}. Fix: "
+                   f"{str(cause.get('fix') or 'run it again').rstrip('.')}")
+    return out
+
+
+def _gaps(title: str, pid: str, health: dict[str, Any]) -> dict[str, Any] | None:
+    """Nothing fails and no incident is open, but checks could not measure: said as setup gaps with the first fix."""
+    gaps = [r for r in health["checks"] if r["standing"] == "not measured"]
+    if not gaps:
+        return None
+    lines = _gap_lines(gaps)
+    head, fix = lines[0].split(". Fix: ", 1) if ". Fix: " in lines[0] else (lines[0], "run it again")
+    return _out(f"Nothing on {title} is known to fail or to be at risk. Not measured yet (setup gaps, not "
+                f"failures): " + "; ".join([head, *lines[1:3]]) + f". Next step: {fix}.",   # its fix said once
+                f"#/p/{pid}/checks?explain={gaps[0]['check']}", "health_run", "Explain it", pid, ["checks"])
 
 
 def _apply(factory: Any, fix: Any, persona: str, project: Any) -> dict[str, Any] | None:
@@ -69,10 +82,10 @@ def _apply(factory: Any, fix: Any, persona: str, project: Any) -> dict[str, Any]
     from kernel import assistant_ops
 
     pids = list(fix["projects"] if isinstance(fix, dict) else fix.projects)
-    fid = fix["id"] if isinstance(fix, dict) else fix.id
-    n = len(pids)
+    fid, title = (fix["id"], fix["title"]) if isinstance(fix, dict) else (fix.id, fix.title)
+    n = len(pids)                         # said by what it does, never by its id (SW-status-5)
     return assistant_ops.proposal(factory, "apply_fixes", {"fixes": [fid], "projects": pids}, persona=persona,
-                                  project=project, summary=f"{fid}: {n} project{'s' if n != 1 else ''}")
+                                  project=project, summary=title + (f" in {n} projects" if n != 1 else ""))
 
 
 def _cause_line(g: dict[str, Any]) -> str:
@@ -151,18 +164,29 @@ def _row_lines(project: Any, r: dict[str, Any]) -> list[str]:
     return out
 
 
-def _project_causes(factory: Any, project: Any, persona: str) -> dict[str, Any]:
-    """One project's checks by cause: each problem's meaning, whether it is real and its fix, the first proposed."""
-    from kernel import health_causes, health_fixes
+def _fixes_for(factory: Any, project: Any, check: str | None) -> list[Any]:
+    """Health's fixes for the project; for a check the question names, only that check's own (SW-status-5)."""
+    from kernel import health_fixes
+
+    fixes = health_fixes.provide(factory, project)
+    return fixes if check is None else [f for f in fixes if project.pid in f.projects
+                                        and health_fixes.fits(f, project.pid, check)]
+
+
+def _project_causes(factory: Any, project: Any, persona: str, question: str = "") -> dict[str, Any]:
+    """One project's checks by cause: each problem's meaning, whether it is real and its fix, the first proposed;
+    the check the question names first."""
+    from kernel import health_causes
 
     pid, title = project.pid, project.meta.get("title") or project.pid
     rows = [r for r in health_causes.project_rows(project) if r["state"] != "ok"]
+    rows.sort(key=lambda r: not _names_check(question, r["check"]))
     if not rows:
         return _out(f"Nothing on {title} is red or grey: every enabled check measured and passing.",
                     f"#/p/{pid}/checks", "health_run", "Open its Health", pid, ["checks"])
     lines = [ln for r in rows[:5] for ln in _row_lines(project, r)]
-    fixes = health_fixes.provide(factory, project)
     first = rows[0]
+    fixes = _fixes_for(factory, project, first["check"] if _names_check(question, first["check"]) else None)
     step = f"confirm \"{fixes[0].title}\"" if fixes else f"open {first['check']}'s Explain on Health"
     text = f"On {title}:\n" + "\n".join(lines) + f"\nNext step: {step}."
     route = f"#/p/{pid}/checks?explain={first['check']}"
@@ -171,34 +195,78 @@ def _project_causes(factory: Any, project: Any, persona: str) -> dict[str, Any]:
     return out | ({"propose": proposed + out["propose"]} if proposed else {})
 
 
+def _look(title: str, pid: str, health: dict[str, Any], notices: list[dict[str, str]],
+          project: Any = None) -> dict[str, Any] | None:
+    """Nothing is at risk, but values need a person's look: said as a look, never as a failure; its incident closes
+    once no value is left to look at (SW-health-1)."""
+    from kernel.checks.health import LOOK
+
+    look = [r for r in health["checks"] if r["standing"] == LOOK]
+    if not look:
+        return None
+    said = "; ".join(f"{r['label']}: {(r.get('cause') or {}).get('title') or LOOK}" for r in look[:3])
+    notes = "".join(f" Notice: {n['why']}." for n in notices if n["figure"] == "incidents")
+    opened = _look_incident(project, look[0]["check"])
+    closes = f": {opened}, the incident closes once none is left to look at" if opened else ""
+    return _out(f"Nothing on {title} is at risk, but it needs a person's look. To look at (not a failure): {said}."
+                f"{notes} Next step: open {look[0]['label']}'s Explain on Health and mark each value a fixture (with "
+                f"why) or confirm it real{closes}.",
+                f"#/p/{pid}/checks?explain={look[0]['check']}", "health_run", "Explain it", pid, ["checks"])
+
+
+def _look_incident(project: Any, check: str) -> str | None:
+    """The open incident of a check (one per project and check), if any."""
+    from kernel import incidents as inc
+
+    if project is None:
+        return None
+    try:
+        rows = inc.incidents(project.factory, pid=project.pid, limit=1000)
+    except (OSError, ValueError, KeyError):
+        return None
+    return next((i["id"] for i in rows if i["state"] not in inc.DONE and i.get("where") == f"check:{check}"), None)
+
+
+def _calm(title: str, pid: str, health: dict[str, Any], notices: list[dict[str, str]],
+          project: Any = None) -> dict[str, Any]:
+    """Nothing is at risk (the one state, kernel/project_state.py): no check on yet, values to look at, setup gaps
+    with their fix, or healthy."""
+    if not health["checks"]:
+        rec = health["recommended"]
+        return _out(f"{title} has no check enabled, so its health is not measured. Start with the checks "
+                    f"suggested for {rec['label']}: {', '.join(rec['kinds'])}. Next step: enable them on its "
+                    "Health tab.", f"#/p/{pid}/checks", "health_enable", "Enable the suggested checks", pid,
+                    ["checks"])
+    notes = "".join(f" Notice: {n['why']}." for n in notices if n["figure"] == "incidents")
+    return _look(title, pid, health, notices, project) or _gaps(title, pid, health) or _out(
+        f"{title} looks healthy: {health['line']}, and nothing is at risk.{notes} Nothing needs you now.",
+        f"#/p/{pid}/checks", "health_run", "See its checks", pid, ["checks"])
+
+
+def _archived(project: Any) -> dict[str, Any]:
+    """An archived project is read-only: its checks' last results as they were, and Restore, never Run now or
+    Investigate (SW-health-2)."""
+    from kernel.archived_state import state
+    from kernel.checks.health import project_health
+
+    st = state(project)        # None when "archived" is not a record (an old or hand-edited project.json): say it plainly
+    line = st["line"] if st else f"{project.meta.get('title') or project.pid} is archived and read-only."
+    said = f"{line} Its checks' last results: {project_health(project)['line']}."
+    return _out(said, "#/projects", "restore_project", "Open Projects, Archived", project.pid, ["restore_project"])
+
+
 def _health(factory: Any, project: Any, failures_only: bool) -> dict[str, Any]:
-    failing, open_, health = _state(factory, project)
-    pid, title = project.pid, project.meta.get("title") or project.pid
-    if not failing and not open_:
-        if not health["checks"]:
-            rec = health["recommended"]
-            return _out(f"{title} has no check enabled, so its health is not measured. Start with the checks "
-                        f"suggested for {rec['label']}: {', '.join(rec['kinds'])}. Next step: enable them on its "
-                        "Health tab.", f"#/p/{pid}/checks", "health_enable", "Enable the suggested checks", pid,
-                        ["checks"])
-        return _out(f"{title} looks healthy: {health['line']}, and no incident is open. Nothing needs you now.",
-                    f"#/p/{pid}/checks", "health_run", "See its checks", pid, ["checks"])
-    parts = [f"{title} is not healthy." if not failures_only else f"On {title}:"]
-    if failing:
-        parts.append("Failing: " + "; ".join(_check_line(r) for r in failing[:4]) + ".")
-    if open_:
-        parts.append("Open incidents: " + "; ".join(f"{i['id']} {i['summary'][:120]}" for i in open_[:3]) + ".")
-    first = open_[0] if open_ else None
-    if first is not None:
-        step = (f"open {first['id']} on Incidents and press \"{first['first_remedy']}\"" if first.get("first_remedy")
-                else f"open {first['id']} on Incidents and press Investigate: it reads the trace and proposes a fix")
-        parts.append(f"Next step: {step}; when the cause is fixed, run the failing check again on Health before "
-                     "you mark it fixed.")
-        return _out(" ".join(parts), f"#/p/{pid}/incidents", "incidents_open", f"Open {first['id']}", pid,
-                    ["incidents", "checks"])
-    parts.append(f"Next step: open Health, read the {failing[0]['label']} evidence, fix what it names and press "
-                 "Run now.")
-    return _out(" ".join(parts), f"#/p/{pid}/checks", "health_run", "Open its failing check", pid, ["checks"])
+    """"Is it healthy?" and "what fails?" from the project's one state (kernel/health_state_chat.py)."""
+    from kernel import health_state_chat, project_state
+
+    if project.meta.get("archived"):
+        return _archived(project)
+    said = health_state_chat.answer(factory, project, failures_only)
+    if said is not None:
+        return said
+    st = project_state.state(project)
+    return _calm(project.meta.get("title") or project.pid, project.pid, project_state.checks(project)["health"],
+                 st["notices"], project)
 
 
 def _checks(project: Any) -> dict[str, Any]:
@@ -208,10 +276,12 @@ def _checks(project: Any) -> dict[str, Any]:
     health = chealth.project_health(project)
     rec, cat = health["recommended"], catalogue()
     name = {k: cat[k].label for k in rec["kinds"] if k in cat}
+    ready, waiting = rec.get("ready", rec["missing"]), rec.get("waiting") or []   # as the Health tab offers them
     said = (f"For {rec['label']} I suggest: " + ", ".join(name.get(k, k) for k in rec["kinds"]) + ". "
-            + ("Not on yet: " + ", ".join(name.get(k, k) for k in rec["missing"]) + ". Next step: enable "
-               f"{name.get(rec['missing'][0], rec['missing'][0])} on the Health tab (it is chosen first there)."
-               if rec["missing"] else "All of them are on."))
+            + ("Not on yet: " + ", ".join(name.get(k, k) for k in ready) + ". " if ready else "")
+            + ("Waiting: " + "; ".join(f"{w['label']} ({w['why']})" for w in waiting) + ". " if waiting else "")
+            + (f"Next step: enable {name.get(ready[0], ready[0])} on the Health tab (it is chosen first there)."
+               if ready else f"Next step: {waiting[0]['why'].split(': ')[-1]}." if waiting else "All of them are on."))
     return _out(said, f"#/p/{project.pid}/checks", "health_enable", "Enable the suggested checks", project.pid,
                 ["checks"])
 
@@ -244,22 +314,64 @@ CHECKED = re.compile(r"\b(?:checks?|health|tests?|ci|pipeline|secrets?|secret sc
                      r"tarkistu\w*)\b", re.I)
 
 
+def _across(question: str) -> bool:
+    """Outside any project: why something fails, whether it is healthy, or what fails, across every project."""
+    return any(rx.search(question) for rx in (WHY, HEALTH, FAILED))
+
+
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
     """The answer by rule, or None when the question is not about health, failures, checks or an automation."""
     au = AUTOMATION.search(question)
     if au and re.search(r"\b(?:fail\w*|why|wrong|broke|epäonnistu\w*|miksi)\b", question, re.I):
         return _automation(factory, project, au.group(1).upper())
     if project is None or str(project.pid).startswith("_"):
-        return _factory_causes(factory, persona) if WHY.search(question) or HEALTH.search(question) else None
+        return _factory_causes(factory, persona) if _across(question) else None
     marked = MARK.search(question)
     if marked and _has_hits(project):
         return _mark(factory, project, persona, marked)
     if WHY.search(question) and (CHECKED.search(question) or not WHY_FAIL.search(question)):
-        return _project_causes(factory, project, persona)
-    if CHECKS.search(question):
-        return _checks(project)
+        return _project_causes(factory, project, persona, question)
+    if FAILING_CHECKS.search(question):
+        from kernel.health_state_chat import failing_checks
+
+        return failing_checks(project)
     if FAILED.search(question):
         return _health(factory, project, True)
+    if CHECKS.search(question):          # which checks it should have; "which checks are failing?" is FAILED's
+        return _checks(project)
     if HEALTH.search(question):
         return _health(factory, project, False)
+    return None
+
+
+# A failure question that names a job or an adoption is the job's (kernel/job_words.py); one about checks is Health's
+NAMES_JOB = re.compile(r"\b(?:jobs?|adopt\w*|console|[JC]-\d{4})\b", re.I)
+KINDS = {"tests": r"\btest|\btesti", "secrets": r"\bsecret|\bsalaisuu", "ci": r"\bci\b|\bpipeline",
+         "dependencies": r"\bdependenc|\bdeps\b|\briippuvuu"}
+
+
+def _names_check(question: str, check: str) -> bool:
+    return bool(question) and re.search(KINDS.get(check, rf"\b{re.escape(check)}"), question, re.I) is not None
+
+
+# A failure question with no subject of its own ("why is it failing?", "what went wrong?"): while a check fails,
+# Health's causes answer it; one naming something else ("why did the deploy fail?") is that thing's.
+UNNAMED = re.compile(r"\bwhy (?:is|are|did|does|do) (?:it|this|that|everything|anything|things|something|the project|"
+                     r"my project)\b|\bwhat went wrong\b|\bmikä meni vikaan\b", re.I)
+
+
+def failure_first(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
+    """"Why are the tests failing?": Health's causes and fixes, today's state, before the newest failed job's log
+    (SW-ask-3); None when the question names a job or something other than a check, or names none while none fails."""
+    checked = CHECKED.search(question) is not None
+    if AUTOMATION.search(question) or NAMES_JOB.search(question) or (re.search(r"\bruns?\b", question, re.I)
+                                                                      and not checked):
+        return None
+    if project is None or str(project.pid).startswith("_"):
+        return _factory_causes(factory, persona) if checked else None
+    from kernel.checks import health as chealth
+
+    unnamed = UNNAMED.search(question) is not None or FAILED.search(question) is not None
+    if checked or (unnamed and chealth.project_health(project)["failing"]):
+        return _project_causes(factory, project, persona, question)
     return None

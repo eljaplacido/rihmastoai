@@ -158,10 +158,14 @@ _GAME_FILE = re.compile(r"(?i)(^|/)(project\.godot|[\w.-]+\.uproject|[\w.-]+\.un
                         r"|[\w.-]+\.(tscn|tres|umap|uasset|prefab|blend|fbx|gdshader))$")
 _GAME_DIR = re.compile(r"(?i)(^|/)(assets?|levels?|maps|scenes|sprites|textures|lore|world|worldbuilding|quests"
                        r"|characters|dialogues?)/")
-_ML_FILE = re.compile(r"(?i)(^|/)((train|finetune|fine_tune|eval(uate)?|sweep)[\w-]*\.(py|ipynb|ya?ml|sh|log)"
-                      r"|[\w.-]+\.(ipynb|safetensors|ckpt|pt|pth|onnx|gguf)|model[-_]?card\.md|results?\.(zip|csv|json)"
+# Strong evidence of training a model: a training or fine-tuning script, weights, a model card, a dataset or
+# checkpoints folder. An evaluation file, a notebook or a results file alone is not: a web platform evaluates too.
+_ML_STRONG = re.compile(r"(?i)(^|/)((train|finetune|fine_tune|sweep)[\w-]*\.(py|ipynb|ya?ml|sh|log)"
+                        r"|[\w.-]+\.(safetensors|ckpt|pt|pth|onnx|gguf)|model[-_]?card\.md)$")
+_ML_FILE = re.compile(r"(?i)(^|/)(eval(uate)?[\w-]*\.(py|ipynb|ya?ml|sh|log)|[\w.-]+\.ipynb|results?\.(zip|csv|json)"
                       r"|metrics?\.(csv|json)|(eval|evaluation)[-_ ]?(report|results?)[\w.-]*)$")
-_ML_DIR = re.compile(r"(?i)(^|/)(datasets?|data/(raw|processed)|runs|checkpoints|experiments?|wandb|mlruns|evals?)/")
+_ML_STRONG_DIR = re.compile(r"(?i)(^|/)(datasets?|data/(raw|processed)|checkpoints|wandb|mlruns)/")
+_ML_DIR = re.compile(r"(?i)(^|/)(runs|experiments?|evals?)/")
 _NOTES_DIR = re.compile(r"(?i)(^|/)(\.obsidian|\.logseq|notes|vault|journal|daily|zettel\w*|inbox)/")
 _LIB_FILE = re.compile(r"(?i)(^|/)(setup\.py|pyproject\.toml|cargo\.toml|package\.json|[\w.-]+\.gemspec|go\.mod)$")
 _CLI_DIR = re.compile(r"(?i)(^|/)(bin|cli|cmd)/")
@@ -195,18 +199,26 @@ def _game(files: list[str]) -> Hint | None:
 
 
 def _ml(files: list[str]) -> Hint | None:
-    ml, dirs = _matching(files, _ML_FILE), _folders(files, _ML_DIR)
-    if ml and (dirs or len(ml) > 1):
+    """Training a model: strong (three words) only with strong evidence and a second sign beside it; evaluation
+    files, notebooks or results alone are one word, which the README's words can outweigh."""
+    strong = _matching(files, _ML_STRONG) + [d + "/" for d in _folders(files, _ML_STRONG_DIR)]
+    weak = _matching(files, _ML_FILE) + [d + "/" for d in _folders(files, _ML_DIR)]
+    if strong and len(strong + weak) > 1:
         return _hit("ml_experiment", ["experiment", "training run", "eval set"],
-                    f"training or evaluation files ({', '.join(ml)})")
-    return _hit("ml_experiment", ["experiment"], ", ".join(ml or dirs)) if ml or dirs else None
+                    f"training files ({', '.join((strong + weak)[:3])})")
+    return _hit("ml_experiment", ["experiment"], ", ".join((strong + weak)[:3])) if strong or weak else None
 
 
 def _notes(files: list[str]) -> Hint | None:
+    """A notes vault: strong when a notes app keeps it (.obsidian, .logseq) or notes are most of its files; a notes
+    folder in a code base is one word."""
     notes = _folders(files, _NOTES_DIR)
     md = sum(1 for p in files if PurePosixPath(p.lower()).suffix in (".md", ".markdown"))
-    return _hit("knowledge_tooling", ["vault", "knowledge base", "second brain"],
-                f"a notes folder ({', '.join(notes[:3])}) and {md} notes") if notes and md >= 5 else None
+    if not notes or md < 5:
+        return None
+    vault = bool({".obsidian", ".logseq"} & set(notes)) or md * 2 >= len(files)
+    return _hit("knowledge_tooling", ["vault", "knowledge base", "second brain"] if vault else ["knowledge base"],
+                f"a notes folder ({', '.join(notes[:3])}) and {md} notes")
 
 
 _UNIT = re.compile(r"(?i)(^|/)[\w.@-]+\.(service|timer|socket)$|(^|/)launchagents/[\w.-]+\.plist$")

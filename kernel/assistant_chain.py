@@ -15,12 +15,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from kernel import agent_rules_chat as agent_rules_q
 from kernel import agent_sync_chat as sync_plan_q
 from kernel import agentops_chat as agentops_q
 from kernel import (
     alignment_triage_chat,
-    health_chat,
+    archived_state,
     feedback_loop_chat,
+    health_chat,
     hitl_chat,
     ide_chat,
     models_chat,
@@ -29,20 +31,30 @@ from kernel import (
     start_here_chat,
     swarm_chat,
 )
+from kernel import ask_do as do_q
+from kernel import ask_do_verbs as verbs_q
+from kernel import ask_state as state_q
 from kernel import asks_chat as asks_q
 from kernel import assess_headline as assess_q
+from kernel import automation_chat as automation_q
 from kernel import channel_consult_chat as consult_q
+from kernel import connect_chat as connect_q
 from kernel import data_chat as data_q
+from kernel import decide_chat as decide_q
 from kernel import devask as dev_q
 from kernel import epic_chat as epic_q
+from kernel import govern_chat as govern_q
 from kernel import graph_chat as graph_map_q
 from kernel import handoff_chat as handoff_q
+from kernel import insights_chat as insights_q
 from kernel import itdata_chat as itdata_q
 from kernel import itops_chat as itops_q
 from kernel import native_chat as native_q
+from kernel import signals_chat as signals_q
 from kernel import status_chat as status_q
 from kernel import structure_chat as structure_q
 from kernel import teams_chat as teams_q
+from kernel import upstream_chat as upstream_q
 from kernel import wip_chat as wip_q
 from kernel.agentobs import ask as agentobs_q
 from kernel.gnomon_posture import ask as gnomon_posture_q
@@ -103,14 +115,26 @@ def agentops_first(factory: Any, question: str, project: Any, persona: str,
 def _own(factory: Any, question: str, project: Any, persona: str, view: str | None,
          holding: tuple[str, ...] | None) -> dict | None:
     answerers = (
+        lambda: archived_state.answer(factory, question, project, persona),   # archived: says so first (SWO1)
+        lambda: upstream_q.answer(factory, question, project, persona),   # is its code up to date, from where (RPJ1)
+        lambda: do_q.answer(factory, question, project, persona),   # a request the cockpit does by a click (ASK1)
+        lambda: verbs_q.answer(factory, question, project, persona),   # more of them, in their own words (ASK1)
+        lambda: state_q.answer(factory, question, project, persona),   # how it stands, from the records (ASK1)
         lambda: graph_map_q.first(factory, question, project, persona),   # the map: clusters, coverage, gaps (GRV2)
         lambda: status_q.answer(factory, question, project, persona),   # scan, status, board, presets (FR-STA1)
+        lambda: automation_q.answer(factory, question, project, persona),   # what runs where, a run traced (AUM1)
+        lambda: decide_q.answer(factory, question, project, persona, holding),   # decisions waiting, batches (DEC1)
+        lambda: insights_q.answer(factory, question, project, persona),   # lenses, play-test, infra (FR-INS2)
         lambda: gnomon_posture_q.answer(factory, question, project, persona),   # Gnomon posture (FR-GNP1)
         lambda: assess_q.answer(factory, question, project, persona, view=view),   # the assessment (FR-ASP1)
+        lambda: govern_q.answer(factory, question, project, persona),   # governance and delivery (FR-GOV1)
         lambda: sync_plan(factory, question, project),   # how to sync a named agent and what to monitor (FR-LND2)
+        lambda: agent_rules_q.answer(factory, question, project, persona),   # agents' rules, who did what (AGR1)
         lambda: asks_q.answer(factory, question, project, persona),   # agents on machines, reach (XAG1)
         lambda: consult_q.answer(factory, project, question, persona),   # ask a coding agent, sync (FR-CHN2)
         lambda: agentops_first(factory, question, project, persona, holding),   # the optimise audit (FR-AOP3)
+        lambda: signals_q.answer(factory, question, project, persona),   # where users talk, what they say (SIG1)
+        lambda: connect_q.answer(factory, question, project, persona),   # connected vs needed, prices (FR-CNX1)
         lambda: itdata_q.answer(factory, question, project, persona),   # integrations and data (FR-ITD1)
         lambda: data_q.answer(factory, question, project, persona),   # data sources, trails, disk (FR-DAT1)
         lambda: itops_q.answer(factory, question, project, persona),   # what IT checks (FR-ITO1)

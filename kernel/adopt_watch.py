@@ -115,14 +115,18 @@ def fire(project: Any, what: str) -> dict[str, Any]:
         project.log("watch_areas_summary", {"summary": text[:2000]})
         return {"outcome": "done", "detail": text[:300]}
     drift = adopt.sync(project)
-    if drift.get("verdict") != "passed":
+    unanswered = (drift.get("origin") or {}).get("ok") is False      # the origin's machine is off: said, no failure
+    if unanswered and not drift.get("moved_since_last_sync"):
+        return {"outcome": "nothing", "verdict": "not measured", "detail": str(drift.get("reason"))[:300]}
+    if drift.get("verdict") != "passed" and not unanswered:
         project.log("watch_check_failed", {"verdict": "failed", "why": str(drift.get("reason"))[:300]})
         return {"outcome": "failed", "verdict": "failed", "detail": str(drift.get("reason"))[:300]}
     got = areas.record(project)
     new = drift.get("new_commits") or 0
     if not drift.get("moved_since_last_sync"):
         return {"outcome": "nothing", "detail": "no new commits upstream"}
-    text = f"{new} new commit(s) upstream; {drift.get('files_changed')} file(s) differ. " + areas.summary(got, 7)
+    text = (f"{new} new commit(s) " + ("in the local copy (its origin did not answer)" if unanswered else "upstream")
+            + f"; {drift.get('files_changed')} file(s) differ. " + areas.summary(got, 7))
     if ns.reread(project, "a new commit"):     # sources read on every new commit (FR-SRC1)
         text += " The project's own sources were read again."
     project.log("watch_commits", {"new_commits": new, "card": drift.get("card"), "summary": text[:2000]})

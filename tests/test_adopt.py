@@ -864,7 +864,8 @@ class SyncTest(FactoryTestCase):
         third = sync(p)
         self.assertEqual(third["new_commits"], 2)
         self.assertIsNotNone(third["card"])
-        self.assertEqual(len(Canon(p).cards(kind="change")), 2)
+        self.assertEqual([c["id"] for c in Canon(p).cards(kind="change")], [third["card"]])   # the newer supersedes
+        self.assertEqual(third["superseded"], [drift["card"]])
         self.assertEqual(refs(src), before)
 
     def test_FR_X1_AC_2_sync_of_a_project_that_was_not_adopted_is_refused(self):

@@ -72,8 +72,8 @@ def start(factory: Factory, name: str, *, person: str, persona: str, project: st
     if name not in kj.JOURNEYS:
         raise GuideRefused(f"no journey {name!r}: one of {', '.join(kj.JOURNEYS)}")
     pid = _project_id(factory, project)
-    g = {"journey": name, "project": pid, "started": factory.clock.stamp(), "state": "active", "persona": persona,
-         "marks": {}}
+    g: dict[str, Any] = {"journey": name, "project": pid, "started": factory.clock.stamp(), "state": "active",
+                         "persona": persona, "marks": {}}
     with updating_json(_file(factory), {}) as kept:
         kept[person] = g
     _log(factory, "journey_started", {"journey": name, "person": person, "persona": persona,

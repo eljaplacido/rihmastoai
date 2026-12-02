@@ -349,7 +349,8 @@ def _record(factory: Factory, a: dict[str, Any], f: dict[str, Any], result: dict
     ev = f.get("event") or {}
     payload = {"id": a["id"], "run": f.get("run"), "started": result.get("started"), "wrote": result.get("wrote"),
                "machine": this_machine(), "trigger": f["trigger"], "project": f.get("project"), "event": ev.get("kind"),
-               "event_seq": ev.get("seq"), "action": a["action"]["kind"], "outcome": result["outcome"],
+               "event_seq": ev.get("seq"), "head": ev.get("head"), "before": ev.get("before"),   # new commits: from, to
+               "action": a["action"]["kind"], "outcome": result["outcome"],
                "verdict": result.get("verdict"), "detail": str(result.get("detail") or "")[:300],
                "refs": result.get("refs") or {}, "person": a["owner"]["person"], "persona": a["owner"]["persona"],
                "requested_by": f.get("requested_by"), "dry_run": result["outcome"] == "would"}
@@ -386,10 +387,10 @@ def _after(factory: Factory, a: dict[str, Any], s: dict[str, Any], f: dict[str, 
 
 def _act(factory: Factory, a: dict[str, Any], s: dict[str, Any], f: dict[str, Any], tools: Tools) -> dict:
     from kernel import automations_actions as acts
-
+    from kernel.automation_mode import audit_only
     from kernel.run_events import watching
 
-    if a["limits"]["dry_run"]:
+    if a["limits"]["dry_run"] or audit_only(factory, f.get("project")):     # a dry run, or audit only here (FR-AUM1)
         return acts.plan(factory, a, f)
     before = _lengths(factory, a)
     with watching(factory, f.get("project")) as span:      # when it started and what it wrote (F6)

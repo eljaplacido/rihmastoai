@@ -3,8 +3,9 @@
 - ``sweep``: the failures the kernel already records (a check that failed or could not measure, an automation that
   failed or was refused, a model endpoint that failed, a refused confidential step, a cell runner refused, a
   release or a probe that failed, a sync that failed, an IDE agent's failure the observability hub saw it not
-  recover from, with the hub project and the session ids) become incidents, once each. The cockpit's scheduler runs it
-  every tick; it reads ledgers and opens incidents, nothing else;
+  recover from, with the hub project and the session ids) become incidents, once each, and a check's open incident
+  closes when its check's latest result is no failure (kernel/check_incidents.py). The cockpit's scheduler runs it
+  every tick; it reads ledgers and opens or closes incidents, nothing else;
 - ``next_actions``: an open incident is a "What's next" action on its project (kernel/next_step.py);
 - ``snapshot_part``: open incidents with their remedies, and the assistant rules people approved from their
   feedback, for Ask Rihma's snapshot (kernel/assistant_snapshot.py), so it can open, explain and investigate;
@@ -18,18 +19,20 @@ import statistics
 from typing import Any
 
 from kernel import incidents as inc
+from kernel.say_join import short
 
 
-def _itops_heal() -> Any:
-    from kernel import itops_heal
+def _check_incidents() -> Any:
+    from kernel import check_incidents
 
-    return itops_heal
+    return check_incidents
 
 # ledger kind -> (incident kind, a test on the payload: None takes every record)
 SWEPT: dict[str, tuple[str, Any]] = {
     # an infrastructure check that had nothing to measure is no failure (kernel/itops_heal.py, FR-ITO2)
-    "check_ran": ("check_failed", lambda p: _itops_heal().swept(p)),
-    "automation_ran": ("automation_failed", lambda p: p.get("outcome") in ("failed", "refused", "error")),
+    # and a setup gap is on Health with its fix: one rule for every check's incident (kernel/check_incidents.py)
+    "check_ran": ("check_failed", lambda p, project=None: _check_incidents().wants(project, p)),
+    "automation_ran": ("automation_failed", lambda p, _=None: p.get("outcome") in ("failed", "refused", "error")),
     "apparatus_failure": ("runner_failed", None),
     "runner_refused": ("runner_failed", None),
     "confidential_refused": ("confidential_refused", None),
@@ -45,8 +48,13 @@ DETAIL = {"agent_failure_unrecovered": ("hub_project", "sessions")}
 
 def _message(kind: str, p: dict[str, Any]) -> tuple[str, str]:
     """(where, message) of a swept record."""
-    if kind == "check_ran":
-        return f"check:{p.get('check')}", f"{p.get('verdict')}: {p.get('summary') or ''}"
+    if kind == "check_ran":                  # a summary that already says its verdict is not said twice
+        from kernel.health_causes import run_outcome
+
+        said, verdict = str(p.get("summary") or ""), str(p.get("verdict"))
+        if run_outcome(p) == "look":         # values a person decides on: never "failed" (SW-health-1)
+            verdict = "needs a look"
+        return f"check:{p.get('check')}", said if said.startswith(verdict) else f"{verdict}: {said}"
     if kind == "automation_ran":
         return f"automation:{p.get('action')}", f"{p.get('outcome')}: {p.get('detail') or ''}"
     if kind == "agent_failure_unrecovered":
@@ -58,7 +66,8 @@ def _message(kind: str, p: dict[str, Any]) -> tuple[str, str]:
 
 
 def sweep(factory: Any) -> list[str]:
-    """Open an incident for every failure record not swept yet. Returns the incidents opened or counted."""
+    """Open an incident for every failure record not swept yet, then close the check incidents whose check no longer
+    fails. Returns the incidents opened or counted."""
     from kernel.store import read_json, write_json
 
     seen_path = inc.heal_dir(factory) / "swept.json"
@@ -72,11 +81,12 @@ def sweep(factory: Any) -> list[str]:
             continue
         last = seen.get(project.pid, -1)
         touched += [_swept(factory, project, r) for r in records
-                    if r["seq"] > last and _failure(r) and not _copied(project, r)]
+                    if r["seq"] > last and _failure(r, project) and not _copied(project, r)]
         if records:
             seen[project.pid] = records[-1]["seq"]
     if seen != before:
         write_json(seen_path, seen)
+    _check_incidents().reconcile(factory)          # a check that no longer fails closes its open incident (FR-HLT1)
     return touched
 
 
@@ -88,13 +98,13 @@ def _copied(project: Any, record: dict[str, Any]) -> bool:
             and bool((ev.get("payload") or {}).get("project")))
 
 
-def _failure(record: dict[str, Any]) -> bool:
+def _failure(record: dict[str, Any], project: Any = None) -> bool:
     ev = record.get("event") or {}
     rule = SWEPT.get(str(ev.get("kind")))
     if rule is None:
         return False
     test = rule[1]
-    return test is None or bool(test(ev.get("payload") or {}))
+    return test is None or bool(test(ev.get("payload") or {}, project))
 
 
 def _swept(factory: Any, project: Any, record: dict[str, Any]) -> str:
@@ -114,7 +124,7 @@ def _swept(factory: Any, project: Any, record: dict[str, Any]) -> str:
 def next_actions(project: Any) -> list[dict[str, Any]]:
     """Each open incident of the project as a "What's next" action that opens its Incidents view."""
     rows = [i for i in inc.incidents(project.factory, pid=project.pid) if i["state"] not in inc.DONE][:3]
-    return [{"id": f"incident:{i['id']}", "label": f"Incident {i['id']}: {i['summary'][:90]}",
+    return [{"id": f"incident:{i['id']}", "label": f"Incident {i['id']}: {short(i['summary'], 90)}",
              "personas": ["business_owner", "product_owner", "developer", "it", "operations", "compliance"],
              "control": "incidents_open", "view": "incidents", "focus": i["id"]} for i in rows]
 
@@ -143,7 +153,8 @@ def _resolve_hours(scope: Any, rows: list[dict[str, Any]]) -> list[float]:
     """Hours from opening to resolution, of the incidents resolved in the scope's window."""
     from kernel.insights.base import when
 
-    pairs = [(when(i.get("opened")), when((i.get("resolution") or {}).get("at"))) for i in rows]
+    done = [i for i in rows if (i.get("resolution") or {}).get("fixed", True)]     # a setup gap closed: no fix
+    pairs = [(when(i.get("opened")), when((i.get("resolution") or {}).get("at"))) for i in done]
     return [round((b - a).total_seconds() / 3600, 1) for a, b in pairs if a and b and scope.inside(b)]
 
 

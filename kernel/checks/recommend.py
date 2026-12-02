@@ -5,6 +5,8 @@ person enables each one, signed, as any check.
 
 from __future__ import annotations
 
+import time
+from pathlib import Path
 from typing import Any
 
 # By profile (kernel/profiles.py): the kinds of check that type needs first, most useful first.
@@ -19,15 +21,101 @@ BY_PROFILE: dict[str, tuple[str, ...]] = {
     "automation": ("tests", "executions", "secrets", "ci"),
 }
 DEFAULT = ("tests", "ci", "dependencies", "secrets")
+# The kinds that read where the project runs, not its code: the only ones a project with no code yet can measure.
+NO_CODE = ("probe", "destinations", "executions")
+# Whether a code folder has tests, by (folder, when git's index last changed): opening one project asked it three
+# times (Health, its state, its next step), each listing the files with git and reading its test configs. Kept for
+# FOUND_FOR seconds, so an edit git has not taken yet is still seen soon.
+FOUND_FOR = 10.0
+_FOUND: dict[tuple[str, int], tuple[float, bool]] = {}
+NEEDS_WORDS = {"url":"the address it should call", "command": "the command it runs", "report": "the report it reads"}
+
+
+def _waits(check: Any, coded: bool) -> str | None:
+    """Why a suggested kind cannot be enabled as it is (no code yet, or a setting only a person can give), or None."""
+    if not coded and check.kind not in NO_CODE:
+        return "the project has no code yet: attach its code first"
+    if check.needs:
+        return "needs " + ", ".join(NEEDS_WORDS.get(n, n) for n in check.needs) + ": set it in Enable a check"
+    return None
+
+
+def _code_root(project: Any) -> Path | None:
+    """The folder of the project's code as it is now (read only: nothing is cloned), or None when there is none."""
+    from kernel.console import workspace
+
+    ws = workspace(project)
+    path = Path(ws["path"]) if ws.get("path") else None
+    return path if path is not None and path.is_dir() and ws.get("exists") else None
+
+
+def _no_tests(project: Any, root: Path) -> bool:
+    """No test command stated and none found by rule: the tests check's own rule (kernel/checks/suite.py)."""
+    from kernel import adopt
+    from kernel.attach import git
+    from kernel.runner_record import chosen
+
+    if chosen(project, runs="here"):
+        return False
+    index = root / ".git" / "index"
+    key = (str(root), index.stat().st_mtime_ns if index.is_file() else 0)
+    now = time.monotonic()
+    kept = _FOUND.get(key)
+    if kept is not None and now - kept[0] < FOUND_FOR:
+        return not kept[1]
+    files = [f for f in git(root, "ls-files", "-z", check=False).split("\0") if f]
+    found = bool(adopt.detect_tests(root, files))
+    if len(_FOUND) > 256:
+        _FOUND.clear()
+    _FOUND[key] = (now, found)
+    return not found
+
+
+def _cannot_measure(project: Any, kind: str, root: Path | None) -> str | None:
+    """Why a kind could never measure this project's code as it is, by the rule its own check uses (SW-health-7):
+    no list of packages for the dependency audit, no test command for the test suite. None when it can, or when
+    the code cannot be read here to say."""
+    if root is None or kind not in ("dependencies", "tests"):
+        return None
+    try:
+        if kind == "dependencies":
+            from kernel.checks.deps import packages
+
+            if packages(root) or any(root.glob("*.lock")):
+                return None
+            return "no list of the packages it uses (a lockfile or manifest) is in its code: add one first"
+        found = not _no_tests(project, root)
+        return None if found else "no test command was found in its code: map its own test runner first"
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def _waiting(project: Any, cat: dict[str, Any], missing: list[str], coded: bool) -> dict[str, str]:
+    """Each kind not enabled that cannot be as it is, with why: no code yet, a setting only a person gives, or
+    nothing in its code it could measure."""
+    root = _code_root(project) if coded and missing else None
+    out = {}
+    for k in missing:
+        why = _waits(cat[k], coded) or _cannot_measure(project, k, root)
+        if why:
+            out[k] = why
+    return out
 
 
 def for_project(project: Any, enabled: Any = ()) -> dict[str, Any]:
-    """The kinds suggested for the project's type, which of them are not enabled yet, and the type in words."""
+    """The kinds suggested for the project's type, which of them are not enabled yet, and the type in words. Of
+    those not enabled, ``ready`` can be enabled as they are; ``waiting`` says why each other one cannot yet."""
     from kernel.checks import catalogue
+    from kernel.health_causes import has_code
     from kernel.profiles import PROFILES
 
     profile = str(project.meta.get("profile") or "")
-    kinds = [k for k in BY_PROFILE.get(profile, DEFAULT) if k in catalogue()]
+    cat = catalogue()
+    kinds = [k for k in BY_PROFILE.get(profile, DEFAULT) if k in cat]
     on = {str(k).split(":")[0] for k in enabled}
     label = (PROFILES.get(profile) or {}).get("label") or "this kind of project"
-    return {"profile": profile or None, "label": label, "kinds": kinds, "missing": [k for k in kinds if k not in on]}
+    missing = [k for k in kinds if k not in on]
+    waiting = _waiting(project, cat, missing, has_code(project))
+    return {"profile": profile or None, "label": label, "kinds": kinds, "missing": missing,
+            "ready": [k for k in missing if k not in waiting],
+            "waiting": [{"kind": k, "label": cat[k].label, "why": why} for k, why in waiting.items()]}

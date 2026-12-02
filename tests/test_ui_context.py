@@ -184,8 +184,14 @@ class ContextUiTest(unittest.TestCase):
                 self.data_page(f"{mode} {px}")
 
         self.step("propose a clean-up")
+        old = Path(self.factory.home) / "jobs" / "J-old.log"        # something that can go: an old job log
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_text("an old run\n", encoding="utf-8")
+        os.utime(old, (time.time() - 400 * 86400,) * 2)
         self.persona("it")
-        b.click('[data-control="data_cleanup"]', what="Propose a clean-up")
+        b.cmd("Page.navigate", {"url": f"{self.server.origin}/#/data"})
+        b.wait("!!document.querySelector('button[data-control=\"data_cleanup\"]')", "Propose a clean-up, offered to it")
+        b.click('button[data-control="data_cleanup"]', what="Propose a clean-up")
         b.wait("(() => { const t = document.querySelector('#status .toast'); return t && t.textContent.includes('CU-0001'); })()",
                "the proposal's toast")
         b.wait("document.querySelector('section[aria-labelledby=data-clean-h]').textContent.includes('CU-0001')", "the proposal listed")

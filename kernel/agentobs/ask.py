@@ -60,6 +60,8 @@ def answer(factory: Any, question: str, project: Any, persona: str,
                     "project to see it, or to turn Agent observability on for it (it is off by default).",
                     "#/projects")
     route = f"#/p/{project.pid}/{VIEW}"
+    if not module_on(project) and (local := _from_swarm(factory, project, persona, question)) is not None:
+        return local
     if not module_on(project):
         why = ("it shows what the IDE agents did in this project's repository: sessions by harness, rework hotspots, "
                "failures and whether they were recovered, contract read before edit, and the hub's chain check")
@@ -75,6 +77,26 @@ def answer(factory: Any, question: str, project: Any, persona: str,
                     None)
     return _mapped(factory, project, persona, route) if current(project) else _unmapped(factory, project, persona,
                                                                                          route)
+
+
+# A question about the sessions themselves, not what only the hub adds (rework, recovered failures, its chain)
+LOCAL = re.compile(r"\b(?:sessions?|doing|working)\b", re.I)
+HUB_ONLY = re.compile(r"observability|agentobs|\bhub\b|rework|contract read|unrecovered|failure|trajector", re.I)
+
+
+def _from_swarm(factory: Any, project: Any, persona: str, question: str) -> dict | None:
+    """With the hub off, the sessions this computer sees are still read (kernel/agent_sessions.py): the Swarm
+    answers first, the hub is named as an extra (SW-swarm-3). None when the Swarm sees none or the question is the
+    hub's own."""
+    from kernel import agent_sessions, swarm_chat
+
+    if not LOCAL.search(question) or HUB_ONLY.search(question):
+        return None
+    if not agent_sessions.project_view(project).get("sessions"):
+        return None
+    out = swarm_chat.status(factory, project, persona, question)
+    return out | {"answer": out["answer"] + "\nRead from this computer's session files. Agent observability (off "
+                                            "here) would add the hub's rework and failure figures."}
 
 
 def _unmapped(factory: Any, project: Any, persona: str, route: str) -> dict:

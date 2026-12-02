@@ -25,6 +25,7 @@ from kernel import incidents as inc
 from kernel.feedback import _path  # the same list kernel/feedback.py keeps
 from kernel.people import PERSONAS, is_person
 from kernel.store import REPO_ROOT, Factory, read_json, updating_json
+from kernel.text_clean import clean
 
 STATES = ("received", "being fixed", "fixed", "won't fix")
 SOURCES = ("cockpit", "chat", "session", "agent")
@@ -55,7 +56,7 @@ def report(factory: Factory, *, words: str, person: str, persona: str, source: s
         fid = _next_id(doc["items"])
         item = {"id": fid, "kind": "report", "key": f"report|{fid}", "source": source,     # never grouped as a flag
                 "where": {k: inc.mask_text(str(v), 300) for k, v in (where or {}).items() if v},
-                "words": inc.mask_text(text, 2000), "person": person.strip(), "persona": persona,
+                "words": clean(inc.mask_text(text, 2000)), "person": person.strip(), "persona": persona,
                 "project": project, "at": now, "state": "received", "history": [{"state": "received", "at": now,
                                                                                   "by": person.strip()}]}
         doc["items"].append(item)
@@ -76,10 +77,10 @@ def update(factory: Factory, fid: str, *, state: str, by: str, persona: str | No
             raise LoopRefused(f"no feedback {fid}")
         item["state"] = state
         if state == "fixed":
-            item["fix"] = {"commit": str(commit).strip()[:64], "summary": inc.mask_text(summary, 600), "by": who,
-                           "at": now}
+            item["fix"] = {"commit": str(commit).strip()[:64], "summary": clean(inc.mask_text(summary, 600)),
+                           "by": who, "at": now}
         if note:
-            item["note"] = inc.mask_text(note, 600)
+            item["note"] = clean(inc.mask_text(note, 600))
         item.setdefault("history", []).append({"state": state, "at": now, "by": who})
     inc.ledger_of(factory, None).log("feedback_state", {"id": item["id"], "state": state, "by": who,
                                                        "commit": (item.get("fix") or {}).get("commit")})
@@ -101,8 +102,24 @@ def _checked(state: str, by: str, persona: str | None, commit: str, note: str) -
     return who
 
 
+_LIVE: dict[tuple[str, str], bool | None] = {}
+
+
 def live_here(commit: str) -> bool | None:
-    """Whether the commit is in the code this cockpit runs; None when that cannot be told (not a git checkout)."""
+    """Whether the commit is in the code this cockpit runs; None when that cannot be told (not a git checkout).
+    Kept while the code here stays at the same commit (FR-PRF1: every context pack asked git again)."""
+    from kernel.kept_answers import head
+
+    here = head(REPO_ROOT)
+    if here is not None and (commit, here) in _LIVE:
+        return _LIVE[(commit, here)]
+    found = _is_ancestor(commit)
+    if here is not None:
+        _LIVE[(commit, here)] = found
+    return found
+
+
+def _is_ancestor(commit: str) -> bool | None:
     try:
         out = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=REPO_ROOT,
                              capture_output=True, timeout=20)
@@ -111,8 +128,12 @@ def live_here(commit: str) -> bool | None:
     return True if out.returncode == 0 else (False if out.returncode == 1 else None)
 
 
-def view(item: dict[str, Any]) -> dict[str, Any]:
-    state = item.get("state") or ("received" if item.get("kind") != "report" else "received")
+def view(item: dict[str, Any], commits: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The item as it stands: its own state, or fixed in the commit that names it (kernel/feedback_commits.py)."""
+    from kernel import feedback_commits
+
+    item = feedback_commits.derived(item, feedback_commits.named(REPO_ROOT) if commits is None else commits)
+    state = item.get("state") or "received"
     out = dict(item, state=state)
     commit = (item.get("fix") or {}).get("commit")
     if state == "fixed" and commit:
@@ -122,7 +143,10 @@ def view(item: dict[str, Any]) -> dict[str, Any]:
 
 def items(factory: Factory, *, open_only: bool = False) -> list[dict[str, Any]]:
     """Every item, newest first, each with its state (and, when fixed, whether it runs here)."""
-    rows = [view(i) for i in (read_json(_path(factory), None) or {}).get("items") or []]
+    from kernel import feedback_commits
+
+    named = feedback_commits.named(REPO_ROOT)
+    rows = [view(i, named) for i in (read_json(_path(factory), None) or {}).get("items") or []]
     if open_only:
         rows = [r for r in rows if r["state"] in ("received", "being fixed")]
     return sorted(rows, key=lambda r: str(r.get("at")), reverse=True)
@@ -135,7 +159,8 @@ def said(row: dict[str, Any]) -> str:
     if state == "fixed":
         fix = row.get("fix") or {}
         where = {True: "live here", False: "fixed, not running here yet", None: "fixed"}[row.get("live")]
-        state = f"{where} ({fix.get('commit', '')[:7]}: {fix.get('summary') or 'fixed'})"
+        told = ", from its commit message, not confirmed yet" if fix.get("confirmed") is False else ""
+        state = f"{where} ({fix.get('commit', '')[:7]}: {fix.get('summary') or 'fixed'}{told})"
     elif state == "being fixed":
         state = f"being fixed by {(row.get('history') or [{}])[-1].get('by', '?')}"
     elif state == "won't fix":
@@ -145,9 +170,10 @@ def said(row: dict[str, Any]) -> str:
 
 def counts(factory: Factory) -> dict[str, int]:
     out = dict.fromkeys(STATES, 0)
-    for r in items(factory):
+    rows = items(factory)
+    for r in rows:
         out[r["state"]] = out.get(r["state"], 0) + 1
-    out["live"] = sum(1 for r in items(factory) if r.get("live"))
+    out["live"] = sum(1 for r in rows if r.get("live"))
     return out
 
 

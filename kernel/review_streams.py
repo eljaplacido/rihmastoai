@@ -25,7 +25,7 @@ CONSOLE_WRONG = ("failed", "timed_out", "not_started")
 # kind -> (rank, title, when it is wrong): the same shape as kernel/review_ledger.py's WRONG, a predicate for "when".
 WRONG_MORE: dict[str, tuple[int, str, Callable[[dict[str, Any]], bool] | bool]] = {
     "automation_ran": (1, "Automation {id} {outcome}: {detail}", lambda pl: pl.get("outcome") in FAILED_OUTCOMES),
-    "check_ran": (2, "Check {check} failed: {summary}", lambda pl: pl.get("verdict") == "failed"),
+    "check_ran": (2, "Check {check} failed: {summary}", lambda pl: pl.get("verdict") == "failed" and not _setup(pl)),
     "console_ran": (3, "A console command {state}: {command}", lambda pl: pl.get("state") in CONSOLE_WRONG),
     "runner_refused": (2, "{task} did not run: {why}", False),
     # where the capability goes (kernel/destinations_feedback.py, kernel/publish.py; FR-DST1)
@@ -36,6 +36,14 @@ WRONG_MORE: dict[str, tuple[int, str, Callable[[dict[str, Any]], bool] | bool]] 
                  lambda pl: isinstance(pl.get("new_findings"), int) and pl["new_findings"] > 0),
 }
 AGENT_KINDS = ("progress", "gate_result", "check_result")
+
+
+def _setup(pl: dict[str, Any]) -> bool:
+    """A run whose cause is a setup gap (tests that could not start, hits not weighed yet) or values a person decides
+    on: Health's, not a failure (one verdict, kernel/health_causes.py ``run_outcome``)."""
+    from kernel.health_causes import run_outcome
+
+    return run_outcome(pl) != "failed"
 
 
 def _in(at: str, start: str, end: str) -> bool:

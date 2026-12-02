@@ -55,13 +55,24 @@ def asks_howto(question: str) -> bool:
     return bool(HOWTO.search(question or ""))
 
 
+# The product's own name: a project titled so is named only as a project ("the Rihmasto project"), since "what does
+# Rihmasto not see here?" and "what does rihmasto cost me?" are about the product (sweep SW-ask-5)
+PRODUCT_NAMES = {"rihmasto", "rihma"}
+
+
+def _as_project(low: str, title: str) -> bool:
+    return title not in PRODUCT_NAMES or re.search(
+        rf" (?:the )?{title} (?:project|repo\w*|codebase|code) | project {title} ", low) is not None
+
+
 def named_project(factory: Any, question: str, current: str | None) -> Any:
     """Another project the question names by its title (whole words, case aside), or None."""
     low = f" {re.sub(r'[^a-z0-9åäö]+', ' ', (question or '').lower())} "
     best = None
     for p in factory.projects():
         title = re.sub(r"[^a-z0-9åäö]+", " ", str(p.meta.get("title") or "").lower()).strip()
-        if p.pid == current or p.pid.startswith("_") or len(title) < 4 or f" {title} " not in low:
+        if p.pid == current or p.pid.startswith("_") or len(title) < 4 or f" {title} " not in low \
+                or not _as_project(low, title):
             continue
         if best is None or len(title) > len(str(best.meta.get("title") or "")):
             best = p

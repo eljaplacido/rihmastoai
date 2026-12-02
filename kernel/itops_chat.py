@@ -169,13 +169,7 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
     if project is not None and str(project.pid).startswith("_"):
         project = None
     if RUN_SET.search(question) and project is not None:
-        if persona not in allowed("run_it_checks", {}):
-            return _out(f"Running the IT checks is for {whose('run_it_checks', {})}, not your persona: switch "
-                        "persona in the person chip if you hold one of those, or ask them. You can read every check "
-                        "and its last result on the IT checks view.", project, VIEW)
-        return _out("I can run the IT checks of this project now; each result is recorded on Health. You confirm "
-                    "it, signed.", project, "itops_run",
-                    _act(factory, "run_it_checks", {}, persona, project, "Run the IT checks now"))
+        return _run_set(factory, project, persona)
     if RUN_FAMILY.search(question) and project is not None and _target(question):
         return assess_answer(factory, project, persona, str(_target(question)))
     if EVALSETS.search(question) or ENABLE_SET.search(question):
@@ -188,6 +182,24 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
             return None
         return assess_answer(factory, project, persona, target)
     return None
+
+
+def _run_set(factory: Any, project: Any, persona: str) -> dict[str, Any]:
+    """"Run the IT checks": a proposal to run the set, who runs it when this persona may not, or that it would run
+    nothing because no infrastructure check of the set is enabled (FR-ASK1)."""
+    from kernel import itops
+
+    if persona not in allowed("run_it_checks", {}):
+        return _out(f"Running the IT checks is for {whose('run_it_checks', {})}, not your persona: switch "
+                    "persona in the person chip if you hold one of those, or ask them. You can read every check "
+                    "and its last result on the IT checks view.", project, VIEW)
+    if not any(r["enabled"] and r["infra"] for r in itops.check_set(project)["checks"]):
+        return _out("The IT set of this project has no infrastructure check enabled, so there is nothing to run: turn "
+                    "them on first on the IT checks view, or run Health's own checks (\"run all checks\").", project,
+                    VIEW)
+    return _out("I can run the IT checks of this project now; each result is recorded on Health. You confirm "
+                "it, signed.", project, "itops_run",
+                _act(factory, "run_it_checks", {}, persona, project, "Run the IT checks now"))
 
 
 def assess_answer(factory: Any, project: Any, persona: str, target: str) -> dict[str, Any]:

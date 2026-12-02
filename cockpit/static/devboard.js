@@ -8,7 +8,8 @@
 import { S, h, fill, icon, chip, api, enc, button, say, plural, signed, needPerson, act, mayAct, mayChoose, personaLabel, orList, nav, inboxPersona } from "./core.js";
 import { pick, technical, emptyState, datum, localDateTime, plurals, cardTitle } from "./words.js";
 const ud = (text) => datum(plurals(text));    // a record's own words, its "(s)" plurals said properly
-import { openAssistant, send as askRihma, takeThere } from "./assistant.js";
+import { openAssistant, send as askRihma } from "./assistant.js";
+import { go as doStep } from "./starthere.js";      // Do this now does what Start here's button does (its fix opens)
 import { briefingLine } from "./assessment_precise.js";     // an adopted project's assessment, on the landing (FR-ASP2)
 import { epicsCard } from "./epics.js";
 import { organicSection } from "./organicboard.js";   // the project's own work, organically (FR-STA1)
@@ -47,7 +48,8 @@ function sessionsList(b) {
   return h("div", null, h("div", { class: "chips dv-by" }, by),
     h("ul", { class: "plain dv-sess" }, b.sessions.map((s) => h("li", null,
       h("span", { class: "dv-at" }, localDateTime(s.at)), " ", chip("neutral", "bot", harnessWord(s.harness || s.who)), " ",
-      ud(s.what), s.task ? h("span", { class: "muted" }, " · " + s.task) : null))));
+      ud(s.what), s.task ? h("span", { class: "muted" }, " · " + s.task) : null,
+      /^M-\d+$/.test(s.ref || "") ? h("a", { class: "small", href: "#/p/" + enc(b.project) + "/agents/" + enc(s.ref) }, " Open " + s.ref) : null))));
 }
 
 function changedLine(c) {
@@ -84,7 +86,7 @@ function nextBlock(b) {
   const go = n.waits_for ? waitsButtons(n.waits_for)
     : n.from === "start_here"
     ? button(n.action.label, { icon: "arrow-right", kind: "primary", key: "dev:next", "data-control": "start_here",
-      onclick: () => takeThere({ route: n.action.route, control: n.action.control || null }) })
+      onclick: () => doStep(S.route.pid, n.action) })
     : h("a", { class: "btn primary", href: n.action.route, "data-key": "dev:next", "data-control": n.action.control || "dev_briefing" },
       icon("arrow-right"), h("span", { class: "lbl" }, n.action.label));
   return h("div", { class: "dv-next", "data-id": "dev_next" },

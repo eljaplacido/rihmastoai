@@ -49,6 +49,17 @@ def _filed(project: Any, card_id: str | None) -> dict[str, Any]:
         return {}
 
 
+def _run_lane(project: Any, rec: dict[str, Any], state: str, who: str) -> tuple[str, str]:
+    """Where a hand-off run through the builder cell stands: waiting for its change to be accepted, being built, or
+    accepted and not applied, which blocks it with the next steps (kernel/change_outcome.py, sweep SW-board-6)."""
+    from kernel import change_outcome
+
+    filed = rec.get("filed")
+    if state == "open":
+        return "planned", f"waits for {filed} to be accepted; then {who} builds it"
+    return change_outcome.run_lane(project, str(filed), who)
+
+
 def card(project: Any, m: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any] | None:
     """The board's card for a hand-off that names no task, or None once its filed change was rejected or deferred."""
     from kernel.canon import deciders_of
@@ -60,8 +71,7 @@ def card(project: Any, m: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]
         if state != "open" and _d(filed.get("decision")).get("verdict") != "accept":
             return None
         who = "Gnomon's builder cell" if harness == "gnomon" else f"the builder cell ({harness})"
-        lane, why = (("planned", f"waits for {rec.get('filed')} to be accepted; then {who} builds it")
-                     if state == "open" else ("in_progress", f"{rec.get('filed')} was accepted: {who} builds it"))
+        lane, why = _run_lane(project, rec, state, who)
         if state == "open" and filed.get("kind"):
             waits = {"card": filed["id"], "kind": filed["kind"], "who": list(deciders_of(filed)),
                      "what": str(filed.get("title") or filed["kind"])[:200]}

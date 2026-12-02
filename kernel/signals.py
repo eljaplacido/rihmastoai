@@ -156,8 +156,8 @@ def triage(factory, signal_id: str, *, model=None) -> dict:
 
 def _route(factory, fp, s: dict, summary: dict, projects: list) -> dict:
     """Open the card the signal becomes; return the signal's new state and where it went."""
-    named = summary.get("existing_project")        # a model's guess counts only for a project that exists
-    target = factory.project(named) if named and any(p.pid == named for p in projects) else None
+    named = s.get("project") or summary.get("existing_project")   # a person's mark first, then the model's guess,
+    target = factory.project(named) if named and any(p.pid == named for p in projects) else None   # if it exists
     target = target or match_project(factory, s["text"])
     raised_by = s["person"] or f"{s['channel']} signal from {s['source']}"
     if target is not None:
@@ -246,6 +246,54 @@ def _apply_concept(factory, card: dict, items: list) -> dict:
     return {"card": card["id"], "verdict": "validate", "project": p.pid}
 
 
+def mark(factory, signal_id: str, *, verdict: str, person: str, persona: str, reason: str = "",
+         project: str | None = None) -> dict:
+    """A person's mark on a held signal (FR-SIG1): ``noise`` (a test, a duplicate: it is rejected, with why and who
+    said so), or ``project`` (it is about this project: kept on the signal, so it is counted there and its triage
+    routes there). Never deleted: the mark is on the signal and in the factory's ledger."""
+    if not is_person(person):
+        raise ValueError(f"{person!r} is not a person")
+    if verdict not in ("noise", "project"):
+        raise ValueError("verdict is noise or project")
+    why = str(reason or "").strip()[:300]
+    if verdict == "noise" and not why:
+        raise ValueError("say why it is noise: the mark is kept with your name")
+    if verdict == "project" and not project:
+        raise ValueError("name the project it is about (to)")
+    target = factory.project(str(project)).pid if verdict == "project" else None   # KeyError for no such project
+    fp = _factory(factory, create=False)
+    if fp is None:
+        raise KeyError(signal_id)
+    with _editing(fp) as items:
+        s = next((x for x in items if x["id"] == signal_id), None)
+        if s is None:
+            raise KeyError(signal_id)
+        if verdict == "noise":
+            s.update(state="rejected", noise={"by": person.strip(), "persona": persona, "why": why,
+                                              "at": factory.clock.stamp()})
+        else:
+            s["project"] = target
+    fp.log("signal_marked", {"id": signal_id, "verdict": verdict, "project": target, "why": why,
+                             "person": person.strip(), "persona": persona})
+    return s
+
+
+def gone(factory, s: dict) -> bool:
+    """Whether the project a signal was routed to is no longer here (archived or removed): said, never a dead link."""
+    to = (s.get("routed_to") or {}).get("project")
+    if not to:
+        return False
+    try:
+        return bool(factory.project(to).meta.get("archived"))
+    except KeyError:
+        return True
+
+
+def said_gone(factory, items: list) -> list:
+    """The signals, each routed to a project that is no longer here marked ``gone``."""
+    return [dict(s, gone=True) if gone(factory, s) else s for s in items]
+
+
 def square(factory) -> dict:
     """The delivery square at a glance: signals waiting, concepts to validate, projects per stage band,
     end-user feedback waiting for triage, and what runs in production: a project whose production
@@ -256,15 +304,28 @@ def square(factory) -> dict:
     sigs = signals(factory)
     fp = _factory(factory, create=False)            # a read never creates the factory's canon
     concepts = Canon(fp).cards(kind="concept") if fp is not None else []
-    feedback, live = 0, 0
+    feedback, live = 0, []
     for p in factory.projects():
         if p.pid.startswith("_"):
             continue
         feedback += sum(1 for c in Canon(p).cards(kind="change")
                         if c["payload"].get("source") == "end_user" and not c["payload"].get("triage"))
         if in_production(p):
-            live += 1
+            live.append(p.pid)
+    flow = pipeline(factory)
     return {"signals": {"new": sum(1 for s in sigs if s["state"] == "new"), "total": len(sigs)},
             "concepts_waiting": [{"card": c["id"], "title": c["payload"]["title"], "profile": c["payload"]["profile"]}
                                  for c in concepts],
-            "pipeline": pipeline(factory), "end_user_feedback_waiting": feedback, "in_production": live}
+            "pipeline": flow, "end_user_feedback_waiting": feedback, "in_production": len(live), "live": live,
+            "corners": corners(flow, set(live))}
+
+
+def corners(flow: dict, live: set) -> dict:
+    """Each project once: live by the one definition (kernel/deliver.py), else being shaped (stages 1 to 4) or being
+    built (5 and on), so the Square's sentence and its counter say the same live (FR-SWO1)."""
+    out = {"shaping": 0, "building": 0, "live": len(live)}
+    for band in flow.get("bands") or []:
+        for stage in band["stages"]:
+            rest = [x for x in stage["projects"] if x["id"] not in live]
+            out["shaping" if stage["stage"] <= 4 else "building"] += len(rest)
+    return out

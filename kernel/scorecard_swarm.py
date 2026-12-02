@@ -145,10 +145,10 @@ def provide(factory: Any, project: Any = None) -> list[fixes.Fix]:
     out = []
     for fid, g in groups.items():
         n = len(g["args"])
-        said = (f"{plural(g['sessions'], g['word'] + ' session')} on {plural(n, 'project')} cannot hear a nudge: a question sent to "
-                "them waits until someone copies it in" if g["seen"] else
-                f"{g['word']} is on this computer and not connected in {plural(n, 'project')}: its first session there would "
-                "not hear a nudge")
+        said = (f"{plural(g['sessions'], g['word'] + ' session')} on {plural(n, 'project')} cannot hear a nudge: a "
+                "question sent to them waits until someone copies it in" if g["seen"] else
+                f"{g['word']} is on this computer and not connected in {plural(n, 'project')}: its first session there "
+                "would not hear a nudge")
         out.append(fixes.Fix(id=fid, area="swarm", kind=f"connect_{g['tool']}",
                              title=(f"Connect {g['word']} where its sessions cannot hear you" if g["seen"] else
                                     f"Connect {g['word']} before its first session"), op="ide_connect",

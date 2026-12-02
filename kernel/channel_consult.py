@@ -59,7 +59,9 @@ SETUP = ("Give the agent Rihmasto's MCP server: `rihmasto ide {pid}` prints the 
 
 def whole(items: list[tuple[str, str]], budget: int = BUDGET) -> tuple[str, list[str]]:
     """``(id, text)`` pairs quoted whole, as many as fit the budget (at least one), the rest counted by id."""
-    said, ids, used = [], [], 0
+    said: list[str] = []
+    ids: list[str] = []
+    used = 0
     for rid, text in items:
         line = f"{rid} {' '.join(str(text).split())}".strip()
         if said and used + len(line) > budget:

@@ -91,9 +91,9 @@ class ContextRoutes:
     def get_context_map(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)
         persona = self._viewer(query, pid)
-        rows = [p if "unavailable" in p else context_parts.summary(p)
-                for p in context_packs.every(self.factory, project, persona=persona)]
-        return 200, {"map": context_map.context_map(self.factory, project), "packs": rows, "persona": persona}
+        rows, measured_at, refreshing = context_packs.rows(self.factory, project, persona=persona)
+        return 200, {"map": context_map.context_map(self.factory, project), "packs": rows, "persona": persona,
+                     "measured_at": measured_at, "refreshing": refreshing}
 
     def get_context_pack(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         from kernel.custody import held_strings
@@ -120,7 +120,8 @@ class ContextRoutes:
 
     def get_context_health(self, **_: object) -> Reply:
         doc = context_audit.audit(self.factory, commands=False)
-        return 200, {k: doc[k] for k in ("health", "findings", "counts", "fixes", "tokens")} | {
+        return 200, {k: doc[k] for k in ("health", "findings", "counts", "fixes", "tokens", "measured_at",
+                                         "refreshing")} | {
             "projects": [{k: p[k] for k in ("project", "title")} for p in doc["projects"]]}
 
     def get_data(self, **_: object) -> Reply:
@@ -259,6 +260,7 @@ class ContextRoutes:
                 if out.get("verdict") == "passed" else
                 str(out.get("reason") or "not measured"))
         return 200, {"verdict": out.get("verdict"), "said": said, "card": out.get("card"),
+                     "tone": "good" if out.get("verdict") == "passed" else "warning",     # not measured is no success
                      "source": data_sources.one(project, "repository")}
 
     def post_data_apply(self, cid: str, body: dict[str, Any], **_: object) -> Reply:

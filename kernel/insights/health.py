@@ -1,13 +1,12 @@
 """Health: where each project stands, how long it has gone without a step, what failed, and whether what runs answers.
 
-- **State** is kernel/status.py's health per project (on track, at risk, off track, with each reason) and the
-  pipeline's stage.
+- **State** is each project's one state (kernel/project_state.py, FR-PST1: the header, Track and Ask read it too; on
+  track, at risk, off track, with each reason) and the pipeline's stage.
 - **Idle time** is how long ago a project's ledger last recorded a step, for a project that is not paused.
 - **Failures** are the ledger's failure records in the window: an endpoint that failed (``apparatus_failure``), a
   release that stopped, a probe that failed, a run that could not be ingested, a refused scan or sync.
-- **Checks** are each enabled check's last result (kernel/checks, FR-CHK1: what its ``check_ran`` recorded, read
-  through ``kernel.checks.last_results``): failed counts as failing, not measured is said apart; not measured
-  before a check ran.
+- **Checks** are each enabled check at the standing Health counts (kernel/checks/health.py: its cause, FR-HLT1): a
+  real failure is failing, a value to look at and a setup gap are said apart; not measured before a check ran.
 - **Probes** are the latest probe of what runs: ``ops/tick.json`` (kernel/operate.py) and an adopted service's
   ``probed`` record.
 """
@@ -18,6 +17,7 @@ import datetime as dt
 from collections import Counter
 from typing import Any
 
+from kernel.checks.health import LOOK
 from kernel.insights.base import Scope, answer, chart, first, gap, hours, series_rows, tile, unit_of, when
 from kernel.insights.lines import count, top
 from kernel.store import STAGES
@@ -39,10 +39,11 @@ def _last(scope: Scope, project: Any) -> dt.datetime | None:
 
 
 def _state(scope: Scope, p: Any) -> Row:
-    from kernel.status import health
+    from kernel import project_state
 
     try:
-        h = health(p)
+        st = project_state.state(p)         # the one state the header, Track and Ask read too (FR-PST1)
+        h: dict[str, Any] = {"status": project_state.health_status(st), "reasons": [r["why"] for r in st["reasons"]]}
     except Exception as exc:  # noqa: BLE001 - one project's unreadable record never hides the others
         h = {"status": None, "reasons": [f"could not be read: {type(exc).__name__}"]}
     return {"project": p, "status": h.get("status"), "reasons": h.get("reasons") or [], "stage": p.meta.get("stage", 1),
@@ -50,16 +51,19 @@ def _state(scope: Scope, p: Any) -> Row:
 
 
 def _checks(scope: Scope) -> tuple[list[Row], str]:
-    """Each enabled check's last result (kernel/checks, FR-CHK1): the result its ``check_ran`` recorded."""
-    from kernel.checks import last_results
+    """Each enabled check at the standing Health counts (kernel/checks/health.py, FR-PST1): a real failure is failing,
+    a value to look at is apart, a setup gap is not measured, whatever the run's own verdict was."""
+    from kernel.checks.health import project_health, standing
 
     found: list[Row] = []
     for p in scope.projects:
         try:
-            found += [dict(r, project=p.pid, name=r["check"]) for r in last_results(p)]
+            found += [{"project": p.pid, "name": r["check"], "check": r["check"], "standing": standing(r)}
+                      for r in project_health(p)["checks"] if r["state"] != "not run yet"]
         except (OSError, ValueError, KeyError):   # one project's unreadable checks never hide the others
             continue
-    return found, "kernel.checks.last_results: each enabled check's last " + CHECK_KINDS[0]
+    return found, ("Health's standing of each enabled check that ran (its cause, not only its last "
+                   + CHECK_KINDS[0] + ")")
 
 
 def _probe(scope: Scope, p: Any) -> Row | None:
@@ -99,7 +103,8 @@ def _t_risk(c: Row) -> Row:
     status = "good" if not risky else "critical" if c["counts"].get("off_track") else "warning"
     href = f"#/p/{risky[0]['project'].pid}/overview" if risky else None
     return tile("at_risk", "At risk or off track", len(risky) if states else None,
-                sub=f"of {count(len(states), 'project')}", basis="kernel.status.health per project", status=status,
+                sub=f"of {count(len(states), 'project')}", basis="kernel.project_state per project: the one "
+                                                                 "state", status=status,
                 line=line, why=NO_PROJECT, href=href, how="create a project (rihmasto new)")
 
 
@@ -127,17 +132,33 @@ def _t_failures(c: Row) -> Row:
 
 def _t_checks(c: Row) -> Row:
     checks = c["checks"]
-    failing = [x for x in checks if x.get("verdict") == "failed"]
-    unmeasured = [x for x in checks if x.get("verdict") == "not measured"]
-    line = (f"{count(len(failing), 'check')} failed its last run." if failing
-            else f"{count(len(unmeasured), 'check')} could not measure on its last run." if unmeasured
-            else f"Every check passed its last run ({len(checks)}).")
-    sub = f"of {count(len(checks), 'check')}" + (f", {len(unmeasured)} not measured" if unmeasured else "")
+    failing = [x for x in checks if x["standing"] == "failed"]
+    look = [x for x in checks if x["standing"] == LOOK]
+    unmeasured = [x for x in checks if x["standing"] == "not measured"]
+    line = _checks_line(len(failing), len(look), len(unmeasured), len(checks))
+    sub = f"of {count(len(checks), 'check')}" + (f", {len(look)} to look at" if look else "") + (
+        f", {len(unmeasured)} not measured" if unmeasured else "")
     return tile("checks", "Checks failing", len(failing) if checks else None, sub=sub,
-                basis=c["check_basis"], status="critical" if failing else "warning" if unmeasured else "good",
+                basis=c["check_basis"], status="critical" if failing else "warning" if look or unmeasured else "good",
                 line=line, why="no check enabled here has run yet",
                 how="enable a check on a project's Health tab (rihmasto checks enable <pid> <check>): its last "
                     "result shows here", href="#/health" if checks else None)
+
+
+def _checks_line(failing: int, look: int, unmeasured: int, n: int) -> str:
+    """Real failures first, then values to look at, then setup gaps, each said as what it is."""
+    if failing:
+        return f"{_n_did(failing, 'failed', 'last run')}."
+    if look:
+        return f"{count(look, 'check')} found values that need a look (not failures)."
+    if unmeasured:
+        return f"{_n_did(unmeasured, 'could not measure on', 'last run')} (setup gaps, not failures)."
+    return f"Every check passed its last run ({n})."
+
+
+def _n_did(n: int, did: str, what: str) -> str:
+    """"1 check failed its last run", "7 checks failed their last run"."""
+    return f"{count(n, 'check')} {did} {'its' if n == 1 else 'their'} {what}"
 
 
 def _t_probes(c: Row) -> Row:
@@ -166,7 +187,8 @@ def _charts(c: Row, tiles: list[Row]) -> list[Row]:
               series=[{"key": "on_track", "label": "On track", "status": "good"},
                       {"key": "at_risk", "label": "At risk", "status": "warning"},
                       {"key": "off_track", "label": "Off track", "status": "critical"}],
-              basis="kernel.status.health per project", line=tiles[0]["line"], why=NO_PROJECT, how="create a project"),
+              basis="kernel.project_state per project: the one state", line=tiles[0]["line"], why=NO_PROJECT,
+              how="create a project"),
         chart("stages", "Projects by stage", "bars", unit="projects", rows=stage_rows,
               basis="each project's current stage (project.json)", line=top("the stages", stage_rows, "projects"),
               why=NO_PROJECT, how="create a project"),

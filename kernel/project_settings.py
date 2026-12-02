@@ -223,7 +223,8 @@ def _keep_to_posture(project: Project, changes: dict[str, tuple[Any, Any]], pers
         raise ValueError(effect["refused"])
     if effect and effect["loosens"] and persona not in effect["looseners"]:
         raise DecisionRefused(f"the change loosens {effect['label']} ({'; '.join(effect['loosens'])}): a "
-                              f"{', '.join(effect['looseners'][:-1])} or {effect['looseners'][-1]} may, not a {persona}")
+                              f"{', '.join(effect['looseners'][:-1])} or {effect['looseners'][-1]} may, not a "
+                              f"{persona}")
 
 
 def _posture_rows(effect: dict[str, Any] | None) -> list[dict[str, Any]]:

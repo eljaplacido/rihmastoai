@@ -32,7 +32,7 @@ from typing import Any
 
 from kernel.devboard import _d
 
-OUTCOMES = ("ok", "failed", "refused", "not_measured", "nothing", "would", "escalated")
+OUTCOMES = ("ok", "failed", "look", "refused", "not_measured", "nothing", "would", "escalated")
 # A verdict as a run's outcome: a check's, a gate's, a suite's, or the verdict an automation's action reported.
 VERDICT = {"passed": "ok", "pass": "ok", "ok": "ok", "merged": "ok", "done": "ok", "success": "ok",
            "failed": "failed", "fail": "failed", "rejected": "failed", "error": "failed", "failure": "failed",
@@ -71,6 +71,10 @@ def outcome_of(kind: str, pl: dict[str, Any]) -> str | None:
             return "escalated"
         failed = pl.get("bucket") == "apparatus_failure" or pl.get("code") not in (0, None)
         return "failed" if failed else "ok"
+    if kind == "check_ran":        # by its cause, as Health reads it: a setup gap or a value to look at never failed
+        from kernel.health_causes import run_outcome
+
+        return run_outcome(pl)
     if kind in VERDICT_KINDS:
         return VERDICT.get(str(pl.get("verdict") or "").lower())
     return None

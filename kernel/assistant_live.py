@@ -13,14 +13,13 @@ import subprocess
 from typing import Any
 
 from kernel import agent_channel as ch
-from kernel import devboard, local_agents, native_sources, wip
+from kernel import agent_sessions, devboard, finding_state, native_sources, wip
 
 COMMITS_SHOWN = 8
 CHANNEL_SHOWN = 8
 NATIVE_SHOWN = 8
 HANDOFF_LIMIT = 1200
 HANDOFF_PATHS = ("docs/agents/HANDOFF.md", "HANDOFF.md", "docs/HANDOFF.md")
-CLOSED_FINDINGS = frozenset(("closed", "fixed", "resolved", "done", "wontfix"))
 
 
 def _commits(project: Any) -> list[dict[str, Any]]:
@@ -56,10 +55,7 @@ def _wip_part(project: Any) -> dict[str, Any]:
 
 
 def _local_agents_part(project: Any) -> dict[str, Any]:
-    try:
-        la = local_agents.scan(project)
-    except (OSError, ValueError, RuntimeError):
-        return {"measured": False, "cannot_see": ["local IDE traces unreadable"]}
+    la = agent_sessions.project_view(project)      # the source the Swarm reads
     keys = ("harness_label", "active", "last_active_at", "branch", "title", "last_prompt", "tools", "files_touched")
     compact = [{k: s.get(k) for k in keys if s.get(k) not in (None, [], {})} for s in (la.get("sessions") or [])[:5]]
     out: dict[str, Any] = {"measured": bool(la.get("measured"))}
@@ -83,7 +79,7 @@ def _native_part(project: Any) -> dict[str, Any]:
     last = native_sources.latest_read(project) or {}
     tasks = last.get("tasks") or []
     open_tasks = [t for t in tasks if not t.get("done")]
-    findings = [f for f in (last.get("findings") or []) if str(f.get("status") or "").lower() not in CLOSED_FINDINGS]
+    findings = finding_state.open_of(last.get("findings"))
     return {"mapped": len(mapped), "read_at": last.get("at"), "tasks_total": len(tasks), "tasks_open": len(open_tasks),
             "open_tasks": [{"ref": t.get("ref"), "title": str(t.get("title") or "")[:100], "status": t.get("status"),
                             "path": t.get("path")} for t in open_tasks[:NATIVE_SHOWN]],
@@ -172,15 +168,18 @@ def _origin_refs(project: Any, w: dict[str, Any], dep: dict[str, Any],
 
 
 def _finding_item(c: dict[str, Any]) -> dict[str, Any]:
+    from kernel.assess_headline import said
+
     ev = [str(e.get("file") or e.get("fact") or "")[:90] for e in (c.get("evidence") or [])[:2]
           if isinstance(e, dict)]
     return {"id": c.get("id"), "severity": c.get("severity"), "perspective": c.get("perspective"),
-            "title": str(c.get("title") or "")[:100], "summary": str(c.get("summary") or "")[:160],
+            "title": str(c.get("title") or "")[:100], "said": said(c)[:160],
+            "summary": str(c.get("summary") or "")[:160],
             "suggestion": str(c.get("suggestion") or "")[:140], "evidence": [x for x in ev if x]}
 
 
-def _assessment_part(project: Any) -> list[dict[str, Any]]:
-    """Top open assessment findings so Ask Rihma can explain impact, relevance, and recommend decisions."""
+def _open_rows(project: Any) -> list[dict[str, Any]]:
+    """The latest assessment's failed checks and proposals, not marked not relevant, as the assessment keeps them."""
     try:
         from kernel.assess_cards import view as assessment_view
 
@@ -189,9 +188,28 @@ def _assessment_part(project: Any) -> list[dict[str, Any]]:
         return []
     if not isinstance(latest, dict):
         return []
-    rows = [c for c in (latest.get("checks") or []) + (latest.get("proposals") or [])
+    return [c for c in (latest.get("checks") or []) + (latest.get("proposals") or [])
             if isinstance(c, dict) and c.get("verdict") == "failed" and not c.get("dismissed")]
-    return [_finding_item(c) for c in rows[:8]]
+
+
+def _assessment_part(project: Any) -> list[dict[str, Any]]:
+    """Top open assessment findings so Ask Rihma can explain impact, relevance, and recommend decisions."""
+    return [_finding_item(c) for c in _open_rows(project)[:8]]
+
+
+def open_findings(project: Any) -> list[dict[str, Any]]:
+    """Every open finding of the latest assessment: first those its headline says to act on, in its priority order
+    as Start here and the Board name them, then the rest most severe first (FR-ASK1, SW-ask-do-6)."""
+    from kernel.start_here import SEVERITY
+    from kernel.start_here_facts import _headline
+
+    try:
+        act = list(_headline(project)[0].get("act_ids") or [])
+    except (OSError, ValueError, RuntimeError, KeyError):
+        act = []
+    rows = sorted(_open_rows(project), key=lambda c: (act.index(c.get("id")) if c.get("id") in act else len(act),
+                                                      SEVERITY.get(str(c.get("severity") or "").lower(), 5)))
+    return [_finding_item(c) for c in rows]
 
 
 def _blocked_row(t: dict[str, Any], esc: dict[str, Any]) -> dict[str, Any]:

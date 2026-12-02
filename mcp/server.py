@@ -835,8 +835,10 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("--home", help=f"the factory home (default: the first set of "
                                        f"{', '.join('$' + n for n in HOME_ENVS)}, else var/)")
     parser.add_argument("--person", required=True, help="the named person who signs every write")
-    parser.add_argument("--persona", required=True, help=f"the persona the reads and writes are for: {', '.join(PERSONAS)}")
-    parser.add_argument("--lanes", help="where the product lanes are, for the live cell (default: $GF_LANES or ~/gf-lanes)")
+    parser.add_argument("--persona", required=True, help="the persona the reads and writes are for: "
+                                                         f"{', '.join(PERSONAS)}")
+    parser.add_argument("--lanes", help="where the product lanes are, for the live cell (default: $GF_LANES or "
+                                        "~/gf-lanes)")
     args = parser.parse_args(argv)
     factory = Factory(args.home)
     if not Path(factory.home).is_dir():

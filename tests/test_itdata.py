@@ -245,6 +245,11 @@ class RoutesTest(CockpitTestCase):
     def setUp(self):
         super().setUp()
         isolated_routing(self, self.tmp)
+        # the platform view sizes the lanes folder outside the home: this test's own, never the machine's (a
+        # developer's ~/gf-lanes can hold tens of thousands of files, and walking them outlasted the call's timeout)
+        env = mock.patch.dict(os.environ, {"GF_LANES": str(self.tmp / "lanes")})
+        env.start()
+        self.addCleanup(env.stop)
         self.listener = fx.Listener()
         self.addCleanup(self.listener.stop)
         w = fx.build(self.factory.home, self.listener.port)

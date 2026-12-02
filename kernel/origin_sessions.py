@@ -137,7 +137,7 @@ def claude(folders: list[dict[str, Any]], *, home: Path) -> dict[str, Any]:
 
 def _iso(path: Path) -> str | None:
     try:
-        return dt.datetime.fromtimestamp(path.stat().st_mtime, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return dt.datetime.fromtimestamp(path.stat().st_mtime, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     except OSError:
         return None
 

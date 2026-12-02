@@ -71,7 +71,7 @@ async function signedPost(path, body, done) {
   if (!needPerson()) return;
   try {
     const out = await api("POST", path, Object.assign({}, body || {}, signed()));
-    say(out && out.said ? out.said : "Done.", "good");
+    say(out && out.said ? out.said : "Done.", (out && out.tone) || "good");      // a sync not measured warns
     if (done) done(out);
   } catch (e) { say("Not done: " + e.message, "warning"); }
 }
@@ -263,9 +263,19 @@ function ledgersCard(d) {
       l.intact ? chip("good", "check-circle", "intact") : chip("critical", "x-circle", "broken at " + l.broken_seq)))))));
 }
 
+/* Who may clean up, and whether anything can go: the button is offered only when both hold, else a line says who
+   proposes and applies it, or that nothing can go today (sweep SW-adopt-data-5: never a button the server refuses). */
+function cleanupWho(d) {
+  const may = (d.cleaners || []).includes(S.persona);
+  const who = "Proposed and applied by " + (d.cleaners || []).join(" or ") + ".";
+  if (!d.cleanable.items.length) return { may, line: "Nothing can go safely today: no clean-up to propose. " + who };
+  return { may, line: may ? who : who + " Switch to that persona to propose it." };
+}
+
 function cleanupCard(d) {
   const ex = d.explain.clean;
-  const propose = button("Propose a clean-up", { icon: "refresh", key: "data-cleanup", "data-control": "data_cleanup", onclick: async () => {
+  const can = cleanupWho(d);
+  const propose = !can.may || !d.cleanable.items.length ? null : button("Propose a clean-up", { icon: "refresh", key: "data-cleanup", "data-control": "data_cleanup", onclick: async () => {
     if (!needPerson()) return;
     try {
       const out = await api("POST", "/api/data/cleanup", signed());
@@ -289,10 +299,11 @@ function cleanupCard(d) {
   return card({ title: "Clean-up", icon: "refresh", id: "data-clean", info: "What can go safely, by rule. Records of events, decisions and the hidden test scenarios are never cleaned." },
     lede(ex),
     d.cleanable.items.length ? h("ul", { class: "plain dv-list" }, d.cleanable.items.map(item)) : null,
-    h("div", { class: "cx-actions" }, propose, h("span", { class: "small muted" }, "Applied by " + d.cleaners.join(" or ") + ".")),
+    h("div", { class: "cx-actions" }, propose, h("span", { class: "small muted", "data-id": "data_cleanup_who",
+      "data-control": propose ? null : "data_cleanup" }, can.line)),      // Take me there finds who may
     d.proposals.length ? h("ul", { class: "plain dv-list" }, d.proposals.map((p) => h("li", { class: "small" },
       chip(p.state === "applied" ? "good" : "warning", null, p.state), " ", h("b", null, p.id), " by " + p.person + " · " + plural(p.items.length, "item") + " · "
-      + kb(p.bytes), p.state === "proposed" ? apply(p.id) : null))) : null);
+      + kb(p.bytes), p.state === "proposed" && can.may ? apply(p.id) : null))) : null);
 }
 
 export async function renderDataPage(seq, healthCard) {

@@ -45,11 +45,11 @@ def _parse(stamp: object) -> dt.datetime | None:
         when = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
+    return when if when.tzinfo else when.replace(tzinfo=dt.UTC)
 
 
 def _now(project: Any) -> dt.datetime:
-    return _parse(project.factory.clock.stamp()) or dt.datetime.now(dt.timezone.utc)
+    return _parse(project.factory.clock.stamp()) or dt.datetime.now(dt.UTC)
 
 
 def rules(project: Any) -> dict[str, Any]:

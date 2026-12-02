@@ -23,7 +23,9 @@ from kernel.people import PERSONAS, is_person
 DELIVERERS = ("developer", "it", "operations", "product_owner", "business_owner")
 WHERE = re.compile(r"\bwhere\s+(?:is|are|does|do|did|has)\s+(?:this|it|the\s+(?:capability|product|app|service))\b"
                    r"[^?.!]*\b(running|runs|run|deployed|hosted|live|published|used|go|gone)\b"
-                   r"|\bdestinations?\b|\bwhat runs where\b"
+                   r"|\bdestinations?\b|\bwhat runs where\b|\bdeployed anywhere\b"
+                   r"|\bis\s+(?:this|it|the\s+(?:capability|product|app|service|site))\s+(?:deployed|live|hosted|"
+                   r"running\s+(?:anywhere|somewhere|live|in\s+production))\b"
                    r"|\bmissä\b[^?.!]*\b(pyörii|ajossa|julkaistu|käytössä|tuotannossa)\b", re.I)
 # Asked to do it: "deliver this to test", "please publish it", "voitko julkaista tämän".
 DO = re.compile(r"^\s*(?:(?:please|hey|rihma|ok|can you|could you|would you|voitko|voisitko)[,\s]+)*"

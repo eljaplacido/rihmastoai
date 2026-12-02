@@ -30,7 +30,7 @@ FACTORY_PID = "_factory"
 FACTORY_TITLE = "Rihmasto itself"   # the factory's own project, one name on every face
 _WORDS = re.compile(r"[a-z0-9]+")
 _STOP = {"the", "a", "an", "with", "and", "or", "of", "to", "is", "it", "in", "on", "for", "not", "be", "when",
-         "then", "given", "returns", "return", "should", "must", "that", "this", "an", "as", "by", "at"}
+         "then", "given", "returns", "return", "should", "must", "that", "this", "as", "by", "at"}
 
 
 @overload

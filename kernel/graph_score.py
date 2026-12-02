@@ -104,7 +104,8 @@ def _own_rules(pid: str, f: dict[str, Any], fired: dict[str, Any]) -> Cell:
                     fix=FID("sources_unread"))
     if f["adopted"]:
         return Cell("suggested", why="its own sources are not mapped yet: the Overview's sources panel proposes them, "
-                                     "or ask Rihma where it keeps its requirements", evidence_href=href(pid, "overview"))
+                                     "or ask Rihma where it keeps its requirements",
+                    evidence_href=href(pid, "overview"))
     return Cell("na", why="it has no code whose rules could be read")
 
 

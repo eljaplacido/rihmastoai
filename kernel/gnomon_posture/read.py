@@ -3,7 +3,8 @@
 The files read are `.gnomon/config.toml` and `.gnomon/policy.toml`, each at most 256 KB, parsed as TOML; of the
 rest of `.gnomon/` only the names of its folders are looked at (``skills``, ``trials``, ``loops``). They are read
 from the project's local working copy when it has one (an attached repository's folder, or the folder an adopted
-project came from), else from the main branch of Rihmasto's own copy of the repository. No other file is opened,
+project came from), else from the main branch of Rihmasto's own copy of the repository; a clone behind its fetched
+origin is read at the origin's head in Rihmasto's copy, and says so (kernel/origin_ahead.py). No other file is opened,
 nothing is run in the repository and nothing is written.
 """
 
@@ -13,6 +14,8 @@ import subprocess
 import tomllib
 from pathlib import Path
 from typing import Any
+
+from kernel import origin_ahead
 
 FILES = ("config.toml", "policy.toml")
 FOLDERS = ("skills", "trials", "loops")
@@ -80,9 +83,9 @@ def _from_folder(folder: Path) -> dict[str, Any] | None:
     return out
 
 
-def _bare_ref(bare: Path) -> str | None:
+def _bare_ref(bare: Path, rev: str | None = None) -> str | None:
     """The commit to read in Rihmasto's bare copy: skip the kernel's own synthetic `.gnomon/` surface commit."""
-    ref = next((r for r in ("main", "HEAD") if _git(bare, "rev-parse", "--verify", "--quiet", r).strip()), None)
+    ref = rev or next((r for r in ("main", "HEAD") if _git(bare, "rev-parse", "--verify", "--quiet", r).strip()), None)
     if ref is None:
         return None
     if _git(bare, "log", "-1", "--format=%s", ref).strip() == SURFACE_COMMIT:
@@ -90,8 +93,8 @@ def _bare_ref(bare: Path) -> str | None:
     return ref
 
 
-def _from_bare(bare: Path) -> dict[str, Any] | None:
-    ref = _bare_ref(bare)
+def _from_bare(bare: Path, rev: str | None = None) -> dict[str, Any] | None:
+    ref = _bare_ref(bare, rev)
     if ref is None:
         return None
     listed = set(_git(bare, "ls-tree", "--name-only", ref, ".gnomon/").splitlines())
@@ -113,7 +116,11 @@ def read(project: Any) -> dict[str, Any]:
     w = where(project)
     if w["folder"] is None and w["bare"] is None:
         return {"found": False, "why": "this project has no local working copy and no repository Rihmasto holds"}
-    got = _from_folder(w["folder"]) if w["folder"] is not None else _from_bare(w["bare"])
+    ahead = origin_ahead.ahead(project) if w["folder"] else None   # a clone behind its fetched origin: the origin's
+    got = _from_bare(w["bare"], ahead["rev"]) if ahead else (
+        _from_folder(w["folder"]) if w["folder"] is not None else _from_bare(w["bare"]))
+    if got is not None and ahead:
+        got |= {"at": f"{ahead['rev'][:12]}, fetched from its origin, in Rihmasto's copy", "note": ahead["line"]}
     if got is None:
         place = w["folder"] or "the repository"
         return {"found": False, "why": f"there is no .gnomon folder in {place}: Gnomon is not set up for this "

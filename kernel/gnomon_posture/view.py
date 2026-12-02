@@ -19,6 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from kernel import change_outcome
 from kernel.canon import DecisionRefused
 from kernel.gnomon_posture import FILE, FILERS, SEES, VIEW
 from kernel.gnomon_posture.read import read
@@ -55,8 +56,10 @@ def build(factory: Any, project: Any, *, persona: str = "developer") -> dict[str
     for s in posture["suggestions"]:
         s["where"] = _place(s["file"], got.get("folder"))
         s["card"] = made.get(s["id"])
+        s["card_said"] = change_outcome.said(project, s["card"])     # accepted, not applied: said (SW-board-6)
     said = ("Read from " + (f"the working copy at {got['at']}" if got["source"] == "folder" else got["at"])
-            + ": " + (", ".join(f".gnomon/{n}" for n in got["files"]) or "no config.toml or policy.toml") + ".")
+            + ": " + (", ".join(f".gnomon/{n}" for n in got["files"]) or "no config.toml or policy.toml") + "."
+            + (f" {got['note']}" if got.get("note") else ""))
     return out | {"measured": True, "source": got["source"], "at": got["at"], "read": sorted(got["files"]),
                   "problems": got["problems"], "said": said, **posture}
 

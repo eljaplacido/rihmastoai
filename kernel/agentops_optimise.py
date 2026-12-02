@@ -135,7 +135,8 @@ def _pack_rules(view: Row) -> list[Row]:
     out = []
     for pa in (view.get("_audit") or {}).get("audits") or []:
         for p in pa["_packs"]:
-            out += _one_pack(pa["project"], p, _runs(view["_rows"], pa["project"], p["role"]))
+            if "parts" in p:          # a pack's sizes alone (read back after a restart) propose no cut until built
+                out += _one_pack(pa["project"], p, _runs(view["_rows"], pa["project"], p["role"]))
     return out
 
 

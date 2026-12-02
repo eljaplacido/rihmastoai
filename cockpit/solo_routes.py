@@ -365,7 +365,11 @@ def inbox(api: Any, pid: str | None = None) -> dict[str, Any]:
             view.update(project=p.pid, project_title=_factory_label(p.pid, p.meta.get("title", p.pid)),
                         decide_as=persona)
             cards.append(view)
-    return {"persona": ksolo.EVERY, "cards": cards, "count": len(cards)}
+    from kernel.next_order import waiting_on   # cards and asks for any persona held, counted once (FR-NXT1)
+
+    return {"persona": ksolo.EVERY, "cards": cards, "count": len(cards),
+            "waiting": waiting_on(api.factory, projects[0] if pid else None, None,
+                                  lambda p: ksolo.held(api.access, api.identity, p))}
 
 
 # Machines are kept by the developer working alone, or IT in a team (kernel/machines.py); an ask, its copy, its
@@ -383,13 +387,21 @@ NEEDS["post_check_secret_marks"] = _fixed(("developer", "it", "compliance", "ope
 # who judges a secret, as kernel/assess_precise.py MARKERS
 # <<< health
 # >>> automations: Automations: runs, coverage, suggestions
+# FR-AUM1: audit only or apply, set by whoever may have an automation move or watch the work, and IT
+NEEDS["put_automations_mode"] = _fixed(("business_owner", "product_owner", "developer", "it", "operations"))
 # <<< automations
 # >>> signals: the Delivery square's signals and their sources
+# FR-SIG1: any persona held connects, reads or stops where its users talk, makes a change from a theme (anyone files a
+# change) and marks a signal; it writes Rihmasto's own records only.
+NEEDS.update({name: HELD for name in ("post_signal_source", "post_signal_source_read", "post_signal_source_stop",
+                                      "post_signal_theme_change", "post_signal_mark")})
 # <<< signals
 # >>> swarm: the agent swarm: sessions, reach, nudges
 NEEDS.update({"post_swarm_nudge": HELD, "post_swarm_withdraw": HELD})   # any persona held nudges an agent (FR-SWM1)
 # <<< swarm
 # >>> insights: Insights per persona
+NEEDS["post_playtest"] = _fixed(("end_user", "product_owner", "developer", "business_owner",
+                                 "concept_evaluator"))   # a play-test verdict, signed (FR-INS2)
 # <<< insights
 # >>> data: Data and context
 NEEDS["post_data_sync"] = _fixed(("developer", "it", "operations", "product_owner"))   # sync its code (FR-DAT1)
@@ -405,3 +417,21 @@ NEEDS["put_models_preset"] = IT_ONLY   # as put_model: Models setup is IT's, or 
 # >>> fixes: fixes and batch apply (F2)
 NEEDS["post_fixes_apply"] = HELD   # signed once by any persona; each project's own route checks its own (FR-FIX1)
 # <<< fixes
+# >>> decide: what waits on a decision, and batches on Jobs
+# Rihma's proposals: signed once, each item then signed with the persona it needs among those held (FR-DEC1); a stop
+# of a running batch keeps the persona sent.
+NEEDS.update({"post_decide_apply": HELD, "post_job_batch_cancel": HELD})
+# <<< decide
+# >>> connect: connected vs needed, IT's one view (FR-CNX1)
+NEEDS["post_connect_test"] = HELD   # any persona held tests a connection: one read-only test, its result kept
+NEEDS["post_connect_disconnect"] = _fixed(("developer", "it"))   # a person's own tools, or IT (Turn off is IT's)
+NEEDS["post_connect_machine"] = _fixed(("developer", "it"))   # as post_machine: the machines list
+NEEDS["put_connect_mode"] = _fixed(("it", "developer", "business_owner"))   # audit only or apply
+# <<< connect
+# >>> context: the coding agents' context: their rules, drift, who reads what
+NEEDS["post_agent_rules_record"] = HELD   # any persona: it reads the code and writes Rihmasto's own record (FR-AGR1)
+# <<< context
+# >>> govern: governance and delivery (FR-GOV1)
+NEEDS["post_govern_mode"] = _fixed(("business_owner", "it", "compliance", "developer"))   # as kernel/govern.py SETTERS
+NEEDS["post_ledger_anchor"] = _fixed(("compliance", "it", "developer", "operations", "business_owner"))   # ANCHORERS
+# <<< govern

@@ -46,7 +46,8 @@ def _safe(project: Any, value: Any, held: list[str] | None = None) -> Any:
 
 
 def _title(rec: dict[str, Any]) -> str:
-    said = next((rec[k].strip().splitlines()[0][:200] for k in ("title", "text", "statement", "reason", "glob", "summary")
+    said = next((rec[k].strip().splitlines()[0][:200]
+                 for k in ("title", "text", "statement", "reason", "glob", "summary")
                  if isinstance(rec.get(k), str) and rec[k].strip()), "")
     if rec.get("verdict") and rec.get("card"):     # a decision: what was decided on which card, and why
         return f"{rec['verdict']} on {rec['card']}" + (f": {said}" if said else "")

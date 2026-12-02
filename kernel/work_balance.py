@@ -29,6 +29,7 @@ import datetime as dt
 from pathlib import Path
 from typing import Any
 
+from kernel import kept_answers
 from kernel.insights.base import stamp as _stamp
 from kernel.insights.base import when as _when
 
@@ -321,3 +322,19 @@ def read(factory: Any, *, pid: str | None = None, window: str = "30d") -> dict[s
                    "convention raised to Enforce and Will fix on its card. What is taken in from the project's own "
                    "files is its own structure, counted beside, in neither. Lowering a convention, reading, "
                    "scanning and settings count in neither."}
+
+
+_KEPT = kept_answers.Kept("work balance", size=64)
+
+
+def kept_read(factory: Any, *, pid: str | None = None, window: str = "30d") -> dict[str, Any]:
+    """``read`` for Insights, kept while the projects it reads stand (kernel/kept_answers.py, FR-PRF1): it walks
+    every project's commits, and every persona's Insights asks. Past its fresh time it is served, saying when it was
+    measured, while it is read again."""
+    if window not in WINDOWS:
+        raise ValueError(f"the window is one of {', '.join(WINDOWS)}, got {window!r}")
+    home = kept_answers.home_mark(factory)
+    mark = tuple((p.pid, kept_answers.project_mark(p, home)) for p in _projects(factory, pid))
+    got = _KEPT.get((str(factory.home), pid, window), mark, lambda: read(factory, pid=pid, window=window),
+                    stale_ok=True)
+    return got.value | {"measured_at": got.measured_at, "refreshing": got.stale}

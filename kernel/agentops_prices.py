@@ -7,7 +7,8 @@ signed and recorded in Rihmasto's own ledger as ``model_price_set``.
 
 A run recorded without a price is priced when it is read, from its tokens and the table as it is now (a harness's
 own reported cost is kept as it is). A model that runs on the person's own machine is marked local: it costs no API
-money, and its runs count as priced at zero.
+money, and its runs count as priced at zero. A model paid by a subscription plan (OpenCode Go) is priced at zero per
+token with the plan's name kept beside it (``plan``), so its cost is said as covered by the plan, never as free.
 """
 
 from __future__ import annotations
@@ -80,7 +81,7 @@ def summary(factory: Any, rows: list[Row], prices: Row) -> Row:
         runs = used.get(model, [])
         out.append({"model": model, "runs": len(runs), **_unpriced(runs),
                     "local": bool(entry.get("local")), "input": entry.get("input"), "output": entry.get("output"),
-                    "cached": entry.get("cached"), "priced": bool(entry.get("local")) or (
+                    "cached": entry.get("cached"), "plan": entry.get("plan"), "priced": bool(entry.get("local")) or (
                         entry.get("input") is not None and entry.get("output") is not None),
                     "set_by": (own.get(model) or {}).get("set_by"), "set_on": (own.get(model) or {}).get("set_on")})
     out.sort(key=lambda m: (-m["unpriced"], m["priced"], m["model"]))      # what needs a price first
@@ -99,10 +100,17 @@ def _amount(value: Any, what: str) -> float | None:
     return n
 
 
-def entry_of(*, local: bool, input: Any, output: Any, cached: Any) -> Row:
+PLAN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._+-]{0,59}\Z")
+
+
+def entry_of(*, local: bool, input: Any, output: Any, cached: Any, plan: Any = None) -> Row:
     """The table's entry for what a person gave, checked."""
     if local:
         return {"local": True}
+    if plan not in (None, ""):
+        if not PLAN.match(str(plan).strip()):
+            raise ValueError("a plan is named in letters, digits and spaces (OpenCode Go)")
+        return {"input": 0.0, "output": 0.0, "plan": str(plan).strip()}
     p_in, p_out, p_cached = _amount(input, "input"), _amount(output, "output"), _amount(cached, "cached")
     if p_in is None or p_out is None:
         raise ValueError("a hosted model needs both its input and its output price per million tokens "
@@ -111,7 +119,7 @@ def entry_of(*, local: bool, input: Any, output: Any, cached: Any) -> Row:
 
 
 def set_price(factory: Any, *, model: Any, person: str, persona: str, input: Any = None, output: Any = None,
-              cached: Any = None, local: Any = False) -> Row:
+              cached: Any = None, local: Any = False, plan: Any = None) -> Row:
     """Keep a model's price in the home, signed, and record it in Rihmasto's own ledger."""
     from kernel.agentops_optimise import AUDITORS
     from kernel.learn import factory_project
@@ -124,7 +132,7 @@ def set_price(factory: Any, *, model: Any, person: str, persona: str, input: Any
     if not _MODEL.match(name):
         raise ValueError("name the model as its runs name it (letters, digits and . _ : / @ + -)")
     entry = entry_of(local=local is True or str(local).lower() in ("true", "1", "yes"), input=input, output=output,
-                     cached=cached)
+                     cached=cached, plan=plan)
     stamp = factory.clock.stamp()
     with updating_json(factory.home / HOME_FILE, {}) as kept:
         kept.setdefault("models", {})[name] = entry | {"set_by": person, "set_on": stamp}

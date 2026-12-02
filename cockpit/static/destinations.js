@@ -6,6 +6,7 @@
 
 import { h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, empty, ago, link, nav } from "./core.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
+import { tracePanel } from "./govern.js";   // from report to running (FR-GOV1)
 
 // The interface overhaul's capsules: this view belongs in "Run". A capsule registry, when one is loaded, takes it
 // from nav.capsuleViews; until then it is a project view (core.js VIEWS, project.js VIEW_FN).
@@ -140,9 +141,13 @@ function reachCard(pid, view, myc) {
   const hasLive = deployed.some((d) => ["delivered", "healthy", "failing", "configured"].includes(d.state));
   const pipes = (myc && myc.pipelines && myc.pipelines.detected) || [];
   const pipeChips = pipes.length ? h("div", { class: "chips" }, pipes.map((p) => chip("info", "layers", p.provider))) : null;
+  const files = view.declared || [];
   const note = hasLive
     ? "Rihmasto monitors the live environments below and can check them on demand."
-    : "No cloud endpoint is configured yet — you don't need AWS, Azure, or Google Cloud to keep moving. Preview or emulate locally on localhost first, or attach a cloud road or HTTP probe when you are ready.";
+    : files.length
+      ? "Its files declare " + files.slice(0, 3).map((f) => f.label + " (" + (f.files || []).slice(0, 1).join(", ") + ")").join(", ")
+        + ": it may already run there, at an address Rihmasto does not know yet. Attach an HTTP probe with its address to check it."
+      : "No cloud endpoint is configured yet — you don't need AWS, Azure, or Google Cloud to keep moving. Preview or emulate locally on localhost first, or attach a cloud road or HTTP probe when you are ready.";
   const ask = button("Ask Rihma how to preview or deploy", { icon: "sparkles", kind: "small primary", key: "dst-ask-reach",
     onclick: () => { openAssistant(); askRihma("No cloud endpoint is configured yet — how can I preview this locally on localhost or connect a deployment pipeline and monitor?"); } });
   return h("section", { class: "panel dst-reach", "aria-labelledby": "dst-reach-h" },
@@ -164,7 +169,7 @@ async function draw(box, pid) {
   if (!box.isConnected && box.dataset.drawn) return;
   const again = () => draw(box, pid).catch((e) => say(e.message, "critical"));
   box.dataset.drawn = "1";
-  fill(box, head(view, pid, again), reachCard(pid, view, myc), h("div", { class: "dst-map", "data-control": "destinations_map" },
+  fill(box, head(view, pid, again), tracePanel(pid), reachCard(pid, view, myc), h("div", { class: "dst-map", "data-control": "destinations_map" },
     ["deployed", "data", "channels", "published"].map((g) => groupSection(pid, view, g, again))));
 }
 

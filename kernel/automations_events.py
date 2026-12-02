@@ -40,6 +40,7 @@ EVENT_ALIASES: dict[str, tuple[tuple[str, str | None], ...]] = {
     "plan_approved": (("plan_approved", None), ("go_ahead_given", "go")),
     "check_failed": (("probe_failed", None), ("release_failed", None)),
     "delivered": (("release_done", None),),          # where the capability goes (FR-DST1)
+    "check_ran_failed": (("check_ran", "failed"),),   # a Health check that failed (FR-AUM1)
 }
 # The life-cycle transitions, in the order a capability lives them (D-0023).
 LIFECYCLE = ("concept_validated", "plan_approved", "first_build_passed", "release_reached_test", "promoted",

@@ -39,7 +39,7 @@ def moment(stamp: Any) -> dt.datetime | None:
         out = dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
     except (TypeError, ValueError):
         return None
-    return out if out.tzinfo else out.replace(tzinfo=dt.timezone.utc)
+    return out if out.tzinfo else out.replace(tzinfo=dt.UTC)
 
 
 def hours(a: Any, b: Any) -> float | None:
@@ -84,32 +84,70 @@ def handoffs(project: Any, now: str) -> list[dict[str, Any]]:
     """Every hand-off as a tracker item, the newest first."""
     msgs = ch.read(project).get("messages") or []
     nudges = nudge.listed(project, now)
-    return [_handoff_item(i, msgs, nudges, now) for i in reversed(_grouped(project))]
+    from kernel import handoff_state
+
+    board = {s["handoff"]: s for s in handoff_state.states(project)}      # the Board's rule, one answer in both
+    return [_handoff_item(_run_outcome(project, i), msgs, nudges, now, board) for i in reversed(_grouped(project))]
 
 
-def _evidence(i: dict[str, Any], msgs: list[dict[str, Any]], nudges: list[dict[str, Any]]) -> dict[str, Any]:
-    """What shows the hand-off was taken: an agent's posts about it, and a nudge that carried it live."""
+def _run_outcome(project: Any, i: dict[str, Any]) -> dict[str, Any]:
+    """A hand-off filed for the builder cell, once its change was accepted: where the Board says it stands (built
+    now, waiting for the next run, or blocked: not applied, or its run refused; kernel/change_outcome.py)."""
+    from kernel import change_outcome, devhandoffs
+
+    if i["via"] != "run" or not i.get("filed"):
+        return i
+    filed = devhandoffs._filed(project, i["filed"])
+    if str(filed.get("state") or "open") == "open":
+        return i
+    lane, why = change_outcome.run_lane(project, str(i["filed"]), "the builder cell")
+    return i | {"run_lane": lane, "run_said": why}
+
+
+def _taken(i: dict[str, Any], board: dict[str, dict[str, Any]] | None) -> dict[str, Any] | None:
+    """A copied or downloaded brief that an agent took up, as the Board's hand-off states say it (a read of the
+    brief, a post after it, or the session that took it: kernel/handoff_state.py, FB-0024)."""
+    st = next((board[m] for m in i["messages"] if board and m in board), None)
+    if st is None or i["via"] not in ("copy", "download") or st["current"] in ("copied",):
+        return None
+    step = next((s for s in st["steps"] if s["id"] == "picked_up"), st["steps"][-1])
+    return {"said": step["evidence"], "at": step["at"], "inferred": bool(step.get("inferred")),
+            "active": st["current"] == "working", "doing": None}
+
+
+def _evidence(i: dict[str, Any], msgs: list[dict[str, Any]], nudges: list[dict[str, Any]],
+              board: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    """What shows the hand-off was taken: an agent's posts about it, a nudge that carried it live, or, for a copied or
+    downloaded brief, what the Board's hand-off states say took it (the agent's session, FB-0024)."""
     later = [m for m in msgs if m["author"]["kind"] == "agent" and str(m["at"]) >= i["at"]
              and any(_refers(m, i["change"], hm) for hm in i["messages"])]
     live = next((n for n in nudges if (n.get("refs") or {}).get("handoff") in i["messages"] and n.get("delivered")),
                 None)
-    return {"picked": later[0] if later else None, "live": live,
+    took = _taken(i, board) if not later and not live else None
+    return {"picked": later[0] if later else None, "live": live, "session": took,
             "answered": next((m for m in later if m["kind"] in ("answer", "progress")), None)}
 
 
-def _running(i: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
-    picked, live = ev["picked"], ev["live"]
+def _running_said(i: dict[str, Any], picked: Any, live: Any, took: Any) -> str:
     if picked:
-        said = f"an agent posted {picked['id']} about it"
-    elif live:
-        said = f"sent live into session {str(live['delivered']['session'])[:8]}"
-    else:
-        said = {"console": "running live in Console",
-                "run": "the builder cell runs it once the change is accepted"}.get(i["via"], "no agent has picked it "
-                                                                                       "up yet")
-    at = (picked or {}).get("at") or ((live or {}).get("delivered") or {}).get("at")
-    return {"key": "running", "word": "Picked up", "done": i["via"] == "console" or bool(picked or live), "at": at,
-            "said": said, "ref": (picked or {}).get("id")}
+        return f"an agent posted {picked['id']} about it"
+    if live:
+        return f"sent live into session {str(live['delivered']['session'])[:8]}"
+    if i.get("run_said"):
+        return str(i["run_said"])
+    if took:
+        return took["said"] + ("; working now" if took["active"] else "") + (" (inferred)" if took["inferred"] else "")
+    return {"console": "running live in Console",
+            "run": "the builder cell runs it once the change is accepted"}.get(i["via"], "no agent has picked it up "
+                                                                                         "yet")
+
+
+def _running(i: dict[str, Any], ev: dict[str, Any]) -> dict[str, Any]:
+    picked, live, took = ev["picked"], ev["live"], ev.get("session")
+    said = _running_said(i, picked, live, took)
+    at = (picked or {}).get("at") or ((live or {}).get("delivered") or {}).get("at") or (took or {}).get("at")
+    return {"key": "running", "word": "Picked up", "done": i["via"] == "console" or bool(picked or live or took),
+            "at": at, "said": said, "ref": (picked or {}).get("id"), "inferred": bool(took and took["inferred"])}
 
 
 def _state(via: str, answered: bool, running: bool) -> str:
@@ -123,8 +161,8 @@ def _state(via: str, answered: bool, running: bool) -> str:
 
 
 def _handoff_item(i: dict[str, Any], msgs: list[dict[str, Any]], nudges: list[dict[str, Any]],
-                  now: str) -> dict[str, Any]:
-    ev = _evidence(i, msgs, nudges)
+                  now: str, board: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    ev = _evidence(i, msgs, nudges, board)
     answered = ev["answered"]
     again = f" (x{i['times']})" if i["times"] > 1 else ""
     steps = [{"key": "handed", "word": "Handed", "done": True, "at": i["at"],
@@ -134,14 +172,16 @@ def _handoff_item(i: dict[str, Any], msgs: list[dict[str, Any]], nudges: list[di
               "said": f"{answered['author'].get('name')} reported back in {answered['id']}" if answered else
               "no report back yet", "ref": (answered or {}).get("id")}]
     waited = hours(i["at"], now) or 0
-    stalled = None
+    stalled = {"step": "running", "why": i["run_said"], "fix": None} if i.get("run_lane") == "blocked" else None
     if i["via"] in ("copy", "download") and not steps[1]["done"] and waited >= HANDOFF_STALL_H:
         stalled = {"step": "running", "why": f"no agent post refers to {i['change'] or 'it'} since the brief was "
                    f"copied {round(waited)} h ago: a copied brief has no delivery of its own",
                    "fix": {"kind": "send_live", "label": "Send it live", "to": i["to"]}}
     to = "the builder cell" if i["via"] == "run" else nudge.TARGETS.get(i["to"]) or AGENT_WORDS.get(i["to"], i["to"])
     return i | {"title": f"Hand-off to {to}" + (f" for {i['change']}" if i["change"] else ""), "steps": steps,
-                "state": _state(i["via"], bool(answered), steps[1]["done"]), "stalled": stalled,
+                "state": "blocked" if i.get("run_lane") == "blocked" else _state(i["via"], bool(answered),
+                                                                                   steps[1]["done"]),
+                "stalled": stalled,
                 "waited_h": round(waited, 1)}
 
 

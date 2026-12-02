@@ -95,6 +95,7 @@ MAX_ENDPOINTS = 200
 # Each detected suite's run is bounded by its own limit, apart from git's (FR-DF5): a baseline whose
 # suite runs longer says "not measured: timed out" and adoption goes on, rather than waiting.
 SUITE_TIMEOUT = 300
+MANY_ROUTES = 20     # HTTP routes enough to make a project a service: its file hints alone never settle another kind
 SURFACE_COMMIT = "The kernel's own .gnomon/ surface over the adopted baseline"
 # Top-level names an adopted main holds only as the kernel wrote them: the `.gnomon/` surface the
 # builder and the verifier run under, Gnomon's machine-local directories (its sessions, inbox,
@@ -278,9 +279,10 @@ def _github_sign_in(cwd: Path, args: tuple[str, ...]) -> list[str]:
     """For a private repository on github.com: the person's signed-in GitHub CLI answers git for that host only
     (``gh auth git-credential``), for this one call. Every other host still gets no credential helper."""
     url = next((a for a in args if a.startswith(GITHUB)), "")
-    if not url and "upstream" in args:
+    remote = next((r for r in ("upstream", "origin") if r in args), None)      # origin: kernel/adopt_origin.py
+    if not url and remote:
         try:
-            code, out, _ = _run(["git", "config", "--get", "remote.upstream.url"], cwd=cwd, env=_git_env(),
+            code, out, _ = _run(["git", "config", "--get", f"remote.{remote}.url"], cwd=cwd, env=_git_env(),
                                 timeout=30)
             url = out.strip() if code == 0 else ""
         except (OSError, subprocess.TimeoutExpired):
@@ -416,7 +418,8 @@ def _unstage(work: Path, paths: list[bytes]) -> None:
                            f"{proc.stderr.decode('utf-8', errors='replace').strip()}")
 
 
-def _own_surface(bare: Path, scratch: Path, baseline: str, *, timeout: int, confidential: bool = False) -> dict[str, Any]:
+def _own_surface(bare: Path, scratch: Path, baseline: str, *, timeout: int,
+                 confidential: bool = False) -> dict[str, Any]:
     """Put the kernel's compiled `.gnomon/` surface on main, over the baseline, as one kernel
     commit. What the upstream holds under a name the kernel holds (KERNEL_HELD), in any case or
     short name, is removed in the same commit. Plumbing only: nothing is checked out, and no filter
@@ -606,12 +609,14 @@ _ROUTES = [
     # Flask: @app.route("/items", methods=["GET", "POST"])
     ("flask", re.compile(r"""@\w+\.route\(\s*['"]([^'"]+)['"](?:[^)\n]*?methods\s*=\s*[\[(]([^\])]*)[\])])?""")),
     # FastAPI, Flask 2, Express, Koa and the like: app.get("/items" / @router.post("/items"
-    ("verb", re.compile(r"""\b(?:app|router|api|server|bp|blueprint)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]""",
+    ("verb", re.compile(r"""\b(?:app|router|api|server|bp|blueprint)\.(get|post|put|patch|delete)"""
+                        r"""\(\s*['"`]([^'"`]+)['"`]""",
                         re.IGNORECASE)),
     # Go net/http and gorilla/mux
     ("go", re.compile(r"""\.(?:HandleFunc|Handle)\(\s*"([^"]+)\"""")),
     # Spring
-    ("spring", re.compile(r"""@(Get|Post|Put|Patch|Delete|Request)Mapping\(\s*(?:value\s*=\s*|path\s*=\s*)?"([^"]+)\"""")),
+    ("spring", re.compile(r"""@(Get|Post|Put|Patch|Delete|Request)Mapping\(\s*"""
+                          r"""(?:value\s*=\s*|path\s*=\s*)?"([^"]+)\"""")),
     # Django urls.py
     ("django", re.compile(r"""\b(?:re_)?path\(\s*r?['"]([^'"]*)['"]""")),
 ]
@@ -957,7 +962,8 @@ def _brief(title: str, *, intent: str, source_label: str, branch: str, baseline_
              f"- Source: {source_label}, branch `{branch}`, baseline `{baseline_rev[:12]}`. The upstream is never "
              "pushed to.",
              f"- Languages: {langs}.",
-             f"- Test command: {' '.join(tc['command']) + ' (' + tc['basis'] + ')' if tc['detected'] else tc['reason']}.",
+             "- Test command: "
+             f"{' '.join(tc['command']) + ' (' + tc['basis'] + ')' if tc['detected'] else tc['reason']}.",
              f"- Characterisation baseline: {character['verdict']} ({character['reason']}). This is existing "
              "behaviour, not a spec.",
              f"- Dockerfile: {', '.join(inv['dockerfile']['files']) if inv['dockerfile']['present'] else 'none'}.",
@@ -1057,12 +1063,19 @@ def _propose(project: Any, title: str, inv: dict[str, Any]) -> dict[str, Any]:
            "from": "the README and the title" + (f", and {routes} HTTP route(s) in its code" if routes else "")
            + "".join(f", and {h['why']}" for h in hints[:3]),
            "keywords": proposal["basis"], "confidence": proposal["confidence"]}
-    strong = {h["profile"] for h in hints if len(h["words"]) >= 3}     # a game engine's file, training runs
-    if proposal["confidence"] != "clear" and proposal["profile"] in strong:
-        out["confidence"] = "clear"                                        # its files settle what its words leave open
-    elif proposal["confidence"] != "clear":
-        out |= {"candidates": proposal["candidates"], "why": proposal["uncertain_because"]}
-    return out
+    return out | _settled(proposal, hints, routes)
+
+
+def _settled(proposal: dict[str, Any], hints: list[dict[str, Any]], routes: int) -> dict[str, Any]:
+    """How sure the proposal is: its files settle what its words leave open (a game engine's file, training runs),
+    unless many HTTP routes say it is also a service; then a person is asked, with the candidates."""
+    if proposal["confidence"] == "clear":
+        return {}
+    strong = {h["profile"] for h in hints if len(h["words"]) >= 3}
+    served = routes >= MANY_ROUTES and proposal["profile"] != "web_service"
+    if proposal["profile"] in strong and not served:
+        return {"confidence": "clear"}
+    return {"candidates": proposal["candidates"], "why": proposal["uncertain_because"]}
 
 
 def _record_source(project: Any, taken: dict[str, Any], req: _Request, profile: dict[str, Any]) -> None:
@@ -1311,102 +1324,21 @@ def probe(project: Any, *, timeout: float = 10.0) -> dict[str, Any]:
     return result
 
 
-# -- sync -------------------------------------------------------------------------------------------
+# -- sync: kernel/adopt_sync.py ----------------------------------------------------------------------
 
 def _upstream_head(bare: Path, branch: str) -> str | None:
-    return _git(bare, "rev-parse", "--verify", "-q", f"refs/remotes/upstream/{branch}^{{commit}}", check=False) or None
+    """The tracked branch's head where its code is newest: the origin's when the local clone is behind it."""
+    from kernel.adopt_origin import newest
 
-
-def _drift(bare: Path, adopted: dict[str, Any], head: str, *, at: str) -> dict[str, Any]:
-    """The drift of the upstream's head from the baseline. Commit messages and file names are the
-    upstream's own bytes: what is not UTF-8 is replaced."""
-    branch, baseline = adopted["default_branch"], adopted["baseline"]
-    new = int(_git_read(bare, "rev-list", "--count", f"{baseline}..{head}"))
-    rewritten = int(_git_read(bare, "rev-list", "--count", f"{head}..{baseline}"))
-    files = [f for f in _git_read(bare, "diff", "--name-only", baseline, head).splitlines() if f]
-    commits = [line for line in _git_read(bare, "log", "--format=%h %s", "-n", "20", f"{baseline}..{head}").splitlines()
-               if line]
-    return {"verdict": "passed", "branch": branch, "baseline": baseline, "upstream": head, "new_commits": new,
-            "rewritten": rewritten, "files_changed": len(files), "files": files[:200], "commits": commits,
-            "moved_since_last_sync": head != (adopted.get("last_upstream") or baseline), "at": at, "card": None}
-
-
-def _drift_card(project: Any, adopted: dict[str, Any], drift: dict[str, Any]) -> str:
-    from kernel.change import submit
-
-    new, rewritten, files = drift["new_commits"], drift["rewritten"], drift["files"]
-    history = (f", and {rewritten} baseline commit(s) are no longer upstream (history was rewritten)"
-               if rewritten else "")
-    lines = ["Upstream changed: review", "",
-             f"The upstream {adopted['source']} moved on {drift['branch']}: {new} commit(s) since the baseline "
-             f"{drift['baseline'][:12]}{history}; {drift['files_changed']} file(s) differ.",
-             "Nothing was merged: main stays at what the factory holds until a person decides.", ""]
-    lines += [f"- {c}" for c in drift["commits"][:20]]
-    if files:
-        lines += ["", "Files: " + ", ".join(files[:30]) + (" ..." if len(files) > 30 else "")]
-    card = submit(project, persona="developer", person="upstream sync", text="\n".join(lines))
-    project.log("upstream_change_opened", {"card": card["id"], "upstream": drift["upstream"], "new_commits": new})
-    return str(card["id"])
-
-
-def _branch_gone(project: Any, adopted: dict[str, Any], *, at: str) -> dict[str, Any]:
-    """The tracked branch is gone upstream after a fetch that worked: most often the default branch
-    was renamed. A change card says so once per new default branch; the factory keeps tracking the
-    old name until a person decides."""
-    from kernel.change import submit
-
-    bare, branch, baseline = project.path("repo.git"), adopted["default_branch"], adopted["baseline"]
-    try:
-        now = _default_branch(bare, "upstream")
-    except AdoptionRefused:
-        now = None
-    head = _upstream_head(bare, now) if now and now != branch else None
-    gone = {"verdict": "not measured", "branch": branch, "default_branch_now": now if head else None, "at": at,
-            "card": None, "reason": f"not measured: the tracked branch {branch} is no longer upstream"
-                                    + (f"; the upstream's default branch is now {now}" if head else "")}
-    told = (adopted.get("branch_gone") or {}).get("default_branch_now")
-    if head and told != now:
-        ahead = int(_git_read(bare, "rev-list", "--count", f"{baseline}..{head}"))
-        text = "\n".join(["Upstream changed: review", "",
-                          f"The upstream {adopted['source']} no longer has the branch {branch} that the factory "
-                          f"tracks: its default branch is now {now}, {ahead} commit(s) ahead of the baseline "
-                          f"{baseline[:12]}.",
-                          f"The factory keeps tracking {branch} until a person decides; nothing was merged and main "
-                          "is not moved."])
-        gone["card"] = submit(project, persona="developer", person="upstream sync", text=text)["id"]
-        adopted["branch_gone"] = {k: gone[k] for k in ("branch", "default_branch_now", "card", "at")}
-    project.log("upstream_branch_gone", {k: gone[k] for k in ("branch", "default_branch_now", "card")})
-    adopted["last_sync"] = {"at": at, "verdict": "not measured", "reason": gone["reason"], "card": gone["card"]}
-    project.write("adopted.json", adopted)
-    return gone
+    return newest(bare, branch)
 
 
 def sync(project: Any, *, timeout: int = 300) -> dict[str, Any]:
-    """Fetch the upstream again and record the drift since the baseline. When the upstream moved
-    since the last look, open a change card for people to review. `main` is not moved."""
-    adopted = project.read("adopted.json")
-    if not adopted:
-        raise ValueError(f"{project.pid} was not adopted: there is no upstream to sync")
-    bare, at = project.path("repo.git"), project.factory.clock.stamp()
-    try:
-        _net(bare, "fetch", "-q", "--prune", "upstream", timeout=timeout)
-    except RuntimeError as exc:
-        project.log("upstream_sync_failed", {"error": str(exc)[:300]})
-        return {"verdict": "not measured", "reason": f"not measured: the upstream could not be fetched ({exc})",
-                "at": at}
-    head = _upstream_head(bare, adopted["default_branch"])
-    if head is None:
-        return _branch_gone(project, adopted, at=at)
-    drift = _drift(bare, adopted, head, at=at)
-    project.log("upstream_synced", {k: drift[k] for k in ("branch", "baseline", "upstream", "new_commits",
-                                                            "rewritten", "files_changed", "moved_since_last_sync")}
-                | {"files": drift["files"][:50]})
-    if drift["moved_since_last_sync"] and (drift["new_commits"] or drift["rewritten"]):
-        drift["card"] = _drift_card(project, adopted, drift)
-    adopted.update(last_upstream=head, last_sync={k: drift[k] for k in ("upstream", "new_commits", "rewritten",
-                                                                       "files_changed", "at", "card")})
-    project.write("adopted.json", adopted)
-    return drift
+    """Fetch the upstream again, and its origin elsewhere, and record the drift since the baseline
+    (kernel/adopt_sync.py). `main` is not moved."""
+    from kernel import adopt_sync
+
+    return adopt_sync.sync(project, timeout=timeout)
 
 
 def is_adopted(project: Any) -> bool:

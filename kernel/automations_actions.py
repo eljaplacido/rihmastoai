@@ -132,7 +132,7 @@ def _advance(factory: Factory, a: dict[str, Any], f: dict[str, Any], tools: Any)
 
 def repo_head(project: Project, branch: str | None, *, fetch: bool = True) -> tuple[str, str]:
     """(branch, commit) of an attached repository's branch, or of an adopted project's upstream (fetched)."""
-    from kernel import adopt, attach
+    from kernel import adopt, adopt_origin, attach
 
     attached = project.meta.get("attached") or {}
     if attached.get("repo"):
@@ -144,6 +144,7 @@ def repo_head(project: Project, branch: str | None, *, fetch: bool = True) -> tu
         bare = project.path("repo.git")
         if fetch:
             adopt._net(bare, "fetch", "-q", "--prune", "upstream", timeout=120)
+            adopt_origin.refresh(project, timeout=60)   # its origin elsewhere too, read-only (kernel/adopt_origin.py)
         sha = adopt._upstream_head(bare, name) or ""
     else:
         raise ValueError(f"{project.pid} is neither an attached nor an adopted repository")

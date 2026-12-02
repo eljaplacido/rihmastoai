@@ -45,7 +45,7 @@ function setupRow(pid, it, again) {
 
 export function setupCard(p) {
   const pid = p.meta.id;
-  const box = h("div", { class: "setup-box", "data-slot": "setup" });
+  const box = h("div", { class: "setup-box", "data-slot": "setup", "data-pid": pid });
   if (p.meta.archived) {
     fill(box, h("p", { class: "callout" }, icon("folder"), h("span", null, "Archived by " + p.meta.archived.by + " " + ago(p.meta.archived.at)
       + ": read-only, and hidden from the lists."), button("Restore", { icon: "undo", kind: "small", "data-control": "restore_project", key: "setup-restore",
@@ -56,15 +56,23 @@ export function setupCard(p) {
     let c;
     try { c = await api("GET", base(pid) + "/setup"); } catch (e) { fill(box); return; }
     if (!box.isConnected) return;
-    const list = h("ul", { class: "emb-list setup-list" }, c.items.filter((i) => i.state !== "not_applicable").map((i) => setupRow(pid, i, draw)));
+    const list = h("ul", { class: "emb-list setup-list" }, c.items.filter((i) => i.state !== "not_applicable").map((i) => setupRow(pid, i, () => drawShown(pid))));
     const na = c.items.filter((i) => i.state === "not_applicable");
     fill(box, card({ title: "Set up this project", icon: "sparkles", id: "setup-card", cls: "setup-card", info: "Everything Rihmasto offers that applies here. Ask Rihma: \"set up this project\"." },
       h("p", { class: "muted", "data-control": "setup_checklist" }, c.line), c.done ? h("details", { class: "amn-det" }, h("summary", null, "What is set up"), list) : list,
       na.length ? h("details", { class: "amn-det" }, h("summary", null, plural(na.length, "item") + " not applicable"),
         h("ul", { class: "plain small" }, na.map((i) => h("li", null, h("b", null, i.label + ": "), i.why)))) : null));
   };
+  box.redraw = draw;
   draw();
   return box;
+}
+
+// After a one-click step, the checklist (or the suggestions) shown NOW is drawn again: the view can be drawn anew
+// while the step is on its way (a persona or layout change), and that newer card read the state before the step.
+async function drawShown(pid, which = ".setup-box") {
+  const shown = [...document.querySelectorAll(which)].filter((b) => b.dataset.pid === pid && b.redraw);
+  await Promise.all(shown.map((b) => b.redraw()));
 }
 
 // -- suggested automations -------------------------------------------------------------------------------
@@ -93,17 +101,18 @@ function suggestionRow(pid, s, again) {
 }
 
 export function suggestionsCard(pid, onChange) {
-  const body = h("div", { "aria-live": "polite" }, h("p", { class: "muted" }, "Scanning…"));
+  const body = h("div", { "aria-live": "polite", class: "sug-box", "data-pid": pid || "" }, h("p", { class: "muted" }, "Scanning…"));
   const draw = async () => {
     if (!pid) { fill(body, h("p", { class: "muted" }, "Pick a project to scan.")); return; }
     let s;
     try { s = await api("GET", base(pid) + "/automation-suggestions"); } catch (e) { fill(body, empty("alert", e.message)); return; }
     if (!body.isConnected) return;
-    const again = async () => { await draw(); if (onChange) await onChange(); };
+    const again = async () => { await drawShown(pid, ".sug-box"); if (onChange) await onChange(); };
     const rows = s.suggestions.filter((x) => x.state !== "dismissed");
     fill(body, rows.length ? h("ul", { class: "emb-list amn-list", id: "sug-list" }, rows.map((x) => suggestionRow(pid, x, again)))
       : empty("check-circle", "Nothing to suggest: what its shape asks for is set up or dismissed."));
   };
+  body.redraw = draw;
   const rescan = button("Scan again", { icon: "refresh", kind: "small", "data-control": "automations_suggest", key: "sug-scan:" + (pid || ""), onclick: () => draw() });
   draw();
   return card({ title: "Suggested for this project", icon: "sparkles", id: "sug-card", info: "From the project's shape and state: its repository, tests, releases, checks, whether it is confidential." },

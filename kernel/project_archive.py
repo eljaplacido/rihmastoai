@@ -26,6 +26,7 @@ from typing import Any
 from kernel.canon import DecisionRefused
 from kernel.people import PERSONAS, is_person
 from kernel.store import Factory, Project
+from kernel.text_clean import clean
 
 ARCHIVERS = ("business_owner", "product_owner", "developer", "it", "operations")
 CANNOT_UNDO = "cannot be undone"
@@ -66,7 +67,7 @@ def row(project: Project) -> dict[str, Any]:
     meta = project.meta
     return {"id": project.pid, "title": meta.get("title") or project.pid, "updated": meta.get("updated"),
             "created": meta.get("created"), "source_kind": meta.get("source_kind"), "profile": meta.get("profile"),
-            "archived": meta.get("archived")}
+            "archived": clean(meta.get("archived"))}     # an older reason with a control character, said as its escape
 
 
 def archived(factory: Factory) -> list[dict[str, Any]]:
@@ -81,7 +82,7 @@ def archive(factory: Factory, pid: str, *, person: str, persona: str, reason: st
     _signed(project, person, persona, "archive")
     if is_archived(project):
         raise ArchiveRefused(f"{pid} is already archived")
-    why = str(reason or "").strip()[:500]
+    why = clean(str(reason or "")).strip()[:500]     # a path's "\v" kept as its escape, never a control character
     at = factory.clock.stamp()
     record = {"project": pid, "title": project.meta.get("title"), "person": person, "persona": persona, "reason": why}
     project.log("project_archived", record)

@@ -8,6 +8,7 @@
 import { S, h, fill, icon, chip, button, api, enc, empty, fmtAt, card, num, nav } from "./core.js";
 import { dataTable } from "./charts.js";
 import { sourcesCard, recordsList, openSource, openTrail, renderDataPage } from "./data_view.js";   // FR-DAT1
+import { codingAgentsCard } from "./agentrules.js";   // what the coding agents are given (FR-AGR1)
 
 const STAB = { static: ["good", "the same in every call"], project: ["info", "the same for this project"],
   call: ["warning", "changes with each call"] };
@@ -29,6 +30,12 @@ function okChip(ok, yes, no) { return ok ? chip("good", "check-circle", yes) : c
 
 // -- what Rihmasto knows -----------------------------------------------------------------------------------
 
+// The graph's contradictions as a link to the nodes that hold them: the Knowledge graph with only its issues shown.
+function contradictions(pid, n) {
+  return h("a", { href: "#/p/" + enc(pid) + "/graph?issues=1", class: "cx-contra", "data-key": "cx-contradictions" },
+    chip("warning", "alert", n + (n === 1 ? " contradiction" : " contradictions")));
+}
+
 function knows(m, pid) {
   const g = m.graph || {};
   const counts = (o) => Object.entries(o || {}).map(([k, v]) => k.replace(/_/g, " ") + " " + v).join(", ") || "none";
@@ -40,7 +47,7 @@ function knows(m, pid) {
         h("div", null, h("dt", null, "Ledger"), h("dd", null, okChip(m.ledger.intact, "intact", "broken at " + m.ledger.broken_seq), " ",
           num(m.ledger.records) + " records · " + kb(m.ledger.bytes))),
         h("div", null, h("dt", null, "Graph"), h("dd", null, g.outcome === "answered"
-          ? counts(g.nodes) + " · " + (g.contradictions ? chip("warning", "alert", g.contradictions + " contradiction(s)") : "no contradictions")
+          ? [counts(g.nodes) + " · ", g.contradictions ? contradictions(pid, g.contradictions) : "no contradictions"]
           : h("span", { class: "nm-text" }, "not measured: " + (g.why || g.outcome)))),
         h("div", null, h("dt", null, "Model runs"), h("dd", null, m.usage.runs + " · " + (Object.keys(m.usage.roles).join(", ") || "none"))))),
     card({ title: "Freshness", icon: "clock", info: "A record written before something it rests on changed is stale." },
@@ -119,17 +126,26 @@ export function viewContext(p) {
   const view = h("div", { class: "cx-view" },
     h("div", { class: "q" }, h("h2", { id: "view-title", tabindex: "-1" }, "Context"),
       h("p", null, "What Rihmasto knows about this project and where it came from, and what each of its agents is given right now.")),
-    sourcesCard(pid, () => nav.rerender && nav.rerender()), body);
+    sourcesCard(pid, () => nav.rerender && nav.rerender()), codingAgentsCard(pid), body);
   // a deep link opens its drawer: ?source=<id> (a scorecard cell) or ?trace=<id> (Ask Rihma's Take me there)
   const q = new URLSearchParams((location.hash.split("?")[1]) || "");
   if (q.get("source")) openSource(pid, q.get("source"));
   else if (q.get("trace")) openTrail(pid, q.get("trace"));
-  api("GET", "/api/projects/" + enc(pid) + "/context-map?persona=" + enc(S.persona || "")).then((d) => {
+  const url = "/api/projects/" + enc(pid) + "/context-map?persona=" + enc(S.persona || "");
+  api("GET", url).then((d) => {
     const detail = h("div", { class: "cx-pack-detail", id: "cx-detail", "aria-live": "polite" });
     const audit = h("div", { "data-control": "context_audit" }, h("p", { class: "muted small" }, "Auditing…"));
+    const list = h("div", { class: "cx-pack-list" });
+    // right after a restart the rows are the sizes last measured, said so, while the packs are built again
+    const show = (got, tries) => {
+      fill(list, got.refreshing ? h("p", { class: "muted small", role: "status" }, "Sizes as measured " + fmtAt(got.measured_at) + "; building them again now.") : null,
+        packRows(got.packs, (id) => openPack(pid, id, detail)));
+      if (got.refreshing && tries > 0) setTimeout(() => list.isConnected && api("GET", url).then((g) => show(g, tries - 1)).catch(() => null), 4000);
+    };
+    show(d, 8);
     fill(body, knows(d.map, pid),
       card({ title: "What each agent is given", icon: "bot", info: "Each Rihma agent's context pack: the prompt the code builds now, cut into its parts." },
-        packRows(d.packs, (id) => openPack(pid, id, detail)), detail),
+        list, detail),
       card({ title: "Compression findings", icon: "gauge" }, audit));
     api("GET", "/api/projects/" + enc(pid) + "/context/audit").then((a) => fill(audit, findings(a.findings)))
       .catch((e) => fill(audit, empty("alert", e.message)));

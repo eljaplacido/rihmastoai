@@ -235,6 +235,8 @@ class HealthAndInsightsUiTest(ConsoleUiCase):
         self.assertEqual(said, 1, "Home says the failing check once")
         self.step("insights")
         b.click('#sb-nav a[href="#/insights"]', what="Insights in the sidebar")
+        b.wait("!!document.querySelector('[data-panel=all-figures]')", "All figures")
+        b.eval("(() => { const f = document.querySelector('[data-panel=all-figures]'); if (!f.open) f.open = true; })()")
         b.wait("!!document.querySelector('#insights .ins-tile[data-tile=\"checks\"]')", "the checks tile in Insights")
         tile = b.eval("document.querySelector('#insights .ins-tile[data-tile=\"checks\"]').textContent")
         self.assertNotIn("not measured", tile.lower())

@@ -76,8 +76,11 @@ def _check(person: str, persona: str) -> None:
 
 def record(factory: Any, *, pid: str | None, window: str, person: str, persona: str) -> Row:
     """Run the Optimise audit and keep it in the ledger, signed."""
+    from kernel.agentops_cache import whole
+
     _check(person, persona)
-    out = read(factory, pid=pid, window=window)
+    with whole():           # a signed audit holds every proposal: the packs built, never the sizes kept at a restart
+        out = read(factory, pid=pid, window=window)
     kept = [{"id": p["id"], "kind": p["kind"], "project": p["project"], "role": p["role"], "title": p["title"][:160],
              "tokens": p["saving"].get("tokens"), "cost": p["saving"].get("cost"),
              "seconds": p["saving"].get("seconds")} for p in out["proposals"][:MAX_RECORDED]]
@@ -100,12 +103,14 @@ def _text(p: Row) -> str:
 
 def file_change(factory: Any, *, pid: str, oid: str, person: str, persona: str, window: str = "30d") -> Row:
     """File one proposal of ``pid``'s scope (FACTORY_PID: the platform's) as a change card."""
+    from kernel.agentops_cache import whole
     from kernel.change import submit
     from kernel.learn import FACTORY_PID
 
     _check(person, persona)
     scope = None if pid == FACTORY_PID else pid
-    out = read(factory, pid=scope, window=window)
+    with whole():           # a proposal of a pack is found while the packs are built again after a restart
+        out = read(factory, pid=scope, window=window)
     found = next((p for p in out["proposals"] if p["id"] == oid), None)
     if found is None:
         raise KeyError(f"no proposal {oid} in the {window} audit of {pid}: it no longer applies")

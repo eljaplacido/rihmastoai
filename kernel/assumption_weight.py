@@ -31,7 +31,8 @@ def _rid(criterion: str) -> str:
 
 
 def _dicts(items: Any) -> list[dict[str, Any]]:
-    return [x for x in items or [] if isinstance(x, dict)]
+    """The dicts of a list; a broken record (a number where a list should be) holds none."""
+    return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
 
 
 def _tests(contract: dict[str, Any]) -> dict[str, str]:

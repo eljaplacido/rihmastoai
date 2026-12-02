@@ -28,6 +28,7 @@ from typing import Any
 from kernel import agent_channel as ch
 from kernel import immune
 from kernel import incidents as inc
+from kernel.say_join import sentence
 
 CLASSIFICATIONS = ("user setup", "rihmasto bug", "project bug", "external", "unknown")
 NEXT_KINDS = ("remedy", "config", "fix", "none")
@@ -176,7 +177,7 @@ def investigate(factory: Any, iid: str, *, person: str, persona: str, model: Any
               "context_chars": len(json.dumps(doc.get("context") or {}, ensure_ascii=False))}
     nxt = reading["next"]
     lines = [reading["diagnosis"], f"Classified as: {reading['classification']}.",
-             f"Next step ({nxt['kind']}): {nxt.get('text') or nxt.get('remedy') or '-'}."]
+             f"Next step ({nxt['kind']}): {sentence(nxt.get('text') or nxt.get('remedy') or '-')}"]
     if reading.get("fix"):
         lines.append(f"A fix is proposed: {str(reading['fix'].get('summary') or 'a reproducing test and the change')}"
                      " It goes through the gate before any pull request.")

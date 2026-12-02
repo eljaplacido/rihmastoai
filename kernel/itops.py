@@ -117,8 +117,9 @@ def override(project: Any) -> dict[str, Any]:
 
 # -- what the project is ------------------------------------------------------------------------------------------
 
-def detected(project: Any) -> dict[str, list[str]]:
-    """Each solution type the project is, with why: its profile, and what was found in its records."""
+def detected(project: Any, *, files: bool = True) -> dict[str, list[str]]:
+    """Each solution type the project is, with why: its profile, what was found in its records and what its own
+    files declare (``files``; never a game, so kernel/insights_infra.py asks without them)."""
     from kernel.checks import infra_targets as tg
 
     out: dict[str, list[str]] = {}
@@ -137,12 +138,36 @@ def detected(project: Any) -> dict[str, list[str]]:
         add("job", "a scheduled automation runs on it")
     if _gnomon_ran(project):
         add("ml", "Gnomon eval sets have run on it")
+    for t, why in declared(project, read=files).items():
+        for w in why:
+            add(t, w)
     if "documents" in out and len(out) > 1:
         del out["documents"]                    # it runs something after all: not documents only
     if not out:
         add("documents" if project.meta.get("source_kind") in ("folder", "file") else "web_service",
             "nothing else was found: " + ("it was made from documents" if project.meta.get("source_kind") in
                                            ("folder", "file") else "a project builds a web service by default"))
+    return out
+
+
+def declared(project: Any, *, read: bool = True) -> dict[str, list[str]]:
+    """The solution types the project's own files declare, each with the file that says so: a container, services
+    run together or a cloud host is a service, a database module a database (kernel/insights_infra.py, by rule).
+    {} when not ``read``."""
+    from kernel import insights_infra as ii
+
+    if not read:
+        return {}
+    try:
+        comps = ii.components(project)
+    except (OSError, ValueError, KeyError):
+        return {}
+    out: dict[str, list[str]] = {}
+    for c in comps:
+        t = ii.IMPLIES.get(c["kind"])
+        if t and len(out.get(t, [])) < 2:
+            out.setdefault(t, []).append(f"its files declare {c['label']} ({c['files'][0]})" if c["files"] else
+                                         f"its files declare {c['label']}")
     return out
 
 
@@ -163,12 +188,12 @@ def _gnomon_ran(project: Any) -> bool:
         return False
 
 
-def types_of(project: Any) -> dict[str, list[str]]:
+def types_of(project: Any, *, files: bool = True) -> dict[str, list[str]]:
     """The types the set is built from: the project's own choice when it made one, else what was detected."""
     chosen = override(project).get("types")
     if isinstance(chosen, list) and chosen:
         return {t: ["chosen for this project"] for t in chosen if t in TYPES}
-    return detected(project)
+    return detected(project, files=files)
 
 
 # -- the set ----------------------------------------------------------------------------------------------------

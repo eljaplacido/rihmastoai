@@ -111,7 +111,8 @@ class MapTest(Built):
         self.assertIn("Verdict buttons are in an Inbox card", verdicts)
         self.assertIn("they decide the card", verdicts)
         status = ask(self.factory, "hello there", persona="business_owner", project_id=self.p.pid)["answer"]
-        self.assertRegex(status, r"\. Health: [a-z ]+\.$")                    # two sentences, each with its stop
+        self.assertRegex(status, r"\. Health: [a-z ]+[.(:]")                  # its sentences, each with its stop,
+        self.assertTrue(status.endswith("."), status)                          # then its next step (FR-ASK1)
         from kernel.learn import factory_project
 
         factory_project(self.factory)                                          # Rihma's own canon

@@ -115,7 +115,11 @@ def _read_edges(path: Path) -> tuple[list[str], list[str], int]:
     return head, tail, size
 
 
-def _record_file(raw: str, repo: Path, seen: set[str], files: list[str]) -> None:
+def _record_file(raw: str, repo: Path, seen: set[str], files: list[str], base: str | None = None) -> None:
+    """A file a session touched, relative to ``repo`` when it is under it. A relative path is the session's own: it
+    is read against the folder the session worked in (``base``), never taken for one under ``repo`` (SW-swarm-1)."""
+    if base and not Path(raw).is_absolute() and not raw.startswith(("/", "\\")):
+        raw = str(Path(base) / raw)
     rel = _rel_file(raw, repo)
     if rel not in seen and len(files) < MAX_FILES:
         seen.add(rel)
@@ -123,7 +127,7 @@ def _record_file(raw: str, repo: Path, seen: set[str], files: list[str]) -> None
 
 
 def _claude_tool_uses(o: dict[str, Any], repo: Path, tools: dict[str, int],
-                      seen: set[str], files: list[str]) -> None:
+                      seen: set[str], files: list[str], base: str | None = None) -> None:
     raw_msg = o.get("message")
     msg: dict[str, Any] = raw_msg if isinstance(raw_msg, dict) else {}
     content = msg.get("content")
@@ -139,12 +143,14 @@ def _claude_tool_uses(o: dict[str, Any], repo: Path, tools: dict[str, int],
             for key in ("file_path", "path"):
                 val = raw_inp.get(key)
                 if isinstance(val, str) and val:
-                    _record_file(val, repo, seen, files)
+                    _record_file(val, repo, seen, files, base)
 
 
 def _claude_tail_entry(o: dict[str, Any], repo: Path, state: dict[str, Any]) -> None:
     if o.get("timestamp"):
         state["last_at"] = str(o["timestamp"])
+    if isinstance(o.get("cwd"), str) and o["cwd"]:
+        state["cwd"] = o["cwd"]             # where the session worked: its relative paths are read against it
     if o.get("gitBranch"):
         state["branch"] = str(o["gitBranch"])
     kind = o.get("type")
@@ -158,14 +164,14 @@ def _claude_tail_entry(o: dict[str, Any], repo: Path, state: dict[str, Any]) -> 
         raw_tracked = snap.get("trackedFileBackups")
         if isinstance(raw_tracked, dict):
             for fp_name in raw_tracked:
-                _record_file(str(fp_name), repo, state["seen"], state["files"])
-    _claude_tool_uses(o, repo, state["tools"], state["seen"], state["files"])
+                _record_file(str(fp_name), repo, state["seen"], state["files"], state.get("cwd"))
+    _claude_tool_uses(o, repo, state["tools"], state["seen"], state["files"], state.get("cwd"))
 
 
 def _parse_claude_file(path: Path, repo: Path, now: float) -> dict[str, Any]:
     st = path.stat()
     head, tail, size = _read_edges(path)
-    started, branch = None, None
+    started, branch, cwd = None, None, None
     for raw in head[:40]:
         try:
             o = json.loads(raw)
@@ -174,8 +180,9 @@ def _parse_claude_file(path: Path, repo: Path, now: float) -> dict[str, Any]:
         if isinstance(o, dict):
             started = started or (str(o["timestamp"]) if o.get("timestamp") else None)
             branch = branch or (str(o["gitBranch"]) if o.get("gitBranch") else None)
+            cwd = cwd or (str(o["cwd"]) if isinstance(o.get("cwd"), str) else None)
     state: dict[str, Any] = {"last_at": _stamp(st.st_mtime), "branch": branch, "title": None, "prompt": None,
-                             "tools": {}, "files": [], "seen": set()}
+                             "tools": {}, "files": [], "seen": set(), "cwd": cwd}
     for raw in tail:
         try:
             o = json.loads(raw)

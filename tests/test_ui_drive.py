@@ -606,7 +606,8 @@ class UiDriveTest(unittest.TestCase):
     def take_me_there(self, webhook) -> None:
         b = self.browser
         b.click('#sb-nav a[href="#/projects"]', what="Projects in the sidebar")
-        b.click(".proj-card", text="Shipment webhook", what="the webhook project")
+        # the fixes and the strips above the cards arrive after them and can move a card under the pointer: click again
+        b.click_until(".proj-card", f"location.hash.startsWith('#/p/{webhook.pid}')", "the webhook project", text="Shipment webhook")
         title = json.dumps(webhook.meta["title"])
         b.wait(f"location.hash.startsWith('#/p/{webhook.pid}')"
                f" && (document.querySelector('#view-title') || {{}}).textContent === {title}", "the project")

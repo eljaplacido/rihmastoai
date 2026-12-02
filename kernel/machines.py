@@ -194,7 +194,10 @@ def add(factory: Factory, fields: dict[str, Any], *, person: str, persona: str) 
             rows[rows.index(before)] = row
         else:
             rows.append(row)
-    changed = sorted(k for k in ("reach", "address", "os", "agents", "note", "aliases", "labels") if (before or {}).get(k) != row.get(k))
+    changed = sorted(k for k in ("reach", "address", "os", "agents", "note", "aliases", "labels")
+                     if (before or {}).get(k) != row.get(k))
+    if before is not None and {"reach", "address"} & set(changed):
+        forget_test(factory, name)         # a result for the old address is not this machine's
     factory_project(factory).log(CHANGED if before else ADDED,
                                  {"machine": row["name"], "reach": row["reach"], "changed": changed,
                                   "person": person, "persona": persona})
@@ -211,8 +214,21 @@ def remove(factory: Factory, name: str, *, person: str, persona: str) -> dict[st
         if row is None:
             raise MachineRefused(f"there is no machine {key!r}")
         rows.remove(row)
+    forget_test(factory, key)               # a machine added again under this name is not tested yet
     factory_project(factory).log(REMOVED, {"machine": key, "person": person, "persona": persona})
     return {"removed": key, "said": f"Machine {key} removed; asks already sent to it keep their record."}
+
+
+def forget_test(factory: Factory, name: str) -> None:
+    """Drop the last reach test of a machine (``itdata/health.json``, ``machine:<name>``): after it is removed, or
+    its address or way of reaching it changes, it reads "not tested yet" until it is tested again."""
+    from kernel import connect_needs, itdata
+
+    path = itdata.state_path(factory, "health.json")
+    if path.exists():
+        with updating_json(path, {}) as kept:
+            kept.pop(f"machine:{name}", None)
+    connect_needs.forget()
 
 
 def _host(address: str | None) -> str:

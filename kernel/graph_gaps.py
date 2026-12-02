@@ -83,7 +83,8 @@ def facts(project: Any, found: dict[str, Any]) -> dict[str, Any]:
             "areas": areas, "active_uncaptured": active,
             "requirements": len(live), "untested": sum(1 for n in live if "untested" in n["issues"]),
             "rules": len(rules), "rules_tested": sum(1 for n in rules if n["detail"].get("tests")),
-            "sources_mapped": _mapped(project), "sources_read": isinstance(project.read("native_read.json", None), dict),
+            "sources_mapped": _mapped(project),
+            "sources_read": isinstance(project.read("native_read.json", None), dict),
             "assessed": _assessed(project, nodes), "starter_only": len(governed) <= STARTER and areas >= 3}
 
 
@@ -98,7 +99,7 @@ def capture_text(title: str, active: list[tuple[str, int]]) -> str:
 def rules(project: Any, f: dict[str, Any]) -> list[dict[str, Any]]:
     """The rules that fire on a project: each with its kind, its words, its operation and arguments."""
     title = str(project.meta.get("title") or project.pid)
-    out = []
+    out: list[dict[str, Any]] = []
     if f["adopted"] and not f["areas_read"]:
         out.append({"kind": "areas_not_read", "op": "read_areas", "args": {}, "priority": "P2",
                     "title": "Read the code by area",

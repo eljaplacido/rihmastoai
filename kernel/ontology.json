@@ -408,7 +408,9 @@
     "questions": {"relation": "asks"},
     "message": {"attribute": "the agent channel message a post answers or follows (kernel/agent_channel.py)"},
     "commits": {"attribute": "the commits an agent's channel post names"},
-    "checks": {"attribute": "the checks an agent's channel post or gate request names"}
+    "checks": {"attribute": "the checks an agent's channel post or gate request names"},
+    "model_version": {"attribute": "the model version a promote, rollback or drift card is about (kernel/model_versions.py)"},
+    "reply_of": {"attribute": "the nudge a reply answers (kernel/nudge_track.py)"}
   },
   "ledger": {
     "question_added": {"id": "question"},

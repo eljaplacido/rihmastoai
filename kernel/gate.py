@@ -1,5 +1,4 @@
-"""The gate: whether a cell's change is warranted. The kernel runs the checks itself, apart from
-the builder (FR-G6).
+"""The gate: whether a cell's change is warranted. The kernel runs the checks itself, apart from the builder (FR-G6).
 
 The signals for one task:
 - **tests:** the product's whole suite, run by the kernel. Exit 0 is passed.
@@ -10,10 +9,9 @@ The signals for one task:
 - **verifier:** a read-only role on another model family tries to break the change. An
   in-scope finding is an objection. An answer with no findings list is not measured.
 
-A change that touches what a cell may not write (the surface, the contract, the factory's files)
-is a violation, and the verifier does not run: it would run under the surface the change rewrote.
-Each signal keeps its native value beside its named verdict. The combined verdict uses FR-G3's
-precedence. *Warranted* means the combined verdict is passed.
+A change that touches what a cell may not write (the surface, the contract, the factory's files) is a violation, and
+the verifier does not run: it would run under the surface the change rewrote. Each signal keeps its native value beside
+its named verdict. The combined verdict uses FR-G3's precedence. *Warranted* means the combined verdict is passed.
 """
 
 from __future__ import annotations
@@ -34,21 +32,20 @@ from kernel import integration_standins as standins
 from kernel.gate_own import SUITE_MARK, own_nested, tests_or_own
 from kernel.lanes import protected_paths
 from kernel.model import ModelError, extract_json, run_gnomon_task
+from kernel.progress_jobs import say
 from kernel.verdicts import combine_verdicts
 
 # The outcomes of a test that ran to its end; the others (skipped, expected failure, unexpected
 # success) are a test that did not show its behaviour.
-RAN = ("ok", "FAIL", "ERROR")
-FAILING = ("FAIL", "ERROR")
+RAN, FAILING = ("ok", "FAIL", "ERROR"), ("FAIL", "ERROR")
 SEVERITIES = ("high", "medium", "low")  # of a verifier's finding
 _WORST = {"ok": 0, "skipped": 1, "expected failure": 2, "unexpected success": 3, "FAIL": 4, "ERROR": 4}
 
-# The suite runs through unittest's own discovery and text runner, as `python -m unittest discover
-# -s tests -v [-k pattern]` does, and every outcome is also written to a file by test id. A test
-# with a docstring (two lines in -v output) or one that writes to stderr mid-line is seen as surely
-# as any other. An error outside a test (a module that cannot be imported, a failing setUpClass)
-# keeps its scope, the module or class it hit. Code under test can still lie about itself; fail-first
-# and the verifier are there for that.
+# The suite runs through unittest's own discovery and text runner, as `python -m unittest discover -s tests -v
+# [-k pattern]` does, and every outcome is also written to a file by test id. A test with a docstring (two lines in
+# -v output) or one that writes to stderr mid-line is seen as surely as any other. An error outside a test (a module
+# that cannot be imported, a failing setUpClass) keeps its scope, the module or class it hit. Code under test can
+# still lie about itself; fail-first and the verifier are there for that.
 _RUNNER = r'''
 import json, sys, unittest
 
@@ -428,12 +425,15 @@ def _verifier_signal(repo_dir: Path, prompt: str, *, runner=None) -> Signal:
 def judge(repo_dir: Path, contract: dict, task_id: str, base: str, head: str, *,
           verifier: bool = True, verifier_runner=None) -> GateResult:
     guard = signal_protected(repo_dir, base, head)
+    say("gate", "running the suite")       # each step on stderr, for the run's live progress (kernel/progress_jobs.py)
     run = run_suite(repo_dir)
+    say("gate", "checking each criterion against the base")
     signals = [signal_tests(repo_dir, run=run), signal_trace(repo_dir, contract, task_id, run=run),
                signal_fail_first(repo_dir, base, contract, task_id, run=run), *standins.signal(contract, run, task_id)]
     if guard is not None:  # the verifier would run under the surface the change rewrote: it does not run
         signals.append(guard)
     elif verifier:
+        say("gate", "the verifier tries to break the change")
         signals.append(signal_verifier(repo_dir, contract, task_id, base, runner=verifier_runner))
     return _conclude(GateResult(task=task_id, base=base, head=head, signals=signals))
 

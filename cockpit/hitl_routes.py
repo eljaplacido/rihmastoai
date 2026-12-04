@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from kernel import hitl, hitl_links, hitl_nudge, hitl_send
+from kernel import cockpit_address, hitl, hitl_links, hitl_nudge, hitl_send
 from kernel.learn import FACTORY_PID
 
 PID = r"(?P<pid>" + re.escape(FACTORY_PID) + r"|[a-z0-9][a-z0-9-]{0,80})"   # as cockpit/server.py PID
@@ -72,15 +72,21 @@ class HitlRoutes:
         except KeyError:
             raise _error(404, f"no project {pid}") from None
 
+    def _reach(self) -> str:
+        """The address others use (kernel/cockpit_address.py, FR-RMT1): the cockpit's HTTPS front, the home's
+        setting, the relay's, else this cockpit as the person reached it."""
+        return cockpit_address.reachable(self.factory, getattr(self.server, "public_origin", None),
+                                         getattr(self, "request_origin", "") or None, own=self.server.origin)["url"]
+
     def _link_base(self) -> str:
         """Where an outside reviewer's link points: IT's setting, else the embed server's public address, else
-        this cockpit as the person reaches it."""
+        the address others use."""
         return (hitl_send.channels(self.factory)["link_base"] or getattr(self.server, "embed_base", None)
-                or getattr(self, "request_origin", "") or self.server.origin).rstrip("/")
+                or self._reach()).rstrip("/")
 
     def _own_origin(self) -> str:
-        """This cockpit as the person reached it: where a notice's link back points unless IT gave the relay one."""
-        return (getattr(self, "request_origin", "") or self.server.origin).rstrip("/")
+        """Where a notice's link back points unless IT gave the relay one: the address others use."""
+        return self._reach().rstrip("/")
 
     def get_hitl(self, pid: str, **_: object) -> Reply:
         chans = hitl_send.channels(self.factory)
@@ -141,7 +147,8 @@ class HitlRoutes:
         base = self._link_base()
         url = hitl_links.url(base, link.pop("token"))
         sent = hitl_send.send_link(project, link, url)
-        warn = {"warning": hitl_links.LOCAL_WARNING} if hitl_links.local_only(base) else {}
+        warn = ({"warning": hitl_links.LOCAL_WARNING, **cockpit_address.local_note(base)}
+                if hitl_links.local_only(base) else {})
         said = f"{link['id']} made for {link['name']}. {sent['said']} It is shown once below to copy."
         # the address, shown once wherever the request came from: the view's form or Ask Rihma's Confirm (FR-HITL2)
         return 201, {"link": hitl_links.public(self.factory, link), "url": url, "shown_once": True, "sent": sent,

@@ -114,15 +114,17 @@ def _scope(f: Facts) -> dict[str, Any]:
 
 
 def _told(draft: dict[str, Any], sub: str | None, when: str = "failed") -> dict[str, Any]:
-    """The outcome notice, when a channel is set up for this project."""
+    """The outcome notice, when a channel is set up for this project (without one, nobody hears the outcome)."""
     return dict(draft, notify={"subscription": sub, "when": when}) if sub else draft
 
 
 def _tell(f: Facts, sub: str | None, text: str) -> dict[str, Any]:
-    """Notify a channel when there is one; otherwise log a signal on the delivery square, which needs none."""
+    """Notify a channel when there is one; otherwise log a signal on the delivery square, which needs none: scan
+    marks such a suggestion as needing a channel and says it falls back to a signal (FR-NOT1)."""
     if sub:
         return {"kind": "notify", "subscription": sub, "text": text}
-    return {"kind": "signal", "text": text}
+    return {"kind": "signal", "text": text, "until_channel": True}
+UNTIL_CHANNEL = " (until a notification channel exists it only logs a signal on the Square: nobody is told)"
 
 
 def _nightly_gate(f: Facts, sub: str | None) -> dict[str, Any] | None:
@@ -280,12 +282,16 @@ def _kept(project: Project) -> dict[str, Any]:
 
 def _set_up(factory: Factory, project: Project, draft: dict[str, Any]) -> str | None:
     """An automation reaching the project with this action and trigger already: its id."""
+    from kernel import automation_suggest_family as family
+
     for a in au.automations(factory):
         reaches = au.in_scope(project, a["scope"]) or a["action"].get("project") == project.pid
         same = all(a["action"].get(k) == v for k, v in draft["action"].items() if k in ("check", "target", "eval"))
         # an event trigger is the same only when it reacts to one of the same records (FR-AUM1)
         same = same and (draft["trigger"]["kind"] != "event"
                          or bool(set(a["trigger"].get("types") or []) & set(draft["trigger"].get("types") or [])))
+        # one guarded to a single check sets up only a draft guarded to that same check
+        same = same and family.only_check(a) in (None, family.only_check(draft))
         if reaches and same and a["action"]["kind"] == draft["action"]["kind"] \
                 and a["trigger"]["kind"] == draft["trigger"]["kind"]:
             return str(a["id"])
@@ -303,6 +309,8 @@ def scan(factory: Factory, pid: str) -> dict[str, Any]:
         s = rule(f, sub)
         if s is None:
             continue
+        if s["draft"]["action"].pop("until_channel", False):     # a signal for want of a channel (FR-NOT1)
+            s.update(needs=[*s["needs"], "channel"], reason=s["reason"] + UNTIL_CHANNEL)
         try:
             checked = au._checked(factory, s["draft"])
         except (ValueError, KeyError) as exc:          # never offer what would be refused
@@ -341,7 +349,7 @@ def accept(factory: Factory, pid: str, sid: str, *, person: str, persona: str,
         raise ValueError(f"{sid} cannot be set up here: {s.get('why')}")
     draft = copy.deepcopy(s["draft"])
     draft.update({k: v for k, v in (changes or {}).items() if k in ("name", "limits", "notify")})
-    a = au.add(factory, draft, person=person, persona=persona)
+    a = au.add(factory, draft, person=person, persona=persona, origin={"via": "suggestion", "ref": sid, "project": pid})
     project = factory.project(pid)
     with updating_json(project.path(FILE), {}) as kept:
         kept.setdefault("accepted", {})[sid] = {"automation": a["id"], "by": person, "at": factory.clock.stamp()}

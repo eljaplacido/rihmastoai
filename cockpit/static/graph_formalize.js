@@ -3,10 +3,14 @@
 
      clusterPanel(st, c, ui)   the aside for one cluster: why its records are together, its coverage, its members,
                                Show on the map, Formalize (name it as a group, propose it as requirements, make an
-                               epic of its requirements), its fix, Ask Rihma. ui: {focusCluster(cid), select(id), reload(change)}
+                               epic of its requirements and its own rules), its fix, Ask Rihma, and (FR-GRV3) Expand or Collapse it on
+                               the map, Expand all, Collapse all. ui: {focusCluster(cid), select(id), reload(change),
+                               bubbles: {collapsed(cid), expand(cid), collapse(cid), all(open)}}
      confirmFix(st, ids, pids, title)   the fix Rihma proposes, shown before it runs (what it does, where, what it
                                writes), applied with one signed confirmation (POST /api/fixes/apply)
-     nodeDepth(st, n, ui)      a node's whole neighbourhood from GET /api/projects/<pid>/graph/node, filled in when read
+     nodeDepth(st, n, ui)      a node's whole neighbourhood from GET /api/projects/<pid>/graph/node, filled in when read,
+                               with the clusters it is in for each grouping (FR-GRV3): a chip opens that grouping and
+                               the cluster's panel (ui.openCluster(mode, cid)); ui.unpin when the node is pinned
 
    Every write is signed by the person and persona of the cockpit, and the kernel checks it again (an epic is a
    business owner's or product owner's). Classes only (the CSP). */
@@ -65,7 +69,7 @@ function oneProject(st, c) {
   return pids.length === 1 ? pids[0] : null;
 }
 
-function nameGroup(st, c) {
+export function nameGroup(st, c) {
   const pid = oneProject(st, c);
   const name = h("input", { type: "text", maxlength: "80", value: c.label.slice(0, 80), "aria-label": "Name of the group" });
   const about = h("textarea", { rows: "2", maxlength: "400", "aria-label": "What the group is", placeholder: "What these records have in common (optional)" });
@@ -93,7 +97,7 @@ export function drafted(c, list) {
   return ("Capture '" + c.label + "' as requirements: the cluster holds " + held + ". Decide which become requirements, and the tests that show each works.").slice(0, 2000);
 }
 
-function propose(st, c) {
+export function propose(st, c) {
   const pid = oneProject(st, c);
   const text = h("textarea", { rows: "5", maxlength: "2000", "aria-label": "The change to file" });
   text.value = drafted(c, members(st, c));
@@ -111,9 +115,22 @@ function propose(st, c) {
     h("div", { class: "btns" }, go)), { icon: "sparkles" });
 }
 
-function epic(st, c) {
+// The records an epic can hold: the spec's requirements (R-n) and the project's own rules by ref (FR-S2-AC-7).
+export function epicHolds(list) {
+  const rids = [...new Set(list.map((m) => (m.match(/(?:^|\/)(R-\d+)@v\d+$/) || [])[1]).filter(Boolean))];
+  const rules = [...new Set(list.filter((m) => /(^|\/)rule:/.test(m)).map((m) => m.split("rule:")[1]))];
+  return { rids, rules };
+}
+
+function heldWords(rids, rules) {
+  return [rids.length ? rids.slice(0, 8).join(", ") + (rids.length > 8 ? "..." : "") : null,
+    rules.length ? rules.length + " of the project's own rules: " + rules.slice(0, 8).join(", ") + (rules.length > 8 ? "..." : "") : null]
+    .filter(Boolean).join(" and ");
+}
+
+export function epic(st, c) {
   const pid = oneProject(st, c);
-  const rids = [...new Set(members(st, c).map((m) => (m.match(/(?:^|\/)(R-\d+)@v\d+$/) || [])[1]).filter(Boolean))];
+  const { rids, rules } = epicHolds(members(st, c));
   if (!DECIDERS.includes(S.persona)) {
     say("Only a business owner or product owner can make an epic; you can propose it as a change.", "warning");
     propose(st, c);
@@ -124,22 +141,33 @@ function epic(st, c) {
     if (!needPerson()) return;
     go.disabled = true;
     try {
-      const out = await api("POST", "/api/projects/" + enc(pid) + "/epics", Object.assign({ title: title.value.trim(), requirements: rids }, signed()));
+      const out = await api("POST", "/api/projects/" + enc(pid) + "/epics", Object.assign({ title: title.value.trim(), requirements: rids, native_refs: rules }, signed()));
       closeModal();
-      say("Epic " + (out.epic || out).id + " holds " + rids.length + " requirements; the Board shows it.", "good");
+      say("Epic " + (out.epic || out).id + " holds " + heldWords(rids, rules) + "; the Board shows it.", "good");
     } catch (e) { go.disabled = false; if (!(e instanceof AuthError)) say("Not created: " + e.message, "warning"); }
   } });
   openModal("Make an epic of these", h("div", { class: "gf-form" }, h("label", null, h("span", null, "Title"), title),
-    h("p", { class: "small" }, "It holds " + rids.join(", ") + "."), h("div", { class: "btns" }, go)), { icon: "layers" });
+    h("p", { class: "small" }, "It holds " + heldWords(rids, rules) + "."), h("div", { class: "btns" }, go)), { icon: "layers" });
 }
 
 // -- the cluster's panel -------------------------------------------------------------------------------------
+
+// Expand or collapse the cluster in place on the map, or all of them (FR-GRV3, M-221).
+function bubbleButtons(c, b) {
+  if (!b) return null;
+  const shut = b.collapsed(c.id);
+  return h("div", { class: "btns gv-bub-btns", role: "group", "aria-label": "Bubbles on the map" },
+    button(shut ? "Expand" : "Collapse", { kind: "small", icon: shut ? "plus" : "layers", "data-control": "graph_expand",
+      aria: (shut ? "Expand " : "Collapse ") + c.label + " on the map", onclick: () => (shut ? b.expand(c.id) : b.collapse(c.id)) }),
+    button("Expand all", { kind: "small quiet", "data-control": "graph_expand", onclick: () => b.all(true) }),
+    button("Collapse all", { kind: "small quiet", "data-control": "graph_expand", onclick: () => b.all(false) }));
+}
 
 export function clusterPanel(st, c, ui) {
   const byId = new Map((st.model.nodes || []).map((n) => [n.id, n]));
   const shown = members(st, c).filter((m) => byId.has(m));
   const pid = oneProject(st, c);
-  const rids = members(st, c).filter((m) => /(?:^|\/)R-\d+@v\d+$/.test(m));
+  const held = epicHolds(members(st, c));
   const fixes = (c.fixes || []).filter(Boolean);
   const nums = [["Records", String(c.size)], ["Tested", c.testable ? c.tested + " of " + c.testable : "nothing to test"],
     ["Contradictions", String(c.critical)], ["Need a look", String(c.warning)], ["Moved in 30 days", c.activity_30d ? c.activity_30d + " changes" : "—"],
@@ -147,7 +175,7 @@ export function clusterPanel(st, c, ui) {
   const formal = pid ? h("div", { class: "btns" },
     button("Name this group", { kind: "small", icon: "layers", "data-control": "graph_formalize", onclick: () => nameGroup(st, c) }),
     button("Propose as requirements", { kind: "small", icon: "sparkles", "data-control": "graph_propose", onclick: () => propose(st, c) }),
-    rids.length ? button("Make an epic", { kind: "small", icon: "check", "data-control": "epic_new", onclick: () => epic(st, c) }) : null)
+    held.rids.length || held.rules.length ? button("Make an epic", { kind: "small", icon: "check", "data-control": "epic_new", onclick: () => epic(st, c) }) : null)
     : h("p", { class: "small muted" }, "These records are in several projects: formalize them from each project's own map.");
   return h("aside", { class: "gv-details gv-cluster card", "aria-labelledby": "gv-c-h", "data-cluster": c.id },
     h("header", { class: "card-head" }, h("span", { class: "gc-sw c-" + (c.slot || 0), "aria-hidden": "true" }),
@@ -164,8 +192,10 @@ export function clusterPanel(st, c, ui) {
     h("ul", { class: "plain gv-links" }, shown.slice(0, 15).map((m) => h("li", null, h("button", { type: "button", class: "linkish", onclick: () => ui.select(m) }, byId.get(m).short),
       h("span", { class: "muted" }, " " + (byId.get(m).kind || "").replace(/_/g, " "))))),
     shown.length > 15 ? h("p", { class: "small muted" }, (shown.length - 15) + " more on the map") : null,
+    bubbleButtons(c, ui.bubbles),
     h("div", { class: "btns" }, button("Show on the map", { kind: "small", icon: "eye", onclick: () => ui.focusCluster(c.id) }),
-      button("Ask Rihma", { kind: "small quiet", icon: "message-square", onclick: () => ask("Why are the records of the " + c.label + " cluster together?") })));
+      // its mode and id name this very cluster, so Rihma finds it in any grouping (M-228)
+      button("Ask Rihma", { kind: "small quiet", icon: "message-square", onclick: () => ask("Why are the records of the " + c.label + " cluster together" + (c.mode ? " (grouped by " + c.mode + ", " + c.id + ")" : "") + "?") })));
 }
 
 // -- a node in depth -------------------------------------------------------------------------------------------
@@ -174,6 +204,14 @@ function chipList(st, items, more, ui) {
   if (!items.length) return h("p", { class: "small muted" }, "nothing");
   return h("p", { class: "gv-chain" }, items.map((x) => h("button", { type: "button", class: "chip neutral gv-cc", onclick: () => ui.select(st.pid ? x.id : x.id) }, x.short)),
     more ? h("span", { class: "small muted" }, " +" + more + " more") : null);
+}
+
+// The cluster the node is in for each grouping: a chip opens the map in that grouping with the cluster's panel.
+function inClusters(list, ui) {
+  if (!list.length) return h("p", { class: "small muted" }, "Not measured now: the graph's clusters could not be read.");
+  return h("p", { class: "gv-chain gv-in" }, list.map((c) => h("button", { type: "button", class: "chip neutral gv-cc", "data-control": "graph_cluster",
+    "aria-label": "Group by " + c.mode_label + " and open " + c.label + " (" + c.size + " records)",
+    onclick: () => ui.openCluster && ui.openCluster(c.mode, c.id) }, c.mode_label + ": " + c.label)));
 }
 
 export function nodeDepth(st, n, ui) {
@@ -192,6 +230,7 @@ export function nodeDepth(st, n, ui) {
     const groups = {};
     d.links.forEach((l) => { const k = l.rel.replace(/_/g, " ") + (l.dir === "in" ? " (to this)" : ""); (groups[k] = groups[k] || []).push(l); });
     fill(box,
+      h("h4", { class: "gv-d-sub" }, "In clusters"), inClusters(d.clusters || [], ui),
       h("h4", { class: "gv-d-sub" }, "Rests on"), chipList(st, fix(d.upstream), d.upstream_more, ui),
       h("h4", { class: "gv-d-sub" }, "Rests on it"), chipList(st, fix(d.downstream), d.downstream_more, ui),
       h("h4", { class: "gv-d-sub" }, "All its links (" + d.links_total + ")"),

@@ -333,11 +333,20 @@ def where_answer(factory: Any, project: Any, question: str) -> dict[str, Any]:
     hit = None if generic else next((r for r in rows if any(w in low for w in _names(r))), None)
     if hit is None:
         return _generic_where(factory, rows)
-    link = hit["change_for_project"] or hit["change_for_team"]
-    steps = [_step(f"Change it {'for this project' if hit['change_for_project'] else 'for the team'} (Take me there "
-                   "opens it).", link["route"], link["control"])] if link else []
+    link, where = _change_link(factory, hit)
+    steps = [_step(f"Change it {where} (Take me there opens it).", link["route"], link["control"])] if link else []
     return _out(f"{hit['label']} can be set at: {', '.join(w.lower() for w in hit['scope_words'])}. Here: "
                 f"{hit['source_word']}.", steps, link and {"route": link["route"], "control": link["control"]})
+
+
+def _change_link(factory: Any, hit: dict[str, Any]) -> tuple[dict[str, str] | None, str]:
+    """Where to change a setting from here: the team's own settings when its value is the team's (FR-TM8), else the
+    project's, else the one every team shares."""
+    if hit["source"] == "team" and hit.get("change_for_own_team"):
+        return hit["change_for_own_team"], "for the team"
+    if hit["change_for_project"]:
+        return hit["change_for_project"], "for this project"
+    return hit["change_for_team"], "for all your projects" if teams.is_solo(factory) else "for all teams"
 
 
 def _names(row: dict[str, Any]) -> list[str]:

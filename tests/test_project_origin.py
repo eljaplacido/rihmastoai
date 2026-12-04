@@ -116,7 +116,7 @@ class FoldersAndOriginTest(OriginTestCase):
         self.assertEqual(r["machines"]["on"][r["machines"]["this"]["machine"] or "this computer"],
                          ["main folder", "deploy folder"])
         self.assertTrue(any("(it is on laptop)" in c for c in r["machines"]["cannot_see"]))
-        self.assertIn("2 of 3 folder(s) on this computer", r["said"])
+        self.assertIn("2 of 3 folders on this computer", r["said"])
 
     def test_FR_WHR1_AC_1_a_project_adopted_from_an_address_is_read_from_its_mirror(self):
         src = repo(self.root / "src", FILES)

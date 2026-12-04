@@ -70,7 +70,10 @@ class RoadRoutes:
         return 200, {"road": row}
 
     def get_project_roads(self, pid: str, **_: object) -> Reply:
-        return 200, road_settings.project_view(self._road_project(pid))
+        project = self._road_project(pid)
+        from kernel import deploy_rail  # the five stops from real records (FR-ITR1)
+
+        return 200, road_settings.project_view(project) | {"rail": deploy_rail.rail(project)}
 
     def put_project_road(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
         project = self._road_project(pid)

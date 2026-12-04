@@ -47,6 +47,25 @@ held, and keeps each ledger's last record beside the time, so your next review s
 never shows a record twice. The marker is yours: another person's review starts at theirs. **24 h** and
 **7 days** look back further without moving the marker.
 
+## Now vs when you last looked (FR-REV2)
+
+**Mark all as seen** also keeps, in its signed `review_done` record, each project's scorecard as you saw it: every
+area's state (Health, data, alignment and the others). The next review opens with **Now vs when you last looked**:
+each area whose state moved since, worst first, as a was-to-now pair of chips (a glyph and a word, never colour
+alone): **got worse**, **a new problem**, **got better** or **resolved**, with **Open** (its evidence) and **Fix in
+Rihma suggests** where the area has a fix. Not measured is never said as failing: an area that became measured
+says **measured now**, one that is no longer measured says **no longer measured**. The headline says how many
+areas got worse. Before your first Mark all as seen it says this first review has nothing to compare yet.
+
+In Ask Rihma:
+
+- "What changed since I last looked?", "What got worse since my last review?": the headline, the areas that
+  moved, how many items wait on you, and next steps: open the worst one's evidence, then mark it seen;
+- "Mark the review done", "Mark my review done", "I reviewed everything": proposes **Mark all as seen**
+  (`review_done`, `POST /api/review/done`, with the project when you are in one and nothing outside one), signed,
+  and Take me there opens that Review at the button. "Mark T-003 done: ..." stays a task's, and "mark the card
+  done" stays the Board's.
+
 ## Keys
 
 | Key | Does |

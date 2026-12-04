@@ -34,6 +34,10 @@ The profiles live in [kernel/profiles.py](../../kernel/profiles.py).
 template; every other profile builds on the paved-road web-service template today. `preview` means the intake, spec and checks are shaped for the work, and its own
 template is still to come. A mobile prototype ships as a phone-first web app, for example.
 
+## The training template (ML or data pipeline)
+
+A project with the `ml_pipeline` profile is scaffolded from the **training template** (FR-MLO2) on top of the small-capability faces: `app/config.json` (pinned seed, hyper-parameters, the metric, its direction and threshold), `app/data_cards.json` (each dataset's source, licence, personal data and retention, filled in by a person), `app/prepare.py`, `app/train.py` (a seeded starter in the standard library), `app/evaluate.py`, `app/run_record.py` and a starter data set in `dataset/`. The model's own dependencies go in `app/requirements.txt`; the kernel has none. `tests/test_training.py` fails until the metric's threshold is stated, and checks that a run reproduces bit for bit. `python -m app.run_record` writes `run/run-record.json`, which registers as a model version: see [model-versions.md](model-versions.md).
+
 ## What a profile changes in practice
 
 - **Integration:** the spec asks for a contract test per upstream system against a recorded or

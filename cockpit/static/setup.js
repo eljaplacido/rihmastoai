@@ -9,7 +9,8 @@
      the project's id typed, says it cannot be undone, and keeps the records as an export file first). */
 
 import { S, h, fill, icon, chip, api, act, say, signed, needPerson, enc, link, button, card, empty, openModal,
-  closeModal, nav, plural, ago } from "./core.js";
+  closeModal, nav, plural, ago, personaLabel } from "./core.js";
+import { notifyAction } from "./notify_setup.js";
 
 const STATE = { set_up: ["good", "check-circle", "Set up"], offered: ["info", "sparkles", "Offered"],
   not_applicable: ["neutral", "dashed", "Not applicable"], dismissed: ["neutral", "x", "Dismissed"],
@@ -27,7 +28,11 @@ function openTarget(pid, a) {
 function setupRow(pid, it, again) {
   const a = it.action || null;
   const tools = h("div", { class: "mdl-tools", "data-ud": "" });   // its labels are the checklist's (kernel)
-  if (a && it.state === "offered" && a.kind === "do") {
+  const theirs = a && a.kind === "do" && Array.isArray(it.may) && !it.may.includes(S.persona);
+  if (theirs) {          // never offered to a persona its own path refuses (FR-ASK1): whose step it is instead
+    tools.append(h("span", { class: "muted small", "data-setup-may": it.id },
+      "For the " + it.may.map(personaLabel).join(" or ") + " persona"));
+  } else if (a && it.state === "offered" && a.kind === "do") {
     tools.append(button(a.label, { icon: "check", kind: "small primary", "data-control": "setup_do", key: "setup:" + it.id,
       onclick: () => act(tools, async () => {
         if (!needPerson()) return;
@@ -79,6 +84,7 @@ async function drawShown(pid, which = ".setup-box") {
 
 function suggestionRow(pid, s, again) {
   const tools = h("div", { class: "mdl-tools", "data-ud": "" });
+  const needsChan = Array.isArray(s.needs) && s.needs.includes("channel");
   if (s.state === "offered") {
     tools.append(button("Set it up", { icon: "check", kind: "small primary", "data-control": "automations_suggest_accept", key: "sug-ok:" + s.id,
       onclick: () => act(tools, async () => {
@@ -93,9 +99,14 @@ function suggestionRow(pid, s, again) {
         await api("POST", base(pid) + "/automation-suggestions/" + enc(s.id) + "/dismiss", signed());
         await again();
       }) }));
+    if (needsChan) {
+      tools.append(notifyAction(pid, again, { label: "Set up a channel", askLabel: "Ask IT", kind: "small", key: "sug-ntf:" + s.id }));
+    }
   }
   return h("li", { class: "mdl-row", "data-key": "sug:" + s.id, "data-state": s.state },
-    h("div", { class: "mdl-main", "data-ud": "" }, h("b", null, s.label), " ", stateChip(s.state), s.automation ? h("span", { class: "mono muted small" }, " " + s.automation) : null,
+    h("div", { class: "mdl-main", "data-ud": "" }, h("b", null, s.label), " ", stateChip(s.state),
+      needsChan ? h("span", null, " ", chip("warning", "bell", "needs a channel")) : null,
+      s.automation ? h("span", { class: "mono muted small" }, " " + s.automation) : null,
       h("p", { class: "amn-sum" }, "Why: " + s.reason), s.summary ? h("p", { class: "muted small amn-sum" }, s.summary) : null,
       s.why ? h("p", { class: "muted small" }, s.why) : null), tools);
 }
@@ -146,14 +157,14 @@ export function describeCard(pid, openBuilder, again) {
 function drawDraft(out, r, openBuilder, again) {
   if (!r.ok) {
     fill(out, h("p", { class: "note warning" }, icon("alert"), h("span", null, r.why || "It does not check out.")),
-      r.draft && r.draft.trigger && openBuilder ? button("Open in the builder", { icon: "edit", kind: "small", key: "amn-describe-builder", onclick: () => openBuilder(r.draft, again) }) : null);
+      r.draft && r.draft.trigger && openBuilder ? button("Open in the builder", { icon: "edit", kind: "small", key: "amn-describe-builder", onclick: () => openBuilder(r.draft, again, "describe") }) : null);
     return;
   }
   const d = r.dry_run || {};
   const save = button("Set it up", { icon: "check", kind: "small primary", key: "amn-describe-save", "data-control": "automations_save" });
   save.addEventListener("click", () => act(out, async () => {
     if (!needPerson()) return;
-    const made = await api("POST", "/api/automations", Object.assign({ automation: r.draft }, signed()));
+    const made = await api("POST", "/api/automations", Object.assign({ automation: r.draft, origin: "describe" }, signed()));
     say(made.automation.id + " is set: " + made.automation.summary, "good");
     fill(out, h("p", { class: "note" }, icon("check-circle"), h("span", null, made.automation.id + " is set.")));
     if (again) await again();

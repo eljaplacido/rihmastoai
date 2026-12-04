@@ -4,7 +4,8 @@ The owner could not tell whether a hand-off worked: the ledger said "copied" thr
 agent's progress post named no task. This module reads, by rule, what the records say after each hand-off:
 
 - **copied**: the ledger's ``agent_handoff``; copies to the same agent for the same task within ``MERGE_S`` are one
-  hand-off (``copies`` says how many);
+  hand-off (``copies`` says how many); the step is said as it was given (``VIA_WORDS``: "Copied", "Downloaded",
+  "Launched live" for a brief launched live in the Console), its id kept for the order;
 - **picked up**: a ``handoff_read`` record (the agent fetched the brief through Rihmasto's tools) or the agent's
   first post in the project's channel after it;
 - **working**: a progress post by that agent after it;
@@ -12,7 +13,8 @@ agent's progress post named no task. This module reads, by rule, what the record
   within ``INFER_S`` (``inferred``: shown dashed, never moving the task by itself);
 - **done**: the task merged, or marked done (tasks.json);
 - **stale**: nothing came after copied for ``STALE_COPY_S``, or after working for ``STALE_WORK_S``; it says so in
-  words and offers the next steps (copy again, launch it in the Console, ask the agent).
+  words and offers the next steps (copy again, launch it in the Console, ask the agent; for a Console launch, open
+  the Console run or ask the agent).
 
 Reading only; the times are the records' own and "now" is the factory's clock.
 """
@@ -33,7 +35,14 @@ STALE_WORK_S = 2 * 3600
 STEPS = ("copied", "picked_up", "working", "answered", "done")
 STEP_WORDS = {"copied": "Copied", "picked_up": "Picked up", "working": "Working", "answered": "Answered",
               "done": "Done", "stale": "Nothing came back yet"}
+VIA_WORDS = {"copy": "Copied", "download": "Downloaded", "console": "Launched live", "run": "Sent to the builder cell",
+             "session": "Sent into a session"}   # a hand-off into a chosen running session (FR-SWM2-AC-5)
 SHOWN = 20
+
+
+def via_word(via: Any) -> str:
+    """How the hand-off was given, as its first step is said."""
+    return VIA_WORDS.get(str(via or "copy"), STEP_WORDS["copied"])
 
 
 def _given(rec: dict[str, Any], messages: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
@@ -103,6 +112,8 @@ def _replies(h: dict[str, Any], agents: list[dict[str, Any]], until: dt.datetime
 def _done(project: Any, task: str | None) -> dict[str, Any] | None:
     if not task:
         return None
+    if task.startswith("RW-"):      # an agent review is done once its findings report is filed (FR-ARV1)
+        return __import__("kernel.agent_review", fromlist=["done_step"]).done_step(project, task)
     st = _d(_d(project.read("tasks.json", {})).get(task))
     if st.get("status") in ("merged", "done"):
         return {"at": st.get("merged_at") or st.get("at") or st.get("updated"), "evidence": f"{task} is {st['status']}"}
@@ -124,8 +135,9 @@ def _reads(project: Any) -> list[dict[str, Any]]:
             for r in project.ledger().of_kind("handoff_read")]
 
 
-def _step(sid: str, at: Any, evidence: str, inferred: bool = False, ref: str | None = None) -> dict[str, Any]:
-    return {"id": sid, "word": STEP_WORDS[sid], "at": at, "evidence": evidence[:240], "inferred": inferred,
+def _step(sid: str, at: Any, evidence: str, inferred: bool = False, ref: str | None = None,
+          word: str | None = None) -> dict[str, Any]:
+    return {"id": sid, "word": word or STEP_WORDS[sid], "at": at, "evidence": evidence[:240], "inferred": inferred,
             "ref": ref}
 
 
@@ -178,7 +190,9 @@ def _steps(project: Any, h: dict[str, Any], r: dict[str, Any], linked: str | Non
     done = _done(project, h["task"])
     picked = _picked(h, r, reads, who)
     s_picked, s_working = (None, None) if picked and m else _session_steps(project, h)
-    steps = [_step("copied", h["at"], f"handed to {who} by {h['by'] or 'a person'}{merged}", ref=h["handoff"]),
+    given = via_word(h["via"])
+    steps = [_step("copied", h["at"], f"handed to {who} by {h['by'] or 'a person'} ({given.lower()}){merged}",
+                   ref=h["handoff"], word=given),
              picked or s_picked,
              _step("working", m.get("at"), str(m.get("text") or "a progress post"), ref=m["id"]) if m else s_working,
              _answered(h, r, by_id.get(linked) if linked else None, who),
@@ -204,19 +218,23 @@ def _stale(steps: list[dict[str, Any]], now: dt.datetime) -> bool:
 
 def _next(pid: str, h: dict[str, Any], current: str, stale: bool, inferred: bool) -> list[dict[str, Any]]:
     task = h["task"]
+    review = bool(task) and str(task).startswith("RW-")     # an agent review: its view, never a task's (FR-ARV1)
+    again = f"#/p/{pid}/agent_reviews" if review else f"#/p/{pid}/tasks/{task}" if task else f"#/p/{pid}/agents"
     if current == "done":
         return []
     if current == "answered":
         acts = [{"id": "open_reply", "label": "Open the reply", "href": f"#/p/{pid}/agents"}]
         if inferred:
             acts.insert(0, {"id": "link_reply", "label": "Link this reply", "op": "link_handoff"})
-        if task:
+        if task and not review:
             acts.append({"id": "mark_done", "label": "Mark the task done with evidence",
                          "href": f"#/p/{pid}/tasks/{task}"})
         return acts
+    if stale and h.get("via") == "console":       # launched live: the run is in the Console, not a copied brief
+        return [{"id": "open_console", "label": "Open the Console run", "href": f"#/p/{pid}/console"},
+                {"id": "ask_agent", "label": "Ask the agent in the channel", "href": f"#/p/{pid}/agents"}]
     if stale:
-        return [{"id": "copy_again", "label": "Copy the brief again", "href": f"#/p/{pid}/tasks/{task}" if task
-                 else f"#/p/{pid}/agents"},
+        return [{"id": "copy_again", "label": "Copy the brief again", "href": again},
                 {"id": "launch_console", "label": "Launch it in the Console", "href": f"#/p/{pid}/console"},
                 {"id": "ask_agent", "label": "Ask the agent in the channel", "href": f"#/p/{pid}/agents"}]
     return [{"id": "follow", "label": "Follow it in the channel", "href": f"#/p/{pid}/agents"}]
@@ -240,7 +258,8 @@ def states(project: Any) -> list[dict[str, Any]]:
         current = steps[-1]
         inferred = bool(current.get("inferred"))
         out.append({**{k: h[k] for k in ("handoff", "to", "via", "task", "by", "at", "copies")},
-                    "agent": AGENT_WORDS.get(h["to"], h["to"]), "steps": steps, "current": current["id"],
+                    "agent": AGENT_WORDS.get(h["to"], h["to"]), "via_word": via_word(h["via"]), "steps": steps,
+                    "current": current["id"],
                     "stale": stale, "inferred": inferred,
                     "said": said(h, current, stale), "next": _next(project.pid, h, current["id"], stale, inferred)})
     out.reverse()
@@ -275,4 +294,4 @@ def link(project: Any, handoff: str, message: str, *, person: str, persona: str)
     return {"handoff": handoff, "message": message}
 
 
-__all__ = ["STEPS", "link", "said", "states"]
+__all__ = ["STEPS", "VIA_WORDS", "link", "said", "states", "via_word"]

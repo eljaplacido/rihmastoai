@@ -22,6 +22,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from cockpit.integration_detect_routes import ROUTES as DETECT_ROUTES   # code vs declared (FR-ITD1-AC-9)
+from cockpit.integration_detect_routes import IntegrationDetectRoutes
 from kernel import itdata_actions as actions
 from kernel import itdata_project as views
 from kernel.learn import FACTORY_PID
@@ -33,6 +35,7 @@ ROUTES = [
     ("POST", r"/api/it-data/check", "post_itdata_check"),
     ("POST", r"/api/it-data/disable", "post_itdata_disable"),
     ("POST", r"/api/it-data/rotate-reminder", "post_itdata_rotate"),
+    *DETECT_ROUTES,
 ]
 UNLOCKED = {"post_itdata_check"}
 Reply = tuple[int, dict[str, Any]]
@@ -53,7 +56,7 @@ def _text(body: dict[str, Any], key: str, limit: int) -> str:
     return value.strip()
 
 
-class ItDataRoutes:
+class ItDataRoutes(IntegrationDetectRoutes):
     """Mixed into the cockpit's Api: it has ``factory``, ``_project`` and ``_who``."""
 
     factory: Any

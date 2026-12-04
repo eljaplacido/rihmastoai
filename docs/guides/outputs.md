@@ -14,7 +14,7 @@ release, with no model, and records every choice and every build in the ledger w
 | `login_web_app` | the people who use it | the product with the paved road's sign-in, its checks, and `SIGN-IN.md` | built |
 | `container` | a developer | the source at the release, its Dockerfile, `compose.yaml` on 127.0.0.1:8080, `image.json`, a README | built |
 | `api` | an integrator | `openapi.json` (OpenAPI 3.1) from the product's routes, each operation with its criteria and their evidence | built |
-| `mcp_server` | an integrator's agents | the product's operations as MCP tools | **planned**: it comes from the small-capability faces, through the hook below |
+| `mcp_server` | an integrator's agents | the product's operations as MCP tools | built for a delivered small capability with an MCP face (FR-OUT8): its pack, declaration, `mcp.json`, README and smoke set; see [small-capabilities.md](small-capabilities.md#the-mcp-server-package) |
 | `report` | a business owner | `report.html` and `report.md`, in plain language, every line naming its record | built |
 | `evidence_pack` | a reviewer | the evidence pack of [packs and evidence](packs-and-evidence.md) | built (the existing export) |
 | `source` | a team | `product.bundle`, the product's git history, with how to put it on a branch | built |
@@ -179,8 +179,8 @@ def output_files(project, release: dict | None, face: str) -> dict[str, str | by
     """The files of ``face`` ("mcp_server") for this project and release, by name; {} when it has none."""
 ```
 
-Until that function exists the target is **planned**, shown so, and a build of it says why
-(`FACES_MODULE` and `FACES_HOOK` in `kernel/output_builders.py`).
+`kernel/faces.py` offers it (`kernel/faces_output.py`, FR-OUT8). Were it missing, the target would read
+**planned**, and a build of it would say why (`FACES_MODULE` and `FACES_HOOK` in `kernel/output_builders.py`).
 
 ## The hook for postures
 

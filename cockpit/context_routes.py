@@ -24,8 +24,14 @@ Where each project's knowledge comes from, and every number traced to its record
 - ``GET /api/data/store?store=<name>``: a store's largest entries (the largest store's, with no name), its
   retention and what can be cleaned.
 
+Each card's sentences carry why it matters for the persona asked (``?persona=``, kernel/context_explain.py,
+FR-DAT1-AC-9). What each agent knows, how fresh, how deep and across projects (FR-CTX2) is read by the routes of
+cockpit/knowledge_routes.py, mixed in here.
+
 Writes are signed by a person and persona as the other write routes are, and recorded in Rihma's own ledger:
 ``POST /api/data/cleanup`` proposes a clean-up, ``POST /api/data/cleanup/<CU-id>/apply`` carries one out.
+``POST /api/data/demo-marker/retire`` retires a demo marker left over in a real home (kernel/demo_home.py ``retire``:
+renamed, never deleted), pressed by a person on Data and context, never on its own.
 ``POST /api/projects/<pid>/data/sync`` syncs an adopted project's code from where it lives (kernel/adopt.py
 ``sync``: a fetch, main is not moved), recorded in the project's ledger with who asked.
 """
@@ -34,8 +40,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from kernel import context_audit, context_map, context_packs, context_parts, data_sources, data_stores, record_trail
-from kernel import data_scorecard  # noqa: F401  (registers the data area's scorecard and fixes, FR-DAT1)
+from cockpit.context_knowledge_routes import ROUTES as GIVEN_ROUTES
+from cockpit.context_knowledge_routes import ContextKnowledgeRoutes
+from cockpit.knowledge_routes import ROUTES as KNOWLEDGE_ROUTES
+from cockpit.knowledge_routes import KnowledgeRoutes
+from kernel import (
+    context_audit,
+    context_explain,  # each card's sentence and why it matters per persona (FR-DAT1-AC-9)
+    context_findings,  # the audit's findings grouped by kind and pack, each filed once (FR-CTX1-AC-10)
+    context_map,
+    context_packs,
+    context_parts,
+    data_scorecard,  # noqa: F401  (registers the data area's scorecard and fixes, FR-DAT1)
+    data_sources,
+    data_stores,
+    record_trail,
+)
 
 PID = r"(?P<pid>_factory|[a-z0-9][a-z0-9-]{0,80})"   # as cockpit/server.py PID
 ROUTES = [
@@ -46,6 +66,7 @@ ROUTES = [
     ("GET", r"/api/data", "get_data"),
     ("POST", r"/api/data/cleanup", "post_data_cleanup"),
     ("POST", r"/api/data/cleanup/(?P<cid>CU-\d{1,6})/apply", "post_data_apply"),
+    ("POST", r"/api/data/demo-marker/retire", "post_demo_retire"),
     ("GET", r"/api/data/sources", "get_data_sources"),
     ("GET", rf"/api/projects/{PID}/data/sources", "get_project_data_sources"),
     ("GET", rf"/api/projects/{PID}/data/source", "get_project_data_source"),
@@ -54,6 +75,8 @@ ROUTES = [
     ("GET", rf"/api/projects/{PID}/ledger/recent", "get_ledger_recent"),
     ("GET", r"/api/data/store", "get_data_store"),
     ("POST", rf"/api/projects/{PID}/data/sync", "post_data_sync"),
+    *KNOWLEDGE_ROUTES,   # what each agent knows, how fresh, how deep, across projects (FR-CTX2)
+    *GIVEN_ROUTES,   # knowledge given to the agents, findings filed, what was captured (FR-CTX1-AC-9/10, FR-CAP1)
 ]
 MAX_RECORD_CHARS = 20000   # a source's file shown in the drawer is cut here, and says so
 Reply = tuple[int, dict[str, Any]]
@@ -65,7 +88,14 @@ def _error(status: int, message: str) -> Exception:
     return server.ApiError(status, message)
 
 
-class ContextRoutes:
+def _asked(query: dict[str, Any]) -> str | None:
+    """The persona a page is read as, for the sentences of why it matters (never for what is shown)."""
+    from kernel.people import PERSONAS
+
+    return str(query["persona"]) if query.get("persona") in PERSONAS else None
+
+
+class ContextRoutes(KnowledgeRoutes, ContextKnowledgeRoutes):
     """Mixed into the cockpit's Api: it has ``factory``, ``access``, ``identity``, ``_project`` and ``_who``."""
 
     factory: Any
@@ -92,8 +122,9 @@ class ContextRoutes:
         project = self._project(pid)
         persona = self._viewer(query, pid)
         rows, measured_at, refreshing = context_packs.rows(self.factory, project, persona=persona)
-        return 200, {"map": context_map.context_map(self.factory, project), "packs": rows, "persona": persona,
-                     "measured_at": measured_at, "refreshing": refreshing}
+        m = context_map.context_map(self.factory, project)
+        return 200, {"map": m, "packs": rows, "persona": persona, "measured_at": measured_at,
+                     "refreshing": refreshing, "explain": context_explain.cards(m, rows, None, _asked(query))}
 
     def get_context_pack(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         from kernel.custody import held_strings
@@ -114,24 +145,39 @@ class ContextRoutes:
             o["content"] = o["content"] if out["content_shown"] else None
         return 200, out
 
-    def get_context_audit(self, pid: str, **_: object) -> Reply:
+    def get_context_audit(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         self._project(pid)
-        return 200, context_audit.audit(self.factory, pid, commands=False)
+        doc = context_audit.audit(self.factory, pid, commands=False)
+        grouped = context_findings.groups(doc, context_findings.filed(self.factory))   # FR-CTX1-AC-10
+        return 200, doc | {"explain": context_explain.findings(doc, _asked(query)), "groups": grouped}
 
-    def get_context_health(self, **_: object) -> Reply:
+    def get_context_health(self, query: dict[str, Any], **_: object) -> Reply:
         doc = context_audit.audit(self.factory, commands=False)
-        return 200, {k: doc[k] for k in ("health", "findings", "counts", "fixes", "tokens", "measured_at",
-                                         "refreshing")} | {
-            "projects": [{k: p[k] for k in ("project", "title")} for p in doc["projects"]]}
+        out = {k: doc[k] for k in ("health", "findings", "counts", "fixes", "tokens", "measured_at", "refreshing")} | {
+            "projects": [{k: p[k] for k in ("project", "title")} for p in doc["projects"]],
+            "groups": context_findings.groups(doc, context_findings.filed(self.factory))}   # FR-CTX1-AC-10
+        return 200, out | {"explain": context_explain.health(out, _asked(query))}
 
-    def get_data(self, **_: object) -> Reply:
-        return 200, data_stores.view(self.factory)
+    def get_data(self, query: dict[str, Any], **_: object) -> Reply:
+        d = data_stores.view(self.factory)
+        return 200, d | {"explain": context_explain.with_why(d["explain"], _asked(query))}
 
     def post_data_cleanup(self, body: dict[str, Any], **_: object) -> Reply:
         from kernel.learn import FACTORY_PID
 
         person, persona = self._who(body, FACTORY_PID)
         return 201, {"proposal": data_stores.propose_cleanup(self.factory, person=person, persona=persona)}
+
+    def post_demo_retire(self, body: dict[str, Any], **_: object) -> Reply:
+        """Retire a demo marker left over in a home that holds projects of its own, signed (FR-AOP3)."""
+        from kernel import demo_home
+        from kernel.learn import FACTORY_PID
+
+        person, persona = self._who(body, FACTORY_PID)
+        try:
+            return 200, {"retired": demo_home.retire(self.factory, person=person, persona=persona)}
+        except FileNotFoundError as exc:
+            raise _error(404, str(exc)) from None
 
     # -- where each project's knowledge comes from, and every number traced (FR-DAT1) --------------------------
 
@@ -141,12 +187,14 @@ class ContextRoutes:
 
         persona = str(query["persona"]) if query.get("persona") in PERSONAS else None
         summary = data_sources.summary(self.factory)
+        why = context_explain.with_why({}, persona, "data-sources")
         return 200, {"grid": scorecard.recent(self.factory, area="data", persona=persona),
-                     "tells": summary["tells"], "do": summary["do"], "levels": summary["levels"],
+                     "tells": summary["tells"], "do": summary["do"], "why": why["why"], "persona": why["persona"],
+                     "levels": summary["levels"],
                      "with_problems": summary["with_problems"], "fixable": summary["fixable"],
                      "projects": summary["projects"]}
 
-    def get_project_data_sources(self, pid: str, **_: object) -> Reply:
+    def get_project_data_sources(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)
         rows = data_sources.sources(project)
         bad = [r for r in rows if r["state"] in ("look", "gap", "failing", "not_measured")]
@@ -155,7 +203,8 @@ class ContextRoutes:
                  f"{len(bad)} old, behind or missing.")
         do = ("Press a row to see its record and trail; read the old ones again with one click." if bad else
               "Everything is read and current: no action needed.")
-        return 200, {"project": pid, "sources": rows, "tells": tells, "do": do}
+        return 200, {"project": pid, "sources": rows} | context_explain.with_why({"tells": tells, "do": do},
+                                                                                 _asked(query), "cx-sources")
 
     def _source_record(self, project: Any, row: dict[str, Any]) -> tuple[str | None, Any]:
         """The file a source keeps (the first one named), custody-safe and cut to MAX_RECORD_CHARS."""
@@ -190,6 +239,8 @@ class ContextRoutes:
                record_trail.recent(project, limit=12)}
         if sid == "own_plans" and row.get("unmapped"):
             out["proposals"] = self._own_proposals(project)
+        from kernel.context_drift import drift  # commits since this source was read (FR-CTX2-AC-2)
+        out["drift"] = ((drift(project).get("sources") or {}).get(sid) or {}).get("said")
         return 200, out
 
     @staticmethod
@@ -214,7 +265,8 @@ class ContextRoutes:
         if not ref:
             return 200, {"ref": None, "said": record_trail.LOOKS, "trail": []}
         try:
-            return 200, record_trail.record(project, ref)
+            out = record_trail.record(project, ref)
+            return 200, out | {"fix": __import__("kernel.record_fix", fromlist=["fix"]).fix(project, out)}   # DAT1-8
         except KeyError as exc:
             raise _error(404, str(exc.args[0] if exc.args else exc)) from None
 
@@ -252,7 +304,7 @@ class ContextRoutes:
         server._require_person(person, persona)
         if not adopt.is_adopted(project):
             raise _error(409, f"{project.meta.get('title') or pid} was built here: there is no upstream to sync")
-        out = adopt.sync(project, timeout=120)
+        out = adopt.sync(project, timeout=120, asked=True)          # a person's Sync always tries
         project.log("data_source_reread", {"source": "repository", "person": person, "persona": persona,
                                            "verdict": out.get("verdict"), "new_commits": out.get("new_commits")})
         said = (f"synced: {data_sources.plural(int(out.get('new_commits') or 0), 'new commit')} since it was "

@@ -61,6 +61,26 @@ def _text(body: dict[str, Any], key: str, *, limit: int = 2000) -> str:
     return str(_server()._text(body, key, limit=limit))
 
 
+def _act(api: Any, a: dict[str, Any], who: dict[str, str]) -> dict[str, Any]:
+    """Carry an Ask Rihma operation (kernel/assistant_ops.py) through its own cockpit route, signed as a click is."""
+    from kernel import assistant_ops
+
+    op, args, pid = str(a.get("op") or ""), dict(a.get("args") or {}), a.get("project")
+    why = assistant_ops.check(api.factory, None, who["persona"], {"op": op, **args, "project": pid})
+    if why:
+        raise kwalk.WalkRefused(why)
+    call = assistant_ops.call(op, args, pid)
+    found = _server()._route(call["method"], call["path"])
+    if found is None:
+        raise kwalk.WalkRefused(f"no such route: {call['method']} {call['path']}")
+    match, name = found
+    kmodules.require_route(api.factory, name, match.groupdict().get("pid"))
+    try:
+        return dict(getattr(api, name)(body={**call["body"], **who}, query={}, **match.groupdict())[1])
+    except _server().ApiError as exc:
+        raise kwalk.WalkRefused(exc.message) from None
+
+
 class WalkRoutes:
     """Mixed into the cockpit's Api: it has ``server``, ``factory``, ``access``, ``_who`` and the routes a
     proposal is carried out by."""
@@ -123,6 +143,8 @@ class WalkRoutes:
 
         def run(prop: dict[str, Any]) -> dict[str, Any]:
             a, who = dict(prop.get("args") or {}), {"person": person, "persona": persona}
+            if prop.get("action") == "act":     # an area tour's fix: the operation's own route (FR-WLK2-AC-2)
+                return _act(api, a, who)
             route = CARRIED_BY.get(str(prop.get("action")))
             if route is None:
                 raise kwalk.WalkRefused(f"no such proposal: {prop.get('action')}")

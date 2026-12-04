@@ -101,6 +101,17 @@ command = "python"
 args = ["<path to rihma>/mcp/server.py", "--home", "<factory home>", "--person", "<your name>", "--persona", "<persona>"]
 ```
 
+<!-- >>> agent-connect-hooks -->
+**What Connect writes per tool** (the Swarm's *Set it up*, `POST /api/projects/<pid>/ide/connect`, FR-SWM2-AC-14):
+Claude Code gets its hooks in the folder's `.claude/settings.local.json` and the server in its local setting; Cursor
+gets the server in `~/.cursor/mcp.json` and, live, its hooks in the folder's `.cursor/hooks.json` (kept out of git by
+`.git/info/exclude`); Codex gets the `[mcp_servers.rihma]` table above appended to `~/.codex/config.toml`; OpenCode
+gets `mcp.rihma = {"type": "local", "command": [...], "enabled": true}` in `~/.config/opencode/opencode.json`; the
+Antigravity CLI gets `mcpServers.rihma` in `~/.gemini/antigravity/mcp_config.json`. These are your own user-level
+files, platform-wide (the same server for every project); everything else in them stays, a file that cannot be read
+is never overwritten, and the repository's committed files are never written.
+<!-- <<< agent-connect-hooks -->
+
 ## Tools
 
 Every tool answers with JSON as text (`content: [{type: "text", text}]`) and the same object as
@@ -122,10 +133,12 @@ Every tool answers with JSON as text (`content: [{type: "text", text}]`) and the
 | `rihma_report_change` | `pid`, `text` | Opens a change card (`kernel.change.submit`), classified by rule as the cockpit does. A change that needs a business decision waits on a product or business owner. |
 | `rihma_comment` | `pid`, `target_kind`, `target_id`, `text` | A comment on a requirement, criterion, task, release, card or the project (`Canon.comment`). It decides nothing; an owner may promote it into a change. |
 | `rihma_signal` | `text`, `source` | A business need into the delivery square (`kernel.signals.receive`, channel `manual`). A person triages it into a change or a concept. |
+| `rihma_act` | `op`, `pid` (optional), `args` (a JSON object, optional) | Carries out one Ask Rihma operation, the one `rihma_ask` or the cockpit's Ask Rihma proposes (`propose[].args.op` and its arguments), through the cockpit's own route ([mcp/act_tools.py](../mcp/act_tools.py)). Only the operations on its allow-list, `MCP_OPS` in [kernel/parity_more.py](../kernel/parity_more.py): reading, running a check, a scan or an assessment, building, and filing a change, a signal or feedback for people to decide. Never an operation that decides, answers, approves, settles an agent's proposed answer, delegates, sets the autonomy or the enforcement, changes a person's role or access, pauses, stops, archives or removes: people do those in the cockpit, so an agent can never confirm its own proposed answer. It is then checked as the cockpit's Confirm is: its project there and not archived, its module on, this server's persona allowed by the operation and, with access enforced, granted on the project. The call is filled from the operation's table, never from the client's words. |
 
 Each write is signed with the server's person and persona, and also noted in the ledger as
 `mcp_write` (`action`, `target`, `person`, `persona`): in the project's ledger, or the factory's
-own for a signal. A signal keeps the persona in its record and its `signal_received` event, and
+own for a signal or a Rihmasto-wide operation. An operation done by `rihma_act` is noted as
+`act:<op>` with its route's path, beside the route's own signed record. A signal keeps the persona in its record and its `signal_received` event, and
 triage routes it by that persona: IT's need becomes an infrastructure change, not a stakeholder's
 change request.
 
@@ -144,7 +157,8 @@ project with. [guides/agentic-help.md](guides/agentic-help.md) is the guide.
 | `rihma_questions` | `pid` | The open questions and assumptions. |
 | `rihma_handoff` | `pid`, `change` (optional), `to` (optional) | The hand-off brief (`kernel.agent_bridge`) as JSON and Markdown, and how the agent named in `to` takes it. |
 | `rihma_feedback` | `pid`, `since` (optional) | Review feedback, failed gates and checks, change cards, settled proposals and people's messages in the channel since a time. |
-| `rihma_insights`, `rihma_alignment`, `rihma_health` | `pid` | Key figures, alignment gaps and checks, when this installation has them; otherwise `available: false` and why. |
+| `rihma_insights` | `pid`, optional `persona` | Key figures per dimension, and the persona's lens (the bridge's own persona when none is named): each question with its answer, state, impact and next action. |
+| `rihma_alignment`, `rihma_health` | `pid` | Alignment gaps and checks, when this installation has them; otherwise `available: false` and why. |
 | `rihma_channel_read` | `pid`, `since`, `thread` (optional) | The project's agent channel, oldest first, plus open `asked_agents` waiting for an answer; posts a person's pause holds are not shown. |
 | `rihma_progress` | `pid`, `text`, `files`, `criteria`, `commit`, `agent`, `harness`, `thread` | Posts the agent's progress to the timeline and the channel. |
 | `rihma_propose_answer` | `pid`, `question`, `text`, `agent` | Suggests an answer to an open question: a proposal a person confirms or rejects in the cockpit, never an answer by itself. |
@@ -154,6 +168,89 @@ project with. [guides/agentic-help.md](guides/agentic-help.md) is the guide.
 
 Each of these writes is signed as the agent (`agent`, default `agent`) for the server's person, its
 operator, recorded as `mcp_write` and in the channel (`channel_posted`), and decides nothing.
+
+<!-- Per-area blocks (C23): each build area writes only between its own two markers. -->
+
+<!-- >>> mch -->
+Projects on several machines (FR-MCH1; [the guide](guides/projects-on-several-machines.md)):
+
+| Tool | Arguments | What |
+|---|---|---|
+| `rihma_official_copy` | `pid` | Where a project's official copy lives, when it was last read over ssh or why not (not measured, last seen), its head, branches, recent commits and work in progress counts. A read. |
+| `rihma_machines` | none | Every machine: how it is reached, its system and agents, when it was last seen and the projects whose official copy it holds. Never an address. A read. |
+| `rihma_read_official_copy` | `pid` | Reads the official copy on its machine now, read-only there, signed as the server's operator (`machine_copy_read_asked`). |
+<!-- <<< mch -->
+
+<!-- >>> dev -->
+- `rihma_dev_now` (read): who works on what, where, now, on every machine, or one project's view.
+- `rihma_dev_machines` (read): each machine's reading level, why, and what would read it.
+- `rihma_dev_report` (write): an agent reports its own step on this computer; kept in this computer's development
+  buffer, never a ledger. A harness read from its own transcripts here is refused. See
+  [Development as it happens](guides/development-as-it-happens.md).
+<!-- <<< dev -->
+
+<!-- >>> run -->
+### Followed deployments
+
+| Tool | Kind | What |
+|---|---|---|
+| `rihma_where_running` | read | what is deployed where (one project, or every project): state, commit or version, drift, when read |
+| `rihma_running_changes` | read | the commits not deployed yet, the feedback fixed in them, whether a given commit is live there |
+| `rihma_running_check` | write | read a followed deployment now, signed as the server's operator |
+| `rihma_running_follow` | write | follow one with an address and GitHub or version address readers (never SSH, never private) |
+
+See [Following deployments](guides/following-deployments.md).
+<!-- <<< run -->
+
+<!-- >>> cld -->
+Cloud agents (FR-CLD1, FR-CLD2): `rihma_cloud_outputs` (a project's outputs, states, whose turn, with the rule that
+named each agent; titles masked) and `rihma_cloud_waiting` (every project's outputs waiting on a person) are reads;
+`rihma_cloud_follow` reads and records now, signed with the server's person and persona, and is refused where the
+route would be (an archived project, a module turned off). No MCP tool comments on a pull request. See
+[Cloud agents](guides/cloud-agents.md).
+<!-- <<< cld -->
+
+<!-- >>> ins -->
+### Insights from elsewhere (FR-INS4)
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `rihma_insights_in` | `pid` | Reads what came in from elsewhere: counts, sources and items with their state, title and attribution; the body only of an item a person accepted, never of an unvetted or dismissed one. |
+| `rihma_insight_offer` | `pid`, `title`, `text`, `kind`, `agent` | Offers one insight: filed unvetted through the project's agent feed, signed as the agent for the server's person (`insight_offered`); refused where the change module is off and after 30 offers per agent per hour. |
+
+No tool accepts, dismisses or routes an insight: a person vets it in the cockpit, in Ask Rihma or on the command
+line. See [Insights from elsewhere](guides/insights-from-elsewhere.md).
+<!-- <<< ins -->
+
+<!-- >>> rev -->
+Agent reviews and audits:
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `rihma_reviews` | `pid`, `to` | Read: the agent reviews of a project, the ones put to `to` first, each with its state and what it waits for ([guide](guides/agent-reviews.md)). |
+| `rihma_review_report` | `pid`, `review`, `report`, `agent`, `harness` | Files an agent review's findings report, signed as the agent for the server's person: parsed, its evidence checked read-only, kept masked; it answers the review's ask and decides nothing. `rihma_handoff` with `change` `RW-0001` gives the review's brief. |
+<!-- <<< rev -->
+
+<!-- >>> conn -->
+Test connection (FR-RCH2, FR-RCH3; [guides/machines-and-asks.md](guides/machines-and-asks.md)):
+
+| Tool | Arguments | What it returns |
+|---|---|---|
+| `rihma_test_connection` | `value`, `kind`, `pid`, `place` (each but `value` optional) | One read-only test of a typed connection, as the cockpit's Test connection runs it: the state (works, needs a fix, not measured), the verdict, the fix steps for that system and, for a machine, the drafted ask. The policy uses the server's persona; nothing is kept. |
+| `rihma_connections` | `pid` | A project's typed connections that Connections does not test itself, each with its last kept test or none. Nothing is tested. |
+<!-- <<< conn -->
+
+<!-- >>> context-knowledge-graph -->
+The Knowledge graph, read-only (FR-N3-AC-4, `mcp/graph_tools.py`; [guides/knowledge-graph.md](guides/knowledge-graph.md)):
+
+| Tool | Arguments | What it returns |
+|---|---|---|
+| `rihma_graph` | `pid`, `cluster`, `layers`, `q`, `focus` (each but `pid` optional) | The project's map as the cockpit draws it for the assistant: counts, clusters (label, size, tested of testable, gap score, why they are together), issues, and the first 200 records and links. Not measured says why. |
+| `rihma_graph_node` | `pid`, `id` | One record in depth: its links, what it rests on and what rests on it, its trail, source and clusters. |
+| `rihma_graph_depends` | `pid`, `id`, `direction` (`down` or `up`) | What rests on the record (or what it rests on), and for a requirement the tasks a change would reopen and the releases that carry it; not measured before a contract, never 0. |
+
+Holdout content is redacted from each, as from every tool; an unknown project or record is a plain tool error.
+<!-- <<< context-knowledge-graph -->
 
 ## Resources
 
@@ -169,10 +266,15 @@ the three project templates.
 
 ## The safety boundary
 
-- **Reads and proposals, never decisions.** There is no tool that decides a card, answers a
-  question, lets the factory assume, settles an assumption, approves, pauses, resumes, advances or
-  deploys. The server's `instructions` say so to the client. A test checks that the tool list holds
-  no such tool.
+- **Reads, proposals and operations, never decisions.** There is no tool that decides a card,
+  answers a question, lets the factory assume, settles an assumption, approves, pauses, resumes,
+  advances or deploys. `rihma_act` carries out only the operations on its allow-list
+  (`MCP_OPS`: reads, runs, builds and filed proposals, never a decision, an answer, an approval, a
+  settlement, a delegation, the autonomy, the enforcement, a person's access, a pause, an archive or
+  a removal), with the same checks the cockpit's Confirm has, and every tool says what it mirrors in the cockpit
+  (`kernel/parity_more.py` `MCP`, FR-SET1-AC-12). The server's `instructions` say so to the client. A test checks that the tool list holds
+  no such tool, and that `rihma_act` refuses each such operation
+  (tests/test_parity_mcp.py).
 - **One signer.** The person and persona are set when the server starts, not per call, so a model
   cannot sign as someone else. A name that is not a person cannot start it.
 - **No holdouts.** The holdout custody (`<home>/holdouts/`) is never served: no resource or tool

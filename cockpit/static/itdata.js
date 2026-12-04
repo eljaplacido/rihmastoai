@@ -19,6 +19,8 @@ import { openAssistant, send as askRihma } from "./assistant.js";
 import { flowDiagram, legend } from "./itdata_flow.js";
 import { itopsCard, itopsPlatformCard } from "./itops.js";   // what IT checks (FR-ITO1)
 import { needsSection, connActions, openConnection, writtenLine } from "./connect.js";   // connected vs needed (FR-CNX1)
+import { detectedCard } from "./integration_detect.js";   // what the code connects to, not declared (FR-ITD1-AC-9)
+import { detectedLine } from "./itdata_detected.js";   // detected vs declared in one line (FR-ITD1-AC-10)
 
 const KIND_ICON = { model: "cpu", relay: "send", hook: "link", connector: "plug", registry: "package", road: "server",
   chat: "message-square", integration: "layers", agent: "bot", machine: "server", code_host: "code" };
@@ -226,7 +228,7 @@ async function drawProject(box, pid) {
     view.confidential && view.agents.some((a) => a.blocked) ? line("alert", ["Blocked until a local model is set: ",
       datum(view.agents.filter((a) => a.blocked).map((a) => a.label).join(", ")), ". ", h("a", { href: "#/models" }, "Open Models setup")]) : null,
     head(view, base, again, "project")),
-  needsSection(view, { project: pid, again }),
+  needsSection(view, { project: pid, again }), detectedLine(pid), detectedCard(pid),
   flowCard(view), connections(base, view, again, "Connections appear here when the project declares a data integration, runs somewhere, or a channel carries its events: declare one in the Plan's Data integrations."),
   h("div", { class: "itd-two" }, agents(view), credentials(base, view, again)), itopsCard(pid));
 }

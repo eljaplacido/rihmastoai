@@ -67,3 +67,15 @@ For a developer: a job reports through `kernel/progress.py` (`Reporter.plan`, `s
 `failed`, `skip`, `finish`), and a route reads `Reporter.since(cursor)`: only the events after the cursor, and
 the whole plan from cursor 0. The cockpit's routes are `GET /api/projects/<pid>/assessment/progress?since=<n>`
 and `POST /api/projects/<pid>/assessment/cancel`; the view is `cockpit/static/progress.js`.
+
+## The risk matrix: where the risks are (FR-ITR1)
+
+The latest record opens with its **risk matrix**: the failed checks counted by severity (rows: critical, high, medium,
+low, info) and perspective (columns: CI/CD, maintenance, security, compliance, architecture and operations). A
+perspective whose checks could not be read says **n not measured** in its column, dashed: it is never counted as
+clear and never shown as 0. Press a number to show only that cell's findings below (the other perspectives fold
+away; **Show all findings** brings them back), then tick them and file them as changes. An older record without its
+checks shows the four severity tiles instead and says to re-assess.
+
+Ask Rihma: "where are the risks?", "show the risk matrix" or "what is critical in security?" answers from the same
+record, heaviest cells first, with what was not measured and the next step.

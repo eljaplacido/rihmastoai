@@ -275,6 +275,8 @@ LINES = {
                                 "change.",
     "contracts": lambda ctx, i: f"Accept keeps a reference to {i['source']['path']}; Rihmasto never copies or changes "
                                 "it.",
+    "context": lambda ctx, i: f"Accept keeps this {i.get('kind', 'context')} as the project's context (FR-CAP1); the "
+                              "contract does not change.",
 }
 
 

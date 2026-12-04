@@ -149,6 +149,25 @@ class RefusedRunTest(FactoryTestCase):
         refused(self.p, where="console")                  # the person opened the console after the run was refused
         self.assertEqual(next_step(self.p)["state"], "refused")
 
+    def test_FR_NXT1_AC_2_why_is_it_stuck_and_advance_it_lead_with_the_refusal_and_its_models_fix(self):
+        from kernel.assistant import ask
+
+        self.p.log("change_applied", {"card": "C-0001"})
+        refused(self.p)
+        models = {"route": "#/models", "control": "models_set"}
+        for who in ("developer", "business_owner", "compliance"):
+            stuck = ask(self.factory, "why is it stuck?", persona=who, project_id=self.p.pid)
+            self.assertTrue(stuck["answer"].startswith("What holds Harbour: its last run was refused"), stuck["answer"])
+            self.assertNotIn("Nothing blocks", stuck["answer"])
+            self.assertIn("Next: Route the builder and verifier roles to a local model", stuck["answer"])
+            self.assertEqual(stuck["navigate"], models, who)
+            on = ask(self.factory, "advance it", persona=who, project_id=self.p.pid)
+            self.assertTrue(on["answer"].startswith("Harbour cannot advance now: its last run was refused"),
+                            on["answer"])
+            self.assertIn("Next: Route the builder and verifier roles to a local model, then run it again",
+                          on["answer"])
+            self.assertEqual(on["navigate"], models, who)
+
     def test_FR_NXT1_AC_2_the_header_says_refused_and_advance_stays_off(self):
         core = (STATIC / "core.js").read_text(encoding="utf-8")
         project = (STATIC / "project.js").read_text(encoding="utf-8")

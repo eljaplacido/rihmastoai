@@ -372,15 +372,20 @@ class SessionPageTest(FactoryTestCase):
         signed_in = (f"!document.documentElement.classList.contains('signed-out') && "
                      f"document.querySelector('#access-note').textContent === {json.dumps(note)}")
         b.wait(signed_in, "the verified person in the top bar")
+        first_token = b.eval("sessionStorage.getItem('gf.token')")
         exp = json.loads(base64.urlsafe_b64decode(short.split(".")[1] + "=="))["exp"]
         self.forward(IDP.token("aino-sub"))                                      # the proxy refreshed the token
         time.sleep(max(0.0, exp - time.time()) + 0.3)
         b.step = "session ended"
+        # Over 250 static assets fill Chrome's default Resource Timing buffer before /auth runs; clear it so the
+        # quiet re-sign-in /auth entry is recorded and verify a fresh session token replaced the expired one.
+        b.eval("performance.clearResourceTimings(); true")
         b.eval("location.hash = '#/projects'; true")
         b.wait("location.hash === '#/projects' && document.querySelector('#main').dataset.loaded !== '0'",
                "the projects page")
-        b.wait(f"performance.getEntriesByType('resource').filter((e) => e.name.endsWith('/auth')).length === 2"
-               f" && {signed_in}", "a second, quiet sign-in")
+        b.wait(f"performance.getEntriesByType('resource').filter((e) => e.name.endsWith('/auth')).length === 1"
+               f" && sessionStorage.getItem('gf.token') !== {json.dumps(first_token)} && {signed_in}",
+               "a second, quiet sign-in")
         self.assertFalse(b.eval("!!document.querySelector('.signin-card')"))
         expected = [p for p in b.problems if p[1] == "log:network:error" and "401" in str(p[2])]
         self.assertEqual([p for p in b.problems if p not in expected], [])      # only the session's own end

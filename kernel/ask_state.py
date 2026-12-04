@@ -18,7 +18,10 @@ import contextvars
 import re
 from typing import Any
 
+from kernel import agent_workflow_chat as agent_flow
 from kernel import ask_state_more as more
+from kernel import board_facts_chat as board_facts
+from kernel import structure_signals_chat as signals
 
 _INSIDE: contextvars.ContextVar[bool] = contextvars.ContextVar("ask_state_inside", default=False)
 # Whether this question has a model to ask: decisions are proposed by rule only without one, so the model (and the
@@ -44,6 +47,12 @@ def _rule(words: str) -> re.Pattern[str]:
 
 # (the words, what answers them): the first that matches answers. ``reask`` topics name the words an answerer reads.
 TOPICS: tuple[tuple[re.Pattern[str], Any], ...] = (
+    # the scan's reads (FR-STA1-AC-17..21): the Board since yesterday, priorities and sizes, owners, decisions,
+    # contracts, the agents' PRs, evals and tools (kernel/board_facts_chat.py, structure_signals_chat.py,
+    # agent_workflow_chat.py), each from the latest scan with its next step
+    (_rule(r"\S"), lambda f, p, who, q: board_facts.answer(f, p, who, q)),
+    (signals.DECISIONS, signals.decisions), (signals.CONTRACTS, signals.contracts),
+    (_rule(r"\S"), lambda f, p, who, q: agent_flow.answer(f, p, who, q)),
     (_rule(r"\b(?:how many|which|what)\b[^?.!]{0,40}\b(?:requirements?|criteria)\b[^?.!]{0,40}\b(?:covered|tested|"
            r"tests?)\b|\btest coverage\b|\bwhich tests? (?:fail|are failing|failed|is failing)\b|\b(?:state|status) of "
            r"(?:the |its )?tests\b|\bare (?:the|its) tests (?:passing|green|ok)\b"), more.tests),
@@ -60,8 +69,7 @@ TOPICS: tuple[tuple[re.Pattern[str], Any], ...] = (
     (_rule(r"\bconfidential\b|\bhosted models?\b|\b(?:what|which) models? (?:may|can) it use\b"),
      more.confidential),
     (_rule(r"\bwho (?:approved|decided|signed)\b"), more.approved),
-    (_rule(r"\bwho owns\b|\bcode ?owners\b|\bwho (?:is|are) (?:the |its )?owners?\b|\b(?:its|the project'?s?|the "
-           r"repo\w*'?s?|the code'?s?) owners?\b"), more.owners),     # never "the business owner", a persona
+    (signals.OWNERS, signals.owners),     # never "the business owner", a persona (FR-STA1-AC-20)
     (_rule(r"\bany incidents\b|\b(?:open|which|what) incidents\b|\bincidents? open\b"), more.incidents),
     (_rule(r"\bsecurity (?:problems|issues|findings|risks)\b|\bis it secure\b"), more.security),
     (_rule(r"\b(?:the |its )?evidence\b"), more.evidence),

@@ -23,7 +23,7 @@ from typing import Any
 from kernel.canon import Canon
 from kernel.store import STAGES, Project
 
-BANDS = (("Decide", (1, 2)), ("Shape", (3, 4)), ("Deliver", (5, 6)), ("Run", (7,)))
+BANDS = (("Decide", (1, 2)), ("Shape", (3, 4)), ("Deliver", (5, 6)), ("Run", (7, 8)))
 DECISION_KINDS = ("question", "approval", "validation", "deploy_gate", "escalation", "holdout_ruling", "road",
                   "trust", "incident", "change", "go_ahead")
 AGENT_KINDS = {"cell_ran": "builder", "gate": "kernel", "merged": "kernel", "escalated": "kernel",

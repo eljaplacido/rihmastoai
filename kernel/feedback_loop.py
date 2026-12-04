@@ -7,10 +7,13 @@ Every piece of feedback a person gives Rihmasto, in the cockpit ("This is unclea
 - ``received``: recorded, nobody has taken it yet;
 - ``being fixed``: an agent or a person took it (who, when);
 - ``fixed``: the fix is committed, named by its commit and what it changed;
-- ``won't fix``: a person decided not to, and said why.
+- ``won't fix``: a person decided not to, and said why;
+- ``closed``: a person confirmed the fix works, or closed it without one and said why; a person reopens any of the
+  last three back to received with what still happens (kernel/feedback_verdict.py, FR-FBL2).
 
-A fixed item is also **live here** when its commit is in the code this cockpit runs (``git merge-base
---is-ancestor``), and says so; until then it says it is fixed but not running here yet. A coding agent on
+A fixed item is also **live here** when its commit is in the code this cockpit process started on (``STARTED``,
+read once at import; ``git merge-base --is-ancestor``), and says so; a fix committed after the start is **on disk, not
+running yet** until the cockpit restarts; else it says it is fixed but not running here yet. A coding agent on
 Rihmasto's own repository reads the open items over MCP (``rihma_feedback_open``) and closes them with the commit
 (``rihma_feedback_fixed``); a person sees the list in the cockpit's Your feedback page and Ask Rihma answers "what
 happened to my feedback?". Every report and every change of state is in the factory's ledger.
@@ -23,11 +26,13 @@ from typing import Any
 
 from kernel import incidents as inc
 from kernel.feedback import _path  # the same list kernel/feedback.py keeps
+from kernel.kept_answers import head
 from kernel.people import PERSONAS, is_person
 from kernel.store import REPO_ROOT, Factory, read_json, updating_json
 from kernel.text_clean import clean
 
-STATES = ("received", "being fixed", "fixed", "won't fix")
+STATES = ("received", "being fixed", "fixed", "won't fix", "closed")
+MOVES = STATES[1:4]     # what update() moves an item to; confirm, close and reopen are kernel/feedback_verdict.py's
 SOURCES = ("cockpit", "chat", "session", "agent")
 
 
@@ -82,7 +87,9 @@ def update(factory: Factory, fid: str, *, state: str, by: str, persona: str | No
         if note:
             item["note"] = clean(inc.mask_text(note, 600))
         item.setdefault("history", []).append({"state": state, "at": now, "by": who})
+    # signed: the person (or agent) and the persona they moved it as, as every cockpit write is (FR-SWP1)
     inc.ledger_of(factory, None).log("feedback_state", {"id": item["id"], "state": state, "by": who,
+                                                       **({"persona": persona} if persona else {}),
                                                        "commit": (item.get("fix") or {}).get("commit")})
     return view(item)
 
@@ -90,8 +97,8 @@ def update(factory: Factory, fid: str, *, state: str, by: str, persona: str | No
 def _checked(state: str, by: str, persona: str | None, commit: str, note: str) -> str:
     """Who moves the item, or the refusal: a known state, someone named, a fix with its commit, won't fix by a person
     with a reason."""
-    if state not in STATES[1:]:
-        raise LoopRefused(f"state must be one of {', '.join(STATES[1:])}")
+    if state not in MOVES:
+        raise LoopRefused(f"state must be one of {', '.join(MOVES)}")
     who = str(by or "").strip()
     if not who:
         raise LoopRefused("say who moves it")
@@ -102,26 +109,38 @@ def _checked(state: str, by: str, persona: str | None, commit: str, note: str) -
     return who
 
 
-_LIVE: dict[tuple[str, str], bool | None] = {}
+ON_DISK = "on disk"      # the fix is in the code on disk, but this process started before it: restart to run it
+STARTED: str | None = head(REPO_ROOT)   # the commit this process started on, read once at import (None: not git)
+_LIVE: dict[tuple[str, str], bool] = {}
 
 
-def live_here(commit: str) -> bool | None:
-    """Whether the commit is in the code this cockpit runs; None when that cannot be told (not a git checkout).
-    Kept while the code here stays at the same commit (FR-PRF1: every context pack asked git again)."""
-    from kernel.kept_answers import head
-
+def live_here(commit: str) -> bool | str | None:
+    """Whether the commit is in the code this cockpit runs: True when it is in the commit the process started on;
+    ON_DISK when it is only in the code on disk (committed after the start, not loaded until a restart); False when
+    in neither; None when that cannot be told (not a git checkout at start: not measured)."""
+    if STARTED is None:
+        return None
+    found = _in(commit, STARTED)
+    if found is not False:
+        return found
     here = head(REPO_ROOT)
-    if here is not None and (commit, here) in _LIVE:
-        return _LIVE[(commit, here)]
-    found = _is_ancestor(commit)
-    if here is not None:
-        _LIVE[(commit, here)] = found
+    return ON_DISK if here is not None and here != STARTED and _in(commit, here) is True else False
+
+
+def _in(commit: str, of: str) -> bool | None:
+    """Whether ``commit`` is an ancestor of the commit ``of``, kept per pair: the answer never changes for two
+    commits (FR-PRF1: every context pack asked git again)."""
+    if (commit, of) in _LIVE:
+        return _LIVE[(commit, of)]
+    found = _is_ancestor(commit, of)
+    if found is not None:
+        _LIVE[(commit, of)] = found
     return found
 
 
-def _is_ancestor(commit: str) -> bool | None:
+def _is_ancestor(commit: str, of: str) -> bool | None:
     try:
-        out = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"], cwd=REPO_ROOT,
+        out = subprocess.run(["git", "merge-base", "--is-ancestor", commit, of], cwd=REPO_ROOT,
                              capture_output=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -158,13 +177,18 @@ def said(row: dict[str, Any]) -> str:
     state = row["state"]
     if state == "fixed":
         fix = row.get("fix") or {}
-        where = {True: "live here", False: "fixed, not running here yet", None: "fixed"}[row.get("live")]
+        where = {True: "live here", False: "fixed, not running here yet", None: "fixed",
+                 ON_DISK: "fixed, on disk, not running yet: restart the cockpit"}[row.get("live")]
         told = ", from its commit message, not confirmed yet" if fix.get("confirmed") is False else ""
         state = f"{where} ({fix.get('commit', '')[:7]}: {fix.get('summary') or 'fixed'}{told})"
     elif state == "being fixed":
         state = f"being fixed by {(row.get('history') or [{}])[-1].get('by', '?')}"
     elif state == "won't fix":
         state = f"won't fix: {row.get('note', '')}"
+    elif state == "closed":
+        fix = row.get("fix") or {}
+        state = (f"closed, confirmed working by {fix.get('confirmed_by')} ({str(fix.get('commit') or '')[:7]})"
+                 if fix.get("confirmed") is True else f"closed: {row.get('note', '')}")
     return f"{row['id']} \"{what}\": {state}"
 
 
@@ -173,8 +197,12 @@ def counts(factory: Factory) -> dict[str, int]:
     rows = items(factory)
     for r in rows:
         out[r["state"]] = out.get(r["state"], 0) + 1
-    out["live"] = sum(1 for r in rows if r.get("live"))
+    out["live"] = sum(1 for r in rows if r.get("live") is True)
+    out["confirmed"] = sum(1 for r in rows if (r.get("fix") or {}).get("confirmed") is True)
+    out["on_disk"] = sum(1 for r in rows if r.get("live") == ON_DISK)
     return out
 
 
-__all__ = ["STATES", "LoopRefused", "counts", "items", "live_here", "report", "said", "update", "view"]
+__all__ = ["MOVES", "ON_DISK", "STARTED", "STATES", "LoopRefused", "counts", "items", "live_here", "report", "said",
+           "update",
+           "view"]

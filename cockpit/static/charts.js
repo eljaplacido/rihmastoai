@@ -2,9 +2,15 @@
    4px rounded data ends, square at the baseline); a 2px surface gap between touching segments; a
    legend for two or more series; a hover and keyboard-focus tooltip on every mark; a table twin for
    every chart; status colours only where a series means good or bad, always with an icon and a
-   label; and "not measured" never drawn as zero. Charts are static: nothing animates on refresh. */
+   label; and "not measured" never drawn as zero. Charts are static: nothing animates on refresh. Every figure ends
+   in one "What it means" line (FR-VIZ2): opts.impact (a string or the server's {said, tone, fix}, with opts.impactKey
+   naming the chart), else a neutral line from its own numbers (chart_impact.js); impact: false leaves it out. */
 
 import { $$, h, svg, icon, attachTip, num, pct } from "./core.js";
+import { impactFor, caption } from "./chart_impact.js";
+
+// The "What it means" line for a card whose chart is drawn elsewhere (a line chart, a heatmap): the server's impact.
+export function impactLine(impact, key) { return caption(impact, key); }
 
 // The validated categorical palette, by slot (tokens.css: --series-1 .. --series-8).
 export const SERIES = (n) => "var(--series-" + n + ")";
@@ -70,7 +76,7 @@ export function columns(opts) {
     })));
   const axis = h("div", { class: "xaxis", "aria-hidden": "true" }, rows.map(label));
   return h("figure", { class: "viz columns" }, h("div", { class: "plot-wrap" }, plot, axis),
-    series.length > 1 ? legend(series) : null);
+    series.length > 1 ? legend(series) : null, impactFor("columns", o));
 }
 
 /* Ranked horizontal bars, one hue (one series: no legend; the title names it).
@@ -92,7 +98,7 @@ export function bars(opts) {
     attachTip(li, () => tipBox(r.label, [{ color: measured ? (r.color || o.color || SERIES(1)) : null,
       value: measured ? (r.display || num(r.value)) : "not measured", label: o.unit || "" }], measured ? r.tip : (r.why || r.tip)));
     return li;
-  })));
+  })), impactFor("bars", o));
 }
 
 /* One whole per row, split into parts (a thin 100% bar). A part at zero draws nothing; a part that is
@@ -112,7 +118,7 @@ export function stack100(opts) {
     }) : null);
     return h("li", { class: "s100-row" }, h("span", { class: "s100-l" }, r.href ? h("a", { href: r.href }, r.label) : r.label,
       h("small", null, total ? (o.summary ? o.summary(r, total) : total + " in all") : (o.none || "nothing yet"))), bar);
-  })), series.length > 1 ? legend(series) : null);
+  })), series.length > 1 ? legend(series) : null, impactFor("stack100", o));
 }
 
 /* A tall segmented bar: one whole, at a glance; each part prints its share where it fits. */
@@ -130,25 +136,34 @@ export function segbar(opts) {
       style: { flexGrow: String(p.value), background: p.hatch ? null : p.color } }, count);
     attachTip(el, () => tipBox(p.label, [{ color: p.color, icon: p.icon, value: p.value + " (" + pct(share) + ")", label: p.label }]));
     return el;
-  })), legend(parts.map((p) => ({ label: p.label, color: p.color, icon: p.icon, hatch: p.hatch }))));
+  })), legend(parts.map((p) => ({ label: p.label, color: p.color, icon: p.icon, hatch: p.hatch }))), impactFor("segbar", o));
 }
 
 /* A 24px sparkline: a 2px line in the accent, with its end marked. values: numbers in [lo, hi]. */
 export function sparkline(values, opts) {
   const o = opts || {};
   const vs = (values || []).filter((v) => v !== null && v !== undefined);
-  if (vs.length < 2) return null;
+  if (vs.length < 2) {
+    if (!o.impact) return null;
+    const cap = o.impact === true ? impactFor("sparkline", Object.assign({}, o, { impact: null, values })) : caption(o.impact, o.impactKey);
+    return h("figure", { class: "viz spark-fig" }, h("span", { class: "smx-none nm-text" }, "not enough points for a line"), cap);
+  }
   const lo = o.min !== undefined ? o.min : Math.min(...vs);
   const hi = o.max !== undefined ? o.max : Math.max(...vs);
   const span = hi - lo || 1;
   const pts = vs.map((v, i) => [i / (vs.length - 1) * 100, 22 - (v - lo) / span * 20]);
   const d = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(2) + " " + p[1].toFixed(2)).join(" ");
   const last = pts[pts.length - 1];
-  return h("span", { class: "spark", "aria-hidden": "true" },
+  const el = h("span", { class: "spark", "aria-hidden": "true" },
     svg("svg", { viewBox: "0 0 100 24", preserveAspectRatio: "none" },
       svg("path", { d: d + " L100 24 L0 24 Z", class: "spark-area" }),
       svg("path", { d, class: "spark-line", "vector-effect": "non-scaling-stroke" })),
     h("span", { class: "spark-dot", style: { left: last[0] + "%", top: (last[1] / 24 * 100) + "%" } }));
+  if (o.impact) {
+    const cap = o.impact === true ? impactFor("sparkline", Object.assign({}, o, { impact: null, values })) : caption(o.impact, o.impactKey);
+    return h("figure", { class: "viz spark-fig" }, el, cap);
+  }
+  return el;
 }
 
 /* A waterfall of each task's rounds on one time axis, coloured by the gate's verdict (status colours,
@@ -207,29 +222,48 @@ export function waterfall(opts) {
   legend([{ label: VERD.passed.label, color: VERD.passed.color, icon: "check-circle" },
     { label: VERD.failed.label, color: VERD.failed.color, icon: "x-circle" },
     { label: VERD.open.label, color: VERD.open.color, icon: "clock" }]),
-  h("p", { class: "viz-note" }, icon("merge"), " merged", h("span", { class: "sep" }, " · "), icon("flag"), " escalated"));
+  h("p", { class: "viz-note" }, icon("merge"), " merged", h("span", { class: "sep" }, " · "), icon("flag"), " escalated"),
+  impactFor("waterfall", o));
 }
 
-/* The table twin of a chart: the WCAG-clean equivalent, never gated behind hover. */
-export function dataTable(columnsDef, rows, caption) {
-  return h("div", { class: "tbl" }, h("table", null, caption ? h("caption", { class: "vh" }, caption) : null,
-    h("thead", null, h("tr", null, columnsDef.map((c) => h("th", { scope: "col", class: c.num ? "num" : null }, c.label)))),
-    h("tbody", null, rows.map((r) => h("tr", null, columnsDef.map((c, i) => {
+/* The table twin of a chart: the WCAG-clean equivalent, never gated behind hover. opts (FR-DAT2-AC-3): {onRow(r, tr),
+   rowLabel(r), control} makes each row open what is behind it, by click or Enter/Space, named for a screen reader. */
+export function dataTable(columnsDef, rows, captionText, opts) {
+  const o = opts || {};
+  const row = (r) => {
+    const tr = h("tr", null, columnsDef.map((c, i) => {
       const v = typeof c.value === "function" ? c.value(r) : r[c.key];
       const cell = v === null || v === undefined ? h("span", { class: "nm-text" }, c.none || "not measured") : v;
       // each cell names its column, so a phone shows the table as stacked rows (shell.css)
       return i === 0 ? h("th", { scope: "row" }, cell) : h("td", { class: c.num ? "num" : null, "data-label": c.label }, cell);
-    }))))));
+    }));
+    if (!o.onRow) return tr;
+    tr.classList.add("tr-drill");
+    tr.setAttribute("tabindex", "0");
+    tr.setAttribute("role", "button");
+    tr.setAttribute("aria-label", "Open " + (o.rowLabel ? o.rowLabel(r) : "this row"));
+    if (o.control) tr.setAttribute("data-control", o.control);
+    tr.addEventListener("click", () => o.onRow(r, tr));
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); o.onRow(r, tr); } });
+    return tr;
+  };
+  return h("div", { class: "tbl" }, h("table", null, captionText ? h("caption", { class: "vh" }, captionText) : null,
+    h("thead", null, h("tr", null, columnsDef.map((c) => h("th", { scope: "col", class: c.num ? "num" : null }, c.label)))),
+    h("tbody", null, rows.map(row))));
 }
 
 /* A meter: one ratio against its whole, the track a lighter step of the same hue. */
 export function meter(value, of, opts) {
   const o = opts || {};
-  if (value === null || value === undefined || !of) {
-    return h("span", { class: "meter nm", tip: o.why || "not measured" }, h("span", { class: "nm-text" }, "not measured"));
+  const el = (value === null || value === undefined || !of)
+    ? h("span", { class: "meter nm", tip: o.why || "not measured" }, h("span", { class: "nm-text" }, "not measured"))
+    : h("span", { class: "meter", role: "img", "aria-label": value + " of " + of },
+      h("span", { class: "meter-fill", style: { width: (value / of * 100) + "%", background: o.color || "var(--accent)" } }));
+  if (o.impact) {
+    const cap = o.impact === true ? impactFor("meter", Object.assign({}, o, { impact: null, value, of })) : caption(o.impact, o.impactKey);
+    return h("figure", { class: "viz meter-fig" }, el, cap);
   }
-  return h("span", { class: "meter", role: "img", "aria-label": value + " of " + of },
-    h("span", { class: "meter-fill", style: { width: (value / of * 100) + "%", background: o.color || "var(--accent)" } }));
+  return el;
 }
 
 // Re-focus helper for charts that rebuild: nothing animates, so a re-render is instant.
@@ -275,7 +309,7 @@ export function smallMultiples(items, opts) {
   const o = opts || {};
   const all = (items || []).flatMap((i) => (i.values || []).filter((v) => v !== null && v !== undefined));
   const scale = o.shared === false || !all.length ? {} : { min: Math.min(0, ...all), max: Math.max(...all) };
-  return h("ul", { class: "viz smx", "aria-label": o.label || null }, (items || []).map((i) => {
+  const list = h("ul", { class: "viz smx", "aria-label": o.label || null }, (items || []).map((i) => {
     const vs = (i.values || []).filter((v) => v !== null && v !== undefined);
     const last = vs.length ? vs[vs.length - 1] : null;
     const measured = last !== null || i.display !== undefined;
@@ -285,4 +319,6 @@ export function smallMultiples(items, opts) {
       sparkline(vs, scale) || h("span", { class: "smx-none nm-text" }, i.none || "not enough points for a line"),
       i.sub ? h("small", null, i.sub) : null);
   }));
+  if (o.impact === false) return list;
+  return h("figure", { class: "viz smx-fig" }, list, impactFor("smallMultiples", Object.assign({}, o, { items })));
 }

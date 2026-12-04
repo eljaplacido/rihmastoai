@@ -14,7 +14,8 @@ never read. By rule, no model, nothing run:
 - **Roots that ran** (`against_roots`): only the test roots a detected run starts in are said to be run.
 - **The team's issue log** (`issue_checks`): each open issue of a JSON-lines issue log (`issues.jsonl`,
   `findings.jsonl`, `bugs.jsonl`) is a finding of one rule, `maintenance.issue_log`, with its severity and line;
-  a closed one is none.
+  a closed one is none. What is open is the one rule every view keeps (kernel/finding_state.py): a row with no
+  status is not counted as open, and the check says how many said none.
 """
 
 from __future__ import annotations
@@ -28,7 +29,6 @@ from kernel import finding_state
 from kernel.assess_repo import Repo, at, result
 
 ISSUE_LOG = re.compile(r"(?i)(^|/)(issues?|findings|bugs|defects|problems)\.jsonl$")
-CLOSED = ("closed", "done", "resolved", "fixed", "wontfix", "won't fix", "invalid", "duplicate", "rejected", "obsolete")
 SEVERITY = {"critical": "critical", "blocker": "critical", "p0": "critical", "high": "high", "major": "high",
             "p1": "high", "medium": "medium", "moderate": "medium", "normal": "medium", "p2": "medium", "low": "low",
             "minor": "low", "trivial": "low", "p3": "low", "info": "info"}
@@ -122,8 +122,7 @@ def _first(row: dict[str, Any], keys: tuple[str, ...]) -> str:
 
 def _issue(row: dict[str, Any], n: int) -> dict[str, Any] | None:
     status = _first(row, ("status", "state")).strip().lower()
-    if (status in CLOSED or (status and not finding_state.is_open({"status": status}))
-            or True in (row.get("closed"), row.get("resolved"))):
+    if not finding_state.word_open(status) or True in (row.get("closed"), row.get("resolved")):
         return None
     title = _first(row, ("title", "summary", "name", "text", "description"))
     if not title.strip():
@@ -131,7 +130,25 @@ def _issue(row: dict[str, Any], n: int) -> dict[str, Any] | None:
     ref = _first(row, ("id", "key", "ref", "number")) or f"line-{n}"
     level = _first(row, ("severity", "priority", "level")).strip().lower()
     return {"id": _SAFE_ID.sub("-", ref)[:40].strip("-") or f"line-{n}", "title": " ".join(title.split()),
-            "severity": SEVERITY.get(level, "medium"), "status": status or "open", "line": n}
+            "severity": SEVERITY.get(level, "medium"), "status": status, "line": n}
+
+
+def _rows(text: str) -> list[dict[str, Any]]:
+    out = []
+    for line in text[:MAX_LOG].splitlines():
+        try:
+            row = json.loads(line) if line.strip() else None
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(row, dict):
+            out.append(row)
+    return out
+
+
+def unstated_in(text: str) -> int:
+    """How many rows of a log say no status (and are not closed): not counted as open, said apart."""
+    return sum(1 for r in _rows(text) if not _first(r, ("status", "state")).strip()
+               and True not in (r.get("closed"), r.get("resolved")))
 
 
 def issues_in(text: str) -> list[dict[str, Any]]:
@@ -153,20 +170,28 @@ def issue_checks(repo: Repo) -> list[dict[str, Any]]:
     """Each open issue of the team's own logs as a finding of maintenance.issue_log; a log with none open passes."""
     out: list[dict[str, Any]] = []
     logs = sorted(f for f in repo.files if ISSUE_LOG.search(f) and not f.startswith(("vendor/", "node_modules/")))
+    unstated: dict[str, int] = {}
     for rel in logs:
-        found = issues_in(repo.text(rel))
+        text = repo.text(rel)
+        found = issues_in(text)
+        unstated[rel] = unstated_in(text)
         for i in found[:MAX_ISSUES - len(out)]:
             ev = at(rel, i["line"], i["title"])
             out.append(result(f"maintenance.issue_log:{i['id']}", "maintenance", "An open issue of the team's own log",
                               "failed", severity=i["severity"], summary=f"{i['id']}: {ev['text']}", evidence=[ev],
                               suggestion=f"Fix it, or close it in {rel} once it is done; file it as a change to have "
                                          "it built."))
+    none = "; ".join(f"{n} in {PurePosixPath(r).as_posix()}" for r, n in unstated.items() if n)
+    said = (f". Rows with no status are not counted as open: {none}; give them a status if they are open work"
+            if none else "")
     if logs and not out:
         out.append(result("maintenance.issue_log", "maintenance", "The team's own issue log has no open issue",
                           "passed", summary="no open issue in " + ", ".join(PurePosixPath(r).as_posix()
-                                                                            for r in logs[:3])))
+                                                                            for r in logs[:3]) + said))
+    elif said:
+        out[0]["summary"] += said
     return out
 
 
 __all__ = ["ISSUE_LOG", "against_roots", "issue_checks", "issues_in", "kernel_run_said", "kernel_runs",
-           "missing_said", "results_upstream", "upstream"]
+           "missing_said", "results_upstream", "unstated_in", "upstream"]

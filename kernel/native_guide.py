@@ -160,7 +160,9 @@ def run_own_roots(project: Any, *, person: str, persona: str, timeout: int | Non
     got = [nt.run(project, r["root"], person=person, persona=persona, confirmed=True, timeout=timeout) for r in roots]
     verdicts = [g["verdict"] for g in got]
     verdict = "failed" if "failed" in verdicts else "passed" if all(v == "passed" for v in verdicts) else "not measured"
-    return {"outcome": "done", "verdict": verdict,
+    output = [line for g in got for line in [f"$ {g.get('command')}: {g['verdict']}", *(g.get("tail") or []),
+                                             *([str(g["reason"])] if g.get("reason") else [])]]
+    return {"outcome": "done", "verdict": verdict, "output": output,   # kept beside the run id (kernel/run_output.py)
             "detail": "the project's own tests: " + "; ".join(f"{_root_said(g['root'])} {g['verdict']}" for g in got)}
 
 

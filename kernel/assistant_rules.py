@@ -53,7 +53,7 @@ THEME = {"accent": ("amber", "teal", "violet", "blue", "green", "rose"), "densit
          "mode": ("dark", "light", "system"), "radius": ("soft", "crisp")}
 FONT_SCALE = (0.9, 1.25)
 FACTORY_PID, FACTORY_VIEWS = "_factory", ("overview", "inbox", "ledger")   # cockpit/static/core.js FACTORY_VIEWS
-CATALOGUE_PURPOSE = 78    # view purposes in catalogues: 78 since Live map + live snapshot (was 96); a match is whole
+CATALOGUE_PURPOSE = 36    # view purposes in catalogues: 36 since wave 5 (was 64, 78, 96); a match is whole
 # As the cockpit names them (cockpit/server.py PERSONA_INFO), for the reasons a proposal is not offered.
 PERSONA_LABEL = {"business_owner": "Business owner", "product_owner": "Product owner", "it": "IT / partner",
                  "concept_evaluator": "Concept evaluator", "end_user": "End-user tester", "developer": "Developer",
@@ -137,7 +137,8 @@ _OP_NEEDS: dict[str, tuple[Callable[[dict], bool], str]] = {
     "set_view": (lambda o: o.get("view") in VIEWS, f"view is one of {VIEWS}"),
     "move": (lambda o: isinstance(o.get("to"), int), "move needs an integer position 'to'"),
     "set_filter": (lambda o: _plain(o.get("filter")),           # as cockpit/server.py _check_layout
-                   "set_filter needs a small 'filter' object of plain values")}
+                   "set_filter needs a small 'filter' object of plain values"),
+    "add": (lambda o: "filter" not in o or _plain(o.get("filter")), "add's filter is a small object of plain values")}
 
 
 def _op_problem(o: Any, widgets: list) -> str | None:

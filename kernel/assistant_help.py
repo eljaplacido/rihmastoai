@@ -65,18 +65,30 @@ def version_answer() -> dict[str, Any]:
                  _guide_step(["changelog"])], ["changelog"], ABOUT_NAV, "version")
 
 
-def verify_answer() -> dict[str, Any]:
+def gnomon_release(project: Any = None) -> str:
+    """The Gnomon release to download and check: the latest read (kernel/gnomon_latest.py), the shipped floor under
+    it (FR-TM3-AC-9)."""
+    from kernel import gnomon_latest
+    from kernel.doctor import RECOMMENDED_GNOMON
+    from kernel.store import default_home
+
+    home = project.factory.home if project is not None and getattr(project, "factory", None) else default_home()
+    return gnomon_latest.recommended(home, RECOMMENDED_GNOMON)[0]
+
+
+def verify_answer(project: Any = None) -> dict[str, Any]:
+    v = gnomon_release(project)
     return _out("Check Gnomon's bytes before you trust them: its installer refuses a file whose SHA-256 does not "
                 "match the release's SHA256SUMS, and you can check a release by hand with sha256sum and gh "
                 "attestation verify. Then rihmasto doctor says which Gnomon it found and whether it is supported; "
                 "Settings › About and help runs the same check here.",
                 [{"text": "Download the release's archive and its SHA256SUMS, then check both (here for Gnomon "
-                          "0.6.7 on Linux):",
-                  "commands": ["gh release download v0.6.7 -R eljaplacido/gnomonharness "
-                               "-p gnomon-0.6.7-linux-x64.tar.gz -p SHA256SUMS",
+                          f"{v}, the latest release, on Linux):",
+                  "commands": [f"gh release download v{v} -R eljaplacido/gnomonharness "
+                               f"-p gnomon-{v}-linux-x64.tar.gz -p SHA256SUMS",
                                "sha256sum --check --ignore-missing SHA256SUMS",
-                               "gh attestation verify gnomon-0.6.7-linux-x64.tar.gz --repo eljaplacido/gnomonharness"]},
-                 {"text": "On Windows, Get-FileHash gnomon-0.6.7-windows-x64.tar.gz -Algorithm SHA256 prints the "
+                               f"gh attestation verify gnomon-{v}-linux-x64.tar.gz --repo eljaplacido/gnomonharness"]},
+                 {"text": f"On Windows, Get-FileHash gnomon-{v}-windows-x64.tar.gz -Algorithm SHA256 prints the "
                           "hash to compare with its line in SHA256SUMS."},
                  {"text": "Then check this machine: Settings › About and help › Check this machine (Take me there "
                           "opens it), or rihmasto doctor in a terminal.", "action": "navigate",
@@ -179,7 +191,7 @@ def _asks_docs(q: str) -> bool:
 
 _OWN_PROJECT = re.compile(r"\bcontribut\w*\s+to\s+(?:it|this|my|the\s+(?:project|code))", re.I)
 # In order: the first question it asks is the one answered.
-RULES = ((_asks_version, lambda q, p: version_answer()), (_asks_verify, lambda q, p: verify_answer()),
+RULES = ((_asks_version, lambda q, p: version_answer()), (_asks_verify, lambda q, p: verify_answer(p)),
          (lambda q: bool(_DOCTOR.search(q)), lambda q, p: doctor_answer()),
          (lambda q: bool(_STRUCTURE.search(q)), lambda q, p: structure_answer(p)),
          (_asks_ungoverned, lambda q, p: ungoverned_answer(p)), (_asks_contribute, lambda q, p: contribute_answer()),

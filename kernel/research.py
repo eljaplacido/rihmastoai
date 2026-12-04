@@ -1,9 +1,12 @@
-"""Governed external research and sanity-check runs (opt-in, cited, human-decided).
+"""Governed external research (FR-RSH1): cited public sources fetched on request or on a schedule, human-decided.
 
-Lets operators sanity-check architecture assumptions, validate eval suites & rubrics, evaluate
-best models per role, and review IDE/MCP/channel integrations without silently mutating code or
-settings. Findings are stored per project (or on ``_factory``) and any recommendation can be
-promoted into a formal signed change proposal for human decision.
+A run reads the topic's sources (kernel/research_sources.py: the platform's catalogue and, for a project, OSV for its
+declared dependencies) and says what is new since the fetch before. With a model it summarises, and any reference
+outside the fetched addresses is dropped; without one each new entry becomes a recommendation by rule, ranked by what
+the project is made of. Its mode says which: ``fetched_model``, ``fetched_rules`` or ``not_measured`` (no source could
+be read). Nothing is canned: "nothing new since <date>" is a real answer. A person promotes a recommendation to a
+signed change card; nothing is applied automatically. A run on ``_factory`` that finds a new release of what Rihmasto
+runs on (Gnomon) recommends checking Rihmasto's own pin.
 
 Confidential projects strictly block external research so private code/context never leaves the host.
 """
@@ -17,6 +20,7 @@ from typing import Any
 
 from kernel import ide, mycelium
 from kernel.canon import DecisionRefused
+from kernel.learn import FACTORY_PID
 from kernel.people import is_person
 
 FILE = "research_reports.json"
@@ -72,77 +76,119 @@ def _baseline_context(factory: Any, project: Any) -> dict[str, Any]:
     }
 
 
-def _baseline_recs(topic: str, snap: dict[str, Any]) -> tuple[str, list[dict[str, str]], list[str]]:
-    if topic == "models_fit":
-        recs = [
-            {"title": "Separate fast-triage vs deep-reasoning models", "priority": "high",
-             "detail": "Route Ask Rihma & triage to fast low-latency models while reserving frontier reasoning "
-                       "models for Builder/Verifier reviews."},
-            {"title": "Track cost-per-merged-change alongside tokens", "priority": "medium",
-             "detail": "Pair Agent operations token spend with rework ratio so cheap models that loop 5x are caught."},
-        ]
-        refs = ["https://modelcontextprotocol.io/specification", "https://platform.openai.com/docs/models"]
-        return f"Baseline model-routing sanity-check for {snap['title']}.", recs, refs
-    if topic == "evals_check":
-        recs = [
-            {"title": "Add negative/adversarial eval cases for prompt & context drift", "priority": "high",
-             "detail": "Include at least 3 regression prompts verifying agents respect contract boundaries and do not "
-                       "silently answer open human decisions."},
-            {"title": "Run 360° health + static red-team checks on every release", "priority": "medium",
-             "detail": "Combine automated repo tests with secrets and dependency gates before cloud promotion."},
-        ]
-        refs = ["https://owasp.org/www-project-top-10-for-large-language-model-applications/"]
-        return f"Baseline evals & rubric sanity-check for {snap['title']}.", recs, refs
-    if topic == "integrations_radar":
-        recs = [
-            {"title": "Connect Antigravity CLI (agy) & IDE agents over stdio MCP", "priority": "high",
-             "detail": "Use `agy mcp add rihma -- ...` so local sessions read open decisions and post progress."},
-            {"title": "Enable 2-way Telegram/Signal review bundles with /o/ + /r/ links", "priority": "medium",
-             "detail": "Pair read-only observer views with one-use signed answer links for cross-lens feedback."},
-        ]
-        refs = ["https://modelcontextprotocol.io/", "https://core.telegram.org/bots/api"]
-        return f"Baseline integration sanity-check for {snap['title']}.", recs, refs
-    recs = [
-        {"title": "Verify secret hygiene, least-privilege deploy roads, and missing lenses", "priority": "high",
-         "detail": "Ensure no raw credentials sit in config files and invite Data/Security/Legal lenses before "
-                   "production promotion."},
-        {"title": "Link external CI/CD pipelines to Rihmasto Health checks", "priority": "medium",
-         "detail": f"Detected CI: {', '.join(snap['ci_providers']) or 'none yet'} — enable matching Health checks."},
-    ]
-    refs = ["https://slsa.dev/", "https://owasp.org/www-project-top-10-for-large-language-model-applications/"]
-    return f"Baseline architecture & security sanity-check for {snap['title']}.", recs, refs
+def _interests(snap: dict[str, Any]) -> set[str]:
+    """What the project is made of, as words a source's entry may name (by rule): its CI, MCP, models, dependencies."""
+    words = {"security", "vulnerab", "cve", "injection", "breaking", "deprecat"}
+    if snap.get("ci_providers"):
+        words |= {"ci", "pipeline", "workflow", "actions"}
+    if snap.get("ai_mcp"):
+        words |= {"mcp", "tool", "server"}
+    if snap.get("ai_skills"):
+        words |= {"agent", "skill", "model"}
+    return words
 
 
-def _try_model(model_fn: Callable[[str], str] | None, topic: str, query: str,
-               snap: dict[str, Any]) -> dict[str, Any] | None:
-    if model_fn is None:
+def _priority(text: str, interests: set[str]) -> str:
+    low = text.lower()
+    hits = {w for w in interests if re.search(rf"\b{re.escape(w)}", low)}
+    return "high" if hits & {"security", "vulnerab", "cve", "injection", "breaking"} else "medium" if hits else "low"
+
+
+OWN = ("Rihmasto runs on it: check the version Rihmasto pins against this release, and promote it to a change card "
+       "to upgrade. Nothing is applied automatically.")
+
+
+def _rec(r: dict[str, Any], e: dict[str, Any], src: dict[str, Any], snap: dict[str, Any], interests: set[str],
+         own: bool) -> dict[str, Any]:
+    """One new entry of a source as a recommendation with its address; on Rihmasto itself, what it runs on first."""
+    area = ", ".join(src.get("areas") or []) or "what it covers"
+    when = f" ({e['date'][:10]})" if e.get("date") else ""
+    mine = own and bool(src.get("own"))
+    return {"title": f"{r['label']} published {e['title'] or 'a change'}{when}"[:200],
+            "detail": OWN if mine else f"Check {area} in {snap['title']} against it.", "source": r["id"],
+            "link": e.get("link") or r["url"],
+            "priority": "high" if mine else _priority(f"{e['title']} {area}", interests)}
+
+
+def _rules(project: Any, snap: dict[str, Any], reads: list[dict[str, Any]],
+           sources: dict[str, dict[str, Any]]) -> tuple[str, list[dict[str, Any]], str]:
+    """Each new entry of a source that changed becomes a recommendation with its address, by rule."""
+    read = [r for r in reads if r["state"] != "failed"]
+    if not read:
+        why = "; ".join(f"{r['label']}: {r['said']}" for r in reads) or "no source is on for this topic"
+        return f"Not measured: no source could be read ({why}).", [], "not_measured"
+    interests = _interests(snap)
+    own = project.pid == FACTORY_PID
+    recs = [_rec(r, e, sources.get(r["id"]) or {}, snap, interests, own) for r in read for e in r["new"][:3]]
+    order = {"high": 0, "medium": 1, "low": 2}
+    recs.sort(key=lambda x: order[x["priority"]])
+    if not recs:
+        since = min((r.get("last_read") or r["at"] for r in read), default="")
+        return f"Nothing new since {since[:10]} in {len(read)} source(s) read.", [], "fetched_rules"
+    said = f"{len(recs)} new item(s) in {len({x['source'] for x in recs})} source(s), by rule."
+    return said, recs[:8], "fetched_rules"
+
+
+def _gather(factory: Any, project: Any, key: str) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Read every source on for the topic, and OSV for the project's declared dependencies."""
+    from kernel import research_sources as rs
+
+    pairs: list[tuple[dict[str, Any], bytes | None]] = [(s, None) for s in rs.for_topic(factory, key)]
+    osv = rs.osv_source(project) if project.pid != FACTORY_PID else None
+    if osv and key in ("architecture_sanity", "custom"):
+        pairs.append(osv)
+    reads = [rs.read(factory, s, data) for s, data in pairs]
+    return reads, {s["id"]: s for s, _ in pairs}
+
+
+def _fetched_refs(reads: list[dict[str, Any]]) -> set[str]:
+    return {r["url"] for r in reads if r["state"] != "failed"} | {e["link"] for r in reads for e in r["new"]
+                                                                  if e.get("link")}
+
+
+def _try_model(model_fn: Callable[[str], str] | None, topic: str, query: str, snap: dict[str, Any],
+               reads: list[dict[str, Any]]) -> dict[str, Any] | None:
+    if model_fn is None or not any(r["state"] != "failed" for r in reads):
         return None
+    fetched = [{"source": r["label"], "url": r["url"], "new": r["new"][:6]} for r in reads if r["state"] != "failed"]
     prompt = (
-        f"You are Rihmasto's External Research & Sanity-Check Analyst. Topic: {TOPICS[topic]['label']}.\n"
+        f"You are Rihmasto's external research analyst. Topic: {TOPICS[topic]['label']}.\n"
         f"Question: {query or TOPICS[topic]['prompt']}\n"
         f"Project snapshot: {json.dumps(snap)}\n"
-        "Respond in JSON with keys: summary (str), recommendations (list of {title, detail, priority}), "
-        "references (list of URLs or standards)."
+        f"What the sources published that is new since they were last read: {json.dumps(fetched)[:6000]}\n"
+        "Use only these sources. Respond in JSON with keys: summary (str), recommendations (list of {title, detail, "
+        "priority, link}), references (list of URLs, each one of the addresses above)."
     )
     try:
         raw = model_fn(prompt)
     except (OSError, ValueError, RuntimeError):
         return None
     m = re.search(r"\{.*\}", str(raw or ""), re.S)
-    if not m:
-        return None
     try:
-        parsed = json.loads(m.group(0))
+        parsed = json.loads(m.group(0)) if m else None
     except json.JSONDecodeError:
         return None
-    if not isinstance(parsed, dict) or not parsed.get("summary"):
-        return None
-    return parsed
+    return parsed if isinstance(parsed, dict) and parsed.get("summary") else None
+
+
+def _from_model(out: dict[str, Any], allowed: set[str]) -> tuple[str, list[dict[str, Any]], list[str], int]:
+    """The model's answer kept within the fetched addresses: references and recommendations citing others dropped."""
+    refs, outside = _within([str(u) for u in (out.get("references") or [])], allowed)
+    rows = [r for r in (out.get("recommendations") or []) if isinstance(r, dict)][:8]
+    kept = [r for r in rows if not r.get("link") or str(r["link"]) in allowed]
+    recs = [{k: str(r.get(k) or "")[:600] for k in ("title", "detail", "priority", "link")} for r in kept]
+    return str(out.get("summary") or "")[:600], recs, refs[:8], outside + len(rows) - len(kept)
+
+
+def _within(given: list[str], allowed: set[str]) -> tuple[list[str], int]:
+    """The references among the fetched addresses, and how many were not."""
+    kept = [u for u in given if u in allowed]
+    return kept, len(given) - len(kept)
 
 
 def run(factory: Any, project: Any, *, topic: str, query: str = "", person: str, persona: str,
-        model_fn: Callable[[str], str] | None = None) -> dict[str, Any]:
-    """Run a governed sanity-check report and persist it (refused on confidential projects)."""
+        model_fn: Callable[[str], str] | None = None, via: str | None = None) -> dict[str, Any]:
+    """Fetch the topic's sources, say what is new, and keep the report (refused on confidential projects)."""
     if not is_person(person):
         raise DecisionRefused(f"{person!r} is not a person: research runs are signed by a named person")
     if project.meta.get("confidential"):
@@ -150,25 +196,27 @@ def run(factory: Any, project: Any, *, topic: str, query: str = "", person: str,
     key = topic if topic in TOPICS else "custom"
     snap = _baseline_context(factory, project)
     q = str(query or "").strip()[:1200] or TOPICS[key]["prompt"]
-    ai_out = _try_model(model_fn, key, q, snap)
+    reads, sources = _gather(factory, project, key)
+    summary, recs, mode = _rules(project, snap, reads, sources)
+    allowed = _fetched_refs(reads)
+    refs, dropped = sorted({r["link"] for r in recs} | {r["url"] for r in reads if r["state"] != "failed"}), 0
+    ai_out = _try_model(model_fn, key, q, snap, reads)
     if ai_out:
-        summary = str(ai_out.get("summary") or "")[:600]
-        recs = [r for r in (ai_out.get("recommendations") or []) if isinstance(r, dict)][:6]
-        refs = [str(u) for u in (ai_out.get("references") or [])][:6]
-        mode = "ai_model"
-    else:
-        summary, recs, refs = _baseline_recs(key, snap)
-        mode = "rule_baseline"
+        summary, recs, model_refs, dropped = _from_model(ai_out, allowed)
+        refs, mode = model_refs or refs, "fetched_model"
     existing = list_reports(project)
     rid = f"RES-{len(existing) + 1:04d}"
     report = {
         "id": rid, "at": factory.clock.stamp(), "topic": key, "topic_label": TOPICS[key]["label"],
-        "query": q, "asked_by": {"person": person, "persona": persona}, "mode": mode,
-        "summary": summary, "recommendations": recs, "references": refs, "snapshot": snap,
+        "query": q, "asked_by": {"person": person, "persona": persona}, "mode": mode, "via": via,
+        "summary": summary, "recommendations": recs, "references": refs, "snapshot": snap, "dropped": dropped,
+        "sources": [{k: r.get(k) for k in ("id", "label", "url", "at", "state", "said")} for r in reads],
     }
     kept = (existing + [report])[-MAX_REPORTS:]
     project.write(FILE, kept)
-    project.log("research_ran", {"report": rid, "topic": key, "mode": mode, "person": person, "persona": persona})
+    project.log("research_ran", {"report": rid, "topic": key, "mode": mode, "person": person, "persona": persona,
+                                 "sources": len(reads), "failed": sum(r["state"] == "failed" for r in reads),
+                                 "via": via})
     return report
 
 

@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from kernel.assess_headline import said
+
 SEVERITY_WEIGHT = {"critical": 50, "high": 40, "medium": 25, "low": 10, "info": 2}
 PERSPECTIVE_WEIGHT = {"security": 8, "compliance": 7, "cicd": 5, "architecture": 4, "maintenance": 3}
 ASKS = re.compile(
@@ -86,7 +88,7 @@ def ranked(view: dict[str, Any]) -> list[dict[str, Any]]:
         score = _score(f, open_before)
         kind, kind_why = suggest_class(f)
         later = _later(f)        # a local project's finding for later goes last (FR-ASP2)
-        out.append({"id": f.get("id"), "title": f.get("title"), "severity": f.get("severity"),
+        out.append({"id": f.get("id"), "title": f.get("title"), "said": said(f), "severity": f.get("severity"),
                     "perspective": f.get("perspective"), "score": score, "later": bool(later),
                     "why": _why(f, open_before, labels) + later,
                     "suggested": kind, "suggested_why": kind_why})
@@ -107,7 +109,7 @@ def answer(project: Any) -> dict[str, Any]:
         return base | {"answer": "Nothing is left to prioritise: every finding of the latest assessment is fixed or "
                                  "already filed as an open change."}
     top = rows[:5]
-    lines = [f"{i}. {r['id']} {r['title']}: {r['why']}." for i, r in enumerate(top, 1)]
+    lines = [f"{i}. {r['id']} {r['said']}: {r['why']}." for i, r in enumerate(top, 1)]   # what fails, not the rule
     more = f" {len(rows) - len(top)} more follow in the same order." if len(rows) > len(top) else ""
     noise = (view(project).get("headline") or {}).get("noise")      # what is probably noise, and why (FR-ASP1)
     more += f"\n{noise}" if noise else ""

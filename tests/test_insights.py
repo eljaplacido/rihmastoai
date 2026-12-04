@@ -335,5 +335,55 @@ class AssistantTest(InsightsCase):
         self.assertEqual(snap["project"]["insights"]["usage"]["tokens"], "not measured")
 
 
+class BlindSpotsTest(InsightsCase):
+    def test_FR_INS1_AC_12_an_adopted_projects_as_is_spec_and_its_upstream_commits_count_in_merges_since_spec(self):
+        p = self.quiet
+        p.log("upstream_synced", {"new_commits": 2})                 # before its spec: not counted
+        p.log("as_is_spec_written", {"requirements": 3})
+        self.clock.advance(hours=1)
+        p.log("upstream_synced", {"new_commits": 5})                 # cumulative since the baseline: 3 new
+        p.log("merged", {"task": "T-001"})
+        self.clock.advance(hours=1)
+        t = tiles(self.read("drift", pid=p.pid))["merges_since_spec"]
+        self.assertEqual(t["value"], 4)
+        self.assertIn("upstream commit", t["line"])
+        self.assertIn("as_is_spec_written", t["basis"])
+        self.assertIn("upstream_synced", t["basis"])
+        rows = charts(self.read("drift", pid=p.pid))["spec_age"]["rows"]
+        self.assertEqual([(r["label"], r["value"]) for r in rows], [("Quiet idea", 4)])
+
+    def test_FR_INS1_AC_12_upstream_commits_taken_in_still_count_after_the_baseline_moves(self):
+        p = self.quiet
+        p.log("upstream_synced", {"baseline": "b0", "new_commits": 1})   # before its spec: not counted
+        p.log("as_is_spec_written", {"requirements": 3})
+        self.clock.advance(hours=1)
+        p.log("upstream_synced", {"baseline": "b0", "new_commits": 5})   # 4 new since the spec, from b0
+        p.log("upstream_taken_in", {"card": "C-001", "upstream": "h1", "main": "m1", "was": "m0"})
+        self.clock.advance(hours=1)
+        p.log("upstream_synced", {"baseline": "h1", "new_commits": 0})   # the baseline moved: counted from h1
+        self.clock.advance(hours=1)
+        p.log("upstream_synced", {"baseline": "h1", "new_commits": 2})   # 2 more since the take-in
+        self.clock.advance(hours=1)
+        t = tiles(self.read("drift", pid=p.pid))["merges_since_spec"]
+        self.assertEqual(t["value"], 6)
+        self.assertNotIn("No code merged", t["line"])
+
+    def test_FR_INS1_AC_12_healths_secret_scan_measures_the_secret_findings_tile_without_a_sarif(self):
+        from kernel import assess_precise as ap
+        from kernel.checks import secret_hits as sh
+
+        p = self.quiet
+        sec = tiles(self.read("security", pid=p.pid))
+        self.assertIsNone(sec["secret_hits"]["value"])                 # neither source: not measured, never 0
+        sh.keep(p, [{"file": "config.py", "line": 3, "rule": "aws-access-key", "evidence": "AKIA..."},
+                    {"file": "tests/fixture.py", "line": 9, "rule": "generic-token", "evidence": "tok",
+                     "verdict": ap.LIKELY_NOT}])
+        t = tiles(self.read("security", pid=p.pid))["secret_hits"]
+        self.assertEqual(t["value"], 1)                                # the one that needs a look, not the noise
+        self.assertIn("Health's secret scan", t["basis"] + " " + str(t["sub"]))
+        self.assertEqual(t["href"], f"#/p/{p.pid}/checks?explain=secrets")
+        self.assertEqual(t["status"], "critical")
+
+
 if __name__ == "__main__":
     unittest.main()

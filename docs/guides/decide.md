@@ -88,12 +88,28 @@ its own words and the link to its record. **Stop the batch** stops a running one
 what is done stays done and recorded. Below, the earlier batches from Rihmasto's own ledger, each opening its
 record.
 
+## Producer, judges and decider (FR-JDG1)
+
+Every decision card says, in one line, **who produced it** (the agent run or cell that filed it, or the person),
+**who judged it** (each viewpoint that endorsed it: the person, the viewpoint and the verdict) and **which
+viewpoints it still misses**, and **who decides** (the person and persona who did, or "waiting on" the persona it
+needs). **Ask a viewpoint** endorses it from a viewpoint you hold (customer, business, data, security, legal,
+operations, architecture), signed; for a viewpoint you do not hold it says whose it is, so you can ask them or switch
+persona. In a solo home it says no approval is needed and asks for none. The same line is served on
+`GET /api/projects/<pid>/judgement/pjd?card=C-n` (no card: every open card).
+
+Whether decisions are judged or rubber-stamped heads Insights for the business owner, the product owner and
+compliance (see [Insights](insights.md)).
+
 ## Ask Rihma
 
 - "Which decisions wait on me, and for how long?": what waits, the longest waits, and Rihma's proposal to confirm;
 - "Settle what you can" or "apply your proposals": the same proposal, for the open project or every project;
 - "Which standing rules are in force?": per project, audit only or apply by a rule, and where a rule would help;
-- "What is the running batch doing?", "stop the batch": the batches item by item, and a stop to confirm.
+- "What is the running batch doing?", "stop the batch": the batches item by item, and a stop to confirm;
+- "Are we rubber-stamping?", "which viewpoints are missing on C-12?", "who produced, judged and decided C-12?":
+  answered from the records, with the next step: endorse it as a viewpoint you hold (signed, on your confirmation),
+  or open Decide; "invite security to C-12" proposes the endorsement only to a persona that judges from it.
 
 "Triage", "assume the rest" and "what blocks work" are answered by the decision triage (see
 [never lost](never-lost.md)).

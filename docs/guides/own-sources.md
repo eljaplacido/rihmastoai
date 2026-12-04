@@ -26,10 +26,16 @@ Read from the repository's committed revision; nothing found is run.
 | Requirements and criteria | a folder of JSON or YAML records sharing an id, a title and criteria or the test that checks each | a field mapping: `id`, `title`, `statement`, `criteria`, `test`, `status` |
 | Findings | a JSONL file (an issues or findings log) | one finding per line: id, title, severity, status, where |
 | Tasks | markdown tables with a status column, and checklists, in a round's or sprint's README, a handoff note, a to-do list | each row a task with its status; sibling folders (`rounds/*/README.md`) are one source |
+| Tasks (records) | a JSON or YAML task list (`tasks.json`, `backlog.yaml`, `todo.json`, `work-items.yaml`, or `tasks/*.json`) whose records have an id, a title and a status | adapter `records`: each task with its status, what it depends on (`depends_on`, `needs`, `blocked_by`...), its files, criteria and requirements |
 | Test results | JUnit XML, TAP or JSON files a run committed | the cases and their verdicts, or bare counts |
+| Test results (report) | a markdown report named so (`*report*.md`, `*results*.md`, `*verdict*.md`, `gates*.md`) with a table of two rows or more that has a name column (test, check, gate, case, scenario, criterion, name, item) and a verdict column (verdict, result, status, outcome, pass/fail) | adapter `report_table`: each row a case with its section as suite, its status (PASS, FAIL, OK, a tick or a cross: passed or failed; "not run", n/a, blocked: skipped; anything else: not said) and its line |
 | Test roots | each Python package with its own `pyproject.toml`, `setup.cfg`, `pytest.ini` or `tox.ini` above its tests | a command per root, any command, not only pytest |
 
-Each record keeps its path and line, so whatever is shown from it says where it came from.
+Each record keeps its path and line, so whatever is shown from it says where it came from. A glob given in words
+picks the adapter by its kind and extension: results over `*.md` are read as a report's table, tasks over `.json`
+or `.yaml` as records. Ask Rihma maps them by rule too: "use reports/verify-report.md as test reports" (or "as
+verdicts") proposes the detected report as results, signed when you confirm. The adapters are platform-wide;
+which files are a project's sources is project-specific.
 
 ## Old plans
 
@@ -57,6 +63,21 @@ project's ledger. Nothing is ever written to the repository.
   shows as a health problem once each of its own test roots passes.
 - **The trace**: each requirement, the test it names, and that test's latest result (a run here, results
   imported or committed), with where and when it ran.
+
+## Its own requirements against the contract (FR-SRC1-AC-10..12)
+
+At the top of the Alignment view, **Its own requirements vs the contract** (`kernel/own_vs_contract.py`,
+`GET /api/projects/<project>/own-requirements`) compares what its own requirements source states with the contract:
+the funnel **stated, in the contract, naming a test, the test ran, passed** (each stage with its glyph and word),
+the requirements not in the contract with their file and line and why (proposed in the current scan, rejected by a
+person earlier, or not proposed yet because the scan is older than the read), and those in the contract from
+Rihmasto alone. Before a requirements source is mapped it says not measured, never 0.
+
+**Import them (N)** accepts each one not in the contract yet, with its criteria, through the alignment, signed
+once (`POST .../own-requirements/import`); it reads the repository again first when the scan is older than the
+read. One a person rejected stays rejected and is listed as left. Ask Rihma: "Compare the project's own requirements
+with the contract", "How many of its requirements are in the contract?", "Import its own requirements" answer with
+the funnel and propose the import.
 
 ## Test runs
 
@@ -94,3 +115,9 @@ project's ledger. Nothing is ever written to the repository.
 - **Stopped sources** are listed with who stopped them and why, with *Resume*; what they read is not offered
   again as found. Ask Rihma: "resume SRC-2". Asking to use a source that is mapped already says which one it
   is; "use <path> anyway" for a document that is not an old plan says so.
+
+<!-- >>> conn -->
+**Test the upstream before Read again.** Beside Read again, **Test the upstream** says whether the project's upstream
+answers (a folder, a repository on a forge or another server), read-only, so a fetch that cannot work is known first.
+See [Test connection wherever a connection is typed](machines-and-asks.md#test-connection-wherever-a-connection-is-typed).
+<!-- <<< conn -->

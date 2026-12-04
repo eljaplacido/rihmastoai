@@ -120,6 +120,11 @@ def write_routes(case: Any, w: dict[str, Any]) -> list[tuple[Any, ...]]:
         patcher.start()
         case.addCleanup(patcher.stop)
 
+    from kernel import incidents as kinc
+
+    kinc.open_incident(case.factory, kind="check_failed", where="check:tests", message="failed: 2 tests failed",
+                       project=b, by="the ledger sweep", cause="tests_failing")   # resolved by its cause (HEAL1-AC-14)
+
     def inc(got: dict[str, Any]) -> str:
         return got["post_incident"]["incident"]["id"]
 
@@ -149,4 +154,6 @@ def write_routes(case: Any, w: dict[str, Any]) -> list[tuple[Any, ...]]:
         ("post_feedback_settle", "POST",
          lambda got: f"/api/feedback/{got['post_feedback']['feedback']['proposal']['id']}/settle",
          lambda who, got: {"verdict": "approve", "person": who, "persona": "product_owner"}),
+        ("post_incidents_cause_resolve", "POST", "/api/incidents/causes/cause.tests_failing/resolve",
+         lambda who, got: {"note": "the flaky fixture is fixed", "person": who, "persona": "developer"}),
     ]

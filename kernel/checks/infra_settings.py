@@ -5,7 +5,9 @@ taken for "nothing to measure" or for a failure of the service.
 - ``targets`` (tls): each an http or https address with a host (an http one is read and skipped: it has no
   certificate);
 - ``hosts`` (dns): each ``host``, ``host:port`` or an address with a host;
-- ``expires`` (integration): each ``NAME=YYYY-MM-DD``.
+- ``expires`` (integration): each ``NAME=YYYY-MM-DD``;
+- ``metrics_url`` (error_rate) and ``status_url`` (replication): an http or https address with a host;
+- ``replicas`` (replication): each ``host:port`` or ``scheme://host:port``.
 
 ``problems`` lists what is wrong in a check's settings. kernel/checks/store.py refuses to enable a check with any,
 and each check says "not measured" with them when an older setting is wrong, so a bad setting never opens an
@@ -20,7 +22,7 @@ from typing import Any
 
 from kernel.checks import infra_targets as tg
 
-KINDS = ("app", "tls", "dns", "integration")
+KINDS = ("app", "tls", "dns", "integration", "error_rate", "replication")
 
 
 def host_entry(value: str) -> tuple[str, int] | None:
@@ -54,6 +56,10 @@ RULES: dict[str, tuple[Any, str]] = {
     "targets": (_address, "is not an http or https address with a host"),
     "hosts": (lambda v: host_entry(v) is not None, "is not a host, host:port or an address with a host"),
     "expires": (_expiry, "is not NAME=YYYY-MM-DD (a credential's name and the date it expires)"),
+    "metrics_url": (_address, "is not an http or https address with a host"),
+    "status_url": (_address, "is not an http or https address with a host"),
+    "replicas": (lambda v: (tg.host_port(v) if "://" in v else host_entry(v) if ":" in v else None) is not None,
+                 "is not host:port or scheme://host:port"),
 }
 
 

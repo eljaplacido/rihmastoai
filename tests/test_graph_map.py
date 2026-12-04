@@ -96,6 +96,8 @@ class ClusterTest(FactoryTestCase):
         self.assertEqual(by[".github"]["failed_checks"], 1)
         self.assertIn("apps/game/data area of the code", data["why"])
         self.assertEqual(sorted(view["clusters"], key=lambda c: -c["gap_score"])[0]["key"], "apps/game/scripts")
+        loose = by["Not placed in an area"]       # 4 requirements with no test, each with its placeholder
+        self.assertEqual((loose["untested"], loose["gap_score"]), (4, 4), "a missing test is counted once")
         ids = {n["id"]: n["cluster"] for n in view["nodes"]}
         self.assertEqual(ids["rule:ford.cross"], data["id"])
         found = self.clusters("area", q="ford")                       # a search keeps each record in its area
@@ -145,12 +147,12 @@ class GapsTest(FactoryTestCase):
         ghost = next(n for n in view["nodes"] if n["kind"] == "gap")
         self.assertTrue(ghost["label"].startswith("Missing: what apps/game/scripts must do"))
         self.assertEqual(ghost["detail"]["fix"], "graph.active_uncaptured")
-        self.assertEqual([g["id"] for g in view["gaps"]], ["graph.active_uncaptured"])
+        self.assertEqual([g["id"] for g in view["gaps"]], ["graph.active_uncaptured", "graph.untested"])
         self.assertEqual(project_view(s, parse_filters({}))["gaps"][0]["id"], "graph.starter_only")
         hidden = project_view(p, parse_filters({"layers": "governed,native,areas,assessment", "limit": "2000"}))
         self.assertFalse([n for n in hidden["nodes"] if n["kind"] == "gap"])     # never without the gaps layer
         made = {f.id: f for f in graph_gaps.provide(self.factory)}
-        self.assertEqual(set(made), {"graph.active_uncaptured", "graph.starter_only"})
+        self.assertEqual(set(made), {"graph.active_uncaptured", "graph.starter_only", "graph.untested"})
         capture = made["graph.active_uncaptured"]
         self.assertEqual((capture.op, capture.projects), ("file_change", [p.pid]))
         self.assertIn("apps/game/scripts (23 changes in 30 days)", capture.args[p.pid]["text"])
@@ -161,6 +163,7 @@ class GapsTest(FactoryTestCase):
         rows = {r["project"]: r["cells"] for r in grid["rows"]}
         self.assertEqual(rows[p.pid]["busy"]["state"], "look")
         self.assertEqual(rows[p.pid]["busy"]["fix"], "graph.active_uncaptured")
+        self.assertEqual((rows[p.pid]["traced"]["state"], rows[p.pid]["traced"]["fix"]), ("look", "graph.untested"))
         self.assertEqual((rows[p.pid]["own_rules"]["state"], rows[p.pid]["own_rules"]["count"]), ("ok", 3))
         self.assertEqual(rows[s.pid]["records"]["state"], "gap")
         self.assertEqual(rows[s.pid]["records"]["fix"], "graph.starter_only")
@@ -240,7 +243,7 @@ class AskTest(FactoryTestCase):
         self.assertTrue(weak["answer"].startswith("Least covered in Trail game"), weak["answer"])
         self.assertLess(weak["answer"].index("apps/game/scripts"), weak["answer"].index("apps/game/data")
                         if "apps/game/data" in weak["answer"] else 10 ** 6)
-        self.assertEqual([x["args"]["op"] for x in weak["propose"]], ["apply_fixes"])
+        self.assertEqual([x["args"]["op"] for x in weak["propose"]], ["apply_fixes", "apply_fixes"])
         self.assertEqual(weak["propose"][0]["args"]["fixes"], ["graph.active_uncaptured"])
         missing = graph_chat.first(self.factory, "What is missing in the knowledge graph?", self.p, "developer")
         self.assertIn("apps/game/scripts", missing["answer"])
@@ -258,6 +261,39 @@ class AskTest(FactoryTestCase):
         everywhere = graph_chat.answer(self.factory, None, "Where is coverage weakest?", "developer")
         self.assertEqual(everywhere["navigate"]["route"], "#/graph?cluster=project")
         self.assertIsNone(graph_chat.first(self.factory, "How do I pause the project?", self.p, "developer"))
+
+    def test_FR_GRV2_AC_6_why_are_these_together_answers_for_a_cluster_of_every_mode(self):
+        """The cluster card's Ask Rihma button names the cluster, its mode and its id (M-228): every mode's clusters
+        answer, long and dotted labels too; without the mode, the cluster is found by its name in any mode."""
+        asked = 0
+        for mode in ("area", "community", "time", "kind", "persona", "group", "project"):
+            view = project_view(self.p, parse_filters({"cluster": mode, "audience": "assistant", "limit": "60"}))
+            self.assertEqual(view["outcome"], "answered", mode)
+            for c in view["clusters"]:
+                q = f"Why are the records of the {c['label']} cluster together (grouped by {mode}, {c['id']})?"
+                got = graph_chat.first(self.factory, q, self.p, "developer")
+                self.assertIsNotNone(got, q)
+                self.assertEqual((got["answer"], got["sources"]), (c["why"], [c["id"]]), q)
+                self.assertEqual(got["navigate"]["route"], f"#/p/{self.p.pid}/graph?cluster={mode}", q)
+                asked += 1
+        self.assertGreater(asked, 20)
+        for label in ("apps/game/data", ".github", "Unlinked: where it lives in the project", "Around R-3 v1",
+                      "Who decided, and what changed"):
+            q = f"Why are the records of the {label} cluster together?"
+            got = graph_chat.first(self.factory, q, self.p, "developer")
+            self.assertIsNotNone(got, q)
+            self.assertTrue(got["sources"] and got["answer"], q)
+        got = graph_chat.first(self.factory, "Why are Around R-3 v1 together by links?", self.p, "developer")
+        self.assertTrue(got["sources"][0].startswith("community:"), got)
+        # a label ending in a question mark (a question node's text) is still found by the cluster's id
+        view = project_view(self.p, parse_filters({"cluster": "community", "audience": "assistant", "limit": "60"}))
+        c = view["clusters"][0]
+        q = f"Why are the records of the Around Who pays? cluster together (grouped by community, {c['id']})?"
+        got = graph_chat.first(self.factory, q, self.p, "developer")
+        self.assertIsNotNone(got, q)
+        self.assertEqual((got["answer"], got["sources"]), (c["why"], [c["id"]]))
+        # a short label never matches inside another word ("It" in "with")
+        self.assertIsNone(graph_chat.why_answer(self.factory, self.p, "Why are the records with nothing together?"))
 
 
 class AcrossTest(FactoryTestCase):

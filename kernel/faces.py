@@ -198,3 +198,7 @@ def handlers(show: Callable[[Any], None]) -> dict[str, Callable[[Factory, Args],
         return 0 if out["runtime"].get("declared") else 1
 
     return {"capability check": checked, "capability serve": serve}
+
+
+# The outputs' hook (kernel/output_builders.py FACES_HOOK): the MCP server export package (FR-OUT8).
+from kernel.faces_output import output_files  # noqa: E402,F401

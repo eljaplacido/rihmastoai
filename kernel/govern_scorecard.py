@@ -2,16 +2,17 @@
 
 - **The scorecard** (kernel/scorecard.py, area ``govern``): one column per governance area (kernel/govern.py
   ``AREAS``: Assessment, IT checks, Gnomon safety, Enforcement, Releases and destinations, Ledger and evidence,
-  Catalogue), each cell the worst of the area's items on the project, with what is not as it should be in words,
-  the area's own view as its evidence and the first fix among its items. On Rihmasto's own records only the ledger
-  and the trace of its own feedback apply.
+  Catalogue, People in the loop), each cell the worst of the area's items on the project, with what is not as it
+  should be in words, the area's own view as its evidence and the first fix among its items. On Rihmasto's own
+  records only the ledger and the trace of its own feedback apply.
 - **The fixes** (kernel/fixes.py): what Rihma can set up itself, each one fix across every project it fits,
   applied through the project's own route on one signed confirmation: turn on the IT checks a project's type needs
   (``apply_it_checks``) or run the ones never run (``run_it_checks``), file Gnomon's set-up or a high setting as a
   change for the team (``file_posture_suggestion``: nothing is written into the project's folder), review and hold
-  changes entering production (``set_enforcement_preset``), anchor the ledger (``anchor_ledger``), check the
-  destinations where something was delivered (``check_destinations``) and build a release's capability pack
-  (``build_pack``). An assessment that is missing or old is the Data area's fix (``data.assessment``), and a CI
+  changes entering production (``set_enforcement_preset``), require the answers of a check family a stage reviews or
+  holds (``hitl_enforce``, one fix per family: ``govern.hitl.<family>``), anchor the ledger (``anchor_ledger``),
+  check the destinations where something was delivered (``check_destinations``) and build a release's capability
+  pack (``build_pack``). An assessment that is missing or old is the Data area's fix (``data.assessment``), and a CI
   that is not read is Health's: governance points at them and never offers a second one.
 
 A fix's priority follows the area's mode: in an area a person set to enforce, a gap is P1 (it would note, review or
@@ -26,6 +27,7 @@ from typing import Any
 
 from kernel import fixes
 from kernel import govern as g
+from kernel.hitl import CHECK_FAMILIES
 from kernel.scorecard import Cell, Column, Provider, href
 
 AREA = "govern"
@@ -50,6 +52,12 @@ FIXES: dict[str, tuple[str, str, str, str, tuple[str, ...], str]] = {
     "govern.pack": ("catalogue", "build_pack", "Build the capability pack of the latest release", "build_pack",
                     ("packs.json", "releases/<n>/capability-pack.json"), "pack_missing"),
 }
+# People in the loop: one fix per check family (each row requires its own family; one shared fix would carry only the
+# last family's arguments), each with its own cause so the suggestion hub keeps every one.
+FIXES.update({f"govern.hitl.{fam}": ("hitl", f"hitl_require_{fam}",
+                                      f"Require {fam} answers where a stage reviews or holds {fam} changes",
+                                      "hitl_enforce", ("hitl.json (the family's level)",), f"hitl_advised_{fam}")
+              for fam in CHECK_FAMILIES})
 
 
 def columns(project: Any) -> list[Column]:
@@ -160,8 +168,8 @@ def resolve(factory: Any, project: Any, rows: list[dict[str, Any]]) -> dict[str,
         cause_of.setdefault(fix_id, spec[5])
         cause_of.setdefault(fix_id + ".enforced", spec[5])
     served = fixes_hub.suggest(factory, project)
-    by_id = {f["id"]: f for f in served}
-    by_cause = {f["cause"]: f for f in served}
+    by_id = {f["id"]: f for f in served if f.get("id")}
+    by_cause = {f["cause"]: f for f in served if f.get("cause")}
     kept: dict[str, dict[str, Any]] = {}
     for r in rows:
         fid = r.get("fix")

@@ -110,6 +110,8 @@ def actor(kind: str, pl: dict[str, Any]) -> dict[str, Any]:
         return {"kind": "rihma", "name": "Rihma", "role": pl.get("role"),
                 "model": "scripted" if pl.get("runner") == "scripted" else pl.get("model")}
     person = _person(pl, kind)
+    if kind.startswith("cloud_"):     # cld: cloud agents' outputs name the agent (kernel/cloud_follow.py)
+        return __import__("kernel.cloud_follow", fromlist=["x"]).actor(kind, pl, person, _automation(kind, pl))
     if kind == "dev_session_recorded":
         return {"kind": "agent", "name": pl.get("harness"), "harness": pl.get("harness"), "operator": person}
     if kind == "mcp_write":
@@ -328,6 +330,75 @@ def trace(project: Any, *, window: str | None = None, who: str | None = None, ha
             "filters": {"who": list(WHO), "harnesses": sorted({h for i in every if (h := _harness(i))}),
                         "tasks": sorted({str(i["task"]) for i in every if i.get("task")}),
                         "windows": ["24h", "7d", "30d", "all"]}}
+
+
+# Each build area's ledger lines go in its own block: LINES.update({"<kind>": lambda p: "<words>", ...}) (C16).
+# >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+LINES.update({
+    "official_copy_set": lambda p: f"official copy moved to {p.get('machine') or 'this computer'}",
+    "machine_copy_read": lambda p: f"official copy read from {p.get('machine')}"
+                                   + (" (its branches moved)" if p.get("moved") else ""),
+    "machine_copy_unreachable": lambda p: f"{p.get('machine')} did not answer ({p.get('verdict')}): not measured",
+    "machine_copy_read_asked": lambda p: f"Read now asked of {p.get('machine')}",
+    "machine_copy_probed": lambda p: f"a folder on {p.get('machine')} checked, read-only ({p.get('verdict')})"})
+# <<< mch
+
+# >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+LINES.update({   # FR-DEV3, FR-DEV4: who turned reading on, issued a relay token, mapped a folder; never an address
+    "dev_reading_set": lambda pl: f"Reading development on {pl.get('machine')} turned "
+                                  f"{'on' if pl.get('on') else 'off'}",
+    "dev_folder_mapped": lambda pl: f"A folder ({pl.get('folder')}) on {pl.get('machine')} made this project's",
+    "dev_folder_unmapped": lambda pl: f"A folder ({pl.get('folder')}) on {pl.get('machine')} no longer this project's",
+    "dev_relay_token_issued": lambda pl: f"Relay token {pl.get('token')} issued for {pl.get('machine')}",
+    "dev_relay_token_revoked": lambda pl: f"Relay token {pl.get('token')} revoked",
+    "dev_imported": lambda pl: f"A development reading of {pl.get('machine')} imported ({pl.get('events')} events)",
+    "dev_reading_forgotten": lambda pl: f"{pl.get('machine')}'s development reading forgotten ({pl.get('events')})"})
+# <<< dev
+
+# >>> run: following existing deployments (FR-DPL1..3)
+LINES.update({
+    "deployment_followed": lambda pl: f"started following {pl.get('deployment')} ({pl.get('environment')})",
+    "deployment_changed": lambda pl: f"changed the followed deployment {pl.get('deployment')}",
+    "deployment_unfollowed": lambda pl: f"stopped following {pl.get('deployment')}",
+    "deployment_seen": lambda pl: (f"{pl.get('deployment')} runs {pl.get('commit') or pl.get('version')}"
+                                   + (" (first reading)" if pl.get("first") else " (a new deploy)")),
+})
+# <<< run
+
+# >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+LINES.update(__import__("kernel.cloud_follow", fromlist=["LINES"]).LINES)
+# <<< cld
+
+# >>> ins: insights from elsewhere (FR-INS3, FR-INS4)
+LINES.update({   # insights from elsewhere (FR-INS3, FR-INS4): ids and counts, never words
+    "insight_feed_added": lambda pl: f"{pl.get('person')} added the insight feed {pl.get('feed')} ({pl.get('kind')})",
+    "insight_feed_stopped": lambda pl: f"{pl.get('person')} stopped the insight feed {pl.get('feed')}",
+    "insight_feed_read": lambda pl: f"insight feed {pl.get('feed')} read: {pl.get('verdict')}, {pl.get('new')} new",
+    "insights_pushed": lambda pl: f"{pl.get('new')} insights pushed to {pl.get('feed')} with {pl.get('token')}",
+    "insight_offered": lambda pl: f"{pl.get('agent')} offered insight {pl.get('item')} for {pl.get('operator')}",
+    "insights_pasted": lambda pl: f"{pl.get('person')} pasted {len(pl.get('items') or [])} insights",
+    "insights_accepted": lambda pl: f"{pl.get('person')} accepted {len(pl.get('items') or [])} insights as "
+                                    f"{', '.join(pl.get('cards') or [])}",
+    "insights_dismissed": lambda pl: f"{pl.get('person')} dismissed {len(pl.get('items') or [])} insights "
+                                     f"({pl.get('reason')})",
+    "insights_routed": lambda pl: f"{len(pl.get('items') or [])} insights routed",
+})
+# <<< ins
+
+# >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+LINES.update({
+    "agent_review_started": lambda p: f"{p.get('person')} handed agent review {p.get('review')} to {p.get('to')}",
+    "agent_review_report_filed": lambda p: f"Findings report for {p.get('review')} filed ({p.get('via')}, "
+                                           f"{p.get('findings')} findings)",
+    "agent_review_finding_accepted": lambda p: f"{p.get('person')} accepted {p.get('review')} {p.get('finding')} as "
+                                               f"{p.get('card')}",
+    "agent_review_finding_dismissed": lambda p: f"{p.get('person')} dismissed {p.get('review')} {p.get('finding')}",
+    "agent_review_refiled": lambda p: f"{p.get('person')} filed {p.get('card')} as agent review {p.get('review')}",
+    "agent_review_withdrawn": lambda p: f"{p.get('person')} withdrew agent review {p.get('review')}"})
+# <<< rev
+
+# >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+# <<< conn
 
 
 __all__ = ["WHO", "WindowRefused", "actor", "line", "since_of", "trace"]

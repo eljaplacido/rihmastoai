@@ -7,6 +7,7 @@
 import { h, fill, icon, chip, api, enc, card, button, say, plural, signed, needPerson, act, ago, AuthError, mayAct, nav,
   PROPOSALS } from "./core.js";
 import { pick, datum, emptyState } from "./words.js";
+import { remoteAccessCard } from "./remote_access.js";   // open the cockpit from another device (FR-RMT1)
 
 const ROW = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 8px", margin: "8px 0" };
 const GROW = { flex: "1 1 200px", minWidth: "0", margin: "0" };
@@ -200,14 +201,25 @@ function settingsBody(d, again) {
   d.teams.map((t) => teamBlock(t, d, again)), h("h4", null, pick("Make a team", "New team")), makeForm(d, again), historyList(d, again)];
 }
 
+function notifyTeamsChanged() {
+  window.dispatchEvent(new CustomEvent("rihma:teams-changed"));
+}
+
 export function teamsSettingsCard() {
   const holder = h("div", { class: "tm-holder", "data-control": "teams_page" });
-  const again = () => api("GET", "/api/teams").then((d) => fill(holder, card({ title: pick("Teams", "Teams"), icon: "users", id: "set-teams",
-    info: "Every project is in exactly one team. A person working alone is a team of one, made automatically. Teams hold people and projects; "
-      + "their own words are shown with the scope they come from." }, settingsBody(d, again))))
-    .catch(failed(holder));
-  again();
-  return holder;
+  const load = () => api("GET", "/api/teams").then((d) => {
+    fill(holder, card({ title: pick("Teams", "Teams"), icon: "users", id: "set-teams",
+      info: "Every project is in exactly one team. A person working alone is a team of one, made automatically. Teams hold people and projects; "
+        + "their own words, and the settings a team may own, are shown with the scope they come from." }, settingsBody(d, again)));
+  }).catch(failed(holder));
+  const again = () => {
+    notifyTeamsChanged();
+    return load();
+  };
+  load();
+  // Settings shows Teams, then Open from another device (FR-RMT1); the team's own settings have their own slot
+  // (team_settings.js teamOwnSettingsSlot, CO-12), listed after this one.
+  return h("div", { class: "tm-wrap", style: { display: "contents" } }, holder, remoteAccessCard());
 }
 
 // -- Ask Rihma's proposals: the same signed routes a click calls ---------------------------------------------------
@@ -215,11 +227,14 @@ export function teamsSettingsCard() {
 Object.assign(PROPOSALS, {
   team_move: { words: ["Move the project to the team", "users"],
     describe: (a) => ["Move project " + a.project + " to " + (a.team_name || a.team) + (a.reason ? ". Reason: " + a.reason : "")],
-    call: (a) => api("POST", "/api/projects/" + enc(a.project) + "/team", Object.assign({ team: a.team, reason: a.reason || "" }, signed())) },
+    call: (a) => api("POST", "/api/projects/" + enc(a.project) + "/team", Object.assign({ team: a.team, reason: a.reason || "" }, signed()))
+      .then((r) => { notifyTeamsChanged(); return r; }) },
   team_create: { words: ["Make the team", "users"],
     describe: (a) => ["Make a team called " + a.name + (a.reason ? ". Reason: " + a.reason : "")],
-    call: (a) => api("POST", "/api/teams", Object.assign({ name: a.name, reason: a.reason || "" }, signed())) },
+    call: (a) => api("POST", "/api/teams", Object.assign({ name: a.name, reason: a.reason || "" }, signed()))
+      .then((r) => { notifyTeamsChanged(); return r; }) },
   team_undo: { words: ["Undo the team change", "undo"],
     describe: (a) => ["Undo the last change of " + (a.project ? "project " + a.project + "'s team" : "team " + a.team)],
-    call: (a) => api("POST", "/api/teams/undo", Object.assign(a.project ? { project: a.project } : { team: a.team }, signed())) },
+    call: (a) => api("POST", "/api/teams/undo", Object.assign(a.project ? { project: a.project } : { team: a.team }, signed()))
+      .then((r) => { notifyTeamsChanged(); return r; }) },
 });

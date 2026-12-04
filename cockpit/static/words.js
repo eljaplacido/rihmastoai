@@ -55,9 +55,9 @@ export const GLOSSARY = {
   mcp: ["AI tool connection", "MCP", "The standard way an AI coding tool connects to Rihmasto and reads what it needs."],
   verdict: ["decision", "verdict", "What a person or the quality check decided."],
   judge: ["independent reviewer", "judge", "A separate AI that checks the builder's work and never builds it itself."],
-  runner: ["where the AI works", "cell runner", "The place the AI build team runs: this machine, a container or another computer."],
+  runner: ["where the AI works", "harness", "The place the AI build team runs: this machine, a container or another computer."],
   ci: ["automatic checks", "CI", "Checks that run by themselves on every change to the code.", "automatic checks", "CI"],
-  stage: ["step", "stage", "One of the seven steps from a need to a product in use."],
+  stage: ["step", "stage", "One of the eight steps from a need to a product in use and kept in service."],
   canary: ["trial with a few users", "canary", "A release shown to a few users first, before everyone gets it."],
   paved_road: ["standard setup", "paved road", "A ready, approved way to set up hosting, data or a pipeline, so each project need not invent its own."],
   persona: ["role", "persona", "The role you act in: business owner, developer, compliance and so on. It decides which cards are yours."],
@@ -78,6 +78,38 @@ export const GLOSSARY = {
   context_drift: ["out-of-date briefing", "context drift", "An AI agent last worked before records it was not given were written: what it knew is behind the project."],
   overhead: ["fixed cost per call", "harness overhead", "What the coding agent's own setup adds to every call (its standing instructions), before the work's own context."],
   prompt_cache: ["reuse of repeated text", "prompt cache", "Text sent the same way at the start of every call can be reused by the AI provider at a lower price."],
+  // Each build area's terms go in its own block, as the entries above.
+  // >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+  official_copy: ["official copy", "official copy", "The folder where a project's work really happens: on this computer, or on another machine Rihmasto reads over ssh, read-only."],
+  // <<< mch
+
+  // >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+  devlive: ["development now", "development now", "Who works on what, where, now: the coding agents' sessions on this computer and on every machine you read, with their tests and work not committed yet."],
+  relay_token: ["relay token", "relay token (dr_)", "A key one machine uses to report its development to this cockpit, for one person and the projects you pick; shown once."],
+  // <<< dev
+
+  // >>> run: following existing deployments (FR-DPL1..3)
+  drift: ["how far behind it is", "deploy drift", "How many commits of the code line the running version lacks (behind), has that the line lacks (ahead), or both (diverged)."], followed_deployment: ["a place it already runs", "followed deployment", "A place the project runs that Rihmasto did not put there; Rihmasto reads it (up, which version, drift) without changing it."],
+  // <<< run
+
+  // >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+  cloud_agent: ["AI agent working online", "cloud agent", "An AI agent that works outside this computer, such as Copilot, Codex or Claude Code on the web: it opens pull requests and pushes branches you review."],
+  // <<< cld
+
+  // >>> ins: insights from elsewhere (FR-INS3, FR-INS4)
+  insight_feed: ["source of insights", "insight feed", "Where insights from elsewhere come from: a folder, a folder on another machine, a repository, another tool's address, or a tool that pushes with a token."],
+  unvetted: ["waiting for you to accept", "unvetted", "An insight that came in from elsewhere and is not the project's yet: a person accepts it as a change or dismisses it with a reason."],
+  // <<< ins
+
+  // >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+  agent_review: ["agent review", "agent review", "An independent look at the project by an AI agent: it reads and changes nothing; its findings come back for a person to accept as changes or dismiss."],
+  finding: ["finding", "finding", "One thing an agent review found: how severe it is, where it is (checked against the code), and what it suggests."],
+  // <<< rev
+
+  // >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+  not_measured: ["not measured", "not measured", "Rihmasto could not test it (this computer is offline, it is reached by hand, or a timeout): it is never counted as failed."],
+  conn_test: ["test the connection", "connection test", "One read-only try of a typed address before it is saved: Works, Needs a fix (with the steps) or Not measured."],
+  // <<< conn
 };
 function cap1(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
 
@@ -174,11 +206,12 @@ export function pick(plain, tech) { return technical() ? (tech === undefined ? p
 /* A record's own text (a title, a brief, a finding, a log line): shown as written, never reworded. */
 export function datum(text, tag) { return h(tag || "span", { "data-ud": "" }, text); }
 
-// The seven stages: [plain, technical] (the technical name is the kernel's own).
+// The eight stages: [plain, technical] (the technical name is the kernel's own; 8 is FR-STG8).
 const STAGE_WORDS = {
   1: ["Need and decision", "Need and decision"], 2: ["Concept and questions", "Concept"],
   3: ["Requirements", "Technical translation"], 4: ["Design and checks", "Spec and architecture"],
   5: ["Build and check", "Build and verify"], 6: ["People try it", "User validation"], 7: ["Live and measured", "Deploy and measure"],
+  8: ["In service", "Maintain and evolve"],
 };
 export function stageWord(n, fallback) { const w = STAGE_WORDS[n]; return w ? (technical() ? w[1] : w[0]) : fallback || ""; }
 // The four bands of stages.
@@ -307,8 +340,8 @@ const MEANING = {
   "road.declined": ["We will not set this up", "Decline the infrastructure change"],
   "trust.granted": ["Trust it", "Grant the trust"],
   "trust.declined": ["Do not trust it", "Decline the trust"],
-  "runner.approve": ["Use this runner", "Approve the runner; its version is pinned"],
-  "runner.decline": ["Do not use it", "Decline the runner"],
+  "runner.approve": ["Use this harness", "Approve the harness; its version is pinned"],
+  "runner.decline": ["Do not use it", "Decline the harness"],
   "holdout_ruling.product_defect": ["The product is wrong: fix the product", "Product defect: a change against the product"],
   "holdout_ruling.scenario_defect": ["The test is wrong: fix the test", "Scenario defect: the holdout scenario is revised"],
   "concept.validate": ["Make it a project", "Validate: a project is created"],
@@ -433,6 +466,78 @@ const EMPTY = {
   scope: [["Nothing to show.", "Open a project to see where each of its settings comes from."], ["No scope table.", "The scope table could not be read; open a project."]],
   runs: [["Nothing has run in this session yet.", "Runs you start (Advance, an adoption, a check) and the AI build team's work appear here, each with its whole log."],
     ["No job or running cell.", "Jobs started from the cockpit and cells holding a lane appear here, each with its whole log."]],
+  // >>> epics-roles-devbrief
+  priorities: [["Nothing is open for this role now.", "Work shows up here as it arrives: decisions waiting on you, tasks on the Board, findings, incidents and the project's own items."],
+    ["No open item for this persona.", "Open cards, tasks not done, failed checks, open incidents, assumptions coming due and the project's own items are prioritised here."]],
+  product: [["No goal or epic to show yet.", "Write the project's goal, then group its requirements into epics on the Board; each is rolled up here."],
+    ["No goal and no epic.", "Write canon/goal.md and create epics on the Board (Epics); the roll-up counts their criteria."]],
+  product_links: [["No epic to suggest links to yet.", "Create an epic on the Board first; then Rihma suggests where the rest of the work belongs."],
+    ["No canon epic.", "A business owner or product owner creates one (New epic on the Board, or ask Rihma)."]],
+  epics_own: [["This project's own epics are not read yet.", "Scan the project (Project status on the Overview) and the epics in its own files appear here."],
+    ["The project was never scanned.", "Run Scan this project; epics from its own planning files are then listed and can be linked."]],
+  dev_commits_outside: [["Every change since your last look was recorded in a session.", "Nothing was committed without the session hooks."],
+    ["Every commit since then is covered by a recorded session.", "Commits made with no hooked session appear here, read from the repository."]],
+  // <<< epics-roles-devbrief
+  // Each build area's empty states go in its own block, as the entries above.
+  // >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+  copy: [["Its official copy is the folder on this computer.", "If the work happens on another computer, add it in Settings, Machines, then change the official copy here."],
+    ["Official copy: this computer.", "Register an ssh machine (Settings, Machines) to read a copy there."]],
+  copy_never: [["Not read yet from its machine.", "Read now fetches its branches and reads what is not committed. Nothing is written there."],
+    ["Not read yet.", "Read now: fetch-only over ssh, then git status there. Nothing is written there."]],
+  copy_machines: [["No machine to read from yet.", "Add the computer in Settings, Machines (reached by ssh), then adopt from it."],
+    ["No ssh machine registered.", "Register one in Settings, Machines (reach: ssh), then adopt from it."]],
+  // <<< mch
+
+  // >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+  devlive: [["Nothing is being worked on that Rihmasto can see in this project yet.",
+    "Work in one of its folders with any coding agent on this computer, or turn on reading for the other computers it lives on."],
+    ["No session, uncommitted change or IDE window in this project's folders in the window.",
+      "Local sessions are read from the agents' own files; other machines by ssh pull, the relay, OTLP or an import."]],
+  devlive_all: [["Nobody is working on anything Rihmasto can see right now.",
+    "Add the other computers you work on in Settings, Machines; Rihmasto reads this one already."],
+    ["No active session on any machine read.", "Machines: Settings, Machines; reading: Turn on reading, Set up the relay or Import."]],
+  agentobs_intake: [["No coding agent session has reached Rihmasto for this project yet.",
+    "Connect the repository, or issue a relay token in Development now so your coding agents report their steps here."],
+    ["No session of this project in Rihmasto's intake yet.",
+      "Read from Rihmasto's intake, attributed by folder: use Connect it, OpenTelemetry to /i/v1/logs, the relay or rihma_dev_report."]],
+  // <<< dev
+
+  // >>> run: following existing deployments (FR-DPL1..3)
+  deployments: [["Rihmasto follows no deployment of this project yet.", "Follow a place it already runs: give its address and how to read which version runs there (GitHub, a version address, or a read-only command over SSH)."], ["No followed deployment.", "Follow one with an address and up to four readers (gh_deployments, gh_actions, gh_release, gh_pages, version_url, ssh)."]],
+  // <<< run
+
+  // >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+  cloud: [["No AI agent working online has done anything here in this window.", "Read now, or choose a longer window. If your agent uses its own account or label, count it as an agent below."],
+    ["No cloud or remote agent output in this window.", "Read now, widen the window, or declare the login, label, trailer or branch prefix your agent uses."]],
+  // <<< cld
+
+  // >>> ins: insights from elsewhere (FR-INS3, FR-INS4)
+  insights_in: [["No insights come in from elsewhere yet.", "Point Rihmasto at a folder of notes, a code project online or another tool's address, or let a tool send them in with a key of its own. What arrives waits here for you to accept."],
+    ["No insight feed on this project.", "Add a feed (folder, machine folder over ssh, git, https pull) or make a push token for POST /i/v1/insights; items arrive unvetted, de-duplicated and attributed."]],
+  insights_in_vetted: [["Everything that came in has been vetted.", "New items appear here after the next read or push."],
+    ["No unvetted item.", "New items appear here after the next read or push."]],
+  // <<< ins
+
+  // >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+  agent_reviews: [["No review or audit has been handed to an agent yet.", "Say what to review and which agent does it: its findings come back ranked, and you choose which become changes."],
+    ["No agent review in this project.", "Start one: a read-only brief goes to the agent as an ask; its findings report is parsed and its evidence checked at a commit."]],
+  // <<< rev
+
+  // >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+  conn_all: [["No connection is saved for this project yet.", "Adopt it from a folder or address, add where it runs, or register the machine its code comes from; each one is tested here."],
+    ["No typed connection: no upstream, URL, endpoint, part folder or origin machine.", "Each is tested read-only here: ssh in batch mode, one GET, git ls-remote, a TCP connect."]],
+  // <<< conn
+
+  board_questions: [["No questions log was found in this project's folders.", "Keep open questions in QUESTIONS.md (a table with a Waiting on column) or a questions list in your board export, then scan again."],
+    ["Questions waiting are not measured: no questions log found.", "Add QUESTIONS.md (table with Waiting on), questions.jsonl or a questions key in your board JSON, then scan again."]],
+  board_updates: [["No updates feed was found in this project's folders.", "Keep dated status updates in UPDATES.md (one dated heading per day) or updates/YYYY-MM-DD.md, then scan again."],
+    ["Updates feed is not measured: no updates log found.", "Add UPDATES.md, a STATUS.md ## Updates section, updates/YYYY-MM-DD.md or an updates key in JSON, then scan again."]],
+  // >>> w5-board: board variants, discipline boards, the external board in step (FR-STA2, FR-XBD1)
+  discipline_board: [["The discipline boards have nothing to read yet.", "Scan the project: each card goes to its discipline by its own field, its folder or its owner's team."],
+    ["No scan to sort into disciplines.", "Scan: cards are tagged by item field, folder pattern, part, or CODEOWNERS team."]],
+  external_board: [["No board kept outside git is linked to this project.", "Link it (GitHub, Jira, Linear, or a board only your coding agent reaches) and Rihmasto shows where it differs from the Board and pushes what you choose."],
+    ["No external board linked.", "Link one: gh, GitHub API, Jira, Linear (token by env name), an agent-carried board over MCP, or an imported export."]],
+  // <<< w5-board
 };
 export function emptyLine(view, fallback) {
   const e = EMPTY[view];

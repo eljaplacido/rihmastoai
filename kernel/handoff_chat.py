@@ -9,6 +9,11 @@ Two kinds of question, on a project's page:
 - **where hand-offs are**: "where do I see hand-offs to agents?": the Agents view's channel (each hand-off and what
   the agent posted back) and the Trace; Take me there opens the Agents view.
 
+- **a task's hand-off, where it stands** (FR-HOF1): "did the hand-off of T-002 work?", "where does T-002's hand-off
+  stand?": each hand-off of that task step by step as the Board shows it (kernel/handoff_find.py), with its next step;
+  Take me there opens the task's panel at its hand-off tracker. "Did my hand-off work?" naming no task stays with
+  the project's status (kernel/status_chat.py).
+
 Never about using Claude Code as Rihma's own model (that is Settings > Models). It writes nothing.
 """
 
@@ -71,11 +76,39 @@ def _handoff(project: Any, low: str) -> dict[str, Any] | None:
                 plan={"goal": f"hand off {named}", "steps": [step], "gaps": [], "dropped": []}, project=pid)
 
 
+STATUS = re.compile(r"\b(?:did|has|have|was)\b.{0,30}\bhand[ -]?off\b.{0,40}\b(?:work|land|arrive|go through|picked up|"
+                    r"reach)|\bwhere\b.{0,30}\bhand[ -]?off\b.{0,20}\bstand|\bstatus of\b.{0,30}\bhand[ -]?off|"
+                    r"\bhand[ -]?offs? (?:status|state)\b")
+TASK_ID = re.compile(r"\b(t-\d{1,6})\b")
+
+
+def status_answer(project: Any, question: str) -> dict[str, Any] | None:
+    """Where a named task's hand-offs stand, step by step, and the next step (FR-HOF1); None for any other question."""
+    from kernel import handoff_find
+
+    if project is None or project.pid.startswith("_"):
+        return None
+    low = " ".join(str(question or "").lower().replace("\u2019", "'").split())
+    task = TASK_ID.search(low)
+    if task is None or not STATUS.search(low):
+        return None
+    tid = task.group(1).upper()
+    found = handoff_find.of_task(project, tid)
+    nav = {"route": f"#/p/{project.pid}/tasks/{tid}", "control": "handoff_tracker"}
+    if not found:
+        return _out(f"Nothing of {tid} was handed to a coding agent yet. Open {tid} and press Hand it to a coding "
+                    "agent, or say \"hand off " + tid + " to Claude Code\".", nav, "handoff_tracker", by="rule")
+    lines = [handoff_find.said(h) for h in found[:3]]
+    more = f" And {len(found) - 3} older." if len(found) > 3 else ""
+    return _out("\n".join(lines) + more + f" Take me there opens {tid}, its hand-off tracker.", nav, "handoff_tracker",
+                project=project.pid, by="rule")
+
+
 def answer(project: Any, question: str) -> dict[str, Any] | None:
     """The answer, or None when the question is not about hand-offs or no project is open."""
     if project is None or project.pid.startswith("_"):
         return None
-    low = " ".join(question.lower().replace("’", "'").split())
+    low = " ".join(question.lower().replace("\u2019", "'").split())
     if WHERE.search(low):
         return _where(project.pid)
     hand = HAND.search(low)
@@ -86,4 +119,4 @@ def answer(project: Any, question: str) -> dict[str, Any] | None:
     return _handoff(project, low)
 
 
-__all__ = ["answer"]
+__all__ = ["answer", "status_answer"]

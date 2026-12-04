@@ -179,7 +179,7 @@ merges it over the shipped file each time it loads the routing:
 - nothing is removed. A shipped endpoint that no role uses is never compiled into a lane, but
   `rihmasto doctor` still warns when its key variable is not set.
 
-This `kernel/routing.local.json` uses a GPU host on your network for the analyst and the builder,
+This `kernel/routing.local.json` uses an optional model server on your network for the analyst and the builder,
 and a hosted provider for the verifier and the holdout author:
 
 ```json
@@ -199,7 +199,7 @@ and a hosted provider for the verifier and the holdout author:
     "deepseek-v3": {"family": "deepseek"}
   },
   "endpoints": {
-    "local":  {"kind": "openai", "url": "http://gpu-box.local:8080/v1/chat/completions"},
+    "local":  {"kind": "openai", "url": "http://models.lan:8080/v1/chat/completions"},
     "hosted": {"kind": "openai", "url": "https://llm-provider.example/v1/chat/completions",
                "api_key_env": "HOSTED_API_KEY"}
   }

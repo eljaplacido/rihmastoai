@@ -13,8 +13,9 @@ the status card clicks through to where it came from:
   ``S1-22``);
 - **epics** (``epics``): records under ``epics`` with their stage, owner and how many items they hold;
 - and, read by kernel/work_signals.py, **a board kept outside git** (``boards``): a skill or a document that
-  names a tracker's address (an artifact, Jira, Linear, Trello, a GitHub project, Notion, Asana, monday) beside the collections it keeps (epics, items,
-  lanes, updates, questions). Rihmasto cannot read such a board itself: it links it, and says so;
+  names a tracker's address (an artifact, Jira, Linear, Trello, a GitHub project, Notion, Asana, monday) beside the
+  collections it keeps (epics, items, lanes, updates, questions). Rihmasto cannot read such a board itself: it links
+  it, and says so;
 - **owners** (``owners``): CODEOWNERS (its rules and the owners it names) and per-person team folders;
 - **decisions and hand-overs** (``decisions``): decision ids (``D-0012``, ``D-AB-03``, ``ADR-7``) in a decisions log
   or an ADR folder, and dated hand-over notes;
@@ -37,6 +38,7 @@ import re
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from kernel import board_rank
 from kernel.origin_files import Tree
 
 COLUMNS = ("backlog", "in_progress", "review", "done")
@@ -212,6 +214,8 @@ def _item(rec: dict[str, Any], kind: str, rel: str, text: str) -> dict[str, Any]
                                                                    "assignees", "responsible"), 80),
            "epic": _words(_first(rec, "epic", "epic_id", "parent", "feature"), 80),
            "priority": _words(_first(rec, "priority", "moscow", "prio"), 20),
+           "size": board_rank.size(_words(_first(rec, "size", "estimate", "points", "story_points", "t_shirt",
+                                                 "effort"), 20)),
            "depends_on": [str(d) for d in rec.get("depends_on") or rec.get("dependencies") or []
                           if isinstance(d, (str, int))][:12],
            "criteria": _criteria(rec), "path": rel, "line": _line_of(text, f'"{code}"') if code else None}
@@ -268,9 +272,10 @@ MARKS = {"x": "done", "X": "done", "~": "in progress", "/": "in progress", "-": 
 
 
 def _md_item(code: str, title: str, status: str, rel: str, line: int, owner: str = "") -> dict[str, Any]:
+    prio, size = board_rank.from_text(title)      # "(P1)", "[must]", "size: M", "#S" in the line (FR-STA1-AC-19)
     return {"code": code, "title": title[:240], "status": status, "kind": "item", "owner": owner, "epic": "",
-            "priority": "", "depends_on": [], "criteria": 0, "path": rel, "line": line, "column": column(status),
-            "blocked": "blocked" in title.lower()}
+            "priority": prio, "size": size, "depends_on": [], "criteria": 0, "path": rel, "line": line,
+            "column": column(status), "blocked": "blocked" in title.lower()}
 
 
 def _md_box(m: re.Match[str], rel: str, line: int) -> dict[str, Any]:
@@ -335,7 +340,7 @@ def detect(root: Path | str, *, tree: Tree | None = None, exclude: list[str] | t
     """The work structures of one folder on this machine (or of Rihmasto's mirror, given as a ``tree`` at a
     revision), each with where it was found. ``exclude``: folders inside it (relative, with /) that are read on
     their own, such as a part kept inside the main folder."""
-    from kernel import work_signals
+    from kernel import work_signals, work_talk
     found: dict[str, Any] = {"items": [], "epics": [], "sources": [], "truncated": False}
     if tree is None and not Path(root).is_dir():
         return found | {"why": f"{root} is not on this machine"}
@@ -348,7 +353,8 @@ def detect(root: Path | str, *, tree: Tree | None = None, exclude: list[str] | t
         _json_file(base, rel, found)
     for rel in md:
         _md_file(base, rel, found)
-    found.update(work_signals.read(base, files) | {"files": len(files), "walk_truncated": tree.truncated})
+    found.update(work_signals.read(base, files) | work_talk.detect(base, files)    # its questions and updates
+                 | {"files": len(files), "walk_truncated": tree.truncated})
     return found
 
 

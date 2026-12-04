@@ -14,13 +14,24 @@ collected, what it is about, and the loop from report to running.
 - ``GET /api/projects/{pid}/signals/trace?ref=``: one signal in depth, its loop included.
 - ``GET /api/projects/{pid}/try/build?build=``: Try it for testers, per build (kernel/signal_try.py).
 - ``POST /api/signals/mark`` ``{signal, verdict, project?, to?, reason}``: a held signal (``S-<n>``) marked noise
-  or about a project (``to``), or a collected one (``project`` it is on) marked noise; signed.
+  or about a project (``to``), or a collected one (``project`` it is on) marked noise, or moved (verdict ``move``,
+  to the project ``to``, kernel/signal_move.py, FR-SIG1-AC-14); signed;
+- ``GET /api/projects/{pid}/signal-sources?fresh=1``: Look again: the finds read afresh, with what is new and gone
+  since the last look (a read: nothing is written); ``POST .../signal-sources/dismiss`` ``{source, reason}``: Not
+  here, signed (kernel/signal_find_dismiss.py, FR-SIG1-AC-12);
+- webhook sources, a project's Telegram feedback chat and its doorbells: cockpit/hook_source_routes.py, mixed in.
+- acting on a signal or a theme (told, reopen, not noise, rename, merge, theme noise, every theme to a change, a
+  tester's verdict): cockpit/signal_act_routes.py (FR-SGA1), mixed in here.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from cockpit.hook_source_routes import ROUTES as HOOK_ROUTES
+from cockpit.hook_source_routes import HookSourceRoutes
+from cockpit.signal_act_routes import ROUTES as ACT_ROUTES
+from cockpit.signal_act_routes import SignalActRoutes
 from kernel import signal_scorecard  # noqa: F401  (registers the signals area's fixes, FR-SIG1)
 from kernel import signal_sources as ss
 from kernel import signal_themes as st
@@ -40,6 +51,9 @@ ROUTES = [
     ("GET", rf"/api/projects/{PID}/signals/trace", "get_signal_trace"),
     ("GET", rf"/api/projects/{PID}/try/build", "get_try_build"),
     ("POST", r"/api/signals/mark", "post_signal_mark"),
+    ("POST", rf"/api/projects/{PID}/signal-sources/dismiss", "post_signal_find_dismiss"),   # Not here (SIG1-AC-12)
+    *HOOK_ROUTES,   # webhook sources, a project's feedback chat and doorbells (FR-SIG1-AC-11, AC-15, AC-16)
+    *ACT_ROUTES,   # told, reopen, not noise, theme edits, every theme to a change, a tester's verdict (FR-SGA1)
 ]
 # Connecting and reading read a repository or the GitHub command line: they keep their records under their own file
 # locks, outside the write lock, so a slow read never holds up a decision.
@@ -60,7 +74,7 @@ def _word(body: dict[str, Any], key: str, limit: int = 200) -> str:
     return v.strip()[:limit] if isinstance(v, str) else ""
 
 
-class SignalRoutes:
+class SignalRoutes(SignalActRoutes, HookSourceRoutes):
     """Mixed into the cockpit's Api: it has ``factory``, ``_project`` and ``_who``."""
 
     factory: Any
@@ -99,13 +113,29 @@ class SignalRoutes:
             out[r["id"]] = {"stages": steps, "summary": sl.summary(steps)}
         return 200, {"project": own.pid if own is not None else None, "items": out}
 
-    def get_signal_sources(self, pid: str, **_: object) -> Reply:
+    def get_signal_sources(self, pid: str, query: dict[str, Any] | None = None, **_: object) -> Reply:
+        from kernel import signal_find_dismiss as sfd
         from kernel import signal_found as sf
 
         if pid == FACTORY_PID:
             return 200, {"project": pid, "finds": [], "sources": [], "applies": {}, "said": OWN_RECORDS}
         p = self._project(pid)  # type: ignore[attr-defined]
-        return 200, sf.detect(self.factory, p) | {"sources": signal_view._source_rows(p)}
+        fresh = str((query or {}).get("fresh") or "") in ("1", "true", "yes")   # Look again (FR-SIG1-AC-12)
+        got = sfd.look_again(self.factory, p) if fresh else sf.detect(self.factory, p)
+        return 200, got | {"sources": signal_view._source_rows(p)}
+
+    def post_signal_find_dismiss(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        from kernel import signal_find_dismiss as sfd
+
+        p = self._product(pid)
+        person, persona = self._signal_signer(body, pid)
+        try:
+            return 200, sfd.dismiss_find(self.factory, p, _word(body, "source", 400), person=person, persona=persona,
+                                         reason=_word(body, "reason", 300))
+        except KeyError as exc:
+            raise _error(404, str(exc.args[0])) from None
+        except ss.SignalRefused as exc:
+            raise _error(409, str(exc)) from None
 
     def post_signal_source(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
         p = self._product(pid)
@@ -175,17 +205,29 @@ class SignalRoutes:
         where = _word(body, "project", 90)
         person, persona = self._signal_signer(body, where or FACTORY_PID)
         try:
+            if ref.startswith(("S-", "held:S-")) and verdict in ("project", "move"):   # refused once routed (AC-14)
+                from kernel import signal_move
+
+                return 200, signal_move.move_held(self.factory, ref, to=_word(body, "to", 90), person=person,
+                                                  persona=persona, why=_word(body, "reason", 300))
             if ref.startswith("S-"):
                 return 200, {"signal": ksignals.mark(self.factory, ref, verdict=verdict, person=person,
                                                      persona=persona, reason=_word(body, "reason", 300),
                                                      project=_word(body, "to", 90) or None)}
+            if verdict == "move" and where:   # to the project it is about (FR-SIG1-AC-14)
+                from kernel import signal_move
+
+                return 200, signal_move.move(self.factory, self._product(where), ref, to=_word(body, "to", 90),
+                                             person=person, persona=persona, why=_word(body, "reason", 300))
             if verdict != "noise" or not where:
-                raise _error(400, "a collected signal is marked noise, on the project it is on (project)")
+                raise _error(400, "a collected signal is marked noise or moved, on the project it is on (project)")
             return 200, st.mark_noise(self.factory, self._product(where), ref, person=person, persona=persona,
                                       reason=_word(body, "reason", 300))
         except KeyError as exc:
             raise _error(404, f"no signal {exc.args[0]}") from None
-        except (ValueError, ss.SignalRefused) as exc:
+        except ss.SignalRefused as exc:
+            raise _error(409, str(exc)) from None
+        except ValueError as exc:
             raise _error(400, str(exc)) from None
 
 

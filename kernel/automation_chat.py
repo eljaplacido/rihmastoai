@@ -12,7 +12,10 @@ The natural questions of the Automations area, answered from the same reads the 
   (kernel/automation_score.py) and the top suggestions ranked by evidence, each proposed as ``apply_fixes`` (set it
   up on every project it fits, signed once). Within one project, kernel/setup_chat.py answers with its ranked list;
 - **did they run**: "did the automations miss a run?", "what ran overnight?": the run timeline's tally, the missed
-  expected runs and the lanes that failed (kernel/automation_runs.py);
+  expected runs and the lanes that failed (kernel/automation_runs.py), and the next planned runs;
+- **what runs next**: "what runs next?", "when does AU-011 run next?", "what is scheduled?": the next planned runs,
+  soonest first (a scheduled automation's next slot, a scheduled check's last run plus its schedule);
+- **CI over time**: "how has CI done?", "CI history of tests" (kernel/ci_history_chat.py);
 - **audit or apply**: "only audit the automations on Loans", "let the automations apply on X": proposes
   ``set_automation_mode``, which the person confirms, signed.
 
@@ -24,6 +27,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from kernel.automation_links import links as links_of
+from kernel.automation_links import said
 from kernel.data_chat import _here, _out  # the same answer shape, and the project a question names
 
 # op -> (label, method, path template, the arguments it needs, the arguments it sends, the map's control)
@@ -34,6 +39,9 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
 WHERE = re.compile(r"\b(what runs (where|on|in|at)|where (does|do|is) (\S+ ){0,6}(run|placed)|what (runs|is running) "
                    r"by itself|(is|are) the (scheduler|ticker)s? running|which machine runs|mikä ajaa missä|"
                    r"missä (\w+ )?(ajetaan|pyörii))", re.I)
+LINKS = re.compile(r"\b(what (do|does) (\S+ ){0,4}(read|act on)|where (do|does) (\S+ ){0,4}(send|write|act)|"
+                   r"what (do|does) (the )?automations? (touch|reach))\b", re.I)
+LINK_TOPIC = re.compile(r"\b(automat\w*|workflows?|ci\b|hooks?|scheduled checks?|AU-\d{3,6})\b", re.I)
 RUN_ID = re.compile(r"\b(AU-\d{3,6}-\d{1,7})\b")
 AID = re.compile(r"\b(AU-\d{3,6})\b")
 TRACE = re.compile(r"\b(trace|why did|what did|how did|where did|what (has|have) .{0,30} (done|changed)|last run of|"
@@ -46,6 +54,9 @@ MISSED = re.compile(r"\b(did (the )?automations? (miss|run|fail)|missed (a )?run
 ABOUT = re.compile(r"\b(what (does|is)|why (is|isn.t|does|doesn.t)|is .{0,30} (waiting|stuck|running)|never runs?)\b",
                    re.I)
 SCHED = re.compile(r"\b(scheduler|ticker)s?\b", re.I)
+NEXT = re.compile(r"\b(what (runs|is running|will run|is going to run) next|when (does|will|is) .{0,40}(run|due) "
+                  r"next|what(?: is|'s) (scheduled|planned|due)|next (planned|scheduled) runs?|scheduled to run)\b",
+                  re.I)
 AUDIT = re.compile(r"\b(only audit|audit only|just (audit|trace|watch)|dry.?run (every|all|the automations)|"
                    r"(let|allow) (the )?automations? (to )?(act|apply)|enforce and apply|stop (the )?automations? "
                    r"(from )?(acting|changing))\b", re.I)
@@ -129,13 +140,18 @@ def map_answer(factory: Any, project: Any, question: str) -> dict[str, Any]:
 
     here = _here(factory, project, question)
     got = amap.items(factory, here)
+    placed = amap.bands(factory, got)
+    lines = {"links": links_of(factory, got, placed)}       # what is read and acted on (FR-AUM1-AC-16)
     it = named_item(got["items"], question)
     if it is not None:
         pid = it["projects"][0] if it["projects"] else None
-        return _out(item_said(it),
+        rw = said(lines, it["id"])
+        return _out(item_said(it) + (f" It {rw}." if rw else ""),
                     f"#/p/{pid}/automations?item={it['id']}" if pid else f"#/automations?item={it['id']}",
                     "automations_open", [], pid)
-    text = _bands_said(amap.bands(factory, got), {it["id"]: it for it in got["items"]}, question)
+    text = _bands_said(placed, {it["id"]: it for it in got["items"]}, question)
+    if rw := said(lines):
+        text = text.rstrip() + f" Together they {rw}."
     if SCHED.search(question):
         text += _scheduler_said(factory)
     if here is None:
@@ -213,7 +229,10 @@ def portfolio_answer(factory: Any, persona: str) -> dict[str, Any]:
     worst = ", ".join(f"{k} on {n}" for k, n in sorted(gaps.items(), key=lambda kv: -kv[1])[:3] if n)
     top = "; ".join(f"{f.priority} {f.title} on {len(f.projects)} project(s), such as "
                     f"{f.evidence['said'].split('; ')[0]}" for f in fixes[:3])
-    text = (f"Coverage: {grid['line']}." + (f" The biggest gaps: {worst}." if worst else "")
+    p1 = next((f for f in fixes if f.priority == "P1"), None)
+    lead = (f"Top priority: {p1.title} on {len(p1.projects)} project(s): {p1.evidence['said'].split('; ')[0]}. "
+            if p1 is not None else "")
+    text = (f"{lead}Coverage: {grid['line']}." + (f" The biggest gaps: {worst}." if worst else "")
             + (f" Set up first: {top}. Each applies to every project it fits, signed once." if top else
                " Nothing more to suggest: what the projects call for is set up or was dismissed."))
     return _out(text, "#/automations", "fixes_apply", _proposals(factory, fixes, persona), None)
@@ -243,9 +262,33 @@ def runs_answer(factory: Any, project: Any, question: str) -> dict[str, Any]:
     missed = [lane for lane in r["lanes"] if lane.get("missed")]
     text = r["said"] + (f" Failed: {'; '.join(bad[:5])}." if bad else "") + (
         f" Missed an expected run: {', '.join(lane['label'] for lane in missed[:4])}." if missed else "")
+    soon = [] if re.search(r"\bfail", question, re.I) else automation_runs.upcoming(r["lanes"], factory.clock.now())
+    text += (" Next planned: " + ", ".join(f"{n['label']} {n['said']}" for n in soon) + ".") if soon else ""
     route = f"#/p/{here.pid}/automations" if here is not None else "#/automations"
     return _out(text + " Take me there opens the timeline; a mark opens its trace.", route, "automations_open", [],
                 here.pid if here is not None else None)
+
+
+def next_answer(factory: Any, project: Any, question: str) -> dict[str, Any]:
+    """The next planned runs, soonest first (of the automation the question names, when it names one)."""
+    from kernel import automation_runs
+
+    here = _here(factory, project, question)
+    r = automation_runs.runs(factory, here, days=2)
+    lanes = r["lanes"]
+    if (named := AID.search(question)) is not None:
+        lanes = [lane for lane in lanes if lane.get("item") == named.group(1)
+                 or str(lane["label"]).startswith(named.group(1))] or lanes
+    soon = automation_runs.upcoming(lanes, factory.clock.now(), 5)
+    route = f"#/p/{here.pid}/automations" if here is not None else "#/automations"
+    if not soon:
+        why = ("; ".join(f"{lane['label']}: {lane['waiting']}" for lane in lanes if lane.get("waiting"))[:300]
+               or "nothing here runs on a schedule")
+        return _out(f"Nothing is planned to run: {why}. Take me there shows what each waits for.", route,
+                    "automations_open", [], here.pid if here is not None else None)
+    text = "Next planned: " + ", ".join(f"{n['label']} {n['said']} ({n['at']})" for n in soon) + "."
+    return _out(text + " Take me there shows each as a hollow diamond on the timeline.", route, "automations_open",
+                [], here.pid if here is not None else None)
 
 
 # -- audit or apply -----------------------------------------------------------------------------------------------
@@ -270,12 +313,32 @@ def audit_answer(factory: Any, project: Any, question: str, persona: str) -> dic
                 f"#/p/{here.pid}/automations", "automations_mode", [p] if p else [], here.pid)
 
 
+def _asks_map(factory: Any, project: Any, q: str) -> bool:
+    """What runs where, or what an automation/CI/hook reads or acts on (FR-AUM1-AC-16)."""
+    if WHERE.search(q):
+        return True
+    if not LINKS.search(q):
+        return False
+    if LINK_TOPIC.search(q):
+        return True
+    from kernel import automation_map as amap
+
+    got = amap.items(factory, _here(factory, project, q))
+    return named_item(got["items"], q) is not None
+
+
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
     """This area's answer to the question, or None when it is not this area's."""
     q = str(question or "")
     if AUDIT.search(q) and re.search(r"\bautomat", q, re.I):
         return audit_answer(factory, project, q, persona)
-    if WHERE.search(q):
+    from kernel import ci_history_chat
+
+    if (ci := ci_history_chat.answer(factory, q, project, persona)) is not None:     # CI over time (FR-AUM1)
+        return ci
+    if NEXT.search(q):
+        return next_answer(factory, project, q)
+    if _asks_map(factory, project, q):
         return map_answer(factory, project, q)
     if (RUN_ID.search(q) or (AID.search(q) and TRACE.search(q))):
         return trace_answer(factory, q)
@@ -288,4 +351,5 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
     return None
 
 
-__all__ = ["OPS", "answer", "audit_answer", "map_answer", "portfolio_answer", "runs_answer", "trace_answer"]
+__all__ = ["OPS", "answer", "audit_answer", "map_answer", "next_answer", "portfolio_answer", "runs_answer",
+           "trace_answer"]

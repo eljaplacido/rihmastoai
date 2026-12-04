@@ -22,11 +22,11 @@ capability pack shows the one last written and never builds one; building is its
 (FR-T1-AC-16). An embed's snippet points at the embed server (``--embed-base`` or
 ``RIHMA_EMBED_BASE``), never at this server, which serves no widget (FR-I1-AC-4).
 
-Start it on the machine that runs the kernel (for example a GPU box) and reach it from a workstation
+Start it on the machine that runs the kernel (your laptop, a server or any box) and reach it from a workstation
 through an SSH tunnel:
 
     python -m cockpit.server --home var --port 8787
-    ssh -L 8787:127.0.0.1:8787 gpu-box     # then open the printed link
+    ssh -L 8787:127.0.0.1:8787 devbox      # then open the printed link
 
 Sign-in works like Gnomon's dashboard. At start the server prints one link,
 ``http://127.0.0.1:<port>/#k=<bootstrap>``. The page posts the bootstrap to ``/auth`` once and
@@ -87,6 +87,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from cockpit import area_routes as karea_routes  # the build areas' routes, each in its own block there (C18)
 from cockpit import people_routes as kpeople  # solo or team, users, groups, agents (FR-PPL1)
 from cockpit import solo_routes as ksolo_routes
 from cockpit import warm
@@ -139,6 +140,7 @@ from cockpit.evolution_routes import ROUTES as EVOLUTION_ROUTES  # lenses, agent
 from cockpit.evolution_routes import UNLOCKED as EVOLUTION_UNLOCKED
 from cockpit.evolution_routes import EvolutionRoutes
 from cockpit.fixes_routes import ROUTES as FIXES_ROUTES  # fixes and batch apply (F2, FR-FIX1)
+from cockpit.fixes_routes import UNLOCKED as FIXES_UNLOCKED  # a batch holds the write lock item by item
 from cockpit.fixes_routes import FixesRoutes
 from cockpit.gnomon_posture_routes import ROUTES as GNOMON_POSTURE_ROUTES  # each project's Gnomon posture (FR-GNP1)
 from cockpit.gnomon_posture_routes import GnomonPostureRoutes
@@ -180,15 +182,25 @@ from cockpit.observe_routes import ObserveRoutes
 from cockpit.pick_routes import ROUTES as PICK_ROUTES  # choose a folder or a file by browsing (FR-PICK1)
 from cockpit.pick_routes import UNLOCKED as PICK_UNLOCKED
 from cockpit.pick_routes import PickRoutes
-from cockpit.progress_routes import ASSESS_WAIT_S, ProgressRoutes, adoption_progress
+from cockpit.portfolio_routes import ROUTES as PORTFOLIO_ROUTES  # the portfolio matrix on Home (FR-PFL1)
+from cockpit.portfolio_routes import PortfolioRoutes
+from cockpit.progress_routes import ASSESS_WAIT_S, ProgressRoutes, live_progress
 from cockpit.progress_routes import ROUTES as PROGRESS_ROUTES  # live progress for long jobs (FR-PRG1)
 from cockpit.progress_routes import UNLOCKED as PROGRESS_UNLOCKED
+from cockpit.reach_address_routes import ROUTES as REACH_ADDRESS_ROUTES  # the address others use (FR-RMT1)
+from cockpit.reach_address_routes import UNLOCKED as REACH_ADDRESS_UNLOCKED
+from cockpit.reach_address_routes import ReachAddressRoutes
 from cockpit.review_routes import ROUTES as REVIEW_ROUTES
 from cockpit.review_routes import ReviewRoutes
 from cockpit.road_routes import ROUTES as ROAD_ROUTES  # paved roads and integration kinds (FR-GCP1, FR-GDR1)
 from cockpit.road_routes import RoadRoutes
+from cockpit.roles_routes import ROUTES as ROLES_ROUTES  # role views: priorities, product, links (FR-ROL1)
+from cockpit.roles_routes import RolesRoutes
 from cockpit.runner_routes import ROUTES as RUNNER_ROUTES
 from cockpit.runner_routes import RunnerRoutes
+from cockpit.scope_reach_routes import ROUTES as SCOPE_REACH_ROUTES  # Gnomon's latest, a change's reach (FR-TM3)
+from cockpit.scope_reach_routes import UNLOCKED as SCOPE_REACH_UNLOCKED
+from cockpit.scope_reach_routes import ScopeReachRoutes
 from cockpit.scorecard_routes import ROUTES as SCORECARD_ROUTES  # now vs should, by area (FR-SCO1)
 from cockpit.scorecard_routes import ScorecardRoutes
 from cockpit.setup_routes import ROUTES as SETUP_ROUTES  # set up, suggest, describe, archive (FR-SET1)
@@ -212,6 +224,11 @@ from cockpit.swarm_routes import ROUTES as SWARM_ROUTES  # the agent swarm, nudg
 from cockpit.swarm_routes import SwarmRoutes
 from cockpit.team_routes import ROUTES as TEAM_ROUTES  # teams, their words and what applies where (FR-TM1)
 from cockpit.team_routes import TeamRoutes
+from cockpit.team_settings_routes import ROUTES as TEAM_SETTINGS_ROUTES  # a team's own settings (FR-TM8)
+from cockpit.team_settings_routes import TeamSettingsRoutes
+from cockpit.unclaimed_routes import ROUTES as UNCLAIMED_ROUTES  # folders no project claims (FR-PRT1)
+from cockpit.unclaimed_routes import UNLOCKED as UNCLAIMED_UNLOCKED
+from cockpit.unclaimed_routes import UnclaimedRoutes
 from cockpit.viewlayout_routes import ROUTES as VIEW_LAYOUT_ROUTES  # Customize on every view, per person (FR-UXO1)
 from cockpit.viewlayout_routes import ViewLayoutRoutes
 from cockpit.walkthrough_routes import ROUTES as WALK_ROUTES
@@ -230,6 +247,7 @@ from kernel import assistant_howto as khowto
 from kernel import autonomy as kautonomy
 from kernel import autopilot as kautopilot
 from kernel import card_words as kcard_words
+from kernel import cockpit_address as kaddress  # the address others use (FR-RMT1)
 from kernel import confidential as kconfidential
 from kernel import console_run as kconsole_run
 from kernel import dashboard as kdash
@@ -241,6 +259,7 @@ from kernel import evidence_pack as kevidence
 from kernel import hitl_page as khitl_page  # the outside reviewer's page at /r/ (FR-HITL1)
 from kernel import incidents as kincidents
 from kernel import input_summary as kinputs
+from kernel import intake_door as kintake_door  # tools elsewhere send what they saw at /i/ (C6)
 from kernel import job_registry as kjob_registry
 from kernel import journal as kjournal
 from kernel import lanes_home as klanes_home
@@ -381,15 +400,17 @@ WIDGETS = {
     "track": ("Staying on track", "flag", "Is each project on track against its approved plan?"),
     "insight": ("Insight", "insight", "One figure pinned from Insights: what does it say now?"),
     "graph": GRAPH_WIDGET,     # a slice of the Knowledge graph, pinned from it (cockpit/graph_routes.py, FR-GRV1)
+    # every project's activity, scan age, open work and status, worst first (cockpit/portfolio_routes.py, FR-PFL1)
+    "portfolio": ("Portfolio", "table", "Which project needs attention, and how fresh is what I know?"),
 }
 # Read-only presets per lens; a person's first edit duplicates one into a personal layout.
 LENS_DEFAULTS = {
     "business": [("kpi_strip", "L"), ("decisions", "M"), ("catalogue", "M"), ("square", "L"), ("track", "M"),
-                 ("health", "M"), ("activity", "M")],
+                 ("health", "M"), ("activity", "M"), ("portfolio", "L")],
     "concept": [("decisions", "M"), ("square", "M"), ("coverage", "M"), ("pipeline", "M")],
     "delivery": [("live", "M"), ("gate_trend", "M"), ("timeline", "L"), ("decisions", "M"), ("activity", "M")],
     "operations": [("health", "M"), ("track", "M"), ("updates", "M"), ("decisions", "M"), ("activity", "M"),
-                   ("spend", "L")],
+                   ("spend", "L"), ("portfolio", "L")],
     # every lens shows what waits on its persona: cards to decide and asks put to it (People in the loop, FR-HITL2)
     "compliance": [("evidence_packs", "L"), ("decisions", "M"), ("autonomy", "M"), ("coverage", "M"), ("activity", "M"),
                    ("updates", "M")],
@@ -424,11 +445,11 @@ SQUARE_SIGNALS = 50
 SQUARE_SHOWN = 20
 SIGNAL_ID_RE = re.compile(r"S-\d{1,9}\Z")
 
-# Four bands over the seven stages, for readers who do not think in stages (FR-T1-AC-3).
+# Four bands over the eight stages, for readers who do not think in stages (FR-T1-AC-3, FR-STG8).
 BANDS = (("decide", "Decide", (1, 2)), ("shape", "Shape", (3, 4)), ("deliver", "Deliver", (5, 6)),
-         ("run", "Run", (7,)))
+         ("run", "Run", (7, 8)))
 # The last stage each maturity runs ("Maturity levels" in docs/v1-design.md).
-MATURITY_LAST_STAGE = {"explore": 4, "demo": 5, "pilot": 6, "production": 7}
+MATURITY_LAST_STAGE = {"explore": 4, "demo": 5, "pilot": 6, "production": 8}   # 8: maintain (FR-STG8)
 
 _REQ_ID = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+\Z")
 # A requirement id in a path: R-2, or a customer's own id such as FR-P7 (kept by kernel/spec.py).
@@ -599,6 +620,7 @@ ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in TEAM_ROUTES]    
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in ASK_ROUTES]      # machines, asks, reach (FR-XAG1)
 UNLOCKED |= ASK_UNLOCKED
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in FIXES_ROUTES]    # fixes, batch apply (F2)
+UNLOCKED |= FIXES_UNLOCKED
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in SWARM_ROUTES]    # the agent swarm (FR-SWM1)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in STATUS_ROUTES]   # project status (FR-STA1)
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in SIGNAL_ROUTES]   # the Square's signals (FR-SIG1)
@@ -608,6 +630,17 @@ UNLOCKED |= DECIDE_UNLOCKED
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in CONNECT_ROUTES]  # connected vs needed (FR-CNX1)
 UNLOCKED |= CONNECT_UNLOCKED
 ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in GOVERN_ROUTES]   # governance (FR-GOV1)
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in ROLES_ROUTES]    # role views (FR-ROL1)
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in TEAM_SETTINGS_ROUTES]   # a team's settings (TM8)
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in REACH_ADDRESS_ROUTES]   # address others use (RMT1)
+UNLOCKED |= REACH_ADDRESS_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in SCOPE_REACH_ROUTES]   # Gnomon latest, reach (TM3)
+UNLOCKED |= SCOPE_REACH_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in UNCLAIMED_ROUTES]   # unclaimed folders (FR-PRT1)
+UNLOCKED |= UNCLAIMED_UNLOCKED
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in PORTFOLIO_ROUTES]   # the portfolio (FR-PFL1)
+ROUTES += [(m, re.compile(p + r"/?\Z"), name) for m, p, name in karea_routes.ROUTES]   # the build areas (C18)
+UNLOCKED |= karea_routes.UNLOCKED
 
 
 class FileResponse:
@@ -953,8 +986,9 @@ class CockpitServer(ThreadingHTTPServer):
             made = (_last_result(Path(job["log"])) or {}).get("project")
             if isinstance(made, str) and Project(self.factory, made).path("project.json").exists():
                 out["made"] = made
-        if job["kind"] == "adopt":         # its step lines on the shared progress view (FR-PRG1)
-            out["live"] = adoption_progress(out["state"], Path(job["log"]))
+        live = live_progress(job["kind"], out["state"], Path(job["log"]))   # its step lines, by kind (FR-PRG1)
+        if live is not None:
+            out["live"] = live
         return out | _job_said(job, out["state"])
 
     def _ended(self, job: dict, state: str, status: dict) -> str | None:
@@ -1286,6 +1320,8 @@ class CockpitHandler(BaseHTTPRequestHandler):
             return kobserve_page.serve(self, self.server.factory)
         if kask_page.ours(path):             # an agent's reply link: POST only (FR-XAG1)
             return kask_page.serve(self, self.server.factory)
+        if kintake_door.ours(path):          # the intake door: POST only, 405 here (C6)
+            return kintake_door.serve(self, self.server.factory)
         if path.startswith("/api/") and kobserve_page.guest_request(self):
             return self._error(403, kobserve_page.REFUSED)     # a guest's session never opens the API (FR-SHR1)
         if path.startswith("/api/"):
@@ -1307,6 +1343,8 @@ class CockpitHandler(BaseHTTPRequestHandler):
             return ktelegram_bot.serve(self, self.server.factory)
         if kask_page.ours(self.path):        # an agent elsewhere answers its ask through its reply link (FR-XAG1)
             return self._outside(kask_page)
+        if kintake_door.ours(self.path):     # a tool elsewhere sends what it saw, with its scoped token (C6)
+            return self._outside(kintake_door)
         self._unless_guest("POST")
 
     def _outside(self, page) -> None:
@@ -1555,7 +1593,11 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
           AboutRoutes, NeverLostRoutes, AgentOpsRoutes, DevRoutes, EnforcementRoutes, HitlRoutes,
           ItOpsRoutes, AlignTriageRoutes, StructureRoutes, ObserveRoutes, AssessPreciseRoutes, LandingRoutes,
           TeamRoutes, AskRoutes, EvolutionRoutes, ScorecardRoutes, FixesRoutes,
-          SwarmRoutes, StatusRoutes, SignalRoutes, DecideRoutes, ConnectRoutes, GovernRoutes):
+          SwarmRoutes, StatusRoutes, SignalRoutes, DecideRoutes, ConnectRoutes, GovernRoutes, RolesRoutes,
+          TeamSettingsRoutes, ReachAddressRoutes,
+          ScopeReachRoutes, UnclaimedRoutes,      # Gnomon's latest and a change's reach (FR-TM3); FR-PRT1
+          PortfolioRoutes,                        # the portfolio (FR-PFL1)
+          *karea_routes.MIXINS):                  # the build areas (C18)
     def __init__(self, server: CockpitServer, access: kaccess.Access | None = None,
                  identity: Identity | None = None):
         self.server = server
@@ -1680,7 +1722,7 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
     @staticmethod
     def _stage_summary(meta: dict, canon: Canon, spec, contract, tasks: list, releases: list,
                        evidence_counts: dict | None = None) -> dict:
-        """The seven stages with a count where one means something, grouped in four bands (FR-T1-AC-3)."""
+        """The eight stages with a count where one means something, grouped in four bands (FR-T1-AC-3)."""
         stage = meta.get("stage", 1)
         last = MATURITY_LAST_STAGE.get(meta.get("maturity"), 7)
         questions = canon.questions()
@@ -1697,6 +1739,7 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
             5: _count("tasks merged", sum(t["status"] == "merged" for t in tasks), len(tasks)),
             6: _count("validations open", sum(c["state"] == "open" for c in validations), len(validations)),
             7: _count("releases", len(releases)),
+            8: _count("incidents open", sum(c["state"] == "open" for c in canon.cards(state=None, kind="incident"))),
         }
         band_of = {n: band for band, _, stages in BANDS for n in stages}
         stages = []
@@ -2397,7 +2440,8 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
         how += self._adopt_take(body)     # the working copy, documents to track (FR-RPJ1)
         try:
             kind, location = check_source(source)
-            if kind != "url":          # a local folder: read only where the cockpit may read for this person
+            __import__("kernel.machine_source", fromlist=["x"]).require_user(kind, persona)   # C14: developer or IT
+            if kind not in ("url", "machine"):   # a local folder: read only where the cockpit may read for them
                 ksource.check_folder(location, persona, self.factory.home)
             if kind == "folder" and "--documents" not in how:
                 check_code(location, exclude)
@@ -2911,10 +2955,11 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
             "track": safe("track", lambda: kdash.tracking(f), {"projects": [], "counts": {}, "autopilots": 0}),
             "feed_health": {"measured": False, "why": "no feed probe has reported yet: an integration's freshness "
                                                       "probe writes it once the feed runs"},
-            "eval_trend": {"measured": False, "why": "no eval run is recorded over time yet: a model or agent "
-                                                     "release's evals appear here once they are re-measured"},
+            "eval_trend": safe("eval_trend", lambda: __import__("kernel.model_versions", fromlist=["trend"]).trend(f),
+                               {"measured": False, "why": "the model register could not be read"}),   # FR-MLO1
             "insights": self.insights_pins(),     # each pinned Insight widget reads its own tile (insights_routes.py)
             "graph": self.graph_pins(),           # each pinned graph slice reads its own (graph_routes.py, FR-GRV1)
+            "portfolio": {"url": "/api/portfolio"},   # the portfolio widget reads its own, lazily (FR-PFL1)
             "problems": problems,
         }
 
@@ -3232,8 +3277,11 @@ class Api(ChatRoutes, AgentContextRoutes, RunnerRoutes, AutomationRoutes, WalkRo
         channel = _text(body, "channel", limit=32) or "manual"
         source = _text(body, "source", limit=200) or "the cockpit"
         try:
-            # The signal keeps its signer's persona: triage routes by it (IT's need is an infra change).
-            s = ksignals.receive(self.factory, text, channel=channel, source=source, person=person, persona=persona)
+            # The signal keeps its signer's persona: triage routes by it (IT's need is an infra change); a project
+            # and kind, when named, are kept on it (FR-SIG1-AC-10).
+            s = ksignals.receive(self.factory, text, channel=channel, source=source, person=person, persona=persona,
+                                 project=_text(body, "project", limit=90) or None,
+                                 kind=_text(body, "kind", limit=20) or None)
         except ValueError as exc:
             raise ApiError(400, str(exc)) from None
         self._audit(self._factory_canon(), "log_signal", s["id"], person, persona)
@@ -3789,21 +3837,11 @@ def demo_defaults(factory: Factory, choice: str | None,
                   environ: MutableMapping[str, str]) -> tuple[str | None, list[str]]:
     """A demo home (kernel/demo.py's demo.json) keeps to itself unless asked otherwise: Ask Rihma answers from the
     map (not Gnomon in the owner's shared analyst lane), and its lanes and Console working copies live in the home
-    (``GF_LANES``), never in ~/gf-lanes. Returns the assistant choice and what was said about it."""
-    from kernel.demo import DEMO_MARKER
-    from kernel.lanes import LANES_ENV
+    (``GF_LANES``), never in ~/gf-lanes. Returns the assistant choice and what was said about it. The one rule of
+    what a demo home is (a stray marker on a real home is not one) is kernel/demo_home.py's."""
+    from kernel.demo_home import defaults
 
-    if not (factory.home / DEMO_MARKER).is_file():
-        return choice, []
-    said = []
-    if choice is None:
-        choice = "map"
-        said.append("A demo home: the assistant answers from the cockpit map (--assistant gnomon to ask Gnomon).")
-    if not environ.get(LANES_ENV):
-        environ[LANES_ENV] = str(factory.home / "lanes")
-        said.append(f"A demo home: its lanes and Console working copies are in {environ[LANES_ENV]} "
-                    f"(set {LANES_ENV} to use others).")
-    return choice, said
+    return defaults(factory, choice, environ)
 
 
 def public_origin_of(url: str) -> str:
@@ -3871,7 +3909,9 @@ def main(argv: list | None = None) -> int:
     server.heal_watcher = Watcher(server).start()   # failed jobs and recorded failures become incidents (FR-HEAL1)
     server.pages = warm.Pages()                      # the pages served now, which the background measure gives way to
     server.warmer = warm.start(factory, pages=server.pages)  # the slow read models measured in the background (FR-PRF1)
+    server.devlive_poll = __import__("cockpit.devlive_poll", fromlist=["start"]).start(factory, server.pages)  # DEV3
     server.public_origin = public
+    kaddress.served(public, server.port)     # where links point, for the answers that have no request (FR-RMT1)
     print(f"Rihma cockpit for {factory.home}", flush=True)
     serve_here(server, factory)     # Open a terminal here, and checks on their schedule (FR-CON1, FR-CHK1)
     print(note, flush=True)
@@ -3879,8 +3919,8 @@ def main(argv: list | None = None) -> int:
     print(embed_base_note(embed_base), flush=True)
     print(access_note(factory), flush=True)
     print(f"Open this link once to sign in: {public or server.origin}/#k={bootstrap}", flush=True)
-    print(f"From another machine: ssh -L {server.port}:127.0.0.1:{server.port} <this host>, then open the link.",
-          flush=True)
+    print(f"From another device: Settings > Open from another device ({kaddress.reachable(factory, public)['url']} "
+          f"now), or ssh -L {server.port}:127.0.0.1:{server.port} <this host>, then open the link.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

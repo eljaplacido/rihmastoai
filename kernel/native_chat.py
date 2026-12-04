@@ -28,14 +28,17 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
 }
 KIND_WORDS = {"requirement": "requirements", "rule": "requirements", "law": "requirements", "criteria": "requirements",
               "task": "tasks", "plan": "tasks", "finding": "findings", "issue": "findings", "bug": "findings",
-              "result": "results", "gate": "results", "test": "tests"}
+              "result": "results", "gate": "results", "report": "results", "verdict": "results",   # FR-SRP1
+              "test": "tests"}
 WHERE = re.compile(r"\bwhere\b[^?.!]{0,50}\b(?:keep|keeps|kept|live|lives|store|stores|are|is)\b[^?.!]{0,30}"
                    r"\b(requirements?|rules|laws|criteria|tests?|test results|results|findings|issues|tasks|plan)\b"
                    r"|\b(?:own|native) sources\b|\bsync\b[^?.!]{0,40}\bwith rihmasto\b|\bfeed rihmasto\b"
                    r"|\bwhat should rihmasto read\b", re.IGNORECASE)
 USE = re.compile(r"\b(?:use|map|read|take|treat)\s+(?:the\s+)?(?P<what>[^?!]{2,80}?)\s+as\s+(?:the\s+)?(?:project'?s\s+"
                  r"|its\s+|our\s+)?(?:own\s+)?(?P<kind>requirements?|rules|criteria|tasks?|findings?|issues"
-                 r"|test results?|gate results?|results|test runs?|runs|tests?|test roots)\b", re.IGNORECASE)
+                 r"|test results?|gate results?|results|test runs?|runs|(?:test\s+)?reports?|verdicts?|tests?"
+                 r"|test roots)\b",
+                 re.IGNORECASE)
 STOP = re.compile(r"\bstop\s+(?:reading|using)\b[^?!]{0,40}?\b(SRC-\d{1,6})\b", re.IGNORECASE)
 RESUME = re.compile(r"\b(?:resume|restart|start\s+reading|read)\b[^?!]{0,30}?\b(SRC-\d{1,6})\b", re.IGNORECASE)
 READ = re.compile(r"\b(?:read|re-?read|refresh|reload)\b[^?!]{0,30}\bsources?\b(?![^?!]*\bas\b)", re.IGNORECASE)
@@ -46,7 +49,7 @@ CONTROL = "sources_panel"
 def _kind(word: str) -> str:
     """The kind the words name: results and runs before tests, so "test results" are results (FR-SRC2)."""
     low = word.lower()
-    if "result" in low or re.search(r"\bruns?\b", low):
+    if "result" in low or "report" in low or "verdict" in low or re.search(r"\bruns?\b", low):
         return "results"
     return next((k for w, k in KIND_WORDS.items() if low.startswith(w)), "requirements")
 

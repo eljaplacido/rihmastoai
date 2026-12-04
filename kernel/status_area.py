@@ -61,8 +61,16 @@ def _board(pid: str, **q: str) -> str:
     return href(pid, "board", **q)
 
 
-def _scan_cell(pid: str, s: dict[str, Any]) -> Cell:
+def no_folder(project: Any) -> bool:
+    """Never scanned, and no folder of it on this computer (nor a mirror) to read: a scan would read nothing."""
+    return project_scan.latest(project) is None and not project_scan.readable(project)
+
+
+def _scan_cell(pid: str, s: dict[str, Any], folderless: bool = False) -> Cell:
     conf = s["confidence"]
+    if conf == "none" and folderless:     # never scanned, nothing to read here: the folder first (sweep SW-board-3)
+        return Cell("not_measured", label="no folder", why="never scanned, and no folder of it is on this computer: "
+                    f"{project_scan.NO_FOLDER}, then scan it", evidence_href=href(pid, "overview"))
     if conf == "none":
         return Cell("not_measured", why="never scanned: Scan this project reads its folders and agents and feeds "
                     "the Board", evidence_href=href(pid, "overview"), fix=FIX_ID)
@@ -151,7 +159,8 @@ def _handoff_cell(project: Any) -> Cell:
 
 def cells(project: Any) -> dict[str, Cell]:
     s = project_scan.summary(project)
-    out = {"scan": _scan_cell(project.pid, s), "handoffs": _handoff_cell(project)}
+    folderless = not s["scanned"] and not project_scan.readable(project)
+    out = {"scan": _scan_cell(project.pid, s, folderless), "handoffs": _handoff_cell(project)}
     if s["scanned"]:
         out.update(_structure_cells(project.pid, s))
     return out
@@ -196,4 +205,4 @@ def scan_fixes(factory: Any, project: Any = None) -> list[fixes.Fix]:
 
 fixes.register("status", scan_fixes)
 
-__all__ = ["COLUMNS", "FIX_ID", "PROVIDER", "applies", "cells", "columns", "scan_fixes"]
+__all__ = ["COLUMNS", "FIX_ID", "PROVIDER", "applies", "cells", "columns", "no_folder", "scan_fixes"]

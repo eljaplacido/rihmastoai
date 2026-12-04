@@ -108,13 +108,34 @@ def _blocking_cards(project: Any) -> list[dict[str, Any]]:
     return list((track.blocking(project) or {}).get("cards") or [])
 
 
+# A page's own control, for a next step that names only the page (Models setup: kernel/next_step.py _model_setup)
+PAGE_CONTROLS = {"models": "models_set"}
+
+
+def lead_route(project: Any, action: dict[str, Any]) -> tuple[str, str | None]:
+    """Where a next step is done (its page, else its view in the project) and the control there."""
+    page = action.get("page")
+    if page:
+        return f"#/{page}", action.get("control") or PAGE_CONTROLS.get(str(page))
+    return f"#/p/{project.pid}/{action.get('view') or 'overview'}", action.get("control")
+
+
 def blocking(factory: Any, project: Any, persona: str, q: str) -> dict[str, Any]:
-    """What holds the work: the open cards that hold the run, and what the project waits for."""
+    """What holds the work: the open cards that hold the run; else a refused run (said first) or what the project
+    waits for, with its first step and that step's own place (FR-NXT1)."""
     from kernel.next_step import next_step
+    from kernel.run_refusal import standing
 
     cards = _blocking_cards(project)
     nxt = next_step(project)
     waits = f" It waits for {nxt['waits_for']}." if nxt.get("waits_for") else ""
+    lead = next((a for a in nxt.get("actions") or [] if a.get("label")), None)
+    if not cards and lead is not None and lead.get("id") != "advance":
+        route, control = lead_route(project, lead)
+        refused = standing(project)
+        said = (f"What holds {_title(project)}: {refused['said']}." if refused else
+                f"Nothing blocks {_title(project)}: no open card holds its work.{waits}")
+        return _out(f"{said} Next: {lead['label']}.", route, control, [str(lead.get("id"))])
     if not cards:
         return _out(f"Nothing blocks {_title(project)}: no open card holds its work.{waits}",
                     f"#/p/{project.pid}/overview", "next_step", ["next_step"])
@@ -195,7 +216,7 @@ def findings(factory: Any, project: Any, persona: str, q: str) -> dict[str, Any]
     if not every:
         return _out(f"No assessment of {_title(project)} has open findings.{extra} Next: \"run the assessment\".",
                     f"#/p/{project.pid}/assessment", "assessment", ["assessment"])
-    top = "; ".join(f"{f['id']} ({f['severity']}) {f['title']}" for f in every[:4])
+    top = "; ".join(f"{f['id']} ({f['severity']}) {f.get('said') or f['title']}" for f in every[:4])   # what fails
     return _out(f"{len(every)} open finding(s) on {_title(project)}'s assessment, most severe first: {top}.{extra} "
                 "Next: open the first on Assessment.", f"#/p/{project.pid}/assessment", "assessment",
                 ["assessment"])
@@ -249,8 +270,8 @@ def compliance(factory: Any, project: Any, persona: str, q: str) -> dict[str, An
     parts = [f"{_title(project)}'s criteria: {said}." if said else
              f"{_title(project)} has no contract of Rihmasto's, so no criterion is attested."]
     if found:
-        parts.append("Compliance findings open: " + "; ".join(f"{f['id']} ({f['severity']}) {f['title']}"
-                                                            for f in found[:3]) + ".")
+        parts.append("Compliance findings open: " + "; ".join(f"{f['id']} ({f['severity']}) "
+                                                            f"{f.get('said') or f['title']}" for f in found[:3]) + ".")
     if open_inc:
         parts.append(f"{len(open_inc)} incident(s) open, first {open_inc[0]['id']}.")
     parts.append("Next: " + ("open the first finding on Assessment." if found else

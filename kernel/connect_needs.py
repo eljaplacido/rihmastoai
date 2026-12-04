@@ -29,7 +29,7 @@ import re
 import time
 from typing import Any
 
-from kernel import fixes, itdata
+from kernel import demo_home, fixes, itdata
 from kernel.scorecard import Cell, Column, Provider, href
 
 PERSONAS = ("it", "developer", "operations", "ai_architect")
@@ -89,7 +89,7 @@ def shared(factory: Any) -> dict[str, Any]:
         models = {"roles": {}, "counts": {}, "line": f"the models could not be read ({exc})", "error": True}
         view = {"roles": []}
     out = {"machines": machines.listed(factory), "health": itdata.kept(factory, "health.json"), "models": models,
-           "model_view": view, "modes": modes(factory), "demo": itdata.demo_home(factory)}
+           "model_view": view, "modes": modes(factory), "demo": demo_home.of(factory)}
     _shared[key] = (time.monotonic(), out)
     return out
 
@@ -240,8 +240,9 @@ def where_cell(project: Any, sh: dict[str, Any], r: dict[str, Any] | None = None
         return _not_here(project, r)
     origin = {"github": f"GitHub {org.get('slug')}", "machine": f"{org.get('machine')}, reached"}.get(
         str(org.get("kind")), "")
-    return Cell("ok", count=len(here), label=f"{len(here)} of {len(found)} here",
-                why=f"{len(here)} of its {len(found)} folder(s) on this computer"
+    nf = len(found)
+    return Cell("ok", count=len(here), label=f"{len(here)} of {nf} here",
+                why=f"{len(here)} of its {nf} {'folder' if nf == 1 else 'folders'} on this computer"
                     + (f"; origin {origin}" if origin else ""),
                 evidence_href=href(pid, "itdata"))
 

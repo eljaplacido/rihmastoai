@@ -248,5 +248,24 @@ class NumberedAsShownTest(Case):
         self.assertEqual([r["label"] for r in rows], ["1. Fix 1", "2. Fix 3", "3. Fix 5"])
 
 
+class SaidOnceTest(Case):
+    def test_FR_HLT1_AC_15_an_incident_stored_with_a_doubled_verdict_reads_it_once_and_is_never_rewritten(self):
+        doubled = "not measured: not measured: gh could not say the repository's default branch"
+        doc = inc.open_incident(self.factory, kind="check_failed", where="check:ci", message=doubled,
+                                project=self.p.pid, by="Health")
+        path = inc._dir(self.factory) / f"{doc['id']}.json"
+        old = read_json(path)
+        old.update(state="fixed", message=doubled, summary="A check on Health could not measure (check:ci): " + doubled)
+        write_json(path, old)                                   # as an incident opened before the fix kept it
+        before = path.read_bytes()
+        for got in (inc.get(self.factory, doc["id"]), inc.incidents(self.factory, pid=self.p.pid)[0]):
+            self.assertEqual(got["message"], "not measured: gh could not say the repository's default branch")
+            self.assertEqual(got["summary"], "A check on Health could not measure (check:ci): not measured: gh could "
+                                             "not say the repository's default branch")
+        self.assertEqual(path.read_bytes(), before)             # read-time only: history is never rewritten
+        for verdict in ("failed", "needs a look"):
+            self.assertEqual(inc._said_once({"message": f"{verdict}: {verdict}: x"})["message"], f"{verdict}: x")
+
+
 if __name__ == "__main__":
     unittest.main()

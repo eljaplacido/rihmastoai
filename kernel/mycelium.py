@@ -11,8 +11,9 @@ import subprocess
 from typing import Any
 
 from kernel import agent_channel as ch
-from kernel import agent_sessions, destinations, devboard, finding_state, native_sources, wip
+from kernel import agent_sessions, destinations, finding_state, native_sources, wip
 from kernel.canon import Canon, deciders_of
+from kernel.mycelium_spec import spec_node  # what the contract holds, what is proven, the next step (FR-LMP1)
 
 PIPELINE_RULES: tuple[tuple[str, str, str], ...] = (
     (".github/workflows/", "GitHub Actions", "CI/CD workflow in GitHub Actions"),
@@ -90,33 +91,65 @@ def _soil_wip(project: Any, pid: str) -> dict[str, Any]:
                  origins=origins)
 
 
-def _agent_node(pid: str, h: str, s: dict[str, Any]) -> dict[str, Any]:
+SOIL_MAX = 6     # one soil node per coding agent session, the active ones then the newest (FR-SWM2-AC-1)
+
+
+def _agent_origins(s: dict[str, Any], word: str) -> list[dict[str, Any]]:
+    origins = [{"kind": "session", "label": f"{word} session", "ref": str(s.get("id") or "")}]
+    origins += [{"kind": "file", "label": "Transcript", "ref": str(s["transcript"])}] if s.get("transcript") else []
+    return origins + [{"kind": "file", "label": "Touched", "ref": fp} for fp in (s.get("files_touched") or [])[:4]]
+
+
+def _use_metrics(use: dict[str, Any] | None) -> dict[str, Any]:
+    """A session's tokens today and over seven days, per day; None when not measured, never 0."""
+    if not use:
+        return {"tokens_today": None, "tokens_7d": None, "daily": []}
+    return {"tokens_today": use["tokens_today"], "tokens_7d": use["tokens"],
+            "daily": [{"day": d, "tokens": n} for d, n in sorted((use.get("days") or {}).items())]}
+
+
+def _agent_node(pid: str, s: dict[str, Any], use: dict[str, Any] | None) -> dict[str, Any]:
+    h = str(s.get("harness") or "agent")
+    word = str(s.get("harness_label") or h)
     active = bool(s.get("active"))
-    lbl = str(s.get("harness_label") or h)
+    lbl = f"{word} {str(s.get('id') or '')[:8]}".strip()
     title = str(s.get("title") or ("Active session" if active else "Recent session"))[:60]
-    origins = [{"kind": "session", "label": f"{lbl} session", "ref": str(s.get("id") or "")}]
-    origins += [{"kind": "file", "label": "Touched", "ref": fp} for fp in (s.get("files_touched") or [])[:4]]
-    return _node(f"agent_{h}", "soil", lbl, ("Active: " if active else "Recent: ") + title,
-                 "active" if active else "healthy", ["delivery", "insight"], route=f"#/p/{pid}/trace",
-                 ask=f"What has {lbl} been working on in this project?",
+    lane = str(s.get("lane") or f"{h}:{str(s.get('id') or '')[:8]}")
+    return _node(f"agent_{lane}", "soil", lbl, title, "active" if active else "healthy", ["delivery", "insight"],
+                 route=f"#/p/{pid}/swarm?focus={lane}", ask=f"What has {lbl} been working on in this project?",
                  metrics={"active": active, "branch": s.get("branch"), "last_active": s.get("last_active_at"),
-                          "tools": s.get("tools") or {}, "files_touched": (s.get("files_touched") or [])[:6]},
-                 origins=origins)
+                          "tools": s.get("tools") or {}, "files_touched": (s.get("files_touched") or [])[:6],
+                          "harness": h, "lane": lane, **_use_metrics(use)},
+                 origins=_agent_origins(s, word))
+
+
+def _more_node(pid: str, more: int, usage: dict[str, Any]) -> dict[str, Any]:
+    return _node("agent_more", "soil", f"{more} more session{'s' if more != 1 else ''}", "On the Swarm, one lane each",
+                 "healthy", ["delivery", "insight"], route=f"#/p/{pid}/swarm",
+                 ask="What are all my coding agent sessions doing?",
+                 metrics={"more": more, "daily": [{"day": d["day"], "tokens": d["tokens"], "by_tool": d["by_tool"]}
+                                                  for d in usage.get("by_day") or []]})
 
 
 def _soil_agents(project: Any, pid: str) -> list[dict[str, Any]]:
+    from kernel import session_usage
+
     la = agent_sessions.project_view(project)      # the source the Swarm reads
-    by_h: dict[str, dict[str, Any]] = {}
-    for s in (la.get("sessions") or []):
-        h = str(s.get("harness") or "agent")
-        if h not in by_h or (s.get("active") and not by_h[h].get("active")):
-            by_h[h] = s
-    if not by_h:
+    rows = sorted(la.get("sessions") or [], key=lambda r: str(r.get("last_active_at") or ""), reverse=True)
+    rows.sort(key=lambda r: not r.get("active"))   # the active ones first, then the newest
+    if not rows:
         why = "; ".join(la.get("cannot_see") or ["no local Claude Code, Cursor or Codex trace found for this folder"])
         return [_node("ide_agents", "soil", "IDE & terminal agents", "No local trace found", "missing",
                       ["delivery", "insight"], route=f"#/p/{pid}/trace", why_missing=why,
                       ask="I don't see my Cursor or terminal agent activity here — why, and how do I trace it?")]
-    return [_agent_node(pid, h, s) for h, s in by_h.items()]
+    try:
+        usage = session_usage.daily(project, 7)
+    except (OSError, ValueError):
+        usage = {"sessions": [], "by_day": []}
+    use = {u["lane"]: u for u in usage.get("sessions") or []}
+    out = [_agent_node(pid, s, use.get(str(s.get("lane")))) for s in rows[:SOIL_MAX]]
+    more = max(len(rows), int(la.get("total") or 0)) - SOIL_MAX
+    return out + ([_more_node(pid, more, usage)] if more > 0 else [])
 
 
 def _soil_sources(project: Any, pid: str) -> dict[str, Any]:
@@ -144,30 +177,26 @@ def _soil_sources(project: Any, pid: str) -> dict[str, Any]:
 
 
 def _core_nodes(project: Any, pid: str) -> list[dict[str, Any]]:
-    contract = project.read("contract.json", None) or {}
-    reqs = contract.get("requirements") or []
-    tasks = contract.get("tasks") or []
+    from kernel import hitl
+
     cards = Canon(project).cards(state="open")
-    deciders = sorted({p for c in cards for p in deciders_of(c)})
+    asks = hitl.asks(project, state="open")
+    waiting = len(cards) + len(asks)
+    deciders = sorted({p for c in cards for p in deciders_of(c)}
+                      | {str((a.get("to") or {}).get("persona") or "") for a in asks
+                         if (a.get("to") or {}).get("persona")})
     msgs = ch.read(project).get("messages") or []
-    commits = devboard.commits(project)
-    c_count = len(commits.get("items") or [])
-    spec_state = "healthy" if reqs else "missing"
-    hitl_state = "attention" if cards else "healthy"
+    hitl_state = "attention" if waiting else "healthy"
     ch_state = "active" if msgs else "idle"
+    hitl_sub = f"{waiting} open decision{'s' * (waiting != 1)}" if waiting else "No blockers waiting"
+    ch_sub = f"{len(msgs)} post{'s' * (len(msgs) != 1)} recorded" if msgs else "No agent posts yet"
     return [
-        _node("spec", "core", "Spec & contract", f"{len(reqs)} req(s) · {len(tasks)} contract task(s)", spec_state,
-              ["concept", "compliance", "delivery"], route=f"#/p/{pid}/spec",
-              why_missing=None if reqs else "No compiled contract yet — finish intake or align with your repo.",
-              ask="What is covered by the current spec and contract, and what gaps exist?",
-              metrics={"requirements": len(reqs), "tasks": len(tasks), "commits_seen": c_count}),
-        _node("hitl", "core", "People in the loop",
-              f"{len(cards)} open decision(s)" if cards else "No blockers waiting", hitl_state,
+        spec_node(project, pid),
+        _node("hitl", "core", "People in the loop", hitl_sub, hitl_state,
               ["business", "concept", "compliance"], route=f"#/p/{pid}/loop",
               ask="Which decisions are waiting on people right now, and who needs to act?",
-              metrics={"open_cards": len(cards), "deciders": deciders[:5]}),
-        _node("channel", "core", "Agent channel",
-              f"{len(msgs)} post(s) recorded" if msgs else "No agent posts yet", ch_state,
+              metrics={"open_cards": len(cards), "open_asks": len(asks), "deciders": deciders[:5]}),
+        _node("channel", "core", "Agent channel", ch_sub, ch_state,
               ["delivery", "insight"], route=f"#/p/{pid}/agents",
               why_missing=None if msgs else "No coding agent has posted progress or questions to this channel yet.",
               ask="What are the latest updates and conversations on the agent channel?",

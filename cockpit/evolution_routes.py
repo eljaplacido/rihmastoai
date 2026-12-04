@@ -55,6 +55,7 @@ ROUTES = [
     ("GET", r"/api/feedback/loop", "get_feedback_loop"),
     ("POST", r"/api/feedback/loop", "post_feedback_loop"),
     ("POST", r"/api/feedback/loop/(?P<fid>FB-\d{1,6})", "post_feedback_loop_item"),
+    ("POST", r"/api/feedback/loop/batch", "post_feedback_loop_batch"),     # several items, one signature (FBL2)
 ]
 UNLOCKED: set[str] = {"post_investigate_sync", "post_research", "post_telegram_send"}
 Reply = tuple[int, dict[str, Any]]
@@ -64,6 +65,14 @@ def _server() -> Any:
     from cockpit import server
 
     return server
+
+
+def _persona(query: dict[str, Any] | None) -> str | None:
+    """The persona a page looks through (?persona=), to mark the alerts that are for it; only a known one."""
+    from kernel.people import PERSONAS
+
+    value = str((query or {}).get("persona") or "").strip()
+    return value if value in PERSONAS else None
 
 
 def _error(status: int, message: str) -> Exception:
@@ -85,12 +94,12 @@ class EvolutionRoutes:
     def get_agent_drift(self, pid: str, **_: object) -> Reply:
         return 200, kdrift.report(self._project(pid))  # type: ignore[attr-defined]
 
-    def get_investigate_sync(self, **_: object) -> Reply:
-        return 200, kdrift.investigate_sync(self.factory, None, fresh=False)
+    def get_investigate_sync(self, query: dict[str, Any] | None = None, **_: object) -> Reply:
+        return 200, kdrift.investigate_sync(self.factory, None, fresh=False, persona=_persona(query))
 
-    def get_project_investigate_sync(self, pid: str, **_: object) -> Reply:
+    def get_project_investigate_sync(self, pid: str, query: dict[str, Any] | None = None, **_: object) -> Reply:
         return 200, kdrift.investigate_sync(self.factory, self._project(pid),  # type: ignore[attr-defined]
-                                            fresh=False)
+                                            fresh=False, persona=_persona(query))
 
     def post_investigate_sync(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)  # type: ignore[attr-defined]
@@ -114,16 +123,22 @@ class EvolutionRoutes:
             return 200, {"project": pid, "confidential": False,
                          "topics": [{"id": k, **v} for k, v in kresearch.TOPICS.items()],
                          "reports": []}
+        from kernel import research_auto  # the weekly schedule here, and the platform's sources (FR-RSH1)
+
         return 200, {"project": pid, "confidential": bool(project.meta.get("confidential")),
                      "topics": [{"id": k, **v} for k, v in kresearch.TOPICS.items()],
-                     "reports": list(reversed(kresearch.list_reports(project)))}
+                     "reports": list(reversed(kresearch.list_reports(project))),
+                     "scheduled": research_auto.scheduled(self.factory, pid),
+                     "scope": {"sources": "platform", "schedule": "project", "topics": "project"}}
 
     def post_research(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
         person, persona = self._signer(body, pid)  # type: ignore[attr-defined]
         project = factory_project(self.factory) if pid == FACTORY_PID else self._project(pid)  # type: ignore[attr-defined]
         try:
+            model = getattr(self.server, "assistant_model", None)   # summarises the fetched sources (FR-RSH1)
             report = kresearch.run(self.factory, project, topic=str(body.get("topic") or "architecture_sanity").strip(),
-                                   query=str(body.get("query") or "").strip(), person=person, persona=persona)
+                                   query=str(body.get("query") or "").strip(), person=person, persona=persona,
+                                   model_fn=(lambda p: str(model.ask(p, role="analyst") or "")) if model else None)
         except ValueError as exc:
             raise _error(400, str(exc)) from None
         return 201, {"report": report}
@@ -301,12 +316,26 @@ class EvolutionRoutes:
             raise _error(400, str(exc)) from None
 
     def post_feedback_loop_item(self, fid: str, body: dict[str, Any], **_: object) -> Reply:
-        from kernel import feedback_loop
+        from kernel import feedback_loop, feedback_verdict
         person, persona = self._signer(body, "_factory")  # type: ignore[attr-defined]
         try:
+            if str(body.get("state") or "") in feedback_verdict.VERBS:   # a person's verdict: confirm, close, reopen
+                return 200, feedback_verdict.act(self.factory, fid, str(body["state"]), person=person,
+                                                 persona=persona, note=str(body.get("note") or ""))
             return 200, feedback_loop.update(self.factory, fid, state=str(body.get("state") or ""),  # type: ignore[attr-defined]
                                              by=person, persona=persona, commit=str(body.get("commit") or ""),
                                              summary=str(body.get("summary") or ""), note=str(body.get("note") or ""))
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+
+    def post_feedback_loop_batch(self, body: dict[str, Any], **_: object) -> Reply:
+        """Several items moved in one signed batch: closed, won't fix, fixed in a commit or confirmed (FR-FBL2)."""
+        from kernel import feedback_close
+        person, persona = self._signer(body, "_factory")  # type: ignore[attr-defined]
+        try:
+            return 200, feedback_close.close_many(self.factory, body.get("ids"), state=str(body.get("state") or ""),
+                                                  person=person, persona=persona, note=str(body.get("note") or ""),
+                                                  commit=str(body.get("commit") or ""))
         except ValueError as exc:
             raise _error(400, str(exc)) from None
 

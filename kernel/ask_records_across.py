@@ -92,6 +92,26 @@ def waiting(factory: Any, project: Any, persona: str, q: str) -> dict[str, Any]:
                 "project's Inbox.", "#/inbox", None, ["inbox_all"])
 
 
+def to_review(factory: Any, project: Any, persona: str, q: str) -> dict[str, Any]:
+    """What the Review holds for the persona across projects: each group counted, the first item to look at and the
+    next step, from the same records as the Review page (kernel/review.py). Reading only."""
+    from kernel import review as rv
+
+    r = rv.review(factory, persona=persona, diffs=False)
+    open_ = [(g, [i for i in g["items"] if not i.get("reviewed")]) for g in r["groups"]]
+    said = ", ".join(f"{len(items)} {g['label'].lower()}" for g, items in open_ if items)
+    since = r["basis"]
+    if not said:
+        return _out(f"Since you last looked ({since}): nothing new to review in any project. Next: nothing waits; the "
+                    "Review fills as agents ship, fail or decide.", "#/review", "review_mark", ["review_all"])
+    group, items = next((g, items) for g, items in open_ if items)
+    first = items[0]
+    where = f" in {first['project_title']}" if first.get("project_title") else ""
+    return _out(f"Since you last looked ({since}): {said}. First: {short(first['title'], 90)}{where} "
+                f"({group['label'].lower()}). Next: open it on Review, act on it in place, then mark it reviewed.",
+                "#/review", "review_mark", ["review_all"])
+
+
 def releases(factory: Any, project: Any, persona: str, q: str) -> dict[str, Any]:
     from kernel.deliver import in_production
     from kernel.deliver import releases as rels
@@ -184,6 +204,8 @@ ACROSS: tuple[tuple[re.Pattern[str], Any], ...] = (
     (_rule(r"\b(?:what|anything)\b[^?.!]{0,25}\b(?:waits?|waiting|needs?)\b[^?.!]{0,10}\b(?:on |for )?(?:me|us)\b|"
            r"\bwhat (?:do|should|must) i (?:need to )?(?:approve|decide)\b|\binbox\b|\bcards? (?:waiting|open)\b"),
      waiting),
+    (_rule(r"\bwhat (?:should|do|must|can) (?:i|we) review\b|\b(?:needs?|waiting (?:for|on)) (?:my |our )?review\b|"
+           r"\bto review\b"), to_review),
     (_rule(r"\bwhich projects? needs? me\b|\bwhich projects? (?:is|are) (?:in )?(?:the )?worst\b"),
      lambda f, p, who, q: _again(f, who, "what should I do next?")),
     (_rule(r"\breleases?\b"), releases),

@@ -138,3 +138,20 @@ Life-cycle events for automations: `delivered` (a release reached where its matu
   or the two login variables set where the cockpit or the command runs.
 - **Not built:** publishing to a package registry, submitting an MCP registry entry, and measuring the
   health of a data system or a registry beyond the digest a push returns.
+
+<!-- Per-area blocks (C23): each build area writes only between its own two markers. -->
+
+<!-- >>> run -->
+## Followed deployments
+
+A place it already runs that Rihmasto did not put there (a workflow's site, a Pages build, a container on a
+build server) is **followed** in the panel under the head and shows in the **Deployed** group as *followed*.
+Rihmasto reads it read-only: up, which commit or version, drift, failed deploys. **Check now** on the head
+also reads every followed one, as a job with live progress. See [Following deployments](following-deployments.md).
+<!-- <<< run -->
+
+<!-- >>> conn -->
+Where a deployment's address is typed (New project's Where it runs today, a check's URL), Test connection tests it
+there; **Check now** tests the saved ones, signed and kept. See [Test connection wherever a connection is
+typed](machines-and-asks.md#test-connection-wherever-a-connection-is-typed).
+<!-- <<< conn -->

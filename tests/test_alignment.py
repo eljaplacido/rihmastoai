@@ -163,7 +163,8 @@ class ProposalTest(Aligned):
         self.assertEqual(api["proposal"]["operations"], ["GET /items", "POST /items/{id}/borrow"])
         again = al.propose(rs.from_git(self.repo, "main"))
         self.assertEqual(sorted(i["id"] for i in again["items"]),
-                         sorted(i["id"] for g in v["groups"] for i in g["items"]))       # stable ids
+                         sorted(i["id"] for g in v["groups"] if g["id"] != "context"      # context: FR-CAP1
+                                for i in g["items"]))       # stable ids
         self.untouched()
 
     def test_FR_ALN1_AC_3_gaps_are_items_with_their_reasons_and_suggestions_never_touch_the_repository(self):

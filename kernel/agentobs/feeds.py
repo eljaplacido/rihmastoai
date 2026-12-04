@@ -1,6 +1,7 @@
 """What Rihmasto's other views read from agent observability, through hooks they call when they are in the build
-(FR-OBS1). Each reads the hub when asked and keeps nothing; a project whose module is off, or that is not mapped,
-gives nothing (or "not measured"), never a zero.
+(FR-OBS1, FR-OBS2). Each reads its source when asked and keeps nothing: Rihmasto's own intake when no external
+service is set (it needs no mapping), else the external service for a mapped project. A project whose module is off,
+or that is not mapped to the external service IT set, gives nothing (or "not measured"), never a zero.
 
 =====================  =====================================================================================
 ``insight_tiles``      Insights (kernel/insights): QA, the files the IDE agents reworked most and their
@@ -53,8 +54,13 @@ def _when(stamp: Any) -> dt.datetime | None:
 
 
 def observed(factory: Any, project: Any, hub: Hub | None = None) -> dict[str, Any] | None:
-    """The view of a project whose module is on and that is mapped, or None."""
-    if project.pid.startswith("_") or not module_on(project) or current(project) is None:
+    """The view of a project whose module is on and that has a source: the intake (no external service set: no
+    mapping needed), or the external service it is mapped to. None otherwise."""
+    from kernel.agentobs import settings
+
+    if project.pid.startswith("_") or not module_on(project):
+        return None
+    if hub is None and settings(factory)["url"] and current(project) is None:
         return None
     return build(factory, project, persona=SEES[0], hub=hub)
 
@@ -95,7 +101,7 @@ def insight_tiles(factory: Any, dimension: str, *, pid: str | None = None, windo
     measured = [v for _, v in views if (v["sections"].get("sessions") or {}).get("measured")]
     rows = [r for v in measured for r in _in_window(v.get("sessions") or [], since)]
     kw = {"href": f"#/p/{views[0][0].pid}/{VIEW}" if len(views) == 1 else None,
-          "why": "the hub holds no session for the mapped projects",
+          "why": "no session reached the projects' source (the intake, or the external service they are mapped to)",
           "how": "open Agent sessions on a project for what to do"}
     return _TILES[dimension](measured, rows, kw)
 
@@ -105,7 +111,7 @@ def _usage(measured: list[dict[str, Any]], rows: list[dict[str, Any]], kw: dict[
     for r in rows:
         per[str(r["harness"])] = per.get(str(r["harness"]), 0) + 1
     return [_tile("ide_sessions", "IDE agent sessions", len(rows) if measured else None, **kw,
-                  basis="sessions the hub recorded that started in the window, by harness",
+                  basis="sessions recorded that started in the window, by harness",
                   sub=" · ".join(f"{h} {n}" for h, n in sorted(per.items())) or None)]
 
 
@@ -116,7 +122,7 @@ def _governance(measured: list[dict[str, Any]], rows: list[dict[str, Any]],
     code = sum(g.get("sessions_touching_code") or 0 for g in rates)
     return [_tile("ide_contract_first", "Contract read before edit", round(first / code * 100, 1) if code else None,
                   unit="%", basis="IDE agent sessions that read the contract before their first edit, of those that "
-                  "touched code (all of the hub's records)",
+                  "touched code (all of the source's records)",
                   **(kw | {"why": "no session touched code with a known contract file"}))]
 
 
@@ -125,7 +131,7 @@ def _qa(measured: list[dict[str, Any]], rows: list[dict[str, Any]], kw: dict[str
                 if v["sections"]["rework"].get("measured"))
     stuck = [r for r in rows if r["failures"]["unrecovered"]]
     return [_tile("ide_rework", "Files IDE agents reworked", heavy if measured else None, **kw,
-                  basis="files at or above the hub's rework threshold (all of the hub's records)",
+                  basis="files at or above the rework threshold (all of the source's records)",
                   status="warning" if heavy else "good"),
             _tile("ide_unrecovered", "Unrecovered IDE agent failures", len(stuck) if measured else None, **kw,
                   basis="sessions in the window that left a failure unrecovered",
@@ -139,8 +145,9 @@ _TILES: dict[str, Callable[[list[dict[str, Any]], list[dict[str, Any]], dict[str
 def _item(project: Any, kind: str, ref: str, title: str, at: Any, by: dict[str, Any], rank: float,
           hub_ui: str | None, record: dict[str, Any]) -> dict[str, Any]:
     href = f"#/p/{project.pid}/{VIEW}"
-    links = [{"label": "Agent sessions", "href": href}] + ([{"label": "Open in the hub", "href": hub_ui,
-                                                             "external": True}] if hub_ui else [])
+    links = [{"label": "Agent sessions", "href": href}] + ([{"label": "Open the source", "href": hub_ui,
+                                                             "external": not hub_ui.startswith("#")}]
+                                                           if hub_ui else [])
     return {"id": f"{project.pid}/{kind}/{ref}", "group": GROUP, "kind": kind, "title": title, "project": project.pid,
             "project_title": project.meta.get("title") or project.pid, "at": at, "by": by, "rank": rank,
             "links": links, "record": record, "actions": [{"do": "open", "label": "Open Agent sessions", "href": href}]}
@@ -200,7 +207,8 @@ def catalogue_entry(factory: Any, project: Any | None = None) -> dict[str, Any]:
     out = {"id": "agent_observability", "label": "Agent sessions (agent observability)", "available": True,
            "module": MODULE, "view": VIEW, "for_personas": list(SEES),
            "what": "what the IDE agents did in a project's repository: sessions by harness, rework, failures and "
-                   "whether they were recovered, contract read before edit, the hub's chain check"}
+                   "whether they were recovered, contract read before edit, read from Rihmasto's intake or an "
+                   "external service IT sets"}
     if project is None:
         return out | {"on": module_on(factory), "suggest": False}
     on = module_on(project)
@@ -208,7 +216,8 @@ def catalogue_entry(factory: Any, project: Any | None = None) -> dict[str, Any]:
     tools = project.read("agent_context.json", None)
     worked_in_ide = inst["instrumented"] or (isinstance(tools, dict) and bool(tools.get("found")))
     suggest = inst["applies"] and worked_in_ide and not on
-    why = ("its repository carries the hub's hooks" if inst["instrumented"] else
+    why = ("its repository reports its agents' steps (" + ", ".join(m["kind"] for m in inst["markers"]) + ")"
+           if inst["instrumented"] else
            "it is worked on with AI coding tools (their configuration is in the repository)")
     return out | {"on": on, "suggest": suggest, "why": why if suggest else None, "instrumentation": inst,
                   "how": "Settings, Modules: turn on Agent observability for this project" if suggest else None}
@@ -219,7 +228,8 @@ def check_result(factory: Any, project: Any, hub: Hub | None = None) -> dict[str
     v = observed(factory, project, hub)
     fl = ((v or {}).get("sections") or {}).get("failures") or {}
     if not fl.get("measured"):
-        why = fl.get("why") or "Agent observability is off for this project, or it is not mapped to a hub project"
+        why = fl.get("why") or ("Agent observability is off for this project, or it is not mapped to the external "
+                                "service IT set")
         return {"verdict": "not measured", "summary": f"not measured: {why}", "evidence": []}
     stuck = fl.get("unrecovered_sessions") or []
     lines = [f"{r['harness']} {r['session_id']}: " + ", ".join(f"{s['tool']} on {s['file']}"
@@ -243,4 +253,4 @@ def check_spec() -> Any:
         return fn(got["verdict"], got["summary"], got["evidence"])
 
     return checks.Check(CHECK_KIND, "Unrecovered agent failures", "whether an IDE agent session left a failure "
-                        "unrecovered, read from the agent observability hub", run)
+                        "unrecovered, read from Rihmasto's intake or the external service IT set", run)

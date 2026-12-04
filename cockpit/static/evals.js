@@ -7,6 +7,7 @@
 import { h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, empty, ago, link } from "./core.js";
 import { emptyState } from "./words.js";
 import { openHandoff } from "./goal.js";
+import { evalsMultiples } from "./runviz.js";   // each audit's results over its runs, as small multiples (FR-VIZ3)
 
 const VERDICT = {
   passed: ["good", "check-circle", "Passed"], failed: ["critical", "x-circle", "Failed"],
@@ -127,6 +128,7 @@ export function evalsCard(pid) {
       + "and evals, run headless on this project's repository. A model-calling eval on a confidential project only uses local or private endpoints." },
     h("p", { class: "hl-line", id: "ev-line" }, icon(g.found ? "shield" : "alert"), h("span", null, (g.found ? "Gnomon " + g.version : "Gnomon is not on this machine")
       + " · " + data.line + ".")),
+    evalsMultiples(data.evals),
     h("ul", { class: "emb-list", id: "ev-list" }, data.evals.map((e) => evalRow(pid, e, again))),
     h("h4", { class: "small" }, "Findings"),
     h("p", { class: "muted small" }, "Action-needed findings affect the audit result and can be made a change. "

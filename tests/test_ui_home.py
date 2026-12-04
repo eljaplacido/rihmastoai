@@ -38,6 +38,7 @@ def fetch(path: str, method: str = "GET", body: dict | None = None) -> str:
 class UiHomeTest(unittest.TestCase):
     setUpClass = classmethod(drive.UiDriveTest.setUpClass.__func__)
     tearDownClass = classmethod(drive.UiDriveTest.tearDownClass.__func__)
+    _lanes_back = classmethod(drive.UiDriveTest._lanes_back.__func__)
     setUp = drive.UiDriveTest.setUp
     step = drive.UiDriveTest.step
     check = drive.UiDriveTest.check

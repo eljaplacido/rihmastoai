@@ -3,7 +3,8 @@
 - "what should I do here?", "where do I start with this project?" (in a project also "where do I start?", "what
   now?", FR-LND2) -> the project's Start here: what Rihmasto
   understood it to be, the one to three steps to take now (each with Take me there), and what runs on its own
-  meanwhile (kernel/start_here.py), the same panel the project's first view shows;
+  meanwhile (kernel/start_here.py), the same panel the project's first view shows; in a project or not, one line
+  more when folders where work happened belong to no project (FR-PRT1), with Take me there to them;
 - "what about T-003?", "tell me about AL-2" -> the task's state, criteria, tests, history and what to do with it
   (kernel/task_detail.py), with the task's panel to open;
 - "start T-003", "hand T-003 to Claude Code", "mark T-003 done: the suite passed at abc123" -> the same write the
@@ -62,18 +63,41 @@ def asks_here(question: str, in_project: bool = False) -> bool:
     return bool(HERE.search(question or "") or (in_project and HERE_IN_PROJECT.search(question or "")))
 
 
+UNCLAIMED = {"route": "#/projects", "control": "unclaimed_folder"}
+
+
+def unclaimed_nudge(factory: Any) -> dict[str, Any] | None:
+    """One line when folders where work happened belong to no project (kernel/unclaimed_folders.py, FR-PRT1): the
+    next step from the machine's own state, with Take me there to Projects › Folders no project claims."""
+    from kernel import unclaimed_folders
+
+    try:
+        n = len(unclaimed_folders.candidates(factory)["folders"])
+    except (OSError, ValueError):
+        return None
+    if not n:
+        return None
+    return {"text": f"{n} folder{'s' * (n != 1)} where you worked belong to no project: add each to its project, "
+                    "adopt it as a new project, or say it is not a project.", "navigate": UNCLAIMED,
+            "label": "Folders no project claims", "do": "unclaimed_folder"}
+
+
 def here_answer(factory: Any, project: Any, person: str | None = None) -> dict[str, Any]:
-    """The Start here panel in words, its steps as Take me there."""
+    """The Start here panel in words, its steps as Take me there; with the folders no project claims, when any."""
     from kernel import start_here
 
+    nudge = unclaimed_nudge(factory)
+    more = {"steps": [nudge]} if nudge else {}
+    tail = f" Also: {nudge['text']}" if nudge else ""
     if project is None:
         return _shape("Open a project and ask again: each project's first view starts with what Rihmasto understood "
                       "it to be and the one to three things to do there now. Across projects, the Inbox and Decide "
-                      "what matters list what waits on you.", "#/projects", None, topic="start_here")
+                      "what matters list what waits on you." + tail, "#/projects",
+                      UNCLAIMED["control"] if nudge else None, topic="start_here", **more)
     p = start_here.panel(project, person=person)
     first = (p["steps"] or [None])[0]       # each step is its own button under the answer (starthere.js chatBlock)
-    return _shape(p["said"], first["route"] if first else f"#/p/{project.pid}/overview",
-                  first.get("control") if first else None, start_here=p, topic="start_here")
+    return _shape(p["said"] + tail, first["route"] if first else f"#/p/{project.pid}/overview",
+                  first.get("control") if first else None, start_here=p, topic="start_here", **more)
 
 
 def _task_said(d: dict[str, Any]) -> str:
@@ -166,4 +190,4 @@ def answer(factory: Any, project: Any, question: str, persona: str = "developer"
             or agent_sync_chat.answer(factory, project, question, person))   # a sync plan for a coding agent
 
 
-__all__ = ["HERE", "answer", "asks_here", "here_answer", "task_answer"]
+__all__ = ["HERE", "answer", "asks_here", "here_answer", "task_answer", "unclaimed_nudge"]

@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import signal_fixture  # noqa: E402
 
-from kernel import automations, fixes, incidents, scorecard, signal_adapters, signal_detect  # noqa: E402
+from kernel import automations, embeds, fixes, incidents, scorecard, signal_adapters, signal_detect  # noqa: E402
 from kernel import signal_found, signal_loop, signal_sources, signal_themes, signal_try, signal_view  # noqa: E402
 from kernel import signals, signals_chat  # noqa: E402
 from kernel.store import Factory, FixedClock  # noqa: E402
@@ -138,7 +138,8 @@ class ThemesTest(SquareCase):
         themes = {t["key"]: t for t in signal_themes.themes(self.game, self.factory.clock.stamp())}
         boats = themes["area:boats"]
         self.assertEqual((boats["open"], boats["total"], boats["fixed"]), (1, 2, 1))
-        self.assertEqual(themes["area:navigation"]["no_status"], 1)      # a note keeps no status: counted open
+        nav = themes["area:navigation"]                                   # a note keeps no status: left to act on
+        self.assertEqual((nav["open"], nav["no_status"], nav["undecided"]), (0, 1, 1))
         out = signal_themes.to_change(self.factory, self.game, "area:boats", **WHO)
         from kernel.canon import Canon
 
@@ -191,6 +192,29 @@ class ChatAndHeldTest(SquareCase):
         traced = signals_chat.answer(self.factory, "trace SS-1:r1.boat-sinks", self.game, "developer")
         self.assertIn("Fix commit", traced["answer"])
         self.assertIsNone(signals_chat.answer(self.factory, "what happened to my feedback?", None, "developer"))
+
+    def test_FR_SIG1_AC_7_collect_the_feedback_in_a_project_proposes_the_places_rihma_found_first(self):
+        from kernel import assistant_chain
+
+        for q in ("collect the user feedback", "gather the players' feedback", "get feedback from users"):
+            out = assistant_chain.first(self.factory, q, self.game, "product_owner", None)
+            ops = [p["args"].get("op") for p in out["propose"] if p.get("action") == "act"]
+            self.assertIn("connect_signal_source", ops, (q, out["answer"]))
+            self.assertIn("reports.jsonl", out["answer"], q)
+            self.assertIn("create_embed", [p.get("action") for p in out["propose"]], "the website chat stays an option")
+        self.assertIsNotNone(signals_chat.WHERE.search("gather the players' feedback"))
+        self.assertIsNotNone(signals_chat.WHERE.search("get feedback from users"))
+        self.assertIsNone(signals_chat.WHERE.search("get feedback on my pull request"))
+        web = self.factory.new_project("Booking site", mode="assume", maturity="demo", profile="web_service")
+        none = assistant_chain.first(self.factory, "collect the user feedback", web, "product_owner", None)
+        self.assertEqual([p.get("action") for p in none["propose"]], ["create_embed"], none["answer"])
+        self.assertIn("chat on your website", none["answer"])
+        embeds.create(self.factory, kind="feedback", origins=["https://booking.example"], person=WHO["person"],
+                      persona=WHO["persona"], project_id=web.pid)
+        signal_found.forget()
+        has = assistant_chain.first(self.factory, "collect the user feedback", web, "product_owner", None)
+        self.assertNotIn("create_embed", [p.get("action") for p in has["propose"]], has["answer"])  # it has its chat
+        self.assertNotIn("One more way", has["answer"])
 
     def test_FR_SIG1_AC_8_a_held_signal_is_marked_never_deleted_and_an_archived_target_is_said(self):
         s = signals.receive(self.factory, "Test", channel="manual", source="a test")

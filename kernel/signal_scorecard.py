@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from kernel import fixes
+from kernel import finding_state, fixes
 from kernel import signal_detect as sd
 from kernel import signal_found as sf
 from kernel.scorecard import Cell, Column, Provider
@@ -51,18 +51,26 @@ def columns(project: Any) -> list[Column]:
     return [Column(k, v["label"], v["plain"], v["personas"]) for k, v in sd.FAMILIES.items() if det["applies"][k]]
 
 
-def _open(project: Any, family: str) -> tuple[int, int]:
+def _records(project: Any, family: str) -> list[dict[str, Any]]:
     from kernel import signal_themes as st
 
-    recs = [r for r in st.records(project) if r["family"] == family]
-    return len(recs), sum(1 for r in recs if r.get("status") in ("open", None))
+    return [r for r in st.records(project) if r["family"] == family]
+
+
+def _open(project: Any, family: str) -> tuple[int, int]:
+    """How many records, and how many open by the one rule (kernel/finding_state.py): no status is not open."""
+    recs = _records(project, family)
+    return len(recs), sum(1 for r in recs if finding_state.is_open(r))
 
 
 def _heard(project: Any, family: str, heard: list[dict[str, Any]], ev: str) -> Cell:
-    total, open_n = _open(project, family)
+    recs = _records(project, family)
+    total, open_n = len(recs), sum(1 for r in recs if finding_state.is_open(r))
+    none = sum(1 for r in recs if finding_state.said_none(r))
     names = ", ".join(f["label"] for f in heard[:2])
     return Cell("ok", count=open_n, label=f"{open_n} open of {total}" if total else "connected, quiet",
-                why=f"Heard from {names}" + ("" if total else ": nothing arrived yet"), evidence_href=ev)
+                why=f"Heard from {names}" + ("" if total else ": nothing arrived yet")
+                + (f"; {none} with no status, not counted as open" if none else ""), evidence_href=ev)
 
 
 def _suggested(found: list[dict[str, Any]], ev: str) -> Cell:
@@ -178,7 +186,7 @@ def _themes(dets: list[dict[str, Any]], factory: Any) -> list[fixes.Fix]:
     rows = []
     for d in dets:
         p = factory.project(d["project"])
-        top = next((t for t in st.themes(p, factory.clock.stamp()) if t["open"] >= 3 and not t["change"]), None)
+        top = next((t for t in st.themes(p, factory.clock.stamp()) if t["undecided"] >= 3 and not t["change"]), None)
         if top:
             rows.append((d, top))
     if not rows:
@@ -188,7 +196,7 @@ def _themes(dets: list[dict[str, Any]], factory: Any) -> list[fixes.Fix]:
                       title="Make a change from what people say most",
                       op="theme_to_change", projects=pids, args={d["project"]: {"theme": t["key"]} for d, t in rows},
                       priority="P3", cause="signals_theme",
-                      evidence={"said": "; ".join(f"{d['title']}: {t['label']} ({t['open']} open)"
+                      evidence={"said": "; ".join(f"{d['title']}: {t['label']} ({t['left']})"
                                                   for d, t in rows[:3]),
                                 "count": len(rows), "href": "#/square"},
                       writes={p: [f"projects/{p}/canon (one change card)", f"projects/{p}/signal_themes.json"]

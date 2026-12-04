@@ -23,7 +23,7 @@ step and no external assets: `cockpit/server.py` and `cockpit/static/`.
 
 ## Start it
 
-On the machine that runs the kernel (for example a GPU box), from the repository root:
+On the machine that runs the kernel (your laptop, a server or any box), from the repository root:
 
 ```
 python -m cockpit.server --home var --port 8787
@@ -60,16 +60,41 @@ address, is refused at start. Without it, snippets point at the local embed serv
 
 ## Reach it from another machine
 
-Open an SSH tunnel to the same port, then open the printed link on the workstation:
+The cockpit listens on 127.0.0.1 only. Settings > **Open from another device** shows where links Rihmasto makes now
+point (an observer link, an outside reviewer's link, a notice's link back), why, and the steps from your own setup
+(FR-RMT1). Ask Rihma answers "open Rihmasto on my phone" or "why does my link say 127.0.0.1?" the same way.
 
-```
-ssh -L 8787:127.0.0.1:8787 gpu-box
-```
+1. **This machine**: open `http://127.0.0.1:<port>/`. It works now.
+2. **Your own devices**: put an HTTPS front before the cockpit. On a tailnet:
 
-Use the same local port as the server's port. The server accepts a request only when its
-`Host` is `127.0.0.1:<port>`, and a POST or PUT only when its `Origin` is
-`http://127.0.0.1:<port>`. A tunnel on another local port, or `localhost` in the address,
-is refused.
+   ```
+   tailscale serve --bg http://127.0.0.1:8787
+   python -m cockpit.server --public-origin https://<name>.<tailnet>.ts.net
+   ```
+
+   Any HTTPS reverse proxy that forwards to 127.0.0.1:<port> works the same way. Save the front's address on the card
+   as **the address others use**, then press **Test**: it fetches the address once from this machine and says whether it
+   opens this cockpit, reaches it but is refused (restart the cockpit with `--public-origin` and that address), or does
+   not answer. It records nothing and follows no redirect. Anyone may test the saved address; another address is tested
+   only by those who may save it, and a private, link-local or reserved IP is refused (give the front's name).
+3. **A teammate**: switch to team access (Settings > People and access) and put IT's sign-in proxy before the cockpit
+   ([access guide](guides/access.md)), so each person signs in as themselves.
+4. **An SSH tunnel**, the fallback:
+
+   ```
+   ssh -L 8787:127.0.0.1:8787 devbox
+   ```
+
+   Use the same local port as the server's port. The server accepts a request only when its `Host` is
+   `127.0.0.1:<port>` (or the `--public-origin` front's), and a POST or PUT only when its `Origin` is
+   `http://127.0.0.1:<port>` (or the front's). A tunnel on another local port, or `localhost` in the address, is
+   refused. Whoever holds the tunnel acts as you, and links made through it point at that computer's own 127.0.0.1.
+
+Where links point, in order: the cockpit's `--public-origin`; the home's **address others use** (https, an origin only,
+signed by the developer or IT working alone and by IT in a team, and in the factory's ledger); the relay's cockpit
+address when IT changed it; People in the loop's "where outside links point"; then the address you opened the cockpit
+at. A link made while all of these are this machine's own says that it opens only on this machine and names the card. No
+token is ever part of the address, so none reaches a ledger.
 
 ## What the server enforces
 
@@ -467,14 +492,14 @@ local or hosted, its key variable and whether it is set (never the key), and whe
 and says the latency or the error; **Back to shipped** removes the role from this machine's
 `kernel/routing.local.json` ([guide](guides/models-setup.md)).
 
-## Runners
+## Harnesses
 
-**Runners** (`#/runners`, from Settings; `#/runners/<pid>` from a project's **Project settings**) says
+**Harnesses** (`#/runners`, from Settings, formerly called Runners; `#/runners/<pid>` from a project's **Project settings**) says
 which harness runs each role's cells, for the factory and for each project with its own choice: the
 runner, its pinned version, and its assurance, **In-run policy enforced by Gnomon** or **Checked after
 the run**. **Check** looks for Gnomon, Claude Code, Codex, OpenCode and a named command on this machine
-and asks each its version, and says whether Docker can run the sandbox. **Choose a runner** sets a
-role's runner: Gnomon at once, any other on a **Cell runner** card in the factory's Inbox, which an IT
+and asks each its version, and says whether Docker can run the sandbox. **Choose a harness** sets a
+role's harness: Gnomon at once, any other on a **Harness choice** card in the factory's Inbox, which an IT
 persona approves or declines from the page's Choices. Project settings shows the project's builder and
 verifier with their assurance, and a task's rounds name the runner that ran each one
 ([guide](guides/harnesses.md)).
@@ -970,3 +995,96 @@ Rihma's own canon.
 The cockpit keeps the last ledger head it verified for each project in
 `<home>/cockpit/heads.json`. If the ledger is cut or its tail rewritten after that, the
 project shows "ledger broken".
+
+<!-- Per-area blocks (C23): each build area writes only between its own two markers. -->
+
+<!-- >>> mch -->
+Projects on several machines (FR-MCH1, FR-MCH2; [the guide](guides/projects-on-several-machines.md)):
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/api/projects/<pid>/copy` | Where the official copy lives, its read state (read, not read yet, not measured, needs a fix), head, branches, recent commits, the fix and a drafted ask when offline, who may move it and the ssh machines (names and systems only). Never runs ssh. |
+| POST | `/api/projects/<pid>/copy/read` | Read now, signed by any persona held: `machine_copy_read_asked` on record, then a `copy-read` job prints its steps (`official-copy: testing the connection`, ...); 409 while a job runs for the project. |
+| POST | `/api/projects/<pid>/copy` | `{machine: name or "this", path, why}`: moves the official copy, signed by a developer or IT; checked read-only first, refused with why. |
+| POST | `/api/machines/<name>/probe` | `{path}`: checks a folder on a machine read-only (branch, head, origin, uncommitted count); on record as `machine_copy_probed` with who asked. |
+
+`GET /api/projects/<pid>/wip` returns the kept machine reading for a copy on a machine (also with `fresh=1`).
+<!-- <<< mch -->
+
+<!-- >>> dev -->
+### Development now (FR-DEV3, FR-DEV4)
+
+`#/devlive` (top navigation) and a project's **Development** tab (`#/p/<pid>/devlive`) show each coding-agent
+session on every machine with its folder, branch, last step, tests and work in progress; the machines strip says how
+each machine is read (Read on this computer, Reports live, Read over ssh, Imported by hand, Last seen, Not read,
+Can't reach). Controls: the time window, Read now, Turn on reading, Import a reading, Forget this machine's reading,
+This is the project, New token, Revoke, Report from any tool and Download the probe. Routes: `GET /api/devlive`,
+`/api/projects/{pid}/devlive`, `/api/devlive/machines`, `/api/devlive/contract`, `/api/devlive/probe`,
+`/api/devlive/tokens`, `/api/devlive/pull`; signed `POST /api/devlive/reading`, `/tokens`, `/tokens/revoke`,
+`/import`, `/forget`, `/api/projects/{pid}/devlive/folder`; the intake `POST /i/v1/events` and `/i/v1/logs`.
+See [Development as it happens](guides/development-as-it-happens.md).
+<!-- <<< dev -->
+
+<!-- >>> run -->
+### Followed deployments (Destinations)
+
+The **Followed deployments** panel on Destinations (`deployments.js`, `deployments_form.js`): each card's state,
+tier, up, deployed commit, drift and failed deploys; **Follow a deployment**, **Check now**, **Check all followed**
+(live progress), **What changed**, **Edit**, **Stop following**; suggestions from the project's own deploy
+workflows and GitHub. Routes: `GET/POST /api/projects/<pid>/deployments`, `.../deployments/suggest`,
+`.../deployments/changes?name=<name>&commit=<sha>`, `.../deployments/<name>/check`, `.../deployments/<name>/remove`,
+`.../deployments/check`, `.../deployments/progress`, `GET /api/deployments`. See
+[Following deployments](guides/following-deployments.md).
+<!-- <<< run -->
+
+<!-- >>> cld -->
+### Cloud agents (`#/p/<project>/cloud`)
+
+What cloud and remote agents did on the project: key figures, every output with its rule, confidence, state and
+whose turn it is, what cannot be seen with its fix, Read now and Follow every 15 minutes, Reply to the agent, and who
+counts as an agent. Agent activity (`#/agents`) adds what waits on you across projects and the identities for all
+projects. See [Cloud agents](guides/cloud-agents.md).
+<!-- <<< cld -->
+
+<!-- >>> ins -->
+### Insights from elsewhere
+
+The card at the top of **Insights** (all projects) and of a project's **Insights** tab: its head line (how many
+to vet, from how many sources, likely duplicates, the oldest wait, the acceptance rate once something is vetted),
+the sources with **Read now**, **Make a token**, **Revoke** and **Stop**, a source not read now with its **Fix**,
+the items filtered by To vet, Accepted, Dismissed and Duplicates, each opening its drawer, and a bar for the ticked
+items: **Accept as changes**, **Accept as questions**, **Dismiss** with a reason, and for all projects **Send to
+project**. **Add a source** and **Paste an insight** are folds below. See
+[Insights from elsewhere](guides/insights-from-elsewhere.md).
+<!-- <<< ins -->
+
+<!-- >>> rev -->
+Agent reviews and audits:
+
+| Route | What it does |
+|---|---|
+| `GET /api/projects/<pid>/agent-reviews[?review=RW-n]` · `POST /api/projects/<pid>/agent-reviews` · `/from-change` · `/<RW>/report` · `/<RW>/accept` · `/<RW>/dismiss` · `/<RW>/withdraw` | agent reviews and audits (FR-ARV1, FR-ARV2, [guide](guides/agent-reviews.md)): the reviews with state, hand-off, ranked findings and decisions; start, refile a change card, file the findings report, accept findings into change cards, dismiss with a reason, withdraw; every write signed; the hand-off itself is `POST /api/projects/<pid>/handoff` with `change` `RW-n` (via `run` refused with 409) |
+<!-- <<< rev -->
+
+<!-- >>> conn -->
+### Test connection wherever a connection is typed (FR-RCH2, FR-RCH3)
+
+Beside every field that takes a connection (Add machine; New project's Folder or git address and Where it runs
+today; Watching's and Sources' Test the upstream; Health's check options; Folders; a project's parts; the review
+channels) **Test connection** runs one read-only test and says Works, Needs a fix (with the steps) or Not measured
+(why). A changed value clears the result; saving is never blocked. A project's **Integrations and data** lists what is
+typed for it under **Also typed for this project**, with Test all. Routes: `POST /api/connections/test`,
+`POST /api/projects/<pid>/connections/test-all` (`{id}` tests one saved row, read from the records),
+`GET /api/projects/<pid>/connections` and `GET /api/connections/places`. A test records nothing and never waits for
+another write. See [guides/machines-and-asks.md](guides/machines-and-asks.md).
+<!-- <<< conn -->
+
+<!-- >>> smc -->
+Stage 8, model versions and the causal layer (FR-STG8, FR-MLO1, FR-MLO3, FR-CAU1, FR-CAU2, FR-G9):
+
+| Route | What it does |
+|---|---|
+| `GET /api/projects/<pid>/maintain` · `GET .../effect[?release=N]` · `GET .../canary` · `POST .../claim-check` | reads: stage-8 health with the next steps, did the release help (paired effect and ladder), each canary with its confidence sequence in shadow, a text checked against the records ([guide](guides/project-status.md#maintain-and-evolve-stage-8)) |
+| `POST /api/projects/<pid>/maintain/enter` · `POST .../retire` · `POST /api/incidents/<iid>/cause` | signed: Move to maintain, Retire (archived, records kept), a cause of one incident as a hypothesis |
+| `GET /api/projects/<pid>/model-versions` · `POST .../register` · `/<n>/promote` · `/rollback` · `/<n>/measure` · `/drift-check` | the model register: read, then signed register, promote through the eval gate, roll back, re-measure, drift check ([guide](guides/model-versions.md)) |
+<!-- <<< smc -->

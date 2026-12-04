@@ -8,7 +8,9 @@
      whenText(t)         a time as the chart says it ("28 Nov 14:05")
 
    o: {from, to, now, label, axisLabel, rowHeight, bands: [{key, label}], rows, links, legend, table, onMark, none}
-     rows: [{key, label, sub, icon, href, band, tail, slots, off, marks}]
+     rows: [{key, label, sub, icon, href, band, tail, slots, off, marks, lead, height}]
+       lead: an element drawn under the lane's name (a state chip, a heartbeat, a button): a row of a roster
+       height: the row's own height in pixels, for a row with a lead (else o.rowHeight)
        slots: [iso | {at, missed}]: when something was expected (a schedule): a faint tick, a missed one in warning
        off: {note, action}: the lane is not connected; it is hatched and says so (never hidden), with its action
        marks: [{id, at, end, ongoing, kind, tone, hollow, label, tip, size}]
@@ -160,7 +162,7 @@ function slotEl(slot, geo) {
 function rowCells(row, gr, geo, o, nav) {
   const label = h("div", { class: "tl-l", style: at(gr, 1) }, row.icon ? icon(row.icon) : null,
     h("span", { class: "tl-n" }, row.href ? h("a", { href: row.href }, row.label) : h("span", null, row.label),
-      row.sub ? h("small", null, row.sub) : null));
+      row.sub ? h("small", null, row.sub) : null, row.lead ? h("span", { class: "tl-lead" }, row.lead) : null));
   const track = h("div", { class: "tl-track" + (row.off ? " off" : ""), "data-row": row.key || row.label, style: at(gr, 2) });
   (row.slots || []).forEach((sl) => { const el = slotEl(sl, geo); if (el) track.append(el); });
   if (row.off) track.append(h("span", { class: "tl-off" }, h("span", { class: "tl-off-t" }, row.off.note || "Not connected"), row.off.action || null));
@@ -261,9 +263,10 @@ export function timelanes(opts) {
     x: (t) => Math.min(100, Math.max(0, (t - from) / (to - from) * 100)) };
   o.hasTail = rows.some((r) => r.tail !== undefined && r.tail !== null);
   const lines = linesOf(rows, o.bands);
-  const heights = [AXIS].concat(lines.map((l) => (l.band ? BAND : (o.rowHeight || ROW))));
+  const heights = [AXIS].concat(lines.map((l) => (l.band ? BAND : (l.row.height || o.rowHeight || ROW))));
+  const rowSpec = (v, i) => (i && lines[i - 1].row && lines[i - 1].row.lead ? "minmax(" + v + "px, auto)" : v + "px");
   const grid = h("div", { class: "tl-grid" + (o.hasTail ? " has-tail" : ""), role: "group", "aria-label": o.label || "Timeline",
-    style: { gridTemplateRows: heights.map((v) => v + "px").join(" ") } });
+    style: { gridTemplateRows: heights.map(rowSpec).join(" ") } });
   grid.append(...axisCells(geo, o));
   const nav = [];
   lines.forEach((l, i) => {

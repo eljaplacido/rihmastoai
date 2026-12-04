@@ -105,6 +105,8 @@ def gate(project: Project, *, person: str, persona: str, head: str | None = None
             _surface(work)
         result = _judge(work, contract, task=task, base=base_sha, head=head_sha, label=label,
                         author=f"{person} ({persona})", verifier=verifier, runner=verifier_runner)
+        result = __import__("kernel.path_guard_enforce", fromlist=["x"]).at_gate(project, work, base_sha, head_sha,
+                                                                                 result)   # FR-PTH1
     record = gate_record(label, round_no, result, repository=str(repository(project)), base=base_sha,
                          person=person, persona=persona, asked_as="gate my code", uncommitted_left_out=left_out)
     project.log("gate", record)

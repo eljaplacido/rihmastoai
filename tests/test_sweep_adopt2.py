@@ -201,9 +201,34 @@ class OriginSyncTest(FactoryTestCase):
         step = self.upstream_step()
         self.assertEqual(step["label"], f"Take in the upstream change {card} by hand")
         self.assertIn("README.md", step["why"])
+        self.assertEqual(step["control"], "handoff")                   # Hand off to an agent, the project's header
+        self.assertIn(step["control"], control_ids())
+        self.assertIn("Hand off to an agent", step["why"])
         asked = upstream_chat.answer(self.factory, "is it up to date?", self.p, "developer")
         self.assertIn(f"{card} was accepted but not taken in", asked["answer"])
         self.assertIsNone(sync(self.p)["card"])                       # Sync does not loop
+
+
+def control_ids() -> set[str]:
+    import json
+
+    ui = json.loads((Path(__file__).resolve().parents[1] / "cockpit" / "ui_map.json").read_text(encoding="utf-8"))
+    return {c["id"] for c in ui["controls"]}
+
+
+class StartHereControlsTest(unittest.TestCase):
+    def test_FR_RPJ1_AC_31_every_start_here_step_control_the_kernel_names_is_a_control_on_the_map(self):
+        """Take me there highlights a step's control by its id in cockpit/ui_map.json: one missing there points at
+        nothing (SW-adopt-data-1). Read from the kernel's Start here steps as written, never by running them."""
+        import re
+
+        kernel = Path(__file__).resolve().parents[1] / "kernel"
+        files = [*sorted(kernel.glob("start_here*.py")), kernel / "upstream_cards.py", kernel / "next_order.py"]
+        named = {(f.name, c) for f in files
+                 for c in re.findall(r'"control":\s*"([\w.-]+)"', f.read_text(encoding="utf-8"))}
+        self.assertTrue(named)
+        ids = control_ids()
+        self.assertEqual([x for x in sorted(named) if x[1] not in ids], [])
 
 
 if __name__ == "__main__":

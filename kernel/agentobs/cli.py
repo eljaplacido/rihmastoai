@@ -1,8 +1,11 @@
 """`rihmasto agentobs`, part of the command line (kernel/cli.py); docs/guides/agent-observability.md is the guide.
 
-    rihmasto agentobs status                                  the hub's address, whether it answers, its projects
-    rihmasto agentobs settings --url URL [--token-env NAME] [--private] [--hosted] [--reason ...]
-                               --person ... --persona it      IT sets the hub's address (--clear removes it)
+    rihmasto agentobs status                                  the source: the intake, or the service IT set
+    rihmasto agentobs settings [--url URL] [--token-env NAME] [--private] [--hosted] [--markers a,b]
+                               [--annotation KEY] [--note TEXT] [--reason ...]
+                               --person ... --persona it      IT sets the external service's address (--clear
+                                                              removes it) and, platform-wide, the marker file names,
+                                                              the catalog annotation key and the setup note
     rihmasto agentobs show <pid> [--persona developer]        a project's Agent sessions view, as JSON
     rihmasto agentobs map <pid> (--hub-project ID | --suggested | --unmap) --person ... --persona developer|it
     rihmasto agentobs snapshot <pid> --person ... --persona developer|it
@@ -30,28 +33,32 @@ Show = Callable[[Any], Any]
 
 def add_parsers(sub: Any) -> None:
     """Add `agentobs` to `rihmasto`'s subcommands."""
-    ao = sub.add_parser("agentobs", help="what the IDE agents did in a project's repository, read from your agent "
-                                         "observability hub (docs/guides/agent-observability.md)"
+    ao = sub.add_parser("agentobs", help="what the IDE agents did in a project's repository, read from Rihmasto's "
+                                         "intake or an agent observability service IT sets "
+                                         "(docs/guides/agent-observability.md)"
                         ).add_subparsers(dest="sub", required=True)
-    ao.add_parser("status", help="the hub's address, whether it answers, and its projects")
-    s = ao.add_parser("settings", help="IT sets the hub's address")
-    s.add_argument("--url", default="")
+    ao.add_parser("status", help="the source (the intake, or the service IT set), whether it answers, its projects")
+    s = ao.add_parser("settings", help="IT sets the external service's address, the markers, annotation and note")
+    s.add_argument("--url", default=None)
     s.add_argument("--clear", action="store_true", help="remove the address")
-    s.add_argument("--token-env", default="", help="the environment variable that holds the hub's token, if any")
-    s.add_argument("--private", action="store_true", help="the address is on your own network")
-    s.add_argument("--hosted", action="store_true", help="IT consents to a hosted hub (https only)")
+    s.add_argument("--token-env", default=None, help="the environment variable that holds the service's token, if any")
+    s.add_argument("--private", action="store_true", default=None, help="the address is on your own network")
+    s.add_argument("--hosted", action="store_true", help="IT consents to a hosted service (https only)")
+    s.add_argument("--markers", default=None, help="file names, comma separated, that say a repository reports")
+    s.add_argument("--annotation", default=None, help="the catalog annotation key (rihmasto.dev/project)")
+    s.add_argument("--note", default=None, help="IT's setup note for the external service (300 characters)")
     s.add_argument("--reason", default="")
     show = ao.add_parser("show", help="a project's Agent sessions view")
     show.add_argument("pid")
     show.add_argument("--persona", default="developer", choices=PERSONAS)
-    m = ao.add_parser("map", help="map a project to the hub's project for its repository")
+    m = ao.add_parser("map", help="map a project to the external service's project for its repository")
     m.add_argument("pid")
     which = m.add_mutually_exclusive_group(required=True)
     which.add_argument("--hub-project")
-    which.add_argument("--suggested", action="store_true", help="the hub project that matches the repository")
+    which.add_argument("--suggested", action="store_true", help="the service's project that matches the repository")
     which.add_argument("--unmap", action="store_true")
     m.add_argument("--reason", default="")
-    snap = ao.add_parser("snapshot", help="record what the hub shows for a project in its ledger")
+    snap = ao.add_parser("snapshot", help="record what Agent sessions shows for a project in its ledger")
     snap.add_argument("pid")
     for p in (s, m, snap):
         p.add_argument("--person", required=True)
@@ -62,7 +69,8 @@ def _status(f: Any, a: Args) -> dict[str, Any]:
     out: dict[str, Any] = {"settings": settings(f)}
     hub = from_settings(f)
     if hub is None:
-        return out | {"hub": {"configured": False, "why": f"no address is set for {HUB}"}}
+        return out | {"hub": {"configured": False, "source": "intake",
+                              "why": f"no address is set for {HUB}: Rihmasto's own intake is read"}}
     try:
         return out | {"hub": {"configured": True, "reachable": True, **hub.health()}, "projects": hub.projects()}
     except (HubUnreachable, HubError) as exc:
@@ -70,10 +78,12 @@ def _status(f: Any, a: Args) -> dict[str, Any]:
 
 
 def _settings(f: Any, a: Args) -> dict[str, Any]:
-    if not a.clear and not a.url:
-        raise ValueError("give the hub's address with --url, or --clear to remove it")
+    if not a.clear and a.url is None and a.markers is None and a.annotation is None and a.note is None:
+        raise ValueError("give the service's address with --url (--clear removes it), or --markers, --annotation "
+                         "or --note")
     return set_settings(f, url="" if a.clear else a.url, token_env=a.token_env, private=a.private, hosted=a.hosted,
-                        person=a.person, persona=a.persona, reason=a.reason)
+                        person=a.person, persona=a.persona, reason=a.reason, markers=a.markers,
+                        annotation=a.annotation, note=a.note)
 
 
 def _show(f: Any, a: Args) -> dict[str, Any]:
@@ -88,10 +98,10 @@ def _map(f: Any, a: Args) -> dict[str, Any]:
     if a.suggested:
         hub = from_settings(f)
         if hub is None:
-            raise ValueError(f"no address is set for {HUB}: IT sets it with `rihmasto agentobs settings`")
+            raise ValueError(f"no address is set for {HUB}: Rihmasto's intake needs no mapping")
         found = suggest(candidates(project), hub.projects())
         if found is None:
-            raise ValueError("the hub knows no project for this repository: choose one with --hub-project")
+            raise ValueError("the service knows no project for this repository: choose one with --hub-project")
         hub_project, how = found["id"], "suggested"
     doc = map_project(project, hub_project, person=a.person, persona=a.persona, how=how, reason=a.reason)
     return {"project": project.pid, "mapping": doc}

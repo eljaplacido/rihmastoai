@@ -60,6 +60,8 @@ PERSONA_LENS = {"business_owner": "business", "stakeholder": "business", "produc
                 "it": "operations", "operations": "operations", "compliance": "compliance",
                 "ai_architect": "insight"}   # the AI architect: how the agents perform and cost (FR-AOP1)
 
+PERSONA_VIEW = {"product_owner": "product"}   # the view a persona lands on in its own lens (FR-ROL1)
+
 STAGE_FOCUS = {1: ["questions", "overview"], 2: ["questions", "assumptions"], 3: ["spec", "questions"],
                4: ["plan", "spec"], 5: ["tasks", "live", "spec"], 6: ["try", "inbox", "releases"],
                7: ["releases", "changes", "outputs"]}
@@ -77,7 +79,8 @@ def project_context(project, persona: str, lens: str | None = None) -> dict:
     name = lens_for(persona, lens)
     stage = project.meta.get("stage", 1)
     order = []
-    for v in STAGE_FOCUS.get(stage, []) + LENSES[name]["views"]:
+    lands = PERSONA_VIEW.get(persona) if name == lens_for(persona) else None
+    for v in ([lands] if lands else []) + STAGE_FOCUS.get(stage, []) + LENSES[name]["views"]:
         if v not in order:
             order.append(v)
     from kernel.profiles import profile_of
@@ -87,6 +90,6 @@ def project_context(project, persona: str, lens: str | None = None) -> dict:
     return {"lens": name, "label": LENSES[name]["label"], "question": LENSES[name]["question"],
             "profile": {k: profile.get(k) for k in ("id", "label", "icon", "status", "template", "summary", "note",
                                                     "vocabulary")},
-            "widgets": widgets, "stage": stage, "focus": STAGE_FOCUS.get(stage, []),
+            "widgets": widgets, "stage": stage, "focus": STAGE_FOCUS.get(stage, []), "lands": lands,
             "views": order, "lenses": {k: {"label": v["label"], "icon": v["icon"], "question": v["question"]}
                                        for k, v in LENSES.items()}}

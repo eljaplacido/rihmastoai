@@ -7,6 +7,7 @@
 import { S, h, fill, icon, chip, api, enc, button, empty } from "./core.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
 import { agentDriftCard } from "./drift.js";
+import { columns, SERIES } from "./charts.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const LENSES = [
@@ -71,9 +72,9 @@ const LAYER_WORD = { soil: "your IDE and tools", core: "Rihmasto", canopy: "wher
 function attentionList(data, onSelect) {
   const items = (data.nodes || []).filter(needsYou);
   if (!items.length) {
-    return h("p", { class: "note small", "data-key": "myc-attn-none" }, icon("check-circle"), h("span", null, "Nothing here needs you right now."));
+    return h("p", { class: "note small", "data-key": "myc-attn-none", "data-control": "map_attention" }, icon("check-circle"), h("span", null, "Nothing here needs you right now."));
   }
-  return h("section", { class: "panel myc-attn", "data-key": "myc-attn" },
+  return h("section", { class: "panel myc-attn", "data-key": "myc-attn", "data-control": "map_attention" },
     h("h3", null, items.length === 1 ? "1 thing needs you" : items.length + " things need you"),
     h("ul", { class: "plain myc-attn-list" }, items.map((n) => h("li", { class: "myc-attn-item", "data-key": "myc-attn:" + n.id },
       h("div", { class: "myc-attn-txt" },
@@ -161,7 +162,13 @@ function compareStrip(data, group, onGroup) {
   const ideActive = ideNodes.filter((n) => n.state === "active").length;
   const rihmaActive = rihmaNodes.filter((n) => n.state === "active").length;
   const attn = nodes.filter(needsYou).length;
-  const counts = { all: nodes.length, ide: ideActive ? ideActive + " active" : ideNodes.length + " nodes",
+  const sessions = ideNodes.filter((n) => n.metrics && n.metrics.lane);   // one soil node per session (FR-SWM2-AC-1)
+  const more = ideNodes.reduce((t, n) => t + ((n.metrics || {}).more || 0), 0);
+  const measured = sessions.filter((n) => n.metrics.tokens_today !== null && n.metrics.tokens_today !== undefined);
+  const today = measured.reduce((t, n) => t + Number(n.metrics.tokens_today || 0), 0);
+  const ide = sessions.length ? (sessions.length + more) + " sessions · " + (measured.length ? today.toLocaleString("en-US") + " tokens today" : "tokens not measured")
+    : ideActive ? ideActive + " active" : ideNodes.length + " nodes";
+  const counts = { all: nodes.length, ide,
     rihmasto: rihmaActive ? rihmaActive + " active" : rihmaNodes.length + " nodes", attention: attn + " open" };
   return h("div", { class: "myc-compare", role: "radiogroup", "aria-label": "Compare IDE agents and Rihmasto agents" },
     GROUPS.map(([id, lbl]) => h("button", { type: "button", role: "radio",
@@ -171,10 +178,21 @@ function compareStrip(data, group, onGroup) {
     h("span", { class: "myc-pill-c" }, String(counts[id] || "")))));
 }
 
+/* A coding agent session's tokens per day over the last week (kernel/session_usage.py): not measured is said. */
+function dailyChart(node) {
+  const m = node.metrics || {};
+  const daily = node.metrics && node.metrics.daily;
+  if (!Array.isArray(daily) || !daily.length) return null;
+  const today = m.tokens_today === null || m.tokens_today === undefined ? "tokens today not measured" : Number(m.tokens_today).toLocaleString("en-US") + " tokens today";
+  return h("div", { class: "myc-daily" }, h("p", { class: "small" }, today),
+    columns({ series: [{ key: "tokens", label: "tokens", color: SERIES(1) }], height: 90,
+      rows: daily.map((d) => ({ label: d.day, short: String(d.day).slice(5), values: { tokens: d.tokens } })) }));
+}
+
 function renderInspector(node) {
   if (!node) return h("p", { class: "muted small" }, "Click any node on the map to expand its details or ask Rihma inline.");
   const [tone, ic, word] = STATE_INFO[node.state] || STATE_INFO.idle;
-  const metrics = Object.entries(node.metrics || {}).filter(([, v]) => v !== null && v !== undefined && v !== "" && (!Array.isArray(v) || v.length))
+  const metrics = Object.entries(node.metrics || {}).filter(([k, v]) => k !== "daily" && v !== null && v !== undefined && v !== "" && (!Array.isArray(v) || v.length))
     .map(([k, v]) => h("div", { class: "myc-kv" }, h("dt", null, k.replace(/_/g, " ")),
       h("dd", null, typeof v === "object" ? (Array.isArray(v) ? v.join(", ") : JSON.stringify(v)) : String(v))));
   const qInput = h("input", { type: "text", class: "myc-q-in", maxlength: "400",
@@ -208,6 +226,7 @@ function renderInspector(node) {
     h("p", { class: "small" }, node.sub),
     node.why_missing ? h("p", { class: "note warning small" }, icon("alert"), h("span", null, node.why_missing)) : null,
     h("div", { class: "myc-ask-row" }, qInput, ask),
+    dailyChart(node),
     details,
     origins);
 }

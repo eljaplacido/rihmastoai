@@ -2,7 +2,7 @@
 
 The owner (2026-11-30): every view actionable for its persona, an exact and current snapshot per project, every
 number traceable to its records, missing data said with its fix, and "per area a choice to only audit and trace,
-or to enforce and apply". Seven areas of the cockpit govern how a project is built and delivered, and each answers
+or to enforce and apply". Eight areas of the cockpit govern how a project is built and delivered, and each answers
 here in one shape:
 
 - **assessment**: is the code assessed, recently and at the revision it is now, is the record intact, are its
@@ -13,12 +13,15 @@ here in one shape:
 - **delivery**: can a change be followed from a report to its fix, its CI run, its release, its deploy target and
   where it runs (kernel/govern_trace.py);
 - **ledger**: is the record of events intact and anchored, so a rewrite would show (kernel/ledger_anchor.py);
-- **catalogue**: is the capability in use, in a pilot or proposed, and does it carry its proof (kernel/dashboard.py).
+- **catalogue**: is the capability in use, in a pilot or proposed, and does it carry its proof (kernel/dashboard.py);
+- **hitl**: do the people who must answer answer in time, and is each check family's level as the stages need
+  (kernel/govern_hitl.py, over kernel/hitl.py).
 
 Each area gives **items**: what it is (``label``), how it is ``now``, how it ``should`` be, a scorecard state
 (kernel/scorecard.py STATES), the reason, a cockpit link to the evidence, the record it rests on (``ref``: an id
 the drill drawer opens with its ledger trail), the file it is kept in, the fix Rihma proposes (a kernel/fixes.py
-id) and the Ask Rihma line that answers it. The readers are kernel/govern_reads.py and kernel/govern_trace.py.
+id) and the Ask Rihma line that answers it. The readers are kernel/govern_reads.py, kernel/govern_trace.py and
+kernel/govern_hitl.py.
 
 **Audit or enforce, per area.** ``audit`` (the default): Rihma shows, traces and suggests; nothing is held.
 ``enforce``: what is not as it should be in that area is a finding of its check family when a change crosses into
@@ -63,6 +66,10 @@ AREAS: dict[str, dict[str, Any]] = {
     "catalogue": {"title": "Catalogue", "view": "catalogue", "family": "governance",
                   "personas": ("business_owner", "product_owner"),
                   "question": "Is it in use, in a pilot or proposed, and does it carry its proof?"},
+    "hitl": {"title": "People in the loop", "view": "loop", "family": "governance",
+             "personas": ("compliance", "business_owner", "product_owner"),
+             "question": "Do the people who must answer answer in time, and is each family's level as the stages "
+                         "need?"},
 }
 MODES = ("audit", "enforce")
 MODE_WORDS = {
@@ -188,20 +195,27 @@ def set_mode(factory: Any, project: Any, area: str, wanted: str, *, person: str,
 # -- reading an area -------------------------------------------------------------------------------------------------
 
 def _readers() -> dict[str, Callable[[Any, Any], list[dict[str, Any]]]]:
-    from kernel import govern_reads, govern_trace
+    from kernel import govern_hitl, govern_reads, govern_trace
 
     return {"assessment": govern_reads.assessment, "itops": govern_reads.itops, "posture": govern_reads.posture,
             "enforcement": govern_reads.enforcement, "delivery": govern_trace.items, "ledger": govern_reads.ledger,
-            "catalogue": govern_reads.catalogue}
+            "catalogue": govern_reads.catalogue, "hitl": govern_hitl.items} | _MORE.READERS
 
 
 # What an area's read rests on: a read is kept while none of these changed (and for CACHE_S, or KEEP_S for the
 # delivery trace, whose deploy files and git history change far less often than the ledger).
 STAMPS = {"delivery": ("checks/results.json", "repo.git/packed-refs", "repo.git/refs/remotes/upstream", "releases",
-                       "envs", "ops", "../../heal/feedback.json")}
+                       "envs", "ops", "../../heal/feedback.json"),
+          "hitl": ("ledger.jsonl", FILE, "hitl.json", "enforcement.json", "../_factory/hitl_settings.json",
+                   "../_factory/enforcement.json")}
 STAMP = ("ledger.jsonl", FILE, "assessments/index.json", "assessments/filed.json", "checks.json", "enforcement.json",
          "gnomon_posture.json")
 KEEP_S = {"delivery": 300}
+# Seven more areas, each read from its scorecard: Health, Data, the Square, Insights, the Knowledge graph, the Board and
+# the agents' rules (kernel/govern_areas_more.py, FR-GVA1); set to enforce, their failing items are guard findings too.
+_MORE = __import__("kernel.govern_areas_more", fromlist=["AREAS"])
+AREAS.update(_MORE.public())
+STAMPS.update(_MORE.STAMPS)
 
 
 def _stamp(project: Any, area: str) -> str:

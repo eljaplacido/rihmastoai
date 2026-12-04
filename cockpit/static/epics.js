@@ -6,6 +6,7 @@
 
 import { S, h, icon, chip, api, enc, button, say, act, needPerson, signed, openModal, closeModal, mayAct, plural, orList } from "./core.js";
 import { datum, vw } from "./words.js";   // vw: a kind's word in force for the team and the project (FR-TM2)
+import { acceptBits, criteriaChips, linksBadge, ownSection } from "./epics_own.js";   // own epics, Accept (FR-S2-AC-4..6)
 
 const LANE_TONE = { planned: "neutral", in_progress: "accent", review: "warning", blocked: "critical", done: "good" };
 const LANE = { planned: "Planned", in_progress: "In progress", review: "In review", blocked: "Blocked", done: "Done" };
@@ -30,14 +31,14 @@ function epicEl(pid, e, tree, again) {
   const ok = e.qualified;
   return h("article", { class: "ep-epic", "data-epic": e.id },
     h("div", { class: "ep-head" }, h("span", { class: "mono" }, e.id), " ", h("b", null, datum(e.title)), " ",
-      chip(ok ? "good" : "warning", ok ? "check-circle" : "alert", ok ? "Qualifies" : "Not qualified yet")),
+      chip(ok ? "good" : "warning", ok ? "check-circle" : "alert", ok ? "Qualifies" : "Not qualified yet"), " ", criteriaChips(e)),
     ok ? null : h("p", { class: "small ep-missing" }, "Missing: " + e.missing.join("; ") + "."),
     h("p", { class: "small muted" }, "Owner: " + (e.owner || "not named") + (e.criterion ? " · Done when: " : ""), e.criterion ? datum(e.criterion) : null),
     (e.questions || []).length ? h("p", { class: "small muted" }, "Questions linked: " + e.questions.join(", ")) : null,
     e.requirements.length ? h("ul", { class: "plain ep-reqs" }, e.requirements.map(reqRow))
       : h("p", { class: "muted small" }, "No " + vw("kind:requirement") + " under it yet."),
-    mayAct(tree.deciders) ? button("Link " + vw("kind:requirement", 2), { icon: "edit", kind: "small", key: "ep-link:" + e.id, "data-control": "epic_link",
-      onclick: () => openEpicForm(pid, tree, again, e) }) : null);
+    h("div", { class: "btns" }, mayAct(tree.deciders) ? button("Link " + vw("kind:requirement", 2), { icon: "edit", kind: "small", key: "ep-link:" + e.id, "data-control": "epic_link",
+      onclick: () => openEpicForm(pid, tree, again, e) }) : null, acceptBits(pid, e, again)));
 }
 
 // The form for a new epic, or for what an existing one holds.
@@ -74,12 +75,15 @@ export function epicsCard(pid, tree, again) {
   const writer = mayAct(tree.deciders);
   const add = writer ? button("New epic", { icon: "plus", kind: "small", key: "ep-new", "data-control": "epic_new", onclick: () => openEpicForm(pid, tree, again, null) }) : null;
   const loose = tree.unlinked || [];
+  const canon = tree.epics.filter((e) => e.source !== "own");   // the project's own epics are drawn below them
   return h("section", { class: "card ep-card", "aria-labelledby": "ep-h", "data-id": "epics", "data-control": "epics" },
     h("header", { class: "card-head" }, h("span", { class: "card-ic" }, icon("flag")), h("h3", { class: "card-t", id: "ep-h" }, "Epics"),
       h("span", { class: "card-tools" }, add)),
-    tree.epics.length ? h("div", { class: "ep-list" }, tree.epics.map((e) => epicEl(pid, e, tree, again)))
+    linksBadge(pid, tree),
+    canon.length ? h("div", { class: "ep-list" }, canon.map((e) => epicEl(pid, e, tree, again)))
       : h("p", { class: "muted small" }, "No epic yet. An epic is a customer's wish with its owner and what done looks like, in the owner's words; "
         + (writer ? "create one and put the " + vw("kind:requirement", 2) + " under it." : orList(tree.deciders) + " creates one.")),
     loose.length ? h("details", { class: "ep-loose" }, h("summary", null, loose.length + " " + vw("kind:requirement", loose.length) + " under no epic"),
-      h("ul", { class: "plain ep-reqs" }, loose.map(reqRow))) : null);
+      h("ul", { class: "plain ep-reqs" }, loose.map(reqRow))) : null,
+    ownSection(pid, tree, again));
 }

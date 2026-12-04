@@ -14,6 +14,7 @@ import {
   S, $, $$, h, fill, icon, chip, button, api, enc, say, needPerson, signed, empty, fmtAt, pageHead, card, nav,
   openModal, closeModal, plural, ago, AuthError, segmented,
 } from "./core.js";
+import { causesCard } from "./heal_causes.js";
 
 const STATE = { open: ["warning", "alert", "Open"], investigating: ["info", "search", "Investigating"],
   fixed: ["good", "check-circle", "Fixed"], learned: ["good", "sparkles", "Learned"] };
@@ -28,7 +29,6 @@ function projectLabel(pid) {
 function stateChip(s) { const [tone, ic, word] = STATE[s] || ["neutral", "info", s]; return chip(tone, ic, word); }
 function base(pid) { return pid && pid !== "_factory" ? "/api/projects/" + enc(pid) + "/incidents" : "/api/incidents"; }
 function personSet() { return !!(S.person || "").trim(); }
-
 // -- reporting ------------------------------------------------------------------------------------------------
 
 /* Report what the page met as an incident (signed with the person chip). Without a name it is not recorded, and
@@ -360,7 +360,7 @@ async function incidentsBody(pid) {
       pids.map((k) => h("option", { value: k, selected: H.projectFilter === k || null }, projectLabel(k))))) : null;
   const visible = !pid && H.projectFilter ? (d.incidents || []).filter((i) => (i.project || "_factory") === H.projectFilter) : (d.incidents || []);
   return h("div", { class: "heal-page", "data-sig": incidentsSig(d) },
-    h("div", { class: "btns" }, seg, projPick),
+    h("div", { class: "btns" }, seg, projPick), causesCard(pid, () => { if (nav.rerender) nav.rerender(); }),
     visible.length ? h("ul", { class: "plain heal-list" }, visible.map((i) => incidentCard(i, pid)))
       : empty("check-circle", H.filter || H.projectFilter ? "No incident matches this filter." : "No incident yet: when something fails, it shows here with what Rihmasto can do about it."),
     card({ title: "What Rihmasto learned", icon: "sparkles", id: "heal-learned", info: "A remedy is proposed from what resolved an incident. Approve it once and it is offered first; a safe link opens on its own, words are shown for a person to follow. Retire one to stop it." }, learnedList(d.learned || [])),

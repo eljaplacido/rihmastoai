@@ -326,5 +326,43 @@ class RunLogTest(CockpitTestCase):
             self.assertEqual(here["rows"][0]["log"], {"project": built.pid})
 
 
+class AskedEverywhereTest(CockpitTestCase):
+    def asked(self, title):
+        from kernel import hitl
+
+        p = self.factory.new_project(title, mode="mixed", maturity="demo")
+        p.write("source.json", {"kind": "folder"})
+        hitl.ask(p, text="May the loan history be kept for two years?", family="legal", to_persona="compliance",
+                 person="Dana Developer", persona="business_owner")
+        return p
+
+    def test_FR_NXT1_AC_11_a_released_project_with_an_open_advised_ask_lists_it_and_never_says_nothing(self):
+        from kernel.next_step import next_step
+
+        p = self.asked("Lending")
+        p.write("releases/1.json", {"number": 1, "state": "done", "maturity": "demo"})
+        nx = next_step(p)
+        self.assertEqual(nx["state"], "live")
+        self.assertIn("answer_ask", [a["id"] for a in nx["actions"]])
+        self.assertFalse(nx["waits_for"].startswith("nothing"), nx["waits_for"])
+        self.assertIn("HQ-001", nx["waits_for"])
+        self.assertIn("release 1 is out", nx["waits_for"])
+        listed, waits_for = start_here.steps(p)
+        self.assertIn("answer_ask", [s["id"] for s in listed])
+        self.assertFalse(str(waits_for).startswith("nothing"), waits_for)
+
+    def test_FR_NXT1_AC_11_a_project_awaiting_a_decision_card_lists_the_open_ask_beside_it(self):
+        from kernel.canon import Canon
+        from kernel.next_step import next_step
+
+        p = self.asked("Inventory")
+        Canon(p).card("approval", "Accept the demo of release 1", refs={"release": 1})
+        nx = next_step(p)
+        self.assertEqual(nx["state"], "decisions")
+        ids = [a["id"] for a in nx["actions"]]
+        self.assertEqual((ids[0], ids.count("answer_ask")), ("decide", 1))
+        self.assertFalse(nx["waits_for"].startswith("nothing"), nx["waits_for"])
+
+
 if __name__ == "__main__":
     unittest.main()

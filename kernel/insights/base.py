@@ -185,14 +185,18 @@ def delta(now: float | None, before: float | None, period: str) -> dict | None:
 
 
 def chart(key: str, title: str, kind: str, *, rows: list, basis: str, series: list | None = None, unit: str = "",
-          line: str | None = None, why: str | None = None, how: str | None = None, note: str | None = None) -> dict:
+          line: str | None = None, why: str | None = None, how: str | None = None, note: str | None = None,
+          impact: dict | None = None) -> dict:
     """One chart. With no rows it is not measured, and says why and how."""
     measured = bool(rows)
     if not measured and not (why and how):
         raise ValueError(f"chart {key}: a chart with no rows says why and how")
-    return {"key": key, "title": title, "kind": kind, "rows": rows, "series": series or [], "unit": unit,
-            "basis": basis, "measured": measured, "line": line if measured else f"Not measured: {why}.",
-            "why": None if measured else why, "how": None if measured else how, "note": note}
+    out = {"key": key, "title": title, "kind": kind, "rows": rows, "series": series or [], "unit": unit,
+           "basis": basis, "measured": measured, "line": line if measured else f"Not measured: {why}.",
+           "why": None if measured else why, "how": None if measured else how, "note": note}
+    if impact is not None:
+        out["impact"] = impact
+    return out
 
 
 def gap(what: str, why: str, how: str) -> dict:

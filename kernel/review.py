@@ -144,7 +144,7 @@ def happened(counts: dict[str, int]) -> bool:
 
 def review(factory: Any, *, person: str = "", persona: str = "", project: str | None = None,
            since: str | None = None, jobs: list[dict[str, Any]] | None = None, visible: Any = None,
-           diffs: bool = True) -> dict[str, Any]:
+           diffs: bool = True, moves: bool = True) -> dict[str, Any]:
     """The review for ``person`` as ``persona``: every group with its items ranked, the counts, a headline,
     and the period's cost. ``jobs`` are the cockpit's background jobs; ``visible`` limits the projects."""
     person = (person or "").strip()
@@ -156,11 +156,26 @@ def review(factory: Any, *, person: str = "", persona: str = "", project: str | 
     for items in groups.values():
         items.sort(key=lambda i: (bool(i.get("reviewed")), i["rank"], i.get("at") or ""))
     counts = _counts(groups)
+    said, moved = _scorecard(factory, person, project, counts, moves)   # now vs when you last looked (FR-REV2-AC-1)
     return {"person": person or None, "persona": persona or None, "project": project, "since": start, "until": end,
-            "basis": basis, "headline": headline(counts), "happened": happened(counts), "counts": counts,
+            "basis": basis, "headline": said, "happened": happened(counts), "counts": counts,
+            **moved,
             "groups": [{"id": g, "label": GROUP_LABEL[g], "question": GROUP_QUESTION[g], "items": groups[g],
                         "count": len(groups[g])} for g in GROUPS],
             "cost": cost(products, start, end, heads), "projects": [p.pid for p in products]}
+
+
+def _scorecard(factory: Any, person: str, project: str | None, counts: dict[str, int], on: bool
+               ) -> tuple[str, dict[str, Any]]:
+    """The headline with how many areas got worse since the person last looked, and {scorecard_moves} (empty for
+    no person, or when not asked)."""
+    from kernel import review_scorecard
+
+    if not (on and person):
+        return headline(counts), {}
+    moved = review_scorecard.moves(factory, person, project)
+    clause = review_scorecard.clause(moved)
+    return headline(counts) + (f"; {clause}" if clause else ""), {"scorecard_moves": moved}
 
 
 def _collect(factory: Any, covered: list[Any], period: tuple[str, str], heads: dict[str, int], *, person: str,
@@ -175,6 +190,7 @@ def _collect(factory: Any, covered: list[Any], period: tuple[str, str], heads: d
             groups["wrong"] += factory_wrong(p, start, end, heads.get(p.pid, -1))
             continue
         groups["agents"] += from_agents(p, start, end)     # the "From agents" hook: the agent channel
+        groups["agents"] += __import__("kernel.cloud_review", fromlist=["x"]).from_cloud(p, start, end)  # cld
         for it in Pass(p, start, end, person=person, autopilots=_autopilots(p), diffs=diffs,
                        after=heads.get(p.pid, -1)).run():
             groups[it["group"]].append(it)
@@ -194,7 +210,7 @@ def find(factory: Any, item_id: str, *, person: str = "", persona: str = "") -> 
     from kernel.review_marks import parse_item
 
     pid = parse_item(item_id)[0]
-    out = review(factory, person=person, persona=persona, project=pid, since="2000-01-01T00:00:00Z")
+    out = review(factory, person=person, persona=persona, project=pid, since="2000-01-01T00:00:00Z", moves=False)
     return next((i for g in out["groups"] for i in g["items"] if i["id"] == item_id), None)
 
 

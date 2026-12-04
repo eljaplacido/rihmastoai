@@ -103,7 +103,7 @@ class SwarmUiTest(test_hitl_ui.LoopUiTest):
         return out.getvalue()
 
     def test_FR_SWM1_AC_9_lanes_drawer_connect_nudge_delivered_answered_and_missing_data_dark_light_wide_narrow(self):
-        b, pid, row = self.browser, self.project.pid, '[data-key="sw-row:claude-code:1a2b3c4d"]'
+        b, pid, row = self.browser, self.project.pid, '[data-key="sw-lead:claude-code:1a2b3c4d"]'   # its lead (SWV1)
         self.step("sign in")
         self.sign_in()
         self.theme("dark", "Dark")
@@ -155,7 +155,7 @@ class SwarmUiTest(test_hitl_ui.LoopUiTest):
         self.theme("light", "Light")
         self.size(390, 844)
         self.open_swarm(self.other.pid, "(document.querySelector('.sw-said') || {}).textContent?.includes('Room bookings')"
-                                        " && !!document.querySelector('.sw-roster-card')")
+                                        " && !!document.querySelector('.sw-agents')")
         said = b.eval("document.querySelector('.sw-view').textContent")
         self.assertIn("is not on this computer", said)
         self.assertTrue(b.eval("!!document.querySelector('[data-key=\"sw-cannot-ask\"]')"))

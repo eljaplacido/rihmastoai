@@ -50,9 +50,11 @@ PROVIDERS = {"google": "Google Cloud", "aws": "AWS", "azurerm": "Azure", "azure"
              "cloudflare": "Cloudflare", "digitalocean": "DigitalOcean", "hcloud": "Hetzner"}
 # What watches each kind of component on Health: a component is checked when one of these kinds is enabled.
 COVER: dict[str, tuple[str, ...]] = {
-    "multiplayer": ("app", "probe", "tls", "dns"), "container": ("app", "probe"), "compose": ("app", "probe"),
-    "cloud": ("app", "probe", "dns", "tls", "destinations"), "database": ("database",),
-    "workflow": ("ci", "destinations"), "network": ("tests",), "doc": ()}
+    "multiplayer": ("app", "probe", "tls", "dns", "deployment"),
+    "container": ("app", "probe", "deployment", "uptime"), "compose": ("app", "probe", "deployment"),
+    "cloud": ("app", "probe", "dns", "tls", "destinations", "deployment", "uptime"),
+    "database": ("database", "replication"), "workflow": ("ci", "destinations", "deployment"), "network": ("tests",),
+    "doc": ()}
 KIND_WORDS = {"multiplayer": "Multiplayer server", "container": "Container", "compose": "Services run together",
               "cloud": "Cloud infrastructure", "database": "Database", "workflow": "Deploy workflow",
               "network": "Network code", "doc": "Deployment notes"}

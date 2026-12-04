@@ -1,7 +1,9 @@
 """Context drift: how far the code, the contract, the canon and the agents' context have moved from what was agreed.
 
-- **Spec age**: days since the spec was last written (``spec_written``) and the merges since then (``merged``):
-  code that moved on while the spec stood still.
+- **Spec age**: days since the spec was last written (``spec_written``, or an adopted project's
+  ``as_is_spec_written``) and the code moved since then: the ``merged`` records, and the commits the upstream gained
+  (``upstream_synced`` counts them from its baseline, so per baseline the newest after the spec less the newest
+  before it: a take-in moves the baseline, and the commits it took still count).
 - **Requirements without a passing test**: no criterion of the requirement is verified or held out
   (kernel/status.py's evidence).
 - **Contract revisions since the last release**: ``contract_compiled`` records with a new revision after the
@@ -25,17 +27,39 @@ from kernel.insights.base import Scope, answer, chart, first, gap, hours, share,
 from kernel.insights.lines import count
 
 HOW_SPEC = "write the spec (rihmasto spec <pid>) and build its tasks"
+SPEC_KINDS = ("spec_written", "as_is_spec_written")     # an adopted project's as-is spec is its spec (graph_build)
+SPEC_BASIS = ("merged records and upstream commits (upstream_synced new_commits) after each project's last "
+              "spec_written or as_is_spec_written")
 NEAR = 80.0
 Row = dict[str, Any]
 
 
 def _spec(scope: Scope, p: Any) -> Row | None:
-    specs = [t for q, t, _, _ in scope.every("spec_written") if q.pid == p.pid and t]
+    specs = [t for q, t, _, _ in scope.every(*SPEC_KINDS) if q.pid == p.pid and t]
     if not specs:
         return None
     last = max(specs)
-    merges = sum(1 for q, t, _, _ in scope.every("merged") if q.pid == p.pid and t and t > last)
-    return {"project": p, "days": round((hours(last, scope.now) or 0) / 24, 1), "merges": merges}
+    merged = sum(1 for q, t, _, _ in scope.every("merged") if q.pid == p.pid and t and t > last)
+    upstream = _upstream(scope, p, last)
+    return {"project": p, "days": round((hours(last, scope.now) or 0) / 24, 1), "merges": merged + upstream,
+            "merged": merged, "upstream": upstream}
+
+
+def _commits(value: Any) -> int:
+    return len(value) if isinstance(value, list) else value if isinstance(value, int) else 0
+
+
+def _upstream(scope: Scope, p: Any, last: Any) -> int:
+    """The commits the upstream gained since the spec. Each sync counts them from its baseline, and taking an upstream
+    change in (kernel/upstream_cards.py) moves the baseline to that head, so per baseline: the newest count after the
+    spec less the newest before it, summed over the baselines."""
+    before: dict[Any, int] = {}
+    after: dict[Any, int] = {}
+    for q, t, pl, _ in scope.every("upstream_synced"):
+        if q.pid != p.pid or not t:
+            continue
+        (after if t > last else before)[pl.get("baseline")] = _commits(pl.get("new_commits"))
+    return sum(max(n - before.get(b, 0), 0) for b, n in after.items())
 
 
 def _untested(p: Any) -> list[str]:
@@ -104,11 +128,13 @@ def _context(scope: Scope) -> Row:
 def _t_spec(c: Row) -> Row:
     specs = sorted(c["specs"], key=lambda s: -s["merges"])
     merges = sum(s["merges"] for s in specs)
-    line = (f"{c['scope'].title(specs[0]['project'])} merged {count(specs[0]['merges'], 'change')} since its spec was "
-            f"written {specs[0]['days']} days ago." if merges else "No code merged since the specs were written.")
+    s = specs[0] if specs else {"merged": 0, "merges": 0, "upstream": 0}
+    moved = (f"merged {count(s['merged'], 'change')}" if not s.get("upstream") else
+             f"moved {count(s['merges'], 'change')} ({s['merged']} merged, {count(s['upstream'], 'upstream commit')})")
+    line = (f"{c['scope'].title(s['project'])} {moved} since its spec was written {s['days']} days ago." if merges
+            else "No code merged or moved upstream since the specs were written.")
     return tile("merges_since_spec", "Merges since the spec", merges if specs else None, line=line,
-                sub=f"spec {first(specs, 'days')} days old" if specs else None,
-                basis="merged records after each project's last spec_written",
+                sub=f"spec {first(specs, 'days')} days old" if specs else None, basis=SPEC_BASIS,
                 status="warning" if merges >= 10 else None,
                 why="no project in this scope has a written spec", how=HOW_SPEC)
 
@@ -192,7 +218,7 @@ def _charts(c: Row, tiles: list[Row]) -> list[Row]:
     use = sorted(use, key=lambda r: -r["value"])[:10]
     return [
         chart("spec_age", "Merges since each spec was written", "bars", rows=spec_rows, unit="merges",
-              line=tiles[0]["line"], basis="merged records after the last spec_written",
+              line=tiles[0]["line"], basis=SPEC_BASIS,
               why="no project in this scope has a written spec", how=HOW_SPEC),
         chart("assumptions", "Assumptions settled and open", "stack100", unit="assumptions",
               rows=[{"label": "All assumptions", "values": dict(a)}] if a else [], line=tiles[5]["line"],

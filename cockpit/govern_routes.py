@@ -113,9 +113,10 @@ class GovernRoutes:
     def get_govern_ledger(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)
         out = govern_ledger.rows(project, kind=_text(query, "kind", 60), who=_text(query, "who", 80),
-                                 words=_text(query, "q", 80),
+                                 words=_text(query, "q", 80), actor=_text(query, "actor", 20),
                                  limit=_number(query, "limit", govern_ledger.LIMIT, govern_ledger.MAX_LIMIT) or 1,
-                                 before=_number(query, "before", None, 10**9))
+                                 before=_number(query, "before", None, 10**9),
+                                 seq=_number(query, "seq", None, 10**9))
         return 200, {**out, "title": project.meta.get("title") or pid, "anchors": govern_ledger.anchors(project)}
 
     def post_govern_mode(self, body: dict[str, Any], **_: object) -> Reply:

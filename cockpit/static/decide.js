@@ -7,9 +7,10 @@
    secondary ("Add a comment": it decides nothing). The card's ids, refs and the record's own wording are folded
    under Details. Used by a project's Inbox (project.js) and the Inbox across projects (screens.js). */
 
-import { h, icon, chip, needPerson, fmtAt, personaLabel, KIND_LABEL, VERDICT_LABEL, ago, link, button, api, say, signed, enc } from "./core.js";
+import { S, h, fill, icon, chip, needPerson, fmtAt, personaLabel, KIND_LABEL, VERDICT_LABEL, ago, link, button, api, say, signed, enc } from "./core.js";
 import { meaning, technical, word, plainCard, cardTitle, pick } from "./words.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
+import { pjdLine } from "./judgement_card.js";   // producer, judges, decider and Ask a viewpoint (FR-JDG1)
 
 // Viewpoints (lenses) a decision may touch even when that person does not own the project.
 const LENS_HINTS = [
@@ -39,7 +40,7 @@ function lensesStrip(c, pid) {
   const invite = pid ? h("a", { class: "btn tiny quiet", href: link(pid, "loop") }, icon("users"),
     pick("Ask another viewpoint", "Pull in a lens")) : null;
   const endorseBtn = (pid && c.id) ? button(pick("Endorse from my viewpoint", "Endorse with lens"), {
-    icon: "check-circle", kind: "tiny quiet", key: c.id + ":endorse",
+    icon: "check-circle", kind: "tiny quiet", key: c.id + ":endorse", control: "quorum_endorse",
     onclick: async () => {
       if (!needPerson()) return;
       const lensId = (touched[0] && touched[0][0]) || "customer";
@@ -47,15 +48,27 @@ function lensesStrip(c, pid) {
         const st = await api("POST", "/api/projects/" + enc(pid) + "/cards/" + enc(c.id) + "/endorse",
           Object.assign({ lens: lensId, verdict: "approve" }, signed()));
         say("Endorsed " + c.id + " (" + lensId + "): " + st.summary, "good");
+        heldLine(c, pid, held, endorseBtn);
       } catch (e) {
         say(e.message, "warning");
       }
     },
   }) : null;
-  return h("div", { class: "lens-strip", "data-key": "lenses:" + (c.id || "") },
+  const held = h("p", { class: "dc-held small", "data-key": (c.id || "") + ":held", "data-control": "decision_held", hidden: true });
+  heldLine(c, pid, held, endorseBtn);
+  return h("div", { class: "lens-strip", "data-key": "lenses:" + (c.id || "") }, held,
     touched.length ? h("span", { class: "small muted" }, pick("Viewpoints touched:", "Lenses touched:")) : null,
     touched.map(([, lbl]) => chip("neutral", "eye", lbl)),
-    devil, endorseBtn, invite);
+    devil, invite, pjdLine(c, pid));
+}
+
+// Held by the project's quorum (FR-QRM1): what approving it still needs, read for the person choosing.
+const HELD_KINDS = new Set(["change", "enforcement", "road", "deploy_gate", "approval", "validation"]);
+function heldLine(c, pid, el, endorseBtn) {
+  if (!pid || !c.id || !HELD_KINDS.has(c.kind)) return;
+  api("GET", "/api/projects/" + enc(pid) + "/cards/" + enc(c.id) + "/held" + (S.person ? "?person=" + enc(S.person) : ""))
+    .then((st) => { el.hidden = !st.held; if (st.held) fill(el, icon("pause"), " ", st.said, " ", endorseBtn); else fill(el); })
+    .catch(() => { el.hidden = true; });
 }
 
 // A reason the kernel asks for: parking or rejecting a need is said to the person who raised it.
@@ -148,7 +161,7 @@ export function decideBlock(c, opts) {
     if (!needPerson()) return;
     await o.decide(chosen, reason.value.trim(), confirm);
   });
-  const pid = o.pid || c.project || null;
+  const pid = o.pid || c.project || (S.route && S.route.pid) || (S.project && S.project.meta && S.project.meta.id) || null;
   return h("div", { class: "decide decide2" }, lensesStrip(c, pid), h("p", { class: "dc-h" }, technical() ? "Verdict" : "Your choice"), group, why);
 }
 

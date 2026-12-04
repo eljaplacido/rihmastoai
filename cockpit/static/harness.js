@@ -63,8 +63,8 @@ export function harnessCard(data, done) {
     h("div", { class: "row2" }, h("div", { class: "field" }, h("label", { for: "hm-roles" }, "Roles"), roles),
       h("div", { class: "field" }, h("label", { for: "hm-model" }, "Model (optional)"), model)),
     h("ul", { class: "emb-list mdl-list" }, rows),
-    h("p", { class: "muted small" }, pick("The builder writes code: which tool does it is chosen in Settings > Runners. Work done by another tool is recorded as done by it.",
-      "The builder writes code: its harness is chosen in Settings > Runners. A call run by a harness is recorded as run by it, not through Gnomon's lane.")));
+    h("p", { class: "muted small" }, pick("The builder writes code: which tool does it is chosen in Settings > Harnesses. Work done by another tool is recorded as done by it.",
+      "The builder writes code: its harness is chosen in Settings > Harnesses. A call run by a harness is recorded as run by it, not through Gnomon's lane.")));
   return box;
 }
 

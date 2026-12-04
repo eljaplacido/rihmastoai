@@ -9,6 +9,7 @@ import { S, mayAct, h, fill, icon, chip, api, act, say, signed, needPerson, enc,
 import { pick } from "./words.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
 import { browseButtons } from "./picker.js";
+import { holdsLines } from "./governance_holds.js";
 
 const KIND = { "local-process": "Local process", docker: "Docker", "azure-containerapps": "Azure Container Apps", "gcp-cloudrun": "Google Cloud Run" };
 
@@ -240,7 +241,22 @@ function jobStatus(js) {
   (js.executions || []).length ? h("ul", { class: "road-missing small" }, js.executions.map((x) => h("li", null, (x.name || "?") + ": " + x.state + (x.started ? " at " + x.started : "")))) : null);
 }
 
-function pipelineRail(pid, envs) {
+// The rail from real records (kernel/deploy_rail.py, FR-ITR1): each stop's state and what it rests on; not measured
+// is drawn dashed, never as fine. The fixed drawing below stays only for a cockpit that sends no rail.
+const RAIL = { ok: ["good", "good", "check-circle", "OK"], look: ["warn", "warning", "alert", "Look"],
+  failing: ["warn", "critical", "x-circle", "Failing"], not_measured: ["idle", "nm", "dashed", "Not measured"],
+  idle: ["idle", "neutral", "clock", "Not set up"] };
+function realRail(rail) {
+  return h("div", { class: "pipe-rail", "data-key": "deploy-rail" }, rail.stops.map((s, i) => {
+    const t = RAIL[s.state] || RAIL.not_measured;
+    return h("a", { class: "rail-stop st-" + t[0], href: s.href, "data-key": "rail:" + s.key, "data-control": "deploy_rail_stop",
+      "data-state": s.state }, h("span", { class: "rail-dot" }, String(i + 1)), h("b", null, s.label), chip(t[1], t[2], t[3]),
+    h("span", { class: "muted small", "data-ud": "" }, s.said));
+  }));
+}
+
+function pipelineRail(pid, envs, rail) {
+  if (rail && (rail.stops || []).length) return realRail(rail);
   const staging = (envs || []).find((e) => /stag|test/i.test(e.environment || ""));
   const prod = (envs || []).find((e) => /prod/i.test(e.environment || ""));
   const stop = (num, label, state, sub, action) => {
@@ -274,11 +290,15 @@ async function openDeoModal(pid) {
       out.ed25519_available ? " (OpenSSL Ed25519 offline signing available)." : "."),
     h("div", { class: "btns" },
       button("Copy DEO JSON", { icon: "copy", kind: "small primary", key: "deo-copy-json", onclick: () => copyTxt(jsonText, "DEO JSON") }),
-      button("Copy GitHub PR Gate workflow", { icon: "shield", kind: "small", key: "deo-copy-yml", onclick: () => copyTxt(out.workflow_yaml, "GitHub PR Gate YAML") })),
+      button("Copy GitHub PR Gate workflow", { icon: "shield", kind: "small", key: "deo-copy-yml", onclick: () => copyTxt(out.workflow_yaml, "GitHub PR Gate YAML") }),
+      button("Copy the verifier (.rihmasto/verify_deo.py)", { icon: "copy", kind: "small", key: "deo-copy-verify", control: "deo_verify_copy", onclick: () => copyTxt(out.verifier || "", "verify_deo.py") }),
+      out.pub ? button("Copy public key (.rihmasto/deo.pub)", { icon: "copy", kind: "small", key: "deo-copy-pub", onclick: () => copyTxt(out.pub, "deo.pub") }) : null),
+    h("p", { class: "small muted", "data-key": "deo-signing" }, ((out.signing || {}).said || "") + (out.verify_command ? ". The workflow runs " + out.verify_command : "")),   // FR-DEO1
     h("details", { class: "hl-ev", open: true }, h("summary", null, "GitHub Actions PR Merge-Gate (.github/workflows/rihmasto-deo-gate.yml)"),
       h("pre", { class: "con-out", "data-ud": "" }, out.workflow_yaml)),
     h("details", { class: "hl-ev" }, h("summary", null, "Decision Evidence Object JSON (.rihmasto/deo.json)"),
       h("pre", { class: "con-out", "data-ud": "" }, jsonText)));
+  body.append(holdsLines(pid));   // the quorum and the path guard (FR-QRM1, FR-PTH1)
   openModal("Decision Evidence Object & GitHub PR Gate", body, { icon: "shield", wide: true });
 }
 
@@ -302,7 +322,7 @@ export function deployCard(pid) {
       readyChip(e, pid)));
     fill(box, card({ title: "Where it deploys", icon: "server", id: "deploy-roads", cls: "deploy-card", tools: [deoBtn, tool],
       info: "Each environment of the plan and the paved road it lands on. The test environment comes first; production waits for IT's deploy gate." },
-    pipelineRail(pid, v.environments),
+    pipelineRail(pid, v.environments, v.rail),
     rows.length ? h("ul", { class: "road-list" }, rows) : empty("server", "This project's maturity deploys nowhere yet."),
     jobStatus(v.job_status)));
   };

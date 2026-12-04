@@ -15,7 +15,8 @@ the questions one persona asks, three to five, each answered by rule from what t
 - **AI architect**: where the tokens go and how much runs locally; whether every coding agent hears a nudge; the one
   thing to set up first.
 
-The other personas read the lens closest to theirs (``LENS_OF``). Every answer is ``{id, question, answer, impact,
+The product owner, operations and compliance read their own (kernel/insights_lens_roles.py); the others read the
+lens closest to theirs (``LENS_OF``). Every answer is ``{id, question, answer, impact,
 state, figure, rows, action, ask}``: ``state`` is the scorecard's vocabulary (kernel/scorecard.py), every row links
 to its record, ``action`` is a fix Rihma applies on one confirmation (kernel/fixes.py), a link to where it is done,
 or the play-test record, and ``ask`` is the line Ask Rihma answers it with. Under the questions the lens carries
@@ -31,12 +32,13 @@ from typing import Any
 from kernel import insights_facts as facts
 from kernel import insights_infra as infra
 from kernel import kept_answers, scorecard
+from kernel.insights.matrix import matrix as perspective_matrix
 from kernel.work_structures import plural
 
 LENSES: dict[str, dict[str, Any]] = {
-    "business_owner": {"title": "Business owner", "asks": ("risk", "waiting", "cost", "needle")},
-    "developer": {"title": "Developer", "asks": ("failing", "churn", "infra", "needle")},
-    "it": {"title": "IT and admin", "asks": ("infra", "cannot_measure", "security", "needle")},
+    "business_owner": {"title": "Business owner", "asks": ("risk", "waiting", "cost", "since", "needle")},
+    "developer": {"title": "Developer", "asks": ("failing", "churn", "infra", "since", "needle")},
+    "it": {"title": "IT and admin", "asks": ("infra", "cannot_measure", "security", "since", "needle")},
     "end_user": {"title": "Tester", "asks": ("play", "open_issues", "build")},
     "ai_architect": {"title": "AI architect", "asks": ("tokens", "reach", "cost", "needle")},
 }
@@ -435,6 +437,7 @@ PAGES = {"risk": ("overview", "#/projects", "Open where it stands"), "waiting": 
          "reach": ("swarm", "#/agents", "Open the agent swarm"), "open_issues": ("try", "#/projects", "Open Try it"),
          "build": ("checks", "#/health", "Open its checks"), "play": ("overview", "#/projects", "Open it")}
 ACT_ON = frozenset({"failing", "look", "not_measured", "gap", "unavailable"})
+__import__("kernel.insights_lens_roles").insights_lens_roles.register(globals())   # PO, operations, compliance (AC-9)
 
 
 def _fallback(q: dict[str, Any], pid: str | None) -> dict[str, Any] | None:
@@ -461,7 +464,8 @@ def lens(factory: Any, persona: str | None, project: Any = None) -> dict[str, An
         questions[-1]["action"] = _fallback(questions[-1], ctx.pid)
     return {"persona": persona, "lens": key, "title": LENSES[key]["title"], "project": ctx.pid,
             "lenses": [{"id": k, "title": v["title"]} for k, v in LENSES.items()],
-            "questions": questions, "grid": ctx.grid, "areas": areas(ctx.grid), "line": line(ctx.grid)}
+            "questions": questions, "grid": ctx.grid, "areas": areas(ctx.grid), "line": line(ctx.grid),
+            "matrix": perspective_matrix(factory, project, ctx.persona)}   # perspectives (FR-INS2-AC-2)
 
 
 _KEPT = kept_answers.Kept("insights lenses", size=128)

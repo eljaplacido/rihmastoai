@@ -71,13 +71,22 @@ class AskRoutes:
     # -- machines --------------------------------------------------------------------------------------------
 
     def get_machines(self, **_: Any) -> Reply:
-        return 200, machines.describe(self.factory)
+        out = machines.describe(self.factory)
+        parts = __import__("kernel.machine_parts", fromlist=["rows"])   # what other areas say of each machine (C7)
+        return 200, out | {"machines": parts.rows(self.factory, out["machines"])}
 
     def post_machine(self, body: dict[str, Any], **_: Any) -> Reply:
         person, persona = self._who(body, FACTORY_PID)
         fields = {k: body[k] for k in ("name", "reach", "address", "os", "agents", "note", "aliases",
                                                        "labels") if k in body}
-        return 200, machines.add(self.factory, fields, person=person, persona=persona)
+        out = machines.add(self.factory, fields, person=person, persona=persona)
+        if isinstance(body.get("test_id"), str) and body["test_id"]:   # its address tested before Add (FR-RCH2)
+            m = out["machine"]
+            kept = __import__("kernel.conn_test", fromlist=["keep_on_save"]).keep_on_save(
+                self.factory, "machine:" + m["name"], body["test_id"][:20], m["reach"], m.get("address") or "",
+                person=person, persona=persona, place="machine.address", label=m["name"])
+            out = out | {"kept": kept is not None}
+        return 200, out
 
     def post_machine_remove(self, body: dict[str, Any], **_: Any) -> Reply:
         person, persona = self._who(body, FACTORY_PID)

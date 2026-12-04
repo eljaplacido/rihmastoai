@@ -10,8 +10,9 @@ and nothing else in the kernel has to learn its words:
   ``said``, ``count``, ``href`` to where it shows), a priority (P1 a real failure, P2 a gap that hides one, P3 an
   improvement), the cockpit operation that fixes it (``op``, one of kernel/assistant_ops.py ``OPS``) with its
   arguments per project (``args``), the projects it fits (``projects``), what it writes there (``writes``: files
-  and folders, for the confirmation to list), whether it is ``critical`` and the ``cause`` it removes (two fixes of
-  the same cause on the same project are one: kernel/fixes_hub.py keeps the first in rank);
+  and folders, for the confirmation to list), whether it is ``critical``, the ``cause`` it removes (two fixes of
+  the same cause on the same project are one: kernel/fixes_hub.py keeps the first in rank) and, when a person may
+  say "not here", the operation that dismisses it on one project (``dismiss``, kernel/fixes_dismiss.py);
 - ``register(area, provider)`` adds an area's provider: ``provider(factory, project)`` yields the area's fixes,
   for one project or (``project`` None) for every project; a provider that fails is noted and never hides the
   others' fixes;
@@ -20,13 +21,16 @@ and nothing else in the kernel has to learn its words:
   record per project applied (``fix_applied``) and one for the batch on the factory's own ledger
   (``fixes_applied``). A person may leave any item out (``skip``); a refused item is said and does not stop the
   others; a critical fix is never applied in a batch (the rule of kernel/action_gate.py ``decide_many``): it is
-  applied on its own, one project at a time. Each item is a step of a live progress (kernel/progress.py).
+  applied on its own, one project at a time. Each item is a step of a live progress (kernel/progress.py); a
+  ``guard`` (the cockpit's write lock) is held around each item, never across the batch, so a batch that runs in
+  the background never holds up another write for long.
 
 Nothing here decides what to fix: the providers say, a person confirms.
 """
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
@@ -41,6 +45,7 @@ _ID = re.compile(r"[a-z0-9][a-z0-9_.:-]{0,80}\Z")
 _PID = re.compile(r"[a-z0-9_][a-z0-9-]{0,80}\Z")
 CRITICAL_ALONE = "a critical fix is applied on its own, one project at a time, never in a batch"
 LEFT_OUT = "left out by the person"
+BATCH_OPS = ("apply_fixes", "dismiss_fixes")       # a batch of fixes is never one item of another batch
 
 
 class FixRefused(Exception):
@@ -63,6 +68,7 @@ class Fix:
     critical: bool = False
     cause: str = ""
     writes: dict[str, list[str]] = field(default_factory=dict)
+    dismiss: str = ""
 
     def __post_init__(self) -> None:
         if not _ID.match(str(self.id)):
@@ -116,8 +122,10 @@ def _usable(fix: Any) -> str | None:
 
     if not isinstance(fix, Fix):
         return "not a Fix"
-    if fix.op not in assistant_ops.OPS or fix.op == "apply_fixes":
+    if fix.op not in assistant_ops.OPS or fix.op in BATCH_OPS:
         return f"{fix.id}: {fix.op!r} is not an operation a fix can run"
+    if fix.dismiss and (fix.dismiss not in assistant_ops.OPS or fix.dismiss in BATCH_OPS):
+        return f"{fix.id}: {fix.dismiss!r} is not an operation that dismisses it"
     if not assistant_ops.needs_project(fix.op) and "project" not in assistant_ops.OPS[fix.op][4]:
         return f"{fix.id}: {fix.op} does not act on a project"
     return None
@@ -229,10 +237,14 @@ def plan(fixes: list[Fix], projects: Iterable[str] | None = None,
     return items, held
 
 
-def _batch_id(factory: Any) -> str:
+APPLIED = ("fix_applied", "fixes_applied", "applied")        # (each project's record, the batch's, its word)
+
+
+def _batch_id(factory: Any, kind: str = "fixes_applied") -> str:
     from kernel.learn import factory_project
 
-    return f"FXB-{len(factory_project(factory).ledger().of_kind('fixes_applied')) + 1:04d}"
+    head = "FXB" if kind == "fixes_applied" else "FXD"
+    return f"{head}-{len(factory_project(factory).ledger().of_kind(kind)) + 1:04d}"
 
 
 def _progress(progress: Any, items: list[tuple[Fix, str]]) -> Any:
@@ -254,7 +266,7 @@ def _one(factory: Any, fix: Fix, pid: str, run: Callable[..., Any], who: dict[st
         out = run(fix.op, pid, fix.args_for(pid), who["person"], who["persona"])
     except (ValueError, PermissionError, KeyError) as exc:     # a refusal of the operation's own route
         raise FixRefused(str(exc.args[0] if exc.args else exc)) from None
-    project.log("fix_applied", {"fix": fix.id, "area": fix.area, "kind": fix.kind, "op": fix.op,
+    project.log(who.get("kind") or "fix_applied", {"fix": fix.id, "area": fix.area, "kind": fix.kind, "op": fix.op,
                                 "args": fix.args_for(pid), "batch": who["batch"], "person": who["person"],
                                 "persona": who["persona"], "evidence": str(fix.evidence.get("said") or "")[:300]})
     return {"fix": fix.id, "project": pid, "op": fix.op, "result": out if isinstance(out, dict) else {}}
@@ -274,9 +286,14 @@ def _chosen(factory: Any, fixes: Iterable[Fix | str], projects: Iterable[str] | 
     return [f for f in given if isinstance(f, Fix)] + (find(factory, ids, projects) if ids else [])
 
 
+Guard = Callable[[], Any]
+
+
 def _run_all(factory: Any, items: list[tuple[Fix, str]], run: Callable[..., Any], who: dict[str, str],
-             rep: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[dict[str, str]]]:
-    """Each item in turn, as a step of the progress: (applied, refused, cancelled before it started)."""
+             rep: Any, guard: Guard = contextlib.nullcontext) -> tuple[list[dict[str, Any]], list[dict[str, str]],
+                                                                    list[dict[str, str]]]:
+    """Each item in turn, as a step of the progress, ``guard`` held around it: (applied, refused, cancelled before
+    it started)."""
     from kernel.progress import Cancelled
 
     applied: list[dict[str, Any]] = []
@@ -289,7 +306,8 @@ def _run_all(factory: Any, items: list[tuple[Fix, str]], run: Callable[..., Any]
             return applied, refused, [{"fix": f.id, "project": p, "why": "cancelled before it started"}
                                       for f, p in items[n:]]
         try:
-            applied.append(_one(factory, fix, pid, run, who))
+            with guard():
+                applied.append(_one(factory, fix, pid, run, who))
             rep.done(sid, {"applied": 1})
         except FixRefused as exc:
             refused.append({"fix": fix.id, "project": pid, "why": str(exc)[:400]})
@@ -301,11 +319,11 @@ def _ids(rows: list[dict[str, Any]]) -> list[str]:
     return [f"{r['fix']}@{r['project']}" for r in rows]
 
 
-def apply(factory: Any, fixes: Iterable[Fix | str], *, person: str, persona: str, run: Callable[..., Any],
-          projects: Iterable[str] | None = None, skip: Iterable[Any] = (), progress: Any = None) -> dict[str, Any]:
-    """Apply fixes (or their ids) on their projects (only these ``projects``, when given), signed once by ``person``
-    as ``persona``. ``run(op, pid, args, person, persona)`` runs one operation on one project as its own cockpit
-    route would, and raises on a refusal. Returns what was applied, refused and held back, with the batch's id."""
+def prepare(factory: Any, fixes: Iterable[Fix | str], *, person: str, persona: str,
+            projects: Iterable[str] | None = None,
+            skip: Iterable[Any] = ()) -> tuple[list[Fix], list[tuple[Fix, str]], list[dict[str, str]]]:
+    """What a batch will run, checked before anything starts: (the fixes, its items, those held back). Refused as
+    ``apply`` refuses: a non-person (DecisionRefused), an unknown fix or nothing to apply (ValueError)."""
     _signer(person, persona)
     projects = None if projects is None else list(projects)
     chosen = _chosen(factory, fixes, projects)
@@ -313,24 +331,37 @@ def apply(factory: Any, fixes: Iterable[Fix | str], *, person: str, persona: str
     if not items:
         raise ValueError("nothing to apply: " + ("; ".join(f"{h['fix']} on {h['project']}: {h['why']}" for h in held)
                                                  or "the fixes fit none of the projects named"))
+    return chosen, items, held
+
+
+def apply(factory: Any, fixes: Iterable[Fix | str], *, person: str, persona: str, run: Callable[..., Any],
+          projects: Iterable[str] | None = None, skip: Iterable[Any] = (), progress: Any = None,
+          guard: Guard = contextlib.nullcontext, record: tuple[str, str, str] = APPLIED) -> dict[str, Any]:
+    """Apply fixes (or their ids) on their projects (only these ``projects``, when given), signed once by ``person``
+    as ``persona``. ``run(op, pid, args, person, persona)`` runs one operation on one project as its own cockpit
+    route would, and raises on a refusal; ``guard()`` is held around each item. ``record`` names the records it
+    writes (each project's, the batch's and the word for what it did: a dismissal is recorded as one,
+    kernel/fixes_dismiss.py). Returns what was applied, refused and held back, with the batch's id."""
+    chosen, items, held = prepare(factory, fixes, person=person, persona=persona, projects=projects, skip=skip)
     from kernel.learn import factory_project
 
-    who = {"person": person.strip(), "persona": persona, "batch": _batch_id(factory)}
+    who = {"person": person.strip(), "persona": persona, "batch": _batch_id(factory, record[1]), "kind": record[0]}
     rep = _progress(progress, items)
-    applied, refused, cancelled = _run_all(factory, items, run, who, rep)
+    applied, refused, cancelled = _run_all(factory, items, run, who, rep, guard)
     held += cancelled
-    factory_project(factory).log("fixes_applied", {
-        "batch": who["batch"], "fixes": [f.id for f in chosen], "person": who["person"], "persona": persona,
-        "applied": _ids(applied), "refused": _ids(refused), "held": _ids(held)})
+    with guard():
+        factory_project(factory).log(record[1], {
+            "batch": who["batch"], "fixes": [f.id for f in chosen], "person": who["person"], "persona": persona,
+            record[2]: _ids(applied), "refused": _ids(refused), "held": _ids(held)})
     rep.finish("done" if applied or not refused else "failed",
-               result={"applied": len(applied), "refused": len(refused), "held": len(held)})
+               result={"applied": len(applied), "refused": len(refused), "held": len(held), "batch": who["batch"]})
     return {"batch": who["batch"], "applied": applied, "refused": refused, "held": held,
-            "said": said(applied, refused, held)}
+            "said": said(applied, refused, held, record[2])}
 
 
-def said(applied: list[Any], refused: list[Any], held: list[Any]) -> str:
+def said(applied: list[Any], refused: list[Any], held: list[Any], word: str = "applied") -> str:
     """The batch's outcome in one sentence."""
-    parts = [f"{len(applied)} applied"]
+    parts = [f"{len(applied)} {word}"]
     if refused:
         parts.append(f"{len(refused)} refused ({refused[0]['project']}: {refused[0]['why']})")
     if held:
@@ -338,5 +369,5 @@ def said(applied: list[Any], refused: list[Any], held: list[Any]) -> str:
     return ", ".join(parts) + "."
 
 
-__all__ = ["CRITICAL_ALONE", "Fix", "FixRefused", "PRIORITIES", "PRIORITY_WORDS", "apply", "areas", "collect",
-           "find", "join", "plan", "register", "unregister"]
+__all__ = ["APPLIED", "CRITICAL_ALONE", "Fix", "FixRefused", "PRIORITIES", "PRIORITY_WORDS", "apply", "areas",
+           "collect", "find", "join", "plan", "prepare", "register", "unregister"]

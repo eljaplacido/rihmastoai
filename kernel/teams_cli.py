@@ -8,6 +8,8 @@ the cockpit's Settings and a project's Vocabulary.
     rihmasto teams set TEAM [--name N] [--add X ...] [--remove X ...] --person ... --persona it
     rihmasto teams move <pid> TEAM --person ... --persona it|business_owner|product_owner [--reason ...]
     rihmasto teams undo (--team TEAM | --project PID) --person ... --persona ...
+    rihmasto teams settings TEAM | settings-preview | settings-set | settings-undo   a team's own settings
+                                                          (kernel/team_settings_cli.py, FR-TM8)
     rihmasto vocab show [--project PID | --team TEAM]     each term: shipped, the team's, the project's, in force
     rihmasto vocab preview (--project PID | --team TEAM) [--term ID] [--label ...] ...   what would read differently
     rihmasto vocab set (--project PID | --team TEAM) [--term ID] [--label ...] [--describe ...] [--synonym X ...]
@@ -25,16 +27,12 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
-from kernel import scope_table, teams, vocab, vocab_edit
-from kernel.people import PERSONAS
+from kernel import scope_table, team_settings_cli, teams, vocab, vocab_edit
 
 Args = argparse.Namespace
 
 
-def _signed(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--person", required=True)
-    p.add_argument("--persona", required=True, choices=PERSONAS)
-    p.add_argument("--reason", default="")
+_signed = team_settings_cli.signed_args   # --person, --persona and --reason
 
 
 def _where(p: argparse.ArgumentParser, *, required: bool) -> None:
@@ -80,6 +78,7 @@ def add_parsers(sub: Any) -> None:
     g.add_argument("--team")
     g.add_argument("--project")
     _signed(undo)
+    team_settings_cli.add_to(t)       # teams settings, settings-preview, settings-set, settings-undo (FR-TCL1)
     v = sub.add_parser("vocab", help="the words a team or a project gives Rihmasto's terms (FR-TM2)"
                        ).add_subparsers(dest="sub", required=True)
     show = v.add_parser("show", help="each term: shipped, the team's, the project's, which is in force")
@@ -156,4 +155,5 @@ def handlers(show: Callable[[Any], Any], say: Any = None) -> dict[str, Callable[
     """The commands, each printing its answer with ``show``; a refusal is one line and exit 2, as `rihmasto dev`."""
     from kernel import devcli
 
-    return {name: devcli._run(show, name, COMMANDS[name]) for name in sorted(COMMANDS)}
+    own = {name: devcli._run(show, name, COMMANDS[name]) for name in sorted(COMMANDS)}
+    return own | team_settings_cli.handlers(show, say)      # a team's own settings (FR-TM8, FR-TCL1)

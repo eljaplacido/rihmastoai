@@ -3,7 +3,9 @@ each project run by itself what it should, and what would Rihma set up next?
 
 The columns are the jobs a project wants done without anyone remembering to (``JOBS``): watch its new commits, run
 its tests on each commit, run its tests on a schedule, scan for secrets, read its own CI, re-read it for alignment
-when it changes, make a failure reach a person, and summarise its week. Each cell says what covers the job now:
+when it changes, make a failure reach a person, and summarise its week, and, for a project whose release runs in
+production (or that has Health's probe check), probe its production (that column shows only when some project has
+production, and reads not applicable on the others). Each cell says what covers the job now:
 
 - an automation (kernel/automations.py): ok, failing, not measured (it said done and measured nothing) or paused,
   from its last run; set and waiting for its first trigger reads ok, "set, waiting", never "never ran";
@@ -16,10 +18,12 @@ when it changes, make a failure reach a person, and summarise its week. Each cel
   who dismissed it.
 
 The fixes (``provide``, the ``automations`` area of Rihma suggests) are those suggestions, one fix per suggestion
-across every project it fits, ranked by evidence: P2 when the project's records show the gap matters now (commits
-nothing watches, failed checks nobody was told of, a real failure that keeps coming, production unprobed), P3
-otherwise. Each is applied with ``accept_suggestion`` on each project, signed once, through Rihma suggests, the
-coverage drawer or Ask Rihma. Reading only.
+across every project it fits, ranked by evidence: P1 when a check fails for a real reason and no automation tells
+anyone (a real failing streak, or the CI check failing with nothing to tell of it), P2 when the project's records
+show the gap matters now (commits nothing watches, production unprobed), P3 otherwise (a weekly summary and the
+local model alert always). Each is applied with ``accept_suggestion`` on each project, signed once, through Rihma
+suggests, the coverage drawer or Ask Rihma, and dismissed everywhere with ``dismiss_suggestion``
+(kernel/fixes_dismiss.py). Groups of related projects (kernel/project_groups.py) join the same list. Reading only.
 """
 
 from __future__ import annotations
@@ -47,21 +51,40 @@ JOBS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("failure_to_person", "A failure reaches a person", "a failed check or gate is told to someone", PERSONAS),
     ("weekly_summary", "Weekly summary", "its activity by area is summarised every week", ("business_owner",
                                                                                           "product_owner")),
+    ("production_probe", "Production probed", "its production is probed on a schedule, and a failing probe opens an "
+     "incident", ("operations", "it", "business_owner")),
 )
 # Which suggestion covers which job (kernel/automation_suggest.py and _more ids).
 SUGGESTS = {"watch_commits": "watch", "tests_on_commit": "tests_on_commit", "game_nightly": "scheduled_tests",
             "ml_weekly_eval": "scheduled_tests", "align_on_change": "alignment", "check_failed": "failure_to_person",
-            "failing_streak": "failure_to_person", "weekly_summary": "weekly_summary"}
+            "failing_streak": "failure_to_person", "weekly_summary": "weekly_summary",
+            "probe_production": "production_probe", "harness_nightly": "scheduled_tests",
+            "ci_failed_notify": "failure_to_person"}
 FAILURE_EVENTS = {"check_ran", "check_ran_failed", "check_failed", "gate_failed", "probe_failed", "release_failed",
                   "watch_check_failed", "characterised", "destination_failing"}
 TELLS = {"notify", "signal", "change"}
-_HEALTH_KIND = {"secret_scan": "secrets", "own_ci": "ci", "scheduled_tests": "tests"}
+_HEALTH_KIND = {"secret_scan": "secrets", "own_ci": "ci", "scheduled_tests": "tests", "production_probe": "probe"}
+RELEASED = {"promoted", "release_done", "delivered"}     # a release reached production: a probe may follow it
+PROBE = "production_probe"
+
+
+def probed(project: Any) -> bool:
+    """Whether the project's production is a job here: a release of it runs in production, or Health's probe check
+    is on it."""
+    from kernel.checks import store as cstore
+
+    try:
+        if any(k.split(":")[0] == "probe" for k in cstore.enabled(project)):
+            return True
+        return bool(scan(project)["facts"].get("production"))
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 def columns(project: Any) -> list[Column]:
     if project.pid.startswith("_"):
         return []
-    return [Column(k, label, why, personas) for k, label, why, personas in JOBS]
+    return [Column(k, label, why, personas) for k, label, why, personas in JOBS if k != PROBE or probed(project)]
 
 
 def _tests(x: dict[str, Any]) -> bool:
@@ -78,6 +101,8 @@ COVERS: dict[str, tuple[str | None, Any]] = {
                           and bool(set(t.get("types") or []) & FAILURE_EVENTS)),
     "weekly_summary": ("schedule", lambda t, x: x["kind"] == "ask"
                        or (x["kind"] == "watch" and x.get("what") == "areas")),
+    PROBE: (None, lambda t, x: x["kind"] == "probe" and x.get("environment") in (None, "", "production")
+            and (t["kind"] == "schedule" or (t["kind"] == "event" and bool(set(t.get("types") or []) & RELEASED)))),
 }
 
 
@@ -151,11 +176,34 @@ NOT_APPLICABLE = {
     "scheduled_tests": "no repository with tests to run", "secret_scan": "no code attached to scan",
     "own_ci": "no CI workflow found in its folders", "alignment": "its repository has no specs or tests of its own "
     "to re-read", "failure_to_person": "nothing checks it on a schedule yet, so nothing can fail",
-    "weekly_summary": "too little history yet to summarise"}
+    "weekly_summary": "too little history yet to summarise", PROBE: "nothing of it runs in production yet"}
+
+
+def _partly(project: Any, job: str, found: list[dict[str, Any]], ctx: dict[str, Any]) -> Cell | None:
+    """A failure reaches a person only for some checks: every notifier is guarded to one check (the CI-failed
+    notifier tells of ``ci`` alone), and other checks run with no one told of them. Not ok: what would cover them is
+    suggested, or it needs a look."""
+    from kernel.automation_suggest_family import only_check
+
+    only = {only_check(a) for a in found}
+    if job != "failure_to_person" or not found or None in only:
+        return None
+    untold = [k for k in ctx["facts"].get("checks") or [] if k not in only]
+    if not untold:
+        return None
+    said = (f"only the {', '.join(sorted(str(o) for o in only))} check is told now ({', '.join(a['id'] for a in found)}); a "
+            f"failure of {', '.join(untold)} reaches no one")
+    got = _suggested(project, job, ctx)
+    if got is not None and got.state == "suggested":
+        return dataclasses.replace(got, label="partly", why=f"{said}. {got.why}")
+    return Cell("look", label="partly", why=said, evidence_href=href(project.pid, "automations"))
 
 
 def _cell(project: Any, job: str, ctx: dict[str, Any]) -> Cell:
     found = [a for a in ctx["automations"] if _covers(job, a)]
+    partly = _partly(project, job, found, ctx)
+    if partly is not None:
+        return partly
     if found:
         return _automation_cell(project, found)
     if job in _HEALTH_KIND:
@@ -218,9 +266,17 @@ def plain(text: str) -> str:
     return text
 
 
+def _probed_anywhere(factory: Any) -> bool:
+    return any(probed(p) for p in factory.projects() if not p.pid.startswith("_") and not p.meta.get("archived"))
+
+
 def cells(project: Any) -> dict[str, Cell]:
     ctx = context(project)
-    out = {k: _cell(project, k, ctx) for k, _, _, _ in JOBS}
+    out = {k: _cell(project, k, ctx) for k, _, _, _ in JOBS if k != PROBE}
+    if probed(project):
+        out[PROBE] = _cell(project, PROBE, ctx)
+    elif _probed_anywhere(project.factory):      # the column shows for another project: here it does not apply
+        out[PROBE] = Cell("na", why=NOT_APPLICABLE[PROBE])
     return {k: dataclasses.replace(c, why=plain(c.why), label=plain(c.label)) for k, c in out.items()}
 
 
@@ -274,9 +330,57 @@ def _push_ci(project: Any) -> int:
         return 0
 
 
+def _failing_run(project: Any, facts: dict[str, Any]) -> tuple[str, int]:
+    """The check failing for a real reason with the most failed runs in a row, and that count."""
+    real = {k: v["runs"] for k, v in (facts.get("streaks") or {}).items() if v.get("real")}
+    if real:
+        return max(real.items(), key=lambda kv: kv[1])
+    from kernel import health_causes as hc
+    from kernel.checks import store as cstore
+
+    row = next((r for r in hc.project_rows(project) if r["state"] == "failing"), None)
+    if row is None:
+        return "a", 0
+    n = 0
+    for r in reversed(cstore.results(project, row["check"], 10)):
+        if r.get("verdict") != "failed":
+            break
+        n += 1
+    return row["check"], max(n, 1)
+
+
+def _nobody_told(project: Any, check: str | None) -> bool:
+    """No automation reaching the project tells anyone of this check's failure: one guarded to another check (the
+    CI-failed notifier tells of ``ci`` alone) does not count."""
+    from kernel import automations as au
+    from kernel.automation_suggest_family import only_check
+
+    return not any(au.in_scope(project, a["scope"]) and a.get("state") == "active" and _covers("failure_to_person", a)
+                   and only_check(a) in (None, check) for a in au.automations(project.factory))
+
+
+def _urgent(project: Any, s: dict[str, Any], facts: dict[str, Any]) -> tuple[str, str] | None:
+    """P1: a check fails for a real reason and no automation tells anyone; or the CI check fails, untold."""
+    from kernel.automation_suggest_family import ci_key
+
+    title = facts.get("title") or project.pid
+    if s["id"] in ("check_failed", "failing_streak") and _real_failures(project):
+        check, n = _failing_run(project, facts)
+        if _nobody_told(project, check):
+            return "P1", (f"{title}: {_real_failures(project)} check(s) failing for a real reason (Health): the "
+                          f"{check} check failed {_plural(n, 'run')} in a row, and no one is told")
+    ci = ci_key(facts.get("checks"))
+    if s["id"] == "ci_failed_notify" and facts.get("ci_verdict") == "failed" and _nobody_told(project, ci):
+        return "P1", f"{title}: its automatic checks on GitHub fail now (as Health read them), and no one is told"
+    return None
+
+
 def rank(project: Any, s: dict[str, Any], facts: dict[str, Any]) -> tuple[str, str]:
     """A suggestion's priority on a project and its evidence in one line with numbers. Tests on each commit is
     P2 only where nothing runs on a push: a project whose CI starts on a push may run its tests there already."""
+    urgent = _urgent(project, s, facts)
+    if urgent is not None:
+        return urgent
     n = facts.get("commits_30d")
     title = facts.get("title") or project.pid
     landed = f"{title}: {_plural(n or 0, 'commit')} in 30 days"
@@ -332,9 +436,20 @@ def provide(factory: Any, project: Any = None) -> list[kfixes.Fix]:
         out.append(kfixes.Fix(id=f"automations.{sid}", area=AREA, kind=sid, title=plain(g["label"]),
                               op="accept_suggestion", projects=pids, args={pid: {"suggestion": sid} for pid in pids},
                               priority=g["priority"], cause=f"automation_gap:{SUGGESTS.get(sid, sid)}",
-                              writes={pid: _writes(pid) for pid in pids},
+                              writes={pid: _writes(pid) for pid in pids}, dismiss="dismiss_suggestion",
                               evidence={"said": plain(said), "count": len(pids), "href": "#/automations"}))
+    out += _groups(factory, project)
     return sorted(out, key=lambda f: (f.priority, -len(f.projects), f.id))
+
+
+def _groups(factory: Any, project: Any) -> list[kfixes.Fix]:
+    """Related projects under one watch (kernel/project_groups.py), in the same list."""
+    from kernel import project_groups
+
+    try:
+        return project_groups.fixes(factory, project)
+    except (OSError, ValueError, KeyError):
+        return []
 
 
 kfixes.register(AREA, provide)

@@ -25,11 +25,12 @@ from typing import Any
 from kernel import model_usage, scaffold
 from kernel.confidential import routing_for
 from kernel.intake import _ask_json
-from kernel.lanes import GIT_ID, _git, load_routing, write_product_surface
+from kernel.lanes import GIT_ID, _git, write_product_surface
 from kernel.outputs import wants_sign_in
 from kernel.profiles import profile_of
 from kernel.spec import render_interface
 from kernel.store import REPO_ROOT, Project, read_json, write_json, write_text
+from kernel.team_settings import routing_for as team_routing
 
 WRITE_SCOPE = ["app/**", "tests/**"]
 OBSERVED = "observed"  # the spec tier of an adopted solution's as-is requirements
@@ -203,7 +204,7 @@ def init_repo(project, contract: dict, routing: dict | None = None) -> Path:
     bare = project.path("repo.git")
     if bare.exists():
         return bare
-    routing = routing or load_routing()
+    routing = routing or team_routing(project)   # this machine's, with the project's team's models (FR-TM8)
     meta = project.meta
     with tempfile.TemporaryDirectory(prefix="gf-scaffold-") as tmp:
         work = Path(tmp) / "w"
@@ -212,8 +213,12 @@ def init_repo(project, contract: dict, routing: dict | None = None) -> Path:
         look = (project.read("spec.json") or {}).get("look", "neutral")
         sign_in = wants_sign_in(project)  # a person chose a web app people sign in to (kernel/outputs.py)
         template = profile_of(project).get("template", "web-service")   # a small capability's, or the web service's
-        made = scaffold.files(meta["title"], project.pid, meta["maturity"], look=look, template=template,
-                              sign_in=sign_in)
+        if template == "training":   # an ML or data pipeline's training product (kernel/training_template.py, MLO2)
+            made = __import__("kernel.training_template", fromlist=["files"]).files(
+                meta["title"], project.pid, meta["maturity"], look=look, sign_in=sign_in)
+        else:
+            made = scaffold.files(meta["title"], project.pid, meta["maturity"], look=look, template=template,
+                                  sign_in=sign_in)
         made |= gdrive_client_files(contract)   # a declared Google Drive integration's client (FR-GDR1)
         for rel, text in made.items():
             write_text(work / rel, text)
@@ -255,7 +260,7 @@ def update_repo_surface(project, routing: dict | None = None, *, reason: str = "
     """Recompile the product's `.gnomon/` surface from the current routing and commit it to main,
     so the next cell runs under it (for example after fallbacks were added). Returns the new
     revision, or None when nothing changed."""
-    routing = routing or load_routing()
+    routing = routing or team_routing(project)   # this machine's, with the project's team's models (FR-TM8)
     with tempfile.TemporaryDirectory(prefix="gf-surface-") as tmp:
         work = _index_only(project, tmp, keep=".gnomon")
         write_product_surface(work, routing_for(project, routing), WRITE_SCOPE)

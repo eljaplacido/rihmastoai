@@ -77,7 +77,7 @@ class AnyFolderAdoptTest(FactoryTestCase):
         ledger = p.path("ledger.jsonl").read_text(encoding="utf-8")
         for secret in (mf.TOKEN, mf.AWS_KEY):
             self.assertNotIn(secret, ledger + p.path("material.md").read_text(encoding="utf-8"))
-        self.assertEqual(p.meta["stage"], 5)
+        self.assertEqual(p.meta["stage"], 8)
         self.assertTrue(p.ledger().verify().intact)
 
     def test_FR_MAT1_AC_8_a_folder_of_documents_only_is_refused_as_material_for_a_new_project(self):

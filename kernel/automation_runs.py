@@ -8,7 +8,13 @@ automation and per enabled check; across projects, one lane per project with the
 schedule adds its **expected slots**: an automation's from its own schedule (kernel/automations_run.py
 ``next_slot``), a check's from its ``every``; a slot with no run before the next one is **missed**, so a schedule
 that stopped shows as gaps, never as quiet. Each lane says its cadence in words ("every 1d: 4 runs, 4 failed, 1
-missed") and its next run; an automation waiting for its first new commit says so instead of "never ran".
+missed") and its next run; an automation waiting for its first new commit says so instead of "never ran". Each CI
+workflow is a lane of its own runs too (kernel/ci_run_history.py), so a project's lanes count its CI runs.
+
+The window runs ``NEXT_H`` hours past now (``until``), so each lane's next planned run shows ahead of the now rule:
+an active scheduled automation's next slot, a scheduled check's last run plus its ``every`` (now when it is due).
+A paused automation, one that waits for new commits and a check run by hand have none; a next run past the window
+is said in the lane's tail ("; next Mon 07:00 UTC"); a project's lane takes the earliest of its lanes.
 
 ``trace`` follows one run, by its run id (``AU-003-12``) or its record (``<project>:L-<seq>``), as steps: why it
 exists (who set it up, from which suggestion or watch), what fired it (the schedule, the new commits from one head
@@ -31,6 +37,7 @@ from kernel.automations_run import _stamp
 from kernel.checks.store import _parse as _when  # an ISO time, or None when it is not one
 
 DAYS = 14
+NEXT_H = 24                 # hours past now the timeline shows, for the next planned runs
 MAX_SLOTS = 120
 RUN_ID = re.compile(r"(AU-\d{3,6})-(\d{1,7})\Z")
 RECORD_ID = re.compile(r"(_factory|[a-z0-9][a-z0-9-]{0,80}):L-(\d{1,9})\Z")
@@ -141,17 +148,43 @@ def _automation_lane(factory: Any, a: dict[str, Any], evs: list[dict[str, Any]],
 
     marks = [_mark(e) for e in evs
              if e["kind"] == "automation_ran" and (e.get("refs") or {}).get("automation") == a["id"]]
-    slots = schedule_slots(a["trigger"], since, now, _times(marks))
+    set_at = _when(a.get("at")) if a.get("at") else None        # never a missed slot from before it was set
+    slots = schedule_slots(a["trigger"], max(since, set_at) if set_at else since, now, _times(marks))
     s = arun.state_of(factory, a["id"])
     when = words.when(a["trigger"])
+    nxt = s.get("next_at") if a.get("state", "active") == "active" and a["trigger"]["kind"] == "schedule" else None
     waiting = None
     if not marks:
         waiting = (f"waiting: it runs on the next new commit ({when})" if a["trigger"]["kind"] == "repo" else
                    f"first run {s.get('next_at') or 'when its trigger fires'}")
     return {"key": f"{a['id']}@{pid}", "label": f"{a['id']} {a['name']}", "kind": "automation", "item": a["id"],
-            "project": pid, "icon": "clock", "marks": marks, "slots": slots, "next_at": s.get("next_at"),
+            "project": pid, "icon": "clock", "marks": marks, "slots": slots, "next_at": nxt,
             "health": amap.automation_health(a, s.get("last")), "waiting": waiting,
-            "tail": cadence(when, marks, slots), "href": "#/automations?item=" + a["id"]}
+            "tail": cadence(when, marks, slots) + ("; next: on the next new commit"
+                                                   if a["trigger"]["kind"] == "repo" and marks else ""),
+            "href": "#/automations?item=" + a["id"]}
+
+
+def _check_next(project: Any, key: str, every: str | None, marks: list[dict[str, Any]],
+                now: dt.datetime) -> str | None:
+    """A scheduled check's next run: its last run plus its ``every``, now when that is past; None by hand."""
+    from kernel.automation_map import _next_check
+    from kernel.checks import store as cstore
+
+    if not every:
+        return None
+    if marks:
+        last: dict[str, Any] | None = {"at": marks[-1]["at"]}
+    else:
+        ran = cstore.results(project, key, 1)
+        last = ran[-1] if ran else None
+    try:
+        got = _next_check(last, every)
+    except ValueError:
+        return None
+    if got is None or got == "due now" or (_when(got) or now) < now:
+        return _stamp(now)
+    return got
 
 
 def _check_lane(project: Any, key: str, entry: dict[str, Any], evs: list[dict[str, Any]], since: dt.datetime,
@@ -160,7 +193,8 @@ def _check_lane(project: Any, key: str, entry: dict[str, Any], evs: list[dict[st
     every = entry.get("every")
     slots = check_slots(every, since, now, _times(marks))
     return {"key": f"{project.pid}:{key}", "label": f"Check: {key}", "kind": "check", "item": key,
-            "project": project.pid, "icon": "pulse", "marks": marks, "slots": slots, "next_at": None,
+            "project": project.pid, "icon": "pulse", "marks": marks, "slots": slots,
+            "next_at": _check_next(project, key, every, marks, now),
             "waiting": None if marks else ("not run in this window" if every else "runs only when a person runs it"),
             "tail": cadence(f"every {every}" if every else "by hand", marks, slots),
             "href": f"#/p/{project.pid}/checks"}
@@ -175,11 +209,28 @@ def project_lanes(factory: Any, project: Any, since: dt.datetime, now: dt.dateti
              if au.in_scope(project, a["scope"])]
     lanes += [_check_lane(project, key, entry, evs, since, now)
               for key, entry in sorted(cstore.enabled(project).items())]
+    from kernel import ci_run_history
+
+    lanes += ci_run_history.lanes(project, since, now)       # each CI workflow's own runs (FR-AUM1)
     return lanes
 
 
 def _worst(outcomes: list[str]) -> str:
     return min(outcomes, key=lambda o: WORSE.index(o) if o in WORSE else len(WORSE), default="nothing")
+
+
+def soonest(lanes: list[dict[str, Any]]) -> str | None:
+    """The soonest next planned run of the lanes, or None."""
+    return min((str(lane["next_at"]) for lane in lanes if lane.get("next_at")), default=None)
+
+
+def _ahead(lanes: list[dict[str, Any]], now: dt.datetime, until: dt.datetime) -> None:
+    """Each lane's missed slots counted, and a next run past the window said in its tail."""
+    for lane in lanes:
+        lane.setdefault("missed", sum(1 for s in lane["slots"] if s.get("missed")))
+        nxt = _when(lane["next_at"]) if lane.get("next_at") else None
+        if nxt is not None and nxt > until:
+            lane["tail"] = f"{lane['tail']}; next {next_words(nxt, now)}"
 
 
 def factory_lanes(factory: Any, since: dt.datetime, now: dt.datetime) -> list[dict[str, Any]]:
@@ -194,8 +245,10 @@ def factory_lanes(factory: Any, since: dt.datetime, now: dt.datetime) -> list[di
         failed = sum(1 for m in marks if m["outcome"] in ("failed", "refused"))
         out.append({"key": p.pid, "label": p.meta.get("title") or p.pid, "kind": "project", "project": p.pid,
                     "icon": "folder", "marks": marks, "slots": [], "lanes": len(lanes), "missed": missed,
+                    "next_at": soonest(lanes),
                     "worst": _worst([m["outcome"] for m in marks]),
-                    "tail": f"{len(lanes)} lane(s): {len(marks)} runs" + (f", {failed} failed" if failed else "")
+                    "tail": f"{len(lanes)} lane{'s' * (len(lanes) != 1)}: {len(marks)} runs"
+                    + (f", {failed} failed" if failed else "")
                     + (f", {missed} missed" if missed else ""), "href": f"#/p/{p.pid}/automations"})
     return out
 
@@ -205,14 +258,34 @@ def runs(factory: Any, project: Any = None, *, days: int = DAYS) -> dict[str, An
     now = factory.clock.now()
     since = now - dt.timedelta(days=max(1, min(int(days), 60)))
     lanes = project_lanes(factory, project, since, now) if project is not None else factory_lanes(factory, since, now)
-    for lane in lanes:
-        lane.setdefault("missed", sum(1 for s in lane["slots"] if s.get("missed")))
+    until = now + dt.timedelta(hours=NEXT_H)
+    _ahead(lanes, now, until)
     marks = [m for lane in lanes for m in lane["marks"]]
     missed = sum(lane["missed"] for lane in lanes)
     tally = {o: sum(1 for m in marks if m["outcome"] == o) for o in TONE if any(m["outcome"] == o for m in marks)}
     return {"project": project.pid if project is not None else None, "from": _stamp(since), "to": _stamp(now),
-            "now": _stamp(now), "days": days, "lanes": lanes, "tally": tally, "missed": missed,
+            "until": _stamp(until), "now": _stamp(now), "days": days, "lanes": lanes, "tally": tally, "missed": missed,
             "said": _said(len(marks), len(lanes), tally, missed, days)}
+
+
+def next_words(at: dt.datetime, now: dt.datetime) -> str:
+    """When a next run is, in words: "in 40 min", "in 5 h", else "Mon 07:00 UTC"."""
+    ahead = (at - now).total_seconds()
+    if ahead <= 60:
+        return "now"
+    if ahead < 3600:
+        return f"in {round(ahead / 60)} min"
+    if ahead < NEXT_H * 3600:
+        return f"in {round(ahead / 3600)} h"
+    return at.strftime("%a %H:%M UTC")
+
+
+def upcoming(lanes: list[dict[str, Any]], now: dt.datetime, n: int = 3) -> list[dict[str, Any]]:
+    """The next planned runs of the lanes, soonest first: {lane, label, at, said, href}."""
+    rows = [(when, lane) for lane in lanes if lane.get("next_at") and (when := _when(lane["next_at"])) is not None]
+    rows.sort(key=lambda r: r[0])
+    return [{"lane": lane["key"], "label": lane["label"], "at": lane["next_at"], "said": next_words(when, now),
+             "href": lane.get("href")} for when, lane in rows[:n]]
 
 
 def _said(runs: int, lanes: int, tally: dict[str, int], missed: int, days: int) -> str:
@@ -223,4 +296,5 @@ def _said(runs: int, lanes: int, tally: dict[str, int], missed: int, days: int) 
             + (f", {missed} expected run(s) missed" if missed else "") + ".")
 
 
-__all__ = ["DAYS", "cadence", "check_slots", "factory_lanes", "project_lanes", "runs", "schedule_slots"]
+__all__ = ["DAYS", "NEXT_H", "cadence", "check_slots", "factory_lanes", "next_words", "project_lanes", "runs",
+           "schedule_slots", "upcoming"]

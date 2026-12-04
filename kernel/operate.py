@@ -22,7 +22,7 @@ import json
 import math
 import re
 
-from kernel import holdouts, roads_gcp_ops
+from kernel import canary_cs, holdouts, maintain_stage, roads_gcp_ops
 from kernel.canon import Canon
 from kernel.filelock import locked
 from kernel.roads import PavedRoads, RoadError, http_request, road_for_slot, slot_state
@@ -407,8 +407,8 @@ def canary(project, env: str = "production", *, shadow_report: dict | None = Non
         decision, why = "promote", (f"the candidate's error rate {c['error_rate']} is within {tolerance} of "
                                     f"the current's {b['error_rate']}")
     result = {"environment": env, "release": release, "at": _stamp(project), "decision": decision, "reason": why,
-              "tolerance": tolerance, "min_sample": min_sample, "probe_rounds": rounds,
-              "candidate": c, "current": b}
+              "tolerance": tolerance, "min_sample": min_sample, "probe_rounds": rounds, "candidate": c, "current": b,
+              "canary_sequence": canary_cs.shadow(c, b, tolerance=tolerance, decision=decision)}   # FR-CAU2: shadow
     write_json(project.path("ops", "canary", f"{release}.json"), result)
     project.log("canary", {"release": release, "environment": env, "decision": decision,
                            "candidate_rate": c["error_rate"], "current_rate": b["error_rate"],
@@ -426,9 +426,7 @@ def open_incident(project, *, release, env: str, title: str, body: str = "", pay
         key = f"{release}:{env}"
         entry = incidents.get(key)
         if entry:
-            entry["occurrences"] += 1
-            entry["last"] = _stamp(project)
-            entry["new"] = False
+            entry.update(occurrences=entry["occurrences"] + 1, last=_stamp(project), new=False)
         else:
             card = Canon(project).card("incident", title, body=body,
                                        refs={"release": release, "environment": env},
@@ -494,6 +492,8 @@ def tick(project, *, roads=None, docker=None, az=None) -> dict:
             incidents.append(inc)
             if inc["new"]:
                 project.log("probe_failed", {"release": state["release"], "environment": env, "card": inc["card"]})
+        elif res.get("verdict") == "passed":   # the first pass after a promotion moves it to maintain (FR-STG8)
+            res["maintain"] = maintain_stage.enter_if_due(project, res)
         results.append(res)
     summary = {"at": _stamp(project), "probes": results, "incidents": incidents}
     write_json(project.path("ops", "tick.json"), summary)

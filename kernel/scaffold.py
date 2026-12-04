@@ -217,7 +217,7 @@ def _headers(message):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "gnomonfactory-product"
+    server_version = "rihmasto-product"
 
     def _serve(self):
         length = int(self.headers.get("Content-Length") or 0)

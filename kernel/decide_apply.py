@@ -155,7 +155,7 @@ def _repo(project: Any, rows: list[dict[str, Any]], who: dict[str, Any], rep: An
 def _ok(rep: Any, r: dict[str, Any], said: str, persona: str) -> dict[str, Any]:
     rep.done(r["key"], {"applied": r["count"]}, said=said)
     return {"key": r["key"], "project": r["project"], "ref": r["ref"], "title": r["title"], "count": r["count"],
-            "did": said, "persona": persona, "href": r["href"]}
+            "did": said, "persona": persona, "href": r["href"], "project_title": r.get("project_title")}
 
 
 def _fail(rep: Any, r: dict[str, Any], why: str) -> dict[str, Any]:
@@ -230,8 +230,13 @@ def apply(factory: Any, *, person: str, persona: str, sign: Signer, project: str
 
 def said(applied: list[dict[str, Any]], left: list[dict[str, Any]]) -> str:
     n = sum(a["count"] for a in applied)
-    head = f"{n} decision{'s' if n != 1 else ''} settled in {len({a['project'] for a in applied})} project" \
-           f"{'s' if len({a['project'] for a in applied}) != 1 else ''}, each signed and recorded where it lives"
+    per: dict[str, int] = {}
+    for a in applied:      # the count per project, the largest first (FR-ASK1-AC-32)
+        title = str(a.get("project_title") or a["project"])
+        per[title] = per.get(title, 0) + a["count"]
+    each = ", ".join(f"{t} {c}" for t, c in sorted(per.items(), key=lambda x: (-x[1], x[0]))[:6])
+    head = (f"{n} decision{'s' if n != 1 else ''} settled in {len(per)} project{'s' if len(per) != 1 else ''}"
+            f"{f' ({each})' if each else ''}, each signed and recorded where it lives")
     if left:
         head += f"; {len(left)} left ({left[0]['ref']}: {left[0]['why']})"
     return head + "."

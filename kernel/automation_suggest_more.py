@@ -10,9 +10,11 @@ These rules add what its recorded evidence calls for, each with the numbers behi
   keeps coming reaches a person. It stands down when Health has classified the failure as a setup gap (a folder, a
   link, a tool): Health owns those, with their own fix, and a change proposal for a setup gap would be noise.
 
-Nothing here suggests fixing CI links or triaging secret-scan hits: Health owns both (its ``ci_read`` and its judged
-secret hits). ``facts`` adds what these rules read: commits in the last 30 days (``git rev-list`` on the project's
-own mirror or attached repository, read-only, kept briefly) and the real failing streaks. Reading only.
+The family rules (a harness's nightly evals, a failing CI told to a person) are kernel/automation_suggest_family.py's,
+joined here. Nothing here suggests fixing CI links or triaging secret-scan hits: Health owns both (its ``ci_read``
+and its judged secret hits). ``facts`` adds what these rules read: commits in the last 30 days (``git rev-list`` on
+the project's own mirror or attached repository, read-only, kept briefly), the real failing streaks and whether
+Health's CI check measured. Reading only.
 """
 
 from __future__ import annotations
@@ -80,7 +82,9 @@ def streaks(project: Any) -> dict[str, dict[str, Any]]:
 
 
 def facts(project: Any) -> Facts:
-    return {"commits_30d": commits_30d(project), "streaks": streaks(project)}
+    from kernel import automation_suggest_family as family
+
+    return {"commits_30d": commits_30d(project), "streaks": streaks(project), **family.facts(project)}
 
 
 def _s(sid: str, label: str, reason: str, draft: dict[str, Any], **evidence: Any) -> dict[str, Any]:
@@ -113,6 +117,12 @@ def _failing_streak(f: Facts, sub: str | None) -> dict[str, Any] | None:
               "asked to look", draft, check=key, runs=s["runs"])
 
 
-RULES: tuple[Callable[[Facts, str | None], dict[str, Any] | None], ...] = (_watch_commits, _failing_streak)
+def _rules() -> tuple[Callable[[Facts, str | None], dict[str, Any] | None], ...]:
+    from kernel import automation_suggest_family as family
+
+    return (_watch_commits, _failing_streak, *family.RULES)
+
+
+RULES: tuple[Callable[[Facts, str | None], dict[str, Any] | None], ...] = _rules()
 
 __all__ = ["RULES", "STREAK", "commits_30d", "facts", "streaks"]

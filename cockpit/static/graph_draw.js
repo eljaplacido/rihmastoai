@@ -32,7 +32,7 @@ export function layout(nodes, edges, colw) {
   const cw = colw || COLW;
   const byCol = new Map();
   nodes.forEach((n) => {
-    const c = COLUMN[n.kind] === undefined ? 6 : COLUMN[n.kind];
+    const c = n.col !== undefined ? n.col : COLUMN[n.kind] === undefined ? 6 : COLUMN[n.kind];   // a model may place its own (the Swarm)
     if (!byCol.has(c)) byCol.set(c, []);
     byCol.get(c).push(n);
   });
@@ -93,7 +93,8 @@ function clip(text, n) { const s = String(text || ""); return s.length > n ? s.s
 // A node's label: across projects it names its project too.
 const labelOf = (n, scoped) => (scoped ? clip(n.short, 16) + " · " + clip(n.project, 14) : clip(n.short, 26));
 
-/* The drawing. model: the read model; o: {kindLabel(id), onSelect(id), selected}. Returns {el, select, fit}. */
+/* The drawing. model: the read model (a node's col, when given, is its column); o: {kindLabel(id), onSelect(id),
+   selected, label (the figure's name, 'Knowledge graph' by default)}. Returns {el, select, fit}. */
 export function drawGraph(model, o) {
   const id = "gv" + (++uid);
   const nodes = model.nodes || [];
@@ -104,7 +105,7 @@ export function drawGraph(model, o) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const vp = svg("g", { class: "gv-vp" });
   const root = svg("svg", { class: "gv-svg", role: "group", "aria-roledescription": "graph", id,
-    "aria-label": "Knowledge graph: " + nodes.length + " nodes and " + edges.length + " links. Arrow keys move between nodes, Enter shows a node's details, plus and minus zoom." },
+    "aria-label": (o.label || "Knowledge graph") + ": " + nodes.length + " nodes and " + edges.length + " links. Arrow keys move between nodes, Enter shows a node's details, plus and minus zoom." },
   svg("defs", null, svg("marker", { id: id + "-arrow", viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" },
     svg("path", { class: "gv-arrow", d: "M0 0 L8 4 L0 8 z" }))), vp);
   const edgeEls = edges.map((e) => {

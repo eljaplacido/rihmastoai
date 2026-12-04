@@ -1,8 +1,10 @@
-"""A record of what the hub showed for a project, made by a person or an automation (FR-OBS1).
+"""A record of what Agent sessions showed for a project, made by a person or an automation (FR-OBS1, FR-OBS2).
 
-The view reads the hub and keeps nothing. When a developer or IT presses *Record what the hub shows* (or
+The view reads its source (Rihmasto's intake, ``source`` "intake" with no ``hub_project``, or the external service a
+project is mapped to) and keeps nothing. When a developer or IT presses *Record what it shows* (or
 `rihmasto agentobs snapshot`, or an automation's ``agent_snapshot`` action), the figures that matter for
-decisions go into the project's ledger as ``agent_sessions_observed``: the hub project, the sessions per harness,
+decisions go into the project's ledger as ``agent_sessions_observed``: the source and its project, the sessions per
+harness,
 the sessions with an unrecovered failure (their ids), the files at or above the hub's rework threshold (their
 paths and edit counts), the share of sessions that read the contract first, and the chain's verdict. Counts and
 ids only: never a step, a command or anything a session said.
@@ -30,7 +32,7 @@ def summary(v: dict[str, Any]) -> dict[str, Any]:
     sec = v.get("sections") or {}
     measured = bool((sec.get("sessions") or {}).get("measured"))
     out: dict[str, Any] = {"hub_project": ((v.get("mapping") or {}).get("current") or {}).get("hub_project"),
-                           "measured": measured}
+                           "source": v.get("source") or "external", "measured": measured}
     if not measured:
         out["why"] = (sec.get("sessions") or {}).get("why")
         return out
@@ -77,13 +79,13 @@ def _last(project: Any) -> dict[str, Any]:
 
 def record(factory: Any, project: Any, *, person: str, persona: str, via: str | None = None,
            hub: Hub | None = None) -> dict[str, Any]:
-    """Read the hub for the project and record its figures, and what is new since the last record."""
+    """Read the project's source and record its figures, and what is new since the last record."""
     from kernel.modules import ModuleOff, enable_hint
 
     if not is_person(person):
         raise DecisionRefused(f"{person!r} is not a person: a snapshot is recorded by a named person")
     if persona not in MAPPERS:
-        raise DecisionRefused(f"a {persona} may not record a snapshot of the hub; a developer or IT does")
+        raise DecisionRefused(f"a {persona} may not record a snapshot of agent sessions; a developer or IT does")
     if not module_on(project):
         raise ModuleOff(f"Agent observability is not enabled for project {project.pid}: "
                         f"{enable_hint(MODULE, project)}")

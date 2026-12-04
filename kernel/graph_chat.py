@@ -15,6 +15,10 @@ The map's questions, each answered from the graph's read model (kernel/graph_vie
   the deciders (``file_change``); an epic stays the Board's, for a business owner or product owner;
 - **"Why are these together?"** ("explain the docs cluster"): the rule that put them together.
 
+The map's views (FR-GRV3) are answered first, each by its own module: save a view (kernel/graph_view_chat.py), pin a
+grouping's coverage strip to Home (kernel/graph_pin_chat.py), expand a cluster or collapse the map into bubbles
+(kernel/graph_bubble_chat.py), and show or hide a layer (kernel/graph_layers_chat.py).
+
 Nothing is written until a person confirms a proposal, signed.
 """
 
@@ -30,6 +34,9 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
     "file_change": ("File it as a change for the deciders", "POST", "/api/projects/{pid}/changes", ("text",),
                     ("text",), "graph_propose"),
     "read_areas": ("Read the code by area", "POST", "/api/projects/{pid}/areas", (), (), "graph_fix"),
+    # a saved view is the person's preference, added to the views they have (cockpit/graph_routes.py, FR-GRV3)
+    "save_graph_view": ("Save a graph view", "PUT", "/api/graph/prefs", ("scope", "add_preset"),
+                        ("scope", "add_preset"), "graph_presets"),
 }
 MODE_OF = {"area": "area", "areas": "area", "part": "area", "parts": "area", "folder": "area", "community": "community",
            "communities": "community", "link": "community", "links": "community", "time": "time", "date": "time",
@@ -47,7 +54,11 @@ MISSING = re.compile(r"\bwhat(?:'s| is) missing\b[^?.!]{0,40}\b(?:graph|knowledg
                      r"(?:knowledge )?gaps\b|\bwhat (?:knowledge|structure) is missing\b", re.I)
 FORMALIZE = re.compile(r"\b(?:formali[sz]e|name|call)\b[^?!]{0,60}?\bcluster\b|\bmake (?:a|an) (?:named )?group of\b"
                        r"|\b(?:formali[sz]e|name)\b[^?!]{0,40}\bas (?:a )?group\b", re.I)
-WHY = re.compile(r"\bwhy\b[^?.!]{0,40}\btogether\b|\bexplain (?:the )?[^?.!]{0,40}\bcluster\b", re.I)
+# a cluster's label may be long or hold dots (apps/game/data, .github): the window reaches past them (M-228)
+WHY = re.compile(r"\bwhy\b[^?!]{0,120}\btogether\b|\bexplain (?:the )?[^?!]{0,120}\bcluster\b", re.I)
+MODE_WORDS = (r"who decided|decider|areas?|parts?|folder|communit(?:y|ies)|links?|time|date|day|kinds?|type|family"
+              r"|projects?|persona|groups?")
+CLUSTER_ID = re.compile(r"\b(kind|area|community|time|project|group|persona):[0-9a-f]{6,16}\b")
 SHOWN = 5
 
 
@@ -177,14 +188,20 @@ def missing_answer(factory: Any, project: Any, persona: str) -> dict[str, Any]:
     return _out(text, _route(project, "layers=governed,native,areas,assessment,groups,gaps"), "graph_cluster", propose)
 
 
+def _says(q: str, name: Any) -> bool:
+    """Whether the words name this, standing on its own: a short label ("It") never matches inside "with"."""
+    text = str(name or "").lower().strip()
+    return bool(text) and re.search(r"(?<!\w)" + re.escape(text) + r"(?!\w)", q) is not None
+
+
 def _cluster_named(view: dict[str, Any], question: str) -> dict[str, Any] | None:
     q = question.lower()
-    named = [c for c in view["clusters"] if c["label"].lower() in q or c["key"].lower() in q]
+    named = [c for c in view["clusters"] if _says(q, c["label"]) or _says(q, c["key"])]
     return max(named, key=lambda c: len(c["label"])) if named else None
 
 
 def _mode_in(question: str) -> str:
-    m = re.search(r"\bby\s+(who decided|areas?|communit(?:y|ies)|time|kinds?|persona|groups?)\b", question, re.I)
+    m = re.search(r"\b(?:by|per)\s+(" + MODE_WORDS + r")\b", question, re.I)
     return _mode(m.group(1)) if m else "auto"
 
 
@@ -226,14 +243,76 @@ def formalize_answer(factory: Any, project: Any, question: str, persona: str) ->
                 [c["id"]])
 
 
+def _why_found(factory: Any, project: Any, question: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """(view, cluster) the words name: by its id (``community:fd9e5b69``, as the cluster card asks), else by its
+    label in the mode they state, else in the mode the map resolves to and then every other, the longest label."""
+    from kernel.graph_cluster import MODES
+
+    by_id = CLUSTER_ID.search(question)
+    if by_id:
+        view = _view(factory, project, by_id.group(1))
+        c = next((x for x in view.get("clusters") or [] if x["id"] == by_id.group(0)), None)
+        if view["outcome"] == "answered" and c is not None:
+            return view, c
+    stated = _mode_in(question)
+    best: tuple[dict[str, Any], dict[str, Any]] | None = None
+    for mode in [stated] if stated != "auto" else MODES:       # "auto" first: the mode the map resolves to
+        view = _view(factory, project, mode)
+        c = _cluster_named(view, question) if view["outcome"] == "answered" else None
+        if c is not None and (best is None or len(c["label"]) > len(best[1]["label"])):
+            best = view, c
+    return best
+
+
 def why_answer(factory: Any, project: Any, question: str) -> dict[str, Any] | None:
     if project is None:
         return None
-    view = _view(factory, project, _mode_in(question))
-    c = _cluster_named(view, question) if view["outcome"] == "answered" else None
-    if c is None:
+    found = _why_found(factory, project, question)
+    if found is None:
         return None
+    view, c = found
     return _out(c["why"], _route(project, f"cluster={view['mode']}"), "graph_cluster", sources=[c["id"]])
+
+
+def _why_by_id(q: str) -> bool:
+    """A "why" that names a cluster by its id, as the cluster card asks: its label may end in "?" (M-228)."""
+    return bool(CLUSTER_ID.search(q) and re.search(r"\bwhy\b", q, re.I))
+
+
+def _views(factory: Any, here: Any, q: str, persona: str) -> dict[str, Any] | None:
+    """The map's views (FR-GRV3): save a view, pin a strip to Home, a bubble, a layer; None when none is asked."""
+    from kernel import graph_bubble_chat, graph_layers_chat, graph_pin_chat, graph_view_chat
+
+    if graph_view_chat.asks(q):
+        return graph_view_chat.save_answer(factory, here, q, persona)
+    if graph_pin_chat.asks(q):
+        return graph_pin_chat.answer(factory, here, q, persona)
+    bubble = graph_bubble_chat.answer(factory, here, q) if graph_bubble_chat.asks(q) else None
+    if bubble is not None:
+        return bubble
+    if graph_layers_chat.asks(q):
+        return graph_layers_chat.answer(factory, here, q)
+    return None
+
+
+def _views_ask(q: str) -> bool:
+    from kernel import graph_bubble_chat, graph_layers_chat, graph_pin_chat, graph_view_chat
+
+    return any(m.asks(q) for m in (graph_view_chat, graph_pin_chat, graph_bubble_chat, graph_layers_chat))
+
+
+def _more_ask(q: str) -> bool:
+    from kernel import graph_depends_chat, graph_epic_chat
+
+    return graph_depends_chat.asks(q) or graph_epic_chat.asks(q)
+
+
+def _more(factory: Any, here: Any, q: str, persona: str) -> dict[str, Any] | None:
+    """What depends on a record (kernel/graph_depends_chat.py), and an epic made of a cluster
+    (kernel/graph_epic_chat.py), before the cluster's formalize answer takes the words."""
+    from kernel import graph_depends_chat, graph_epic_chat
+
+    return graph_depends_chat.answer(factory, here, q, persona) or graph_epic_chat.answer(factory, here, q, persona)
 
 
 def first(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
@@ -242,7 +321,8 @@ def first(factory: Any, question: str, project: Any, persona: str) -> dict[str, 
     from kernel.graph_assist import projects_in
 
     q = str(question or "")
-    if not (FORMALIZE.search(q) or WHY.search(q) or WEAKEST.search(q) or MISSING.search(q) or CLUSTER.search(q)):
+    if not (_why_by_id(q) or FORMALIZE.search(q) or WHY.search(q) or WEAKEST.search(q) or MISSING.search(q)
+            or CLUSTER.search(q) or _views_ask(q) or _more_ask(q)):
         return None
     named = projects_in(factory, q)
     return answer(factory, named[0] if len(named) == 1 else project, q, persona)
@@ -252,6 +332,16 @@ def answer(factory: Any, project: Any, question: str, persona: str) -> dict[str,
     """A map question's answer, or None when the question is not one of this module's."""
     q = str(question or "")
     here = project if project is not None and not project.pid.startswith("_") else None
+    more = _more(factory, here, q, persona)   # what depends on X, an epic of a cluster (FR-GRV2-AC-9, AC-11)
+    if more is not None:
+        return more
+    if _why_by_id(q):
+        got = why_answer(factory, here, q)
+        if got:
+            return got
+    viewed = _views(factory, here, q, persona)
+    if viewed is not None:
+        return viewed
     if FORMALIZE.search(q):
         return formalize_answer(factory, here, q, persona)
     if WHY.search(q):

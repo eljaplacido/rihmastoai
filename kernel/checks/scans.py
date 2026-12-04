@@ -6,12 +6,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from kernel.checks import Check, Ctx, not_measured, result
+from kernel.checks import Check, Ctx, not_measured, result, scan_coverage
 
 SKIP = ("node_modules/**", ".venv/**", "venv/**", "dist/**", "build/**", ".gnomon*/**")
 
 
-COVERED = 0.95     # a scan that checked this share of the files gives a verdict, naming the files it skipped
+COVERED = scan_coverage.THRESHOLD     # a scan that read this share of the files gives a verdict, naming the skipped
 
 
 def _repo(ctx: Ctx) -> str | None:
@@ -33,7 +33,7 @@ def secrets(ctx: Ctx) -> dict[str, Any]:
     found, hits, covers = _scan_roots(ctx)
     cover = _together(covers)
     reason = cover.reason if cover else "no layer"
-    covered = sh.coverage_of(reason)
+    covered = scan_coverage.of(cover) if cover is not None and cover.gaps else {}   # every file skipped (FR-SCV1)
     sh.keep(ctx.project, hits, coverage=covered)
     marked = sh.with_marks(ctx.project, hits)
     t = sh.tally(marked)
@@ -42,18 +42,24 @@ def secrets(ctx: Ctx) -> dict[str, Any]:
     data = {"findings": len(found), "judged": t, "repo": _repo(ctx), **({"coverage": covered} if covered else {}),
             **({"parts": [label for label, _ in covers[1:]]} if len(covers) > 1 else {})}
     scope = f" ({covered['checked']} of {covered['of']} files checked)" if partial else ""
-    return _said(t, _lead(marked), scope, data, found=bool(found), measured=measured or partial, reason=reason)
+    from kernel.checks import secret_exclude  # what a person left out, with who and why (FR-HLT2)
+
+    left = secret_exclude.evidence(ctx.project)
+    return _said(t, _lead(marked) + scan_coverage.evidence(covered) + left, scope, data, found=bool(found),
+                 measured=measured or partial, reason=reason)
 
 
 def _scan_roots(ctx: Ctx) -> tuple[list[Any], list[dict[str, Any]], list[tuple[str, Any]]]:
     """The secret rules over the workspace and every part on this machine, as Scan reads them: the findings, the
     hits judged (a part's file named with its part) and each folder's coverage."""
+    from kernel.checks import secret_exclude
     from kernel.checks import secret_hits as sh
     from kernel.redteam import static
 
     found, hits, covers = [], [], []
+    left_out = [*SKIP, *(ctx.config.get("exclude") or []), *secret_exclude.paths(ctx.project)]
     for label, root in roots(ctx):
-        report = static.scan([root], root=root, exclude=[*SKIP, *(ctx.config.get("exclude") or [])])
+        report = static.scan([root], root=root, exclude=left_out)
         mine = [f for f in report.findings if f.layer == "secrets"]
         found += mine
         hits += [h | ({"file": f"{label}: {h['file']}", "part": label} if label else {})
@@ -94,11 +100,19 @@ def _together(covers: list[tuple[str, Any]]) -> Any:
 
 
 def _lead(marked: list[dict[str, Any]]) -> list[str]:
-    """The evidence lines: each hit with its realness and reason, the ones to look at first."""
+    """The evidence lines, the ones to look at first: each real or look value once, with the copies that repeat it
+    (kernel/checks/secret_hits.py ``groups``), then each hit judged not secret."""
     from kernel.checks import secret_hits as sh
 
-    return [f"{h['file']}:{h['line']}: {h['rule']} {sh.REALNESS_WORDS[sh.realness(h)]}: {h['reason']}"
-            for h in sorted(marked, key=lambda h: sh.REALNESS.index(sh.realness(h)))]
+    def line(h: dict[str, Any], tail: str = "") -> str:
+        return f"{h['file']}:{h['line']}: {h['rule']} {sh.REALNESS_WORDS[sh.realness(h)]}: {h['reason']}{tail}"
+
+    out = []
+    for g in sh.groups(marked, limit=sh.MAX_HITS):
+        more = [f for f in g["files"] if f != g["file"]]
+        out.append(line(g["hits"][0], f" ({len(more)} more cop{'ies' if len(more) != 1 else 'y'}: "
+                                      + ", ".join(more[:5]) + (", ..." if len(more) > 5 else "") + ")" if more else ""))
+    return out + [line(h) for h in marked if sh.realness(h) == "noise"]
 
 
 def _said(t: dict[str, int], lead: list[str], scope: str, data: dict[str, Any], *, found: bool, measured: bool,
@@ -115,7 +129,7 @@ def _said(t: dict[str, int], lead: list[str], scope: str, data: dict[str, Any], 
     if found:
         return result("passed", f"{sh.said(t)}{scope}", lead, cause="secrets_noise", **data)
     return result("passed", "no committed secret, credential of a known shape or secret-looking value" + scope,
-                  [f"secret rules over the workspace: {reason}"] if reason else [], **data)
+                  ([f"secret rules over the workspace: {reason}"] if reason else []) + lead, **data)
 
 
 def repo_gate(ctx: Ctx) -> dict[str, Any]:

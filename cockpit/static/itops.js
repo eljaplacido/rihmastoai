@@ -347,6 +347,7 @@ export function itopsPlatformCard() {
     const save = button("Change the default", { icon: "check", kind: "small", key: "ito-def-save", "data-control": "itops_default_change" });
     save.addEventListener("click", () => act(save.parentElement, async () => {
       if (!needPerson()) return;
+      if (!check.value.trim()) { say("Name the check first (for example tls).", "warning"); check.focus(); return; }
       await api("POST", "/api/itops/defaults", Object.assign({ type: type.value, check: check.value.trim(), action: action.value }, signed()));
       say("The platform default changed: every project of the type follows it, unless it has its own change.", "good");
       await draw2();

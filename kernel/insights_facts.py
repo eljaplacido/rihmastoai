@@ -171,7 +171,18 @@ def usage(factory: Any, pid: str | None) -> dict[str, Any]:
     return {"tokens": tiles.get("tokens"), "runs": runs, "local": tiles.get("local_share"), "cost": cost,
             "cost_known": bool(cost.get("measured")), "unpriced": unpriced, "priced": priced,
             "by_project": _rows(charts, "by_project", 8), "by_model": _rows(charts, "by_model", 6),
-            "measured": bool(runs.get("measured") and runs.get("value"))}
+            "measured": bool(runs.get("measured") and runs.get("value")),
+            "impact": _impact(_rows(charts, "by_project", 8), _rows(charts, "by_model", 6))}   # FR-VIZ2
+
+
+def _impact(by_project: list[dict[str, Any]], by_model: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the usage charts mean: which project and which model take the most tokens, and their share."""
+    from kernel.chart_impact import bars
+
+    def rows(got: list[dict[str, Any]]) -> list[tuple[str, Any]]:
+        return [(str(r.get("label") or r.get("key") or "?"), r.get("value")) for r in got]
+
+    return {"by_project": bars(rows(by_project), unit="tokens"), "by_model": bars(rows(by_model), unit="tokens")}
 
 
 __all__ = ["churn", "health_rows", "latest_assessment", "security", "usage"]

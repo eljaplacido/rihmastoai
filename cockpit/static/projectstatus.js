@@ -18,8 +18,15 @@ import { pick, emptyState, localDateTime } from "./words.js";
 import { sparkline } from "./charts.js";
 import { openDrawer } from "./tracedrawer.js";
 import { strip } from "./scorecard.js";
-import { openAssistant, send as askRihma } from "./assistant.js";
+import { openAssistant, send as askRihma, takeThere } from "./assistant.js";
 import { isArchived } from "./archived.js";
+import { docsChip, docsRows } from "./deliverydocs.js";   // the delivery documents (FR-OBD1-AC-7)
+import { openScanSheet } from "./scan_sheet.js";   // what the scan proposes (FR-OBD1-AC-3)
+import { watch as watchProgress, progressUrl } from "./progress.js";   // live scan progress (FR-STA1-AC-23)
+import { signalChips } from "./structuresignals.js";   // owners, decisions, contracts, agent workflow (AC-20, AC-21)
+import { fixActions, unmeasuredRows } from "./missingfix.js";   // starters and File it as a change (AC-15)
+import { readinessBlock, proposalsBlock } from "./readiness.js";   // readiness strip and Accept proposals (AC-24, AC-25)
+import { extBoardChip } from "./external_board.js";
 
 const CONF = { high: ["good", "Fresh: scanned today"], medium: ["warning", "Scanned this week"],
   low: ["serious", "Old: scanned over a week ago"], none: ["nm", "Never scanned"], nothing: ["nm", "Read nothing: no folder here"] };
@@ -34,10 +41,11 @@ export function confidenceChip(conf, at) {
   return chip(c[0], conf === "none" ? "dashed" : "clock", c[1] + (at ? " · " + localDateTime(at) : ""), { "data-conf": conf || "none" });
 }
 
-/* Scan this project: signed, then the caller repaints. The button says it is working while the folders are read. */
+/* Scan this project: signed, with a live progress strip while the folders are read, then the caller repaints. */
 export function scanButton(pid, after, opts) {
   if (isArchived(pid)) return null;      // an archived project takes no scan: it would be refused (FR-SWO1)
   const o = opts || {};
+  const slot = h("span", { class: "ps-scan-slot" });
   const b = button(o.label || "Scan this project", { icon: "search", kind: o.kind || "primary", key: o.key || "ps:scan",
     control: "project_scan", tip: "Reads the main folder and every part where they are, and the coding agents' to-dos; writes nothing into them",
     onclick: async () => {
@@ -46,18 +54,26 @@ export function scanButton(pid, after, opts) {
       const lbl = b.querySelector(".lbl");
       const was = lbl ? lbl.textContent : "";
       if (lbl) lbl.textContent = "Scanning…";
+      const watcher = watchProgress({ url: progressUrl(pid, "scan"), fresh: true, compact: true,
+        title: "Scanning " + (o.title || pid), attrs: { "data-control": "scan_progress" } });
+      fill(slot, watcher.el);
       try {
-        const out = await api("POST", "/api/projects/" + enc(pid) + "/scan", signed());
+        const req = api("POST", "/api/projects/" + enc(pid) + "/scan", signed());
+        watcher.release();
+        const out = await req;
         say(out.said, "good");
         if (after) after(out);
+        openScanSheet(pid, after ? () => after(out) : null, true);   // the sheet of what it proposes, by source
       } catch (e) {
         say("Not scanned: " + e.message, "warning");
       } finally {
+        watcher.stop();
+        fill(slot);
         b.disabled = false;
         if (lbl) lbl.textContent = was;
       }
     } });
-  return b;
+  return h("span", { class: "ps-scan-wrap" }, b, slot);
 }
 
 // -- the drawer for a scorecard cell -------------------------------------------------------------------------
@@ -137,27 +153,22 @@ function rootsBlock(pid, s, groups) {
 
 // -- its own way of working, and where it is delivered ------------------------------------------------------
 
-function structureBlock(pid, s) {
+function structureBlock(pid, s, prsSummary) {
   const st = s.structure || {};
   const items = [];
   const open = (title, what, rows, rec) => () => openDrawer({ title, icon: "layers", what, record: rec,
     body: h("ul", { class: "plain ps-dl" }, rows), actions: [{ label: "Ask Rihma about it", icon: "sparkles", key: "ps-st-ask", control: "assistant",
       onclick: (e, d) => { d.close(); openAssistant(); askRihma("What does " + title.toLowerCase() + " say about this project?"); } }] });
-  const add = (key, label, n, what, rows, rec) => items.push(h("li", null, h("button", { type: "button", class: "ps-st", "data-key": "ps-st:" + key,
+  const add = (key, label, n, what, rows, rec, control) => items.push(h("li", null, h("button", { type: "button", class: "ps-st",
+    "data-key": "ps-st:" + key, "data-control": control || null,
     onclick: open(label, what, rows, rec) }, chip(n ? "good" : "nm", n ? "check-circle" : "dashed", label + (n ? ": " + n : ": none")))));
   add("items", pick("Its own work lists", "Work lists"), st.items || 0, "Task lists and backlogs kept in the project's files.",
     (st.sources || []).map((x) => h("li", null, h("code", null, x.root + ": " + x.path), " · " + x.count)), st.sources);
   add("epics", "Epics", (st.epics || []).length, "Epics with their stage and owner.",
     (st.epics || []).map((e) => h("li", null, h("b", null, e.id), " " + e.title + (e.stage ? " · " + e.stage : "") + (e.owner ? " · " + e.owner : ""), h("small", { class: "muted" }, " " + e.path + (e.line ? ":" + e.line : "")))), st.epics);
-  add("boards", pick("Board kept elsewhere", "External board"), (st.boards || []).length, "A board the project keeps outside git. Rihmasto links it; it cannot read it itself.",
-    (st.boards || []).map((b) => h("li", null, b.tracker + ": ", h("a", { href: b.url, target: "_blank", rel: "noopener" }, b.url), h("small", { class: "muted" }, " (" + b.collections.join(", ") + ") in " + b.path + ":" + b.line))), st.boards);
-  add("owners", "Owners", (st.owners || []).length, "CODEOWNERS and team folders.",
-    (st.owners || []).map((o) => h("li", null, o.codeowners ? [h("code", null, o.codeowners.path), " " + plural(o.codeowners.rules, "rule") + ": " + o.codeowners.owners.join(", ")] : "team folders: " + o.team_folders.join(", "))), st.owners);
-  add("decisions", "Decisions", (st.decisions || []).reduce((n, d) => n + (d.ids || 0) + (d.handover_count || 0), 0), "Decision ids and hand-over notes.",
-    (st.decisions || []).map((d) => h("li", null, plural(d.ids, "decision id") + " in " + (d.files.join(", ") || "its notes") + "; " + plural(d.handover_count, "hand-over note"))), st.decisions);
-  add("agent", pick("Agent skills and hooks", "Skills, hooks, rules"), (st.agent || []).reduce((n, a) => n + a.skills.length + a.hooks.length + a.rules.length, 0), "What the project's coding agents follow.",
-    (st.agent || []).map((a) => h("li", null, a.root + ": " + [a.skills.map((x) => x.name).join(", "), a.hooks.join(", "), a.rules.join(", ")].filter(Boolean).join(" · "))), st.agent);
-  add("contracts", pick("Agreements between parts", "Contracts"), (st.contracts || []).length, "Contract registries and files.", (st.contracts || []).map((c) => h("li", null, h("code", null, c.root + ": " + c.path))), st.contracts);
+  items.push(extBoardChip(pid, st.boards));   // its data model, what was read and Import its export (FR-STA1-AC-18)
+  signalChips(st, add, prsSummary);
+  items.push(docsChip(pid, s));
   return h("div", { class: "ps-sec" }, h("h4", { class: "ps-h" }, pick("Its own way of working", "Work structures found")), h("ul", { class: "plain chips ps-sts" }, items));
 }
 
@@ -169,15 +180,20 @@ function deployBlock(pid, s) {
       actions: [{ label: "Destinations", icon: "arrow-right", href: "#/p/" + enc(pid) + "/destinations", key: "ps-dep-go" }] }) },
   icon("globe"), h("b", null, d.label), h("span", { class: "muted small" }, " · " + d.folder + " · " + (d.paths || []).slice(0, 2).join(", ")))));
   return h("div", { class: "ps-sec" }, h("h4", { class: "ps-h" }, pick("Where it is delivered", "Deploy targets declared")),
-    rows.length ? h("ul", { class: "plain ps-deps" }, rows) : h("p", { class: "muted small" }, "No deploy target is declared in its files."));
+    rows.length ? h("ul", { class: "plain ps-deps" }, rows) : h("p", { class: "muted small" }, "No deploy target is declared in its files."), docsRows(s));
 }
 
-function missingBlock(s) {
-  const m = s.missing || [];
-  if (!m.length) return h("p", { class: "small ps-ok" }, chip("good", "check-circle", "Nothing a project like this should have is missing"));
+function missingBlock(pid, s, d) {
+  const gaps = (d && d.gaps && d.gaps.gaps) || s.missing || [];
+  const unm = (d && d.gaps && d.gaps.unmeasured) || [];
+  if (!gaps.length) {
+    return h("div", { class: "ps-sec" }, h("p", { class: "small ps-ok" }, chip("good", "check-circle", "Nothing a project like this should have is missing")), unmeasuredRows(unm));
+  }
   return h("div", { class: "ps-sec" }, h("h4", { class: "ps-h" }, pick("What is missing", "Missing structure")),
-    h("ul", { class: "plain ps-miss" }, m.map((x) => h("li", { "data-key": "ps-miss:" + x.key }, icon("plus"), " ", h("b", null, x.what), h("span", { class: "small" }, ": " + x.how + " "),
-      ask("How do I add " + x.what.replace(/^no /, "") + " to this project, and does Rihmasto need it?", "Ask Rihma", "ps-miss-ask:" + x.key)))));
+    h("ul", { class: "plain ps-miss" }, gaps.map((x) => h("li", { "data-key": "ps-miss:" + x.key }, icon("plus"), " ", h("b", null, x.what),
+      h("span", { class: "small" }, ": " + x.how + " "), fixActions(pid, x),
+      ask("How do I add " + x.what.replace(/^no /, "") + " to this project, and does Rihmasto need it?", "Ask Rihma", "ps-miss-ask:" + x.key)))),
+    unmeasuredRows(unm));
 }
 
 // -- the hand-off tracker (FB-0024), shared with the Board ----------------------------------------------------
@@ -187,8 +203,10 @@ const STEPS = [["copied", "Copied"], ["picked_up", "Picked up"], ["working", "Wo
 export function handoffTracker(pid, hd, again) {
   const reached = {};
   (hd.steps || []).forEach((s) => { reached[s.id] = s; });
-  const list = h("ol", { class: "ho-steps", "aria-label": "Where the hand-off stands" }, STEPS.map(([id, word]) => {
+  const list = h("ol", { class: "ho-steps", "aria-label": "Where the hand-off stands" }, STEPS.map(([id, label]) => {
     const s = reached[id];
+    // the first step is said as the hand-off was given: Copied, Downloaded, Launched live (FB-0024)
+    const word = (s && s.word) || (id === "copied" && hd.via_word) || label;
     const cls = "ho-step" + (s ? (s.inferred ? " ho-inferred" : " ho-on") : "") + (hd.current === id ? " is-current" : "") + (hd.current === id && hd.stale ? " ho-stale" : "");
     return h("li", { class: cls, "aria-current": hd.current === id ? "step" : null, tip: s ? s.evidence : null },
       h("span", { class: "ho-dot", "aria-hidden": "true" }), h("span", { class: "ho-w" }, word + (s && s.inferred ? " (inferred)" : "")),
@@ -221,7 +239,27 @@ export function handoffsBlock(pid, rows, again) {
 
 // -- the card ------------------------------------------------------------------------------------------------
 
-function neverScanned(pid, again) {
+// Never scanned and no folder of it on this computer (SW-board-3): the payload says so; the Scanned cell's
+// "no folder" with no fix is only the fallback for a server that does not send the flag.
+function noFolderHere(d) {
+  if (typeof d.no_folder === "boolean") return d.no_folder;
+  const row = ((d.scorecard || {}).rows || [])[0];
+  const cell = row && row.cells && row.cells.scan;
+  return !!(cell && cell.label === "no folder" && !cell.fix);
+}
+
+function addFolderHere(pid) {
+  return button("Add its folder", { icon: "arrow-right", kind: "primary", key: "ps:add-folder",
+    onclick: () => takeThere({ route: "#/p/" + enc(pid) + "/overview", control: "parts" }) });
+}
+
+function neverScanned(pid, again, d) {
+  if (noFolderHere(d || {})) {
+    return emptyState("project_status", h("div", { class: "btns" }, addFolderHere(pid),
+      ask("Where does this project live, and how do I add its folder?", "Ask Rihma how", "ps:ask-folder")),
+    { icon: "search", what: "No folder of this project is on this computer, so there is nothing to scan yet.",
+      how: "Add the folder the project lives in (Overview, What this project is made of), then scan it." });
+  }
   return emptyState("project_status", h("div", { class: "btns" }, scanButton(pid, again),
     ask("What does Scan this project read, and what does it change?", "Ask Rihma what it does", "ps:ask-scan")),
   { icon: "search", what: "Not scanned yet: this project's parts, task lists, owners and the agents' to-dos are not on the Board.",
@@ -239,11 +277,14 @@ function paint(box, pid, again) {
       h("p", { class: "ps-said" }, s.said),
       d.scorecard ? strip(d.scorecard, { control: null, title: "Project status now against what it should be",
         onCell: (c, r, col) => cellDrawer(pid, c, col, again) }) : null,
-      rootsBlock(pid, s, d.groups), structureBlock(pid, s), deployBlock(pid, s), missingBlock(s),
+      proposalsBlock(pid, d.proposals, again),
+      readinessBlock(pid, d.readiness),
+      rootsBlock(pid, s, d.groups), structureBlock(pid, s, d.prs), deployBlock(pid, s), missingBlock(pid, s, d),
       handoffsBlock(pid, d.handoffs, again),
       h("div", { class: "btns" }, h("a", { class: "btn small", href: "#/p/" + enc(pid) + "/board", "data-key": "ps:board" }, icon("layers"), h("span", { class: "lbl" }, "Open the Board")),
         ask("What is the status of this project, and what should I do first?", "Ask Rihma", "ps:ask-status")),
-    ] : [neverScanned(pid, again), handoffsBlock(pid, d.handoffs, again)];
+    ] : [neverScanned(pid, again, d), proposalsBlock(pid, d.proposals, again), readinessBlock(pid, d.readiness),
+      handoffsBlock(pid, d.handoffs, again)];
     fill(box, card({ title: "Project status", icon: "pulse", id: "ps", dataId: "project_status", cls: "ps-card", tools }, body));
   }).catch((e) => { if (box.isConnected) fill(box, h("p", { class: "muted small" }, "The project status could not be read: " + e.message)); });
 }

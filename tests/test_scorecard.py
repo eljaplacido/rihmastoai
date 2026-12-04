@@ -4,7 +4,6 @@ The projects live in a temporary factory home; Health's cells are read from chec
 Nothing here runs a check, and no network is used.
 """
 
-import json
 import re
 import sys
 import unittest
@@ -24,7 +23,7 @@ STATIC = Path(__file__).resolve().parents[1] / "cockpit" / "static"
 def views() -> set[str]:
     """The cockpit's views, from its route table (cockpit/static/core.js PAGE_ROUTES)."""
     core = (STATIC / "core.js").read_text(encoding="utf-8")
-    return set(json.loads(re.search(r"PAGE_ROUTES = (\{.*?\});", core, re.S).group(1)))
+    return set(__import__("js_tables").page_routes(core))   # with the build areas' blocks in it
 
 
 def fake(area: str, table: dict, *, title: str = "", fail_on: str = "") -> Provider:

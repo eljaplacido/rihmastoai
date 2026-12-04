@@ -88,7 +88,8 @@ def _automation(factory: Any, project: Any, src: dict[str, Any], person: str, pe
     raw = {"name": f"Collect {src['label']}"[:80], "trigger": {"kind": "schedule", "daily": DAILY},
            "action": {"kind": "collect", "source": src["id"]}, "scope": {"kind": "project", "projects": [project.pid]}}
     try:
-        return automations.add(factory, raw, person=person, persona=persona)["id"], ""
+        return automations.add(factory, raw, person=person, persona=persona,
+                               origin={"via": "signal_source", "ref": src["id"], "project": project.pid})["id"], ""
     except (DecisionRefused, ValueError, KeyError, PermissionError) as exc:
         return None, str(exc)[:200]
 
@@ -123,6 +124,7 @@ def connect(factory: Any, project: Any, key: str, *, person: str, persona: str) 
         src.update({k: f.get(k) for k in ("family", "adapter", "label", "where", "who_key", "folders", "own")
                     if f.get(k) is not None})
         src.update(state="connected", by=by, at=now, stopped=None)
+        (book.get("dismissed") or {}).pop(f["key"], None)   # connected after all: Not here undone (FR-SIG1-AC-12)
     aid, why = _automation(factory, project, src, person, persona)
     with updating_json(project.path(FILE), {"n": 0, "sources": []}) as book:
         next(s for s in book["sources"] if s["id"] == src["id"]).update(automation=aid, automation_why=why or None)
@@ -160,7 +162,18 @@ def read(factory: Any, project: Any, sid: str, *, person: str, persona: str, via
     _forget(project)
     project.log("signal_source_read", {"source": sid, "records": out["count"], "left_out": out["left_out"],
                                        "error": error, "via": via, "person": person.strip(), "persona": persona})
-    return out
+    return out | {"joined": _joined(factory, project, person, persona, via)}
+
+
+def _joined(factory: Any, project: Any, person: str, persona: str, via: str) -> list[dict[str, Any]]:
+    """New signals join the open change made from their theme (kernel/signal_theme_all.py, FR-SGA1); a failure there
+    never fails the read."""
+    from kernel import signal_theme_all
+
+    try:
+        return signal_theme_all.join_open(factory, project, person=person, persona=persona, via=f"read {via}")
+    except (OSError, ValueError, KeyError, DecisionRefused):
+        return []
 
 
 def stop(factory: Any, project: Any, sid: str, *, person: str, persona: str, reason: str = "") -> dict[str, Any]:

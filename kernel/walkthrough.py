@@ -137,9 +137,9 @@ class Ctx:
 
 
 def _flows() -> dict[str, Any]:
-    from kernel import walkthrough_adopt, walkthrough_more
+    from kernel import walkthrough_adopt, walkthrough_areas_more, walkthrough_more
 
-    return {**walkthrough_adopt.FLOWS, **walkthrough_more.FLOWS}
+    return {**walkthrough_adopt.FLOWS, **walkthrough_more.FLOWS, **walkthrough_areas_more.FLOWS}   # area tours: FR-WLK2
 
 
 def flow(name: str) -> Any:

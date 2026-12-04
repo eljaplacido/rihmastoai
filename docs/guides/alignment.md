@@ -48,6 +48,18 @@ Right after you adopt or attach a repository, its Overview offers the next step:
 6. **Continue in your IDE**: the accepted contract and the open gaps as text for your `AGENTS.md` or
    `CLAUDE.md` (you paste it yourself).
 
+## Context: CI, infrastructure, IDE, channels (FR-CAP1)
+
+Beside requirements, criteria, traces, tasks, decisions, contracts and gaps, a scan proposes the group **Context**:
+each CI file and its jobs, the infrastructure components, the AI tools' setup by name, the quality tools, the
+architecture documents and the team's channels (`kernel/capture_context.py`). Accept keeps it as the project's
+context (the contract does not change); Reject says it is not. Each is signed and recorded as any item; ids stay
+the same on a second scan. The Context view's **What was captured** shows what is captured, proposed, missing or
+not measured, area by area (see [Context and data](context-and-data.md)).
+
+At the top of the view, **Its own requirements vs the contract** compares a project's own requirements with the
+contract and imports them at once (see [A project's own sources](own-sources.md)).
+
 ## What accepting writes
 
 - A requirement and its criteria go into the **project's contract**, `customer-endorsed` by you, with the note

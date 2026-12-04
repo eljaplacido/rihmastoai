@@ -201,5 +201,85 @@ class ReviewTest(Case):
         items = Pass(self.p, start, self.factory.clock.stamp(), person="", autopilots={}, diffs=False).run()
         self.assertEqual([i["kind"] for i in items if i["group"] == "wrong"], ["incident_opened"])
 
+class NeverOnTrackUnmeasuredTest(Case):
+    def health_chart(self, pid=None):
+        out = ihealth.read(ibase.Scope(self.factory, pid=pid, window="7d"))
+        return next(c for c in out["charts"] if c["key"] == "state")
+
+    def test_FR_PST1_AC_7_a_fresh_projects_health_and_insights_say_not_measured_never_on_track(self):
+        fresh = self.factory.new_project("Fresh idea", mode="mixed", maturity="demo")
+        self.assertEqual(project_state.state(fresh)["state"], "not_measured")
+        self.assertEqual(status.health(fresh)["status"], "not_measured")
+        risk = self.tile("at_risk", fresh.pid)
+        self.assertEqual(risk["value"], 0)                                    # nothing at risk, measured as such
+        self.assertNotIn("on track", risk["line"].lower())
+        self.assertIn("not measured", risk["line"])
+        self.assertNotEqual(risk["status"], "good")
+        chart = self.health_chart(fresh.pid)
+        self.assertIn("not_measured", [s["key"] for s in chart["series"]])
+        self.assertEqual(chart["rows"][0]["values"]["not_measured"], 1)
+        self.assertEqual(chart["rows"][0]["values"]["on_track"], 0)
+        self.assertEqual(ihealth.STATE_WORDS["not_measured"], "Not measured")
+
+    def test_FR_PST1_AC_7_the_cockpit_draws_not_measured_as_its_own_word_never_as_health_not_read(self):
+        static = Path(__file__).resolve().parent.parent / "cockpit" / "static"
+        core = (static / "core.js").read_text(encoding="utf-8")
+        health = core[core.index("export const HEALTH = {"):]
+        self.assertIn('not_measured: { tone: "nm", icon: "dashed", word: "Not measured" }', health[:health.index("};")])
+        widget = (static / "widgets.js").read_text(encoding="utf-8")
+        chart = widget[widget.index("DEF.health = {"):]
+        self.assertIn("not_measured: 0", chart[:chart.index("segbar(")])
+        self.assertIn('{ label: "Not measured", value: by.not_measured', chart)
+
+    def test_FR_PST1_AC_7_a_plan_with_checks_enabled_and_none_measured_reads_not_measured_on_every_surface(self):
+        self.p.log("contract_compiled", {"revision": "r1"})                  # a measured baseline (no plan approval)
+        self.assertTrue(track.track(self.p)["figures"]["baseline"]["measured"])
+        self.ran("ci", "not measured", NOT_READ, cause="ci_repo_unknown")
+        self.ran("secrets", "not measured", "not measured: the project has no code yet", cause="no_code")
+        self.assertEqual(track.track(self.p)["state"], "not_measured")       # the header pill and Track
+        self.assertEqual(status.health(self.p)["status"], "not_measured")
+        self.assertIn("no enabled check could measure", " ".join(status.health(self.p)["notices"]))
+        risk = self.tile("at_risk", self.p.pid)
+        self.assertIn("not measured", risk["line"])
+        self.assertNotIn("on track", risk["line"].lower())
+        self.assertTrue(ask_health_line.said(self.p).startswith("Health: not measured"))
+        self.ran("ci", "passed", "ci on main: success", cause=None)          # one check measured: on track again
+        self.assertEqual((track.track(self.p)["state"], status.health(self.p)["status"]), ("on_track", "on_track"))
+        self.assertEqual(self.tile("at_risk", self.p.pid)["line"], "Every project is on track.")
+
+    def test_FR_PST1_AC_7_a_plan_with_no_check_enabled_reads_not_measured_on_every_surface(self):
+        bare = self.factory.new_project("Bare plan", mode="mixed", maturity="demo")
+        bare.log("contract_compiled", {"revision": "r1"})                  # a measured baseline, no check enabled
+        self.assertTrue(track.track(bare)["figures"]["baseline"]["measured"])
+        self.assertEqual(cstore.enabled(bare), {})
+        self.assertEqual(track.track(bare)["state"], "not_measured")       # the header pill and Track
+        self.assertEqual(status.health(bare)["status"], "not_measured")
+        self.assertIn("no check is enabled (the Health tab turns the suggested ones on)",
+                      " ".join(status.health(bare)["notices"]))
+        risk = self.tile("at_risk", bare.pid)
+        self.assertIn("not measured", risk["line"])
+        self.assertNotIn("on track", risk["line"].lower())
+        self.assertNotEqual(risk["status"], "good")
+        self.assertTrue(ask_health_line.said(bare).startswith("Health: not measured: no check is enabled"))
+        cstore.enable(bare, "ci", person=PERSON, persona="developer")    # one enabled and measured: on track
+        self.ran("ci", "passed", "ci on main: success", project=bare, cause=None)
+        self.assertEqual((track.track(bare)["state"], status.health(bare)["status"]), ("on_track", "on_track"))
+
+    def test_FR_PST1_AC_7_is_anything_at_risk_without_a_project_reads_every_project_and_says_not_measured(self):
+        self.factory.new_project("Fresh idea", mode="mixed", maturity="demo")     # Shop and it: neither measured
+        for q in ("is anything at risk?", "anything at risk?", "what is at risk?", "are any projects at risk?",
+                  "which projects are at risk?"):
+            said = ask(self.factory, q, persona="business_owner")["answer"]
+            self.assertNotIn("Open a project first", said, q)                  # never the Track view's description
+            self.assertIn("No project is at risk", said, q)
+            self.assertIn("2 of 2 projects are not measured", said, q)
+            self.assertNotIn("on track", said.lower(), q)
+        self.p.log("contract_compiled", {"revision": "r1"})
+        self.ran("ci", "failed", "ci on main: failure (gh run list)", cause="ci_failing")
+        said = ask(self.factory, "is anything at risk?", persona="business_owner")["answer"]
+        self.assertIn("1 of 2 projects are at risk", said)
+        self.assertIn("1 of 2 projects are not measured", said)
+
+
 if __name__ == "__main__":
     unittest.main()

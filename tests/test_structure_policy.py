@@ -69,10 +69,11 @@ class PolicyTest(Structured):
         status, out, _ = self.call("GET", f"/api/projects/{self.p.pid}/structure")
         self.assertEqual(status, 200, out)
         self.assertEqual([r["id"] for r in out["rows"]], list(sp.CONVENTIONS))
-        self.assertEqual(len(out["rows"]), 7)
+        self.assertEqual(len(out["rows"]), 8)   # with work belongs to an epic (FR-S2-AC-5)
         self.assertEqual({(r["level"], r["scope"]) for r in out["rows"]}, {("advise", "default")})   # taken as given
         built = self.new()
-        self.assertEqual(set(sp.levels(self.factory, built).values()), {"enforce"})                 # Rihmasto's own
+        self.assertEqual({c: lvl for c, lvl in sp.levels(self.factory, built).items() if lvl != "enforce"},
+                         {"epic_links": "advise"})          # Rihmasto's own; a convention added later warns first
         # the preview says what moves and records nothing
         before = len(self.p.ledger().records())
         status, seen, _ = self.call("POST", "/api/structure/preview", {"project": self.p.pid, "levels": {

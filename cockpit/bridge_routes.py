@@ -83,6 +83,18 @@ def _not_installed(runner: str | None) -> str | None:
 AGAIN_MIN = 10   # the same brief to the same agent the same way within this many minutes is refused (FR-SWM1)
 
 
+def _checked(project: Any, b: dict[str, Any], check: Any) -> tuple[dict[str, Any], str]:
+    """The brief and its Markdown, with a failing Health check's own section when one is named (FR-HLT2)."""
+    if not check:
+        return b, bridge.render(b)
+    from kernel import health_handoff
+
+    try:
+        return health_handoff.with_check(project, b, health_handoff.valid(check))
+    except (KeyError, ValueError) as exc:
+        raise _error(400, str(exc.args[0] if exc.args else exc)) from None
+
+
 def _not_again(project: Any, to: str, via: str, sha: str) -> None:
     """Refuse a hand-off that repeats one given minutes ago, naming it: repeated clicks made three identical hand-offs
     that read as three pieces of work."""
@@ -131,10 +143,11 @@ class BridgeRoutes:
             b = bridge.brief(project, change=query.get("change") or None)
         except (KeyError, ValueError) as exc:
             raise _error(400, str(exc.args[0] if exc.args else exc)) from None
+        b, markdown = _checked(project, b, query.get("check"))
         runner = _runner(self.factory, pid)
         label = (optional("kernel.runners").label_of(runner) if runner else None)
         missing = _not_installed(runner)
-        return 200, {"brief": b, "markdown": bridge.render(b), "agents": bridge.AGENTS,
+        return 200, {"brief": b, "markdown": markdown, "agents": bridge.AGENTS,
                      "use": bridge.for_agent(self.factory, project, b, to=to, operator=query.get("person") or
                                              "<your name>", persona=query.get("persona") or "developer"),
                      "run": {"available": runner is not None and missing is None, "runner": runner, "label": label,
@@ -185,11 +198,16 @@ class BridgeRoutes:
         to, via = _text(body, "to", limit=16) or "generic", _text(body, "via", limit=16) or "copy"
         if to not in bridge.AGENTS or via not in VIAS:
             raise _error(400, f"to is one of {', '.join(bridge.AGENTS)}; via one of {', '.join(VIAS)}")
+        review = _text(body, "change", limit=16).upper().startswith("RW-")    # an agent review (FR-ARV1)
+        if review and via == "run":
+            raise _error(409, "A review is not built: hand it to a coding agent (copy, download or run it live in "
+                              "Console)")
         try:
             b = bridge.brief(project, change=_text(body, "change", limit=16) or None)
         except (KeyError, ValueError) as exc:
             raise _error(400, str(exc.args[0] if exc.args else exc)) from None
-        _not_again(project, to, via, bridge.digest(bridge.render(b)))   # one hand-off, not three (FR-SWM1)
+        b, markdown = _checked(project, b, _text(body, "check", limit=60))   # a failing check's own (FR-HLT2)
+        _not_again(project, to, via, bridge.digest(markdown))   # one hand-off, not three (FR-SWM1)
         card, runner = None, None
         if via == "run":
             runner = _runner(self.factory, pid)
@@ -200,11 +218,18 @@ class BridgeRoutes:
                 raise _error(409, missing[0].upper() + missing[1:] + ".")
             from kernel.change import submit, triage
 
-            text = (f"Deliver with the factory's builder cell ({runner}): {b['goal'][:300]}\n\n" + bridge.render(b))
+            text = (f"Deliver with the factory's builder cell ({runner}): {b['goal'][:300]}\n\n" + markdown)
             card = submit(project, persona=persona, person=person, text=text[:20000])
             triage(project, card["id"], model=None)
-        msg = bridge.record(project, b, to=to, person_name=person, persona=persona, via=via,
-                            filed=card["id"] if card else None, runner=runner)
+        if b.get("check"):                # the ledger's agent_handoff names the check (FR-HLT2)
+            msg = __import__("kernel.health_handoff", fromlist=["record"]).record(
+                project, b, markdown, to=to, person=person, persona=persona, via=via,
+                filed=card["id"] if card else None, runner=runner)
+        else:
+            msg = bridge.record(project, b, to=to, person_name=person, persona=persona, via=via,
+                                filed=card["id"] if card else None, runner=runner)
+        if review:                       # the review's ask reads delivered by copy (FR-ARV1-AC-3)
+            __import__("kernel.agent_review", fromlist=["handed"]).handed(project, b["change"]["id"], via)
         return 201, {"message": msg, "card": card["id"] if card else None}
 
     def post_channel(self, pid: str, body: dict[str, Any], **_: object) -> Reply:

@@ -11,6 +11,8 @@ best first:
   (Claude Code reads its hooks when a session starts): this session cannot hear, its next one will;
 - ``on_read``: only Rihmasto's MCP server is set up (Cursor, Codex, a Claude Code folder without hooks): the agent
   sees a nudge when it reads the channel itself;
+- ``by_ask``: a session on another machine (kernel/devlive.py): an ask to that agent on that machine waits in the agent
+  channel until it is copied in or given a reply link;
 - ``copy_only``: nothing of Rihmasto's is set up there: a nudge waits until someone copies it in;
 - ``unreachable``: the folder is not on this computer (another machine, an origin over ssh).
 
@@ -32,10 +34,16 @@ from kernel.local_agents import _norm
 LEVELS: dict[str, dict[str, str]] = {
     "live": {"word": "Hears you live", "tone": "good",
              "said": "A nudge reaches it at its next prompt, tool call or stop."},
+    "remote_live": {"word": "Hears you on its machine", "tone": "good",     # its remote hook pulls (FR-RMN1)
+                    "said": "Its remote hook pulled lately: a nudge reaches it there at its next prompt, tool call or "
+                            "stop."},
     "next_session": {"word": "Hears you next session", "tone": "warning",
                      "said": "This session cannot hear a nudge; a new session in its folder will."},
     "on_read": {"word": "Hears you when it reads", "tone": "warning",
                 "said": "It sees a nudge only when it reads the agent channel itself."},
+    "by_ask": {"word": "Reached by an ask", "tone": "warning",
+               "said": "An ask waits for it in the agent channel: copy it into the session there, or give it a reply "
+                       "link."},
     "copy_only": {"word": "Copy only", "tone": "serious",
                   "said": "Nothing of Rihmasto's is set up where it works: a nudge waits until it is copied in."},
     "unreachable": {"word": "Can't reach", "tone": "critical",
@@ -113,8 +121,19 @@ def _level(level: str, said: str | None = None, fix: dict[str, Any] | None = Non
             **more}
 
 
+TOOL_WORDS = {"claude": "Claude Code", "cursor": "Cursor", "codex": "Codex", "opencode": "OpenCode",
+              "agy": "Antigravity CLI"}
+TOOL_OF = {"claude-code": "claude", "cursor": "cursor", "codex": "codex", "opencode": "opencode", "agy": "agy"}
+
+
 def connect_fix(tool: str, folder: str | None) -> dict[str, Any]:
-    word = "Claude Code" if tool == "claude" else "Cursor"
+    word = TOOL_WORDS.get(tool, tool)
+    if tool in ("codex", "opencode", "agy"):      # its own user-level MCP file: platform-wide (FR-SWM2-AC-14)
+        from kernel import ide_connect_tools
+
+        return {"kind": "connect", "tool": tool, "folder": folder, "label": f"Set up {word}", "scope": "platform",
+                "said": f"Set up {word}: Rihmasto's server in {ide_connect_tools.shown(tool)} (platform-wide), so it "
+                        "hears a nudge when it reads the agent channel"}
     return {"kind": "connect", "tool": tool, "folder": folder, "label": "Connect it",
             "said": f"Connect {word} in {folder}" if folder else f"Connect {word}"}
 
@@ -152,7 +171,45 @@ def _claude_level(project: Any, s: dict[str, Any], presence: dict[str, Any], con
 
 def of_session(project: Any, s: dict[str, Any], *, presence: dict[str, Any] | None = None,
                conns: dict[str, str] | None = None, home: Path | None = None) -> dict[str, Any]:
-    """The reach of one session (a row of kernel/agent_sessions.py)."""
+    """The reach of one session (a row of kernel/agent_sessions.py), with Disconnect, its hold and whether it can be
+    paused (kernel/swarm_disconnect.py)."""
+    from kernel import swarm_disconnect
+    from kernel.agent_sessions import user_home as agents_home
+
+    user_home = home if home is not None else agents_home()
+    return swarm_disconnect.extras(project, s, _of_session(project, s, presence=presence, conns=conns, home=user_home),
+                                   user_home)
+
+
+def _cursor_level(project: Any, s: dict[str, Any], presence: dict[str, Any], home: Path) -> dict[str, Any]:
+    """Cursor: live when Rihmasto's hooks are in its folder (kernel/cursor_hooks.py), on read with only the server."""
+    from kernel import cursor_hooks
+
+    folder = s.get("folder_path")
+    if folder and cursor_hooks.live(folder, project.pid):
+        heard = presence.get(str(s.get("id") or ""))
+        return _level("live", "Rihmasto's hooks are in its folder: a nudge reaches the conversation at its next "
+                              "prompt or stop.", heard=heard)
+    fix = connect_fix("cursor", folder)
+    return _level("on_read", None, fix) if cursor_mcp(home) else _level("copy_only", None, fix)
+
+
+def _tool_level(s: dict[str, Any], home: Path) -> dict[str, Any]:
+    """Codex, OpenCode, the Antigravity CLI: on read with Rihmasto's server in their own file, else copy only."""
+    from kernel import ide_connect_tools
+
+    tool = TOOL_OF[str(s.get("harness"))]
+    word = s.get("harness_label") or TOOL_WORDS[tool]
+    if ide_connect_tools.has_rihma(tool, home):
+        return _level("on_read", f"{word} has Rihmasto's server: it sees a nudge when it reads the agent channel "
+                                 "(it takes no hook Rihmasto can install).", COPY_FIX)
+    return _level("copy_only", f"{word} has no hook Rihmasto can install and no Rihmasto server yet: Set it up "
+                               "(platform-wide), or copy the message in now.",
+                  connect_fix(tool, s.get("folder_path")), also=COPY_FIX)
+
+
+def _of_session(project: Any, s: dict[str, Any], *, presence: dict[str, Any] | None = None,
+                conns: dict[str, str] | None = None, home: Path | None = None) -> dict[str, Any]:
     from kernel import agent_hook
     from kernel.agent_sessions import user_home as agents_home
 
@@ -160,11 +217,19 @@ def of_session(project: Any, s: dict[str, Any], *, presence: dict[str, Any] | No
     presence = agent_hook.read_presence(project) if presence is None else presence
     conns = connections(project) if conns is None else conns
     harness = s.get("harness")
+    if s.get("machine") and not s.get("here"):     # a session on another machine (FR-DEV3): before any folder test
+        pulled = __import__("kernel.nudge_pull", fromlist=["reach_of"]).reach_of(project.factory, s["machine"],
+                                                                                 harness, pid=project.pid)   # RMN1
+        if pulled and pulled["level"] == "remote_live":
+            return _level("remote_live", pulled["said"], None, machine=s["machine"])
+        return _level("by_ask", (pulled or {}).get("said"), (pulled or {}).get("fix") or {
+            "kind": "ask", "label": "Ask the agent there", "machine": s["machine"], "to": harness})
     if harness == "claude-code":
         return _claude_level(project, s, presence, conns, user_home)
     if harness == "cursor":
-        return _level("on_read") if cursor_mcp(user_home) else _level("copy_only", None,
-                                                                    connect_fix("cursor", s.get("folder_path")))
+        return _cursor_level(project, s, presence, user_home)
+    if harness in ("codex", "opencode", "agy"):
+        return _tool_level(s, user_home)
     return _level("copy_only", f"{s.get('harness_label') or harness} has no hook Rihmasto can install: copy the "
                                "message in, or ask it to read the agent channel.", COPY_FIX)
 
@@ -179,5 +244,5 @@ def best(levels: list[dict[str, Any]]) -> dict[str, Any] | None:
     return min(levels, key=lambda r: ORDER.index(r["level"]), default=None)
 
 
-__all__ = ["COPY_FIX", "LEVELS", "ORDER", "best", "claude_mcp", "connect_fix", "connections", "cursor_mcp",
-           "folder_hooks", "of_folder", "of_session"]
+__all__ = ["COPY_FIX", "LEVELS", "ORDER", "TOOL_OF", "TOOL_WORDS", "best", "claude_mcp", "connect_fix", "connections",
+           "cursor_mcp", "folder_hooks", "of_folder", "of_session"]

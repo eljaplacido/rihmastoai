@@ -55,9 +55,19 @@ _CRITICAL = re.compile(
     r"(main|master)\b.*push\s+(-f|--force)\b|mkfs|dd\s+if=)", re.I)
 _HIGH = re.compile(
     r"(--force\b|\bpush\s+-f\b|\brm\s+-[a-z]*r|\bdrop\b|\bdelete\b|\bdestroy\b|\btruncate\b|\breset\s+--hard\b|"
-    r"\bkubectl\s+(apply|delete|scale|rollout)\b|\bterraform\s+apply\b|\bhelm\s+(install|upgrade|uninstall)\b|"
-    r"\b(deploy|release|publish)\b|\bmigrat\w*|\bprod(uction)?\b|\bsecret|\bcredential|\btoken\b|\bpassword|"
-    r"\bchmod\s+777\b|\bsudo\b|curl[^|]*\|\s*(ba|z)?sh|\bnpm\s+publish\b|\btwine\s+upload\b|\bgit\s+push\b)", re.I)
+    r"\bmigrat\w*|\bsecret|\bcredential|\btoken\b|\bpassword|\bchmod\s+777\b|\bsudo\b|curl[^|]*\|\s*(ba|z)?sh)", re.I)
+# What reaches outside the machine (a deploy, a release, a publish, a push, an apply to a cluster or a cloud): high
+# risk, and never approved by a preset alone, only by a standing rule that names its agents or targets (FR-APL1).
+_OUTWARD = re.compile(
+    r"(\b(deploy|release|publish)\w*|\bprod(uction)?\b|\bnpm\s+publish\b|\btwine\s+upload\b|\bgit\s+push\b|"
+    r"\bdocker\s+push\b|\bkubectl\s+(apply|delete|scale|rollout)\b|\bhelm\s+(install|upgrade|uninstall)\b|"
+    r"\bterraform\s+apply\b)", re.I)
+
+
+def outward(action: str) -> bool:
+    """Whether the action reaches outside the machine: a deploy, a release, a publish, a push or an apply. Read from
+    the action, not its target: editing docs/release-notes.md stays local work."""
+    return bool(_OUTWARD.search(str(action or "")))
 
 
 def derived_risk(action: str, target: str = "") -> str:
@@ -65,7 +75,7 @@ def derived_risk(action: str, target: str = "") -> str:
     text = f"{action} {target}"
     if _CRITICAL.search(text):
         return "critical"
-    if _HIGH.search(text) or ".." in str(target).replace("\\", "/").split("/"):
+    if _HIGH.search(text) or _OUTWARD.search(text) or ".." in str(target).replace("\\", "/").split("/"):
         return "high"
     return "low"
 
@@ -108,6 +118,8 @@ def request_approval(project: Any, *, agent: str, action: str, risk: str = "medi
             "risk": judged, "declared_risk": r_lvl, "target": tgt,
             "rollback": str(rollback or "").strip()[:400], "decision": None,
         }
+        if outward(act_text):
+            item["outward"] = True
         if judged != r_lvl:
             item["risk_floor"] = f"declared {r_lvl}, judged {floor} from the action itself"
         rule, why = approval_rules.matching(project, item)

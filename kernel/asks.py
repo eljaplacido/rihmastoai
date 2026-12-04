@@ -16,7 +16,7 @@ and how it was delivered. Its state is read from the channel, never kept twice:
   through its reply link, or pasted back by the person;
 - **expired** past its expiry (7 days unless said, at most 30), **withdrawn** by a person.
 
-It reaches the agent three ways, all ending in the same thread:
+It reaches the agent four ways, all ending in the same thread:
 
 1. an agent on this machine reads it over MCP (``rihma_channel_read`` lists it under ``asked_agents``) and answers
    with ``rihma_channel_post`` and ``reply_to``;
@@ -25,7 +25,10 @@ It reaches the agent three ways, all ending in the same thread:
    reaches this machine only through the cockpit's one trusted https front (``--public-origin``); without one, the
    link works on this machine only, and says so;
 3. always: **Copy for the other agent** gives one self-contained message (what to do, why, how to answer, the ask's
-   id), and **Paste the answer** files what came back.
+   id), and **Paste the answer** files what came back;
+4. without a person: an agent elsewhere (or a deployed service) with an **inbox token** fetches its own asks and
+   answers them (kernel/ask_inbox.py, FR-XAG2), and a session whose remote hook pulls nudges gets the asks to its
+   machine with them (kernel/nudge_pull.py, FR-RMN1).
 
 Every write is signed by a named person; the ledger records ids, whom and how, never the words.
 """
@@ -56,7 +59,8 @@ MAX_LINK_HOURS = 24 * 7
 MAX_OPEN = 20                         # open asks in one project: more waits until some are answered or withdrawn
 WHY_LIMIT, EXPECTS_LIMIT, TEXT_LIMIT = 300, 300, 4000
 STATES = ("open", "delivered", "answered", "expired", "withdrawn")
-HOW = ("copy", "link")
+HOW = ("copy", "link", "comment",     # comment: a reply posted on a pull request (kernel/cloud_reply.py)
+       "inbox", "remote hook")        # fetched by the agent's own poller (FR-XAG2), or its remote hook (FR-RMN1)
 _TOKEN = re.compile(r"xa_[A-Za-z0-9_-]{20,80}\Z")
 
 

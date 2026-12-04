@@ -39,8 +39,9 @@ code is refused as material for a new project. The checkout's documents are scan
   compiles to a contract and a check plan like any spec (the contract's vocabulary has no
   observed tier, so the compiler names it there; see `kernel/compile.py`).
 - **Stage.** `monitor` goes to stage 7, probing `base_url` (a server error is not a healthy
-  answer). `maintain` and `improve` wait at stage 5: the as-is tasks are the existing code, so
-  nothing is built until a change arrives through the change loop or a person's workspace.
+  answer). `maintain` goes to stage 8, maintain and evolve (FR-STG8): it is in service, so its
+  changes come through the change loop. `improve` waits at stage 5: the as-is tasks are the existing
+  code, so nothing is built until a change arrives through the change loop or a person's workspace.
 
 Everything that reads the upstream runs before the project exists, and a failure after it exists
 removes it again: nothing is left half-adopted.
@@ -316,6 +317,8 @@ def check_source(source) -> tuple[str, str]:
     text = str(source or "").strip()
     if not text:
         raise AdoptionRefused("no source given")
+    if text.startswith("machine:"):      # a folder on a registered machine, read over ssh (FR-MCH2)
+        return "machine", __import__("kernel.machine_source", fromlist=["checked"]).checked(text)
     if "::" in text.split("://", 1)[0]:
         raise AdoptionRefused("a git transport helper (<transport>::<address>) is not accepted")
     if "://" in text:
@@ -330,7 +333,8 @@ def check_source(source) -> tuple[str, str]:
             raise AdoptionRefused("a clone URL carries no query or fragment (credentials never pass through Rihma)")
         return "url", text
     if re.match(r"^[\w.+-]+@[\w.-]+:", text):
-        raise AdoptionRefused("an ssh address needs a key; clone it yourself and adopt the local path")
+        raise AdoptionRefused("an ssh address needs a key; clone it yourself and adopt the local path, or register "
+                              "the machine (Settings, Machines) and adopt from it: machine:<name>:<path>")
     path = Path(text).expanduser().resolve()
     if not path.is_dir():
         raise AdoptionRefused(f"{path} is not a directory")
@@ -340,10 +344,9 @@ def check_source(source) -> tuple[str, str]:
 def _local_kind(path: Path) -> str:
     """'path' for a folder a git commit holds, else 'folder': not a repository, or inside one that ignores it (a
     build run), where no commit holds its files."""
-    if subprocess.run(["git", "rev-parse", "--git-dir"], cwd=path, capture_output=True).returncode != 0:
-        return "folder"
-    ignored = subprocess.run(["git", "check-ignore", "-q", "."], cwd=path, capture_output=True).returncode == 0
-    return "folder" if ignored else "path"
+    from kernel.material_git import held_by_git
+
+    return "path" if held_by_git(path) else "folder"
 
 
 def _default_branch(bare: Path, location: str) -> str:
@@ -363,9 +366,12 @@ def _default_branch(bare: Path, location: str) -> str:
     return sorted(branches)[0]
 
 
-def _mirror(dest: Path, location: str, *, timeout: int) -> tuple[str, str]:
+def _mirror(dest: Path, location: str, *, timeout: int, machine: dict | None = None) -> tuple[str, str]:
     """A bare repository at ``dest`` holding the upstream as a fetch-only remote, with main at
     the upstream's default branch. Returns (default branch, baseline revision)."""
+    if machine:      # another machine's folder: ssh pinned before the first fetch (kernel/machine_source.py)
+        return __import__("kernel.machine_source", fromlist=["mirror"]).mirror(dest, location, machine,
+                                                                               timeout=timeout)
     dest.parent.mkdir(parents=True, exist_ok=True)
     _git(dest.parent, "init", "-q", "--bare", "-b", "main", dest.name)
     _git(dest, "remote", "add", "upstream", location)
@@ -419,7 +425,7 @@ def _unstage(work: Path, paths: list[bytes]) -> None:
 
 
 def _own_surface(bare: Path, scratch: Path, baseline: str, *, timeout: int,
-                 confidential: bool = False) -> dict[str, Any]:
+                 confidential: bool = False, routing: dict[str, Any] | None = None) -> dict[str, Any]:
     """Put the kernel's compiled `.gnomon/` surface on main, over the baseline, as one kernel
     commit. What the upstream holds under a name the kernel holds (KERNEL_HELD), in any case or
     short name, is removed in the same commit. Plumbing only: nothing is checked out, and no filter
@@ -435,7 +441,7 @@ def _own_surface(bare: Path, scratch: Path, baseline: str, *, timeout: int,
     upstream = _held_by_upstream(work)
     if upstream:
         _unstage(work, upstream)
-    routing = load_routing()
+    routing = routing or load_routing()     # a team's models over it, compiled again (kernel/team_surface.py)
     write_product_surface(work, without_hosted_fallbacks(routing) if confidential else routing, WRITE_SCOPE)
     for path in sorted(p for p in (work / ".gnomon").rglob("*") if p.is_file()):
         blob = _git(work, "hash-object", "-w", "--no-filters", "--", str(path))
@@ -996,6 +1002,8 @@ class _Request:
 
 
 def _label(kind: str, location: str) -> str:
+    if kind == "machine":
+        return location.removeprefix("machine:")      # laptop:C:/work/game: its name, never its address
     return location if kind == "url" else Path(location).as_posix()
 
 
@@ -1017,7 +1025,8 @@ def _check_request(person: str, persona: str, intent: str, profile: str | None, 
 
 def _take(bare: Path, location: str, *, base_url: str | None, timeout: int,
           which: Callable[[str], str | None], suite_timeout: int = 0, exclude: tuple[str, ...] = (),
-          confidential: bool = False, progress: Callable[[str], None] = lambda step: None) -> dict[str, Any]:
+          confidential: bool = False, progress: Callable[[str], None] = lambda step: None,
+          machine: dict | None = None) -> dict[str, Any]:
     """Everything adoption reads from the upstream, before the project exists: the mirror, a
     checkout of the baseline with its inventory, characterisation and documents (scanned as context,
     kernel/material.py), and the kernel's surface on main. The checkout goes through the
@@ -1026,8 +1035,8 @@ def _take(bare: Path, location: str, *, base_url: str | None, timeout: int,
     from kernel.material_adopt import context
     from kernel.profiles_shapes import file_hints
 
-    progress("fetching the code")
-    branch, baseline = _mirror(bare, location, timeout=timeout)
+    progress("fetching the code" + (f" from {machine['machine']['name']} over ssh" if machine else ""))
+    branch, baseline = _mirror(bare, location, timeout=timeout, machine=machine)
     with tempfile.TemporaryDirectory(prefix="gf-adopt-", ignore_cleanup_errors=True) as tmp:
         scratch = Path(tmp)
         _net(scratch, "clone", "-q", "-c", "core.autocrlf=false", str(bare), "w", timeout=timeout)
@@ -1163,8 +1172,10 @@ def _stage(project: Any, spec: dict[str, Any], req: _Request) -> None:
                     write_json(project.holdouts_dir / f"{c['id']}.json",
                                {"criterion": c["id"], "kind": "probe", "steps": [{"method": "GET", "path": ""}],
                                 "author_role": "kernel: adoption, by rule"})
-    project.update_meta(stage=7 if req.intent == "monitor" else 5)
-    if req.intent != "monitor":
+    project.update_meta(stage={"monitor": 7, "maintain": 8}.get(req.intent, 5))   # maintain: stage 8 (FR-STG8)
+    if req.intent == "maintain":
+        why = "maintain: in service (stage 8); a change comes through the change loop, measured before it ships"
+    elif req.intent != "monitor":
         why = "nothing is built until a change arrives through the change loop or a person's workspace"
     elif req.base_url:
         why = f"monitor: probes against the running service at {req.base_url}"
@@ -1244,7 +1255,9 @@ def adopt(factory: Any, title: str, *, source: Any, intent: str, person: str, pe
 
     _check_request(person, persona, intent, profile, maturity, mode)
     kind, location = check_source(source)
-    took, seen = _taking(kind, location, working_copy=working_copy, documents=documents)
+    msrc = __import__("kernel.machine_source", fromlist=["taking"]) if kind == "machine" else None   # FR-MCH2
+    took, seen = (msrc.taking(factory, location, working_copy=working_copy, documents=documents, persona=persona)
+                  if msrc else _taking(kind, location, working_copy=working_copy, documents=documents))
     req = _Request(title=title, kind=kind, label=_label(kind, location), intent=intent, base_url=_base_url(base_url),
                    person=person, persona=persona, maturity=maturity, confidential=confidential, took=took)
     factory.home.mkdir(parents=True, exist_ok=True)
@@ -1257,15 +1270,19 @@ def adopt(factory: Any, title: str, *, source: Any, intent: str, person: str, pe
                 location, snap = snapshot(factory.home, location, exclude, documents=documents)
             except NoCode as exc:
                 raise AdoptionRefused(str(exc)) from None
-        taken = _take(staging / "repo.git", location, base_url=req.base_url, timeout=timeout, which=which,
-                      suite_timeout=suite_timeout, exclude=exclude, confidential=confidential,
-                      progress=progress) | {"snapshot": snap, **seen}
+        how = msrc.fetcher(factory, location, seen.pop("machine_branch", None)) if msrc else None
+        taken = _take(staging / "repo.git", msrc.git_url(factory, location) if msrc else location,
+                      base_url=req.base_url, timeout=timeout, which=which, suite_timeout=suite_timeout,
+                      exclude=exclude, confidential=confidential, progress=progress,
+                      machine=how) | {"snapshot": snap, **seen}
         progress("recording the baseline, the as-is spec and the contract")
         project = factory.new_project(title, maturity=maturity, mode=mode, source_kind="adopted", profile=profile,
                                       posture=posture)
         try:
             os.replace(staging / "repo.git", project.path("repo.git"))
             _hold(project, taken, req)
+            if msrc:
+                msrc.adopted(project, req.label, person=person, persona=persona)
         except BaseException:
             _roll_back(project)
             raise
@@ -1277,10 +1294,17 @@ def adopt(factory: Any, title: str, *, source: Any, intent: str, person: str, pe
         shutil.rmtree(staging, ignore_errors=True)
     if intent == "monitor" and req.base_url:
         probe(project)
+    _settle(project)
+    return project
+
+
+def _settle(project: Any) -> None:
+    """After the project exists: its areas, and its team's models on its surface. Neither fails the adoption."""
+    from kernel import team_surface
     from kernel.areas import record as record_areas
 
-    record_areas(project)        # its inventory and activity by area (FR-RPJ1); never fails the adoption
-    return project
+    record_areas(project)        # its inventory and activity by area (FR-RPJ1)
+    team_surface.adopted(project)   # its team's models, when the team chose any (FR-TM8)
 
 
 # -- monitoring -------------------------------------------------------------------------------------
@@ -1333,12 +1357,12 @@ def _upstream_head(bare: Path, branch: str) -> str | None:
     return newest(bare, branch)
 
 
-def sync(project: Any, *, timeout: int = 300) -> dict[str, Any]:
+def sync(project: Any, *, timeout: int = 300, asked: bool = False) -> dict[str, Any]:
     """Fetch the upstream again, and its origin elsewhere, and record the drift since the baseline
     (kernel/adopt_sync.py). `main` is not moved."""
     from kernel import adopt_sync
 
-    return adopt_sync.sync(project, timeout=timeout)
+    return adopt_sync.sync(project, timeout=timeout, asked=asked)     # asked: a person's Sync always tries
 
 
 def is_adopted(project: Any) -> bool:

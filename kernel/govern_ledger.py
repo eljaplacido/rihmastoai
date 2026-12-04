@@ -4,7 +4,10 @@ that vouch for it with their check state.
 - ``rows(project, ...)``: the project's ledger records, newest first, filtered by kind, by who acted or by words,
   each with what happened in words, who acted (kernel/devtrace.py ``actor``), the ids it names (kernel/run_events.py
   ``refs_of``: the card it decided, the decision, the commit, the run...) so a person opens what it signed, its hash
-  in short, and whether an anchor covers it; and the facets to filter by (kinds and people, with counts);
+  in short, and whether an anchor covers it; and the facets to filter by (kinds, people and the kind of actor: a
+  person, an agent, Rihma, an automation or the system, with counts); the activity of the matching records by day
+  (the last ``DAYS`` days to the newest, a record with no time counted apart as not measured by day); and ``seq``
+  pages to one record (a deep link ``?seq=N`` or ``/L-N``) and names it as the ``focus``;
 - ``anchors(project)``: each anchor beside the ledger (its number, the record it vouches for, when, by whom,
   signed or not), and the check of the chain, the anchors and the witnesses against each other in words
   (kernel/ledger_anchor.py ``check``);
@@ -17,6 +20,8 @@ Reading writes nothing. The only write is ``anchor``, signed by a named person.
 
 from __future__ import annotations
 
+import datetime as dt
+from collections import Counter
 from typing import Any
 
 from kernel.canon import DecisionRefused
@@ -25,6 +30,7 @@ from kernel.people import PERSONAS, is_person
 ANCHORERS = ("compliance", "it", "developer", "operations", "business_owner")
 LIMIT = 50
 MAX_LIMIT = 500
+DAYS = 30                 # the activity strip: this many days to the newest matching record
 
 
 def _who(ev: dict[str, Any]) -> str:
@@ -32,8 +38,16 @@ def _who(ev: dict[str, Any]) -> str:
     return str(w.get("name") or w.get("kind") or "Rihmasto")
 
 
-def _match(ev: dict[str, Any], kind: str | None, who: str | None, words: str | None) -> bool:
+def actor_kind(ev: dict[str, Any]) -> str:
+    """The kind of actor (kernel/devtrace.py ``actor``): person, agent, rihma, automation or system."""
+    return str((ev.get("who") or {}).get("kind") or "system")
+
+
+def _match(ev: dict[str, Any], kind: str | None, who: str | None, words: str | None,
+           actor: str | None = None) -> bool:
     if kind and ev["kind"] != kind:
+        return False
+    if actor and actor_kind(ev) != actor:
         return False
     if who and _who(ev).lower() != who.lower():
         return False
@@ -64,17 +78,41 @@ def _signed(project: Any, refs: dict[str, Any], known: dict[str, bool]) -> list[
     return out[:8]
 
 
+def _day(ev: dict[str, Any]) -> str | None:
+    day = str(ev.get("ended") or "")[:10]
+    try:
+        dt.date.fromisoformat(day)
+    except ValueError:
+        return None
+    return day
+
+
+def days(counts: dict[str, int]) -> list[dict[str, Any]]:
+    """Every day of the last ``DAYS`` to the newest day with a record (from the first day with one), with its
+    count: a day in that span with none is a measured zero, as the ledger holds every record."""
+    if not counts:
+        return []
+    last = dt.date.fromisoformat(max(counts))
+    first = max(dt.date.fromisoformat(min(counts)), last - dt.timedelta(days=DAYS - 1))
+    span = (last - first).days + 1
+    return [{"day": d.isoformat(), "count": counts.get(d.isoformat(), 0)}
+            for d in (first + dt.timedelta(days=i) for i in range(span))]
+
+
 def rows(project: Any, *, kind: str | None = None, who: str | None = None, words: str | None = None,
-         limit: int = LIMIT, before: int | None = None) -> dict[str, Any]:
-    """The records (newest first, ``before`` a seq to page back), the facets and how many matched."""
-    from kernel import ledger_anchor as la
+         limit: int = LIMIT, before: int | None = None, actor: str | None = None,
+         seq: int | None = None) -> dict[str, Any]:
+    """The records (newest first, ``before`` a seq to page back, ``seq`` one record to land on), the facets, the
+    activity by day of what matched and how many matched."""
+    before = before if seq is None else seq + 1      # a deep link: the page that starts at its record
     from kernel.run_events import normalise
 
     records = project.ledger().records()
-    covered = max((a.get("seq", -1) for a in la.anchors(project.ledger()) if isinstance(a, dict)
-                   and isinstance(a.get("seq"), int)), default=-1)
-    kinds: dict[str, int] = {}
-    people: dict[str, int] = {}
+    covered = _covered(project)
+    kinds: Counter[str] = Counter()
+    people: Counter[str] = Counter()
+    actors: Counter[str] = Counter()
+    by_day: Counter[str | None] = Counter()      # None: no time, not measured by day (never a day with none)
     found: list[dict[str, Any]] = []
     known: dict[str, Any] = {}
     matched, more = 0, False
@@ -82,25 +120,53 @@ def rows(project: Any, *, kind: str | None = None, who: str | None = None, words
         ev = normalise(rec, project.pid)
         if ev is None:
             continue
-        kinds[ev["kind"]] = kinds.get(ev["kind"], 0) + 1
-        name = _who(ev)
-        people[name] = people.get(name, 0) + 1
-        if not _match(ev, kind, who, words):
+        kinds[ev["kind"]] += 1
+        people[_who(ev)] += 1
+        actors[actor_kind(ev)] += 1
+        if not _match(ev, kind, who, words, actor):
             continue
         matched += 1
+        by_day[_day(ev)] += 1
         if before is not None and int(ev["seq"]) >= before:
             continue
         if len(found) >= limit:
             more = True           # an older record matches too: the page offers "Older records"
             continue
-        found.append({"seq": ev["seq"], "ref": f"L-{ev['seq']}", "kind": ev["kind"], "what": ev.get("what"),
-                      "at": ev.get("ended"), "who": ev.get("who"), "signed": _signed(project, ev["refs"], known),
-                      "outcome": ev.get("outcome"), "hash": str(rec.get("hash") or "")[:12],
-                      "anchored": int(ev["seq"]) <= covered})
+        found.append(_row(project, rec, ev, known, covered))
     return {"project": project.pid, "records": len(records), "matched": matched, "rows": found, "more": more,
-            "kinds": sorted(({"kind": k, "count": n} for k, n in kinds.items()), key=lambda r: -r["count"]),
-            "people": sorted(({"name": k, "count": n} for k, n in people.items()), key=lambda r: -r["count"]),
-            "filter": {"kind": kind, "who": who, "words": words, "before": before}}
+            "kinds": [{"kind": k, "count": n} for k, n in kinds.most_common()],
+            "people": [{"name": k, "count": n} for k, n in people.most_common()],
+            "actors": [{"kind": k, "count": n} for k, n in actors.most_common()], **_activity(by_day),
+            "focus": _focus(seq, found),
+            "filter": {"kind": kind, "who": who, "words": words, "actor": actor, "before": before, "seq": seq}}
+
+
+def _covered(project: Any) -> int:
+    """The last record an anchor vouches for (-1: none)."""
+    from kernel import ledger_anchor as la
+
+    return max((a.get("seq", -1) for a in la.anchors(project.ledger()) if isinstance(a, dict)
+                and isinstance(a.get("seq"), int)), default=-1)
+
+
+def _focus(seq: int | None, found: list[dict[str, Any]]) -> int | None:
+    """The record a deep link names, when it is on the page (a filter may leave it out)."""
+    return seq if seq is not None and any(r["seq"] == seq for r in found) else None
+
+
+def _row(project: Any, rec: dict[str, Any], ev: dict[str, Any], known: dict[str, Any],
+         covered: int) -> dict[str, Any]:
+    return {"seq": ev["seq"], "ref": f"L-{ev['seq']}", "kind": ev["kind"], "what": ev.get("what"),
+            "at": ev.get("ended"), "who": ev.get("who"), "signed": _signed(project, ev["refs"], known),
+            "outcome": ev.get("outcome"), "hash": str(rec.get("hash") or "")[:12],
+            "anchored": int(ev["seq"]) <= covered}
+
+
+def _activity(by_day: Counter[str | None]) -> dict[str, Any]:
+    undated = by_day.pop(None, 0)
+    return {"days": days({d: n for d, n in by_day.items() if d}), "undated": undated,
+            "undated_said": (f"{undated} matching record{'s' * (undated != 1)} say no time: not measured by day"
+                             if undated else None)}
 
 
 def anchors(project: Any) -> dict[str, Any]:
@@ -157,4 +223,4 @@ def anchor(project: Any, *, person: str, persona: str) -> dict[str, Any]:
             "said": f"{said} {now['said']}", "witness_failed": failed}
 
 
-__all__ = ["ANCHORERS", "anchor", "anchors", "rows"]
+__all__ = ["ANCHORERS", "actor_kind", "anchor", "anchors", "days", "rows"]

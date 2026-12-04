@@ -45,6 +45,16 @@ function meanwhileBlock(pid, mw) {
     n ? button(n.label, { icon: "plus", kind: "small quiet", key: "sh-mw", "data-control": "start_here", onclick: () => go(pid, n) }) : null);
 }
 
+/* Beyond this project: the same nudge Ask Rihma adds to "what should I do here?" (kernel/start_here_chat.py
+   unclaimed_nudge), one line each with Take me there. None: nothing is drawn (never 0, never failed). */
+function alsoBlock(also) {
+  if (!(also || []).length) return null;
+  return h("ul", { class: "plain sh-also-list", "aria-label": "Also" }, also.map((a, i) => h("li", { class: "sh-also small", "data-also": a.do || String(i) },
+    icon("folder"), " ", h("span", { "data-ud": "" }, a.text), " ",
+    button(pick("Take me there", "Open") + (a.label ? ": " + a.label : ""), { icon: "arrow-right", kind: "tiny quiet", key: "sh-also:" + (a.do || i),
+      "data-control": "start_here", onclick: () => takeThere(a.navigate) }))));
+}
+
 function logHref(log) { return log.job ? "#/jobs/" + enc(log.job) : "#/jobs/cell:" + enc(log.project); }
 
 async function choose(pid, hide, box) {
@@ -79,6 +89,7 @@ function render(pid, d, box) {
     h("p", { class: "muted small" }, "From " + u.basis + ", by rule."),
     steps.length ? h("ol", { class: "sh-steps", "aria-label": "What to do now" }, steps.map((s, i) => stepItem(pid, s, i)))
       : emptyState("start_here", null, { what: "Nothing waits on you here now." }),
+    alsoBlock(d.also),   // folders where you worked that no project claims, as Ask Rihma says (CO-4)
     meanwhileBlock(pid, d.meanwhile || { rows: [] }),
     h("p", { class: "sh-ask small" }, button("Ask Rihma what to do here", { icon: "bot", kind: "tiny quiet", key: "sh-ask", "data-control": "start_here",
       onclick: () => { openAssistant(); askRihma("What should I do here?"); } })));

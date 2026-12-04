@@ -3,12 +3,13 @@ their schedule while the cockpit runs.
 
 Each check reads with its cause (kernel/health_causes.py, FR-HLT1); Explain gives one check in depth, and a mark
 on secret-scan hits (fixture, with why, or real) is kept with the Assessment's marks, by a persona that judges
-secrets. Enabling, disabling and Run now are signed by a person and persona (with access enforced, granted on each
-project they touch). Run now answers with the result once the check has run; it runs outside the write lock,
-since a check keeps its records under their own file locks, and a test suite may take minutes. The ticker is
-a thread started only by ``python -m cockpit.server``: once a minute it runs the checks that are due, each with
-the rights of the person who enabled it (kernel/checks/store.py). ``rihmasto checks tick`` does the same from
-cron or Windows Task Scheduler.
+secrets. Enabling, pausing, resuming, disabling and Run now are signed by a person and persona (with access
+enforced, granted on each project they touch); a paused check keeps its settings and says who paused it. Run now
+answers with the result once the check has run; it runs outside the write lock, since a check keeps its records
+under their own file locks, and a test suite may take minutes. The ticker is a thread started only by
+``python -m cockpit.server``: once a minute it runs the checks that are due (never a paused one), each with the
+rights of the person who enabled it (kernel/checks/store.py). ``rihmasto checks tick`` does the same from cron or
+Windows Task Scheduler.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from urllib.parse import unquote
 from cockpit.console_routes import PID
 from cockpit.shape_routes import _error
 from kernel import access_isolation as kisolation
+from kernel import sync_alert_push
 from kernel.checks import health as chealth
 from kernel.checks import store as cstore
 
@@ -30,6 +32,8 @@ ROUTES = [
     ("GET", rf"/api/projects/{PID}/checks", "get_project_checks"),
     ("POST", rf"/api/projects/{PID}/checks/{KEY}/enable", "post_check_enable"),
     ("POST", rf"/api/projects/{PID}/checks/{KEY}/disable", "post_check_disable"),
+    ("POST", rf"/api/projects/{PID}/checks/{KEY}/pause", "post_check_pause"),
+    ("POST", rf"/api/projects/{PID}/checks/{KEY}/resume", "post_check_resume"),
     ("POST", rf"/api/projects/{PID}/checks/{KEY}/run", "post_check_run"),
     ("POST", r"/api/checks/enable", "post_checks_enable"),
     # FR-HLT1: one check in depth (meaning, realness, blast radius, fix), and a person's mark on secret-scan hits
@@ -37,6 +41,11 @@ ROUTES = [
     ("POST", rf"/api/projects/{PID}/checks/secrets/marks", "post_check_secret_marks"),
 ]
 UNLOCKED = {"post_check_run"}
+# More of Health (FR-HLT2): the timeline, a folder left out, checks as one job, exclusions, the CI repository
+from cockpit import ci_repo_routes, health_more_routes, secret_routes  # noqa: E402
+
+ROUTES += [*health_more_routes.ROUTES, *secret_routes.ROUTES, *ci_repo_routes.ROUTES]
+UNLOCKED |= health_more_routes.UNLOCKED | secret_routes.UNLOCKED | ci_repo_routes.UNLOCKED
 TICK_EVERY = 60.0
 Reply = tuple[int, dict[str, Any]]
 
@@ -63,6 +72,7 @@ class Ticker:
             try:
                 with kisolation.serving(self.factory):
                     self.last = cstore.tick(self.factory)
+                    sync_alert_push.maybe_round(self.factory)   # new sync alerts recorded, critical ones told (SYN1)
             except Exception:  # one bad tick is printed, never the end of the ticker
                 traceback.print_exc()
             self._stop.wait(self.every)
@@ -77,7 +87,17 @@ def serve_here(server: Any, factory: Any) -> None:
     server.checks_ticker = Ticker(factory).start()
 
 
-class HealthRoutes:
+def _health(project: Any) -> dict[str, Any]:
+    """The project's Health, each check saying whether it is paused (who, when, why): a paused check keeps its
+    last result and its cause, and Health offers Resume on it."""
+    out = chealth.project_health(project)
+    on = cstore.enabled(project)
+    for row in out.get("checks") or []:
+        row["paused"] = (on.get(row.get("check")) or {}).get("paused")
+    return out
+
+
+class HealthRoutes(health_more_routes.HealthMoreRoutes, secret_routes.SecretRoutes, ci_repo_routes.CiRepoRoutes):
     """Mixed into the cockpit's Api: it has ``factory`` and ``_who``."""
 
     factory: Any
@@ -96,7 +116,7 @@ class HealthRoutes:
         return 200, chealth.factory_health(self.factory)
 
     def get_project_checks(self, pid: str, **_: object) -> Reply:
-        return 200, chealth.project_health(self._health_project(pid))
+        return 200, _health(self._health_project(pid))
 
     @staticmethod
     def _enabling(body: dict[str, Any]) -> dict[str, Any]:
@@ -111,20 +131,35 @@ class HealthRoutes:
         project = self._health_project(pid)
         person, persona = self._who(body, pid)
         out = cstore.enable(project, unquote(key), person=person, persona=persona, **self._enabling(body))
-        return 200, {"enabled": out, "health": chealth.project_health(project)}
+        return 200, {"enabled": out, "health": _health(project)}
 
     def post_check_disable(self, pid: str, key: str, body: dict[str, Any], **_: object) -> Reply:
         project = self._health_project(pid)
         person, persona = self._who(body, pid)
         out = cstore.disable(project, unquote(key), person=person, persona=persona)
-        return 200, {"disabled": out, "health": chealth.project_health(project)}
+        return 200, {"disabled": out, "health": _health(project)}
+
+    def post_check_pause(self, pid: str, key: str, body: dict[str, Any], **_: object) -> Reply:
+        """Pause a check, signed: its schedule stops, its settings stay (Disable is what removes them)."""
+        project = self._health_project(pid)
+        person, persona = self._who(body, pid)
+        reason = body.get("reason") if isinstance(body.get("reason"), str) else ""
+        out = cstore.pause(project, unquote(key), person=person, persona=persona, reason=reason)
+        return 200, {"paused": out, "health": _health(project)}
+
+    def post_check_resume(self, pid: str, key: str, body: dict[str, Any], **_: object) -> Reply:
+        """Resume a paused check, signed: it runs on its schedule again with the settings it kept."""
+        project = self._health_project(pid)
+        person, persona = self._who(body, pid)
+        out = cstore.resume(project, unquote(key), person=person, persona=persona)
+        return 200, {"resumed": out, "health": _health(project)}
 
     def post_check_run(self, pid: str, key: str, body: dict[str, Any], **_: object) -> Reply:
         """Run now: the result, recorded, once the check has run."""
         project = self._health_project(pid)
         person, persona = self._who(body, pid)
         row = cstore.run(project, unquote(key), person=person, persona=persona, via="cockpit")
-        return 200, {"result": row, "health": chealth.project_health(project)}
+        return 200, {"result": row, "health": _health(project)}
 
     def post_checks_enable(self, body: dict[str, Any], **_: object) -> Reply:
         """Enable one check on several projects at once, signed on each."""
@@ -168,4 +203,4 @@ class HealthRoutes:
             raise _error(400, "files is a list of the files' paths")
         out = secret_hits.mark(project, files, str(body.get("verdict") or ""), person=person, persona=persona,
                                reason=body.get("reason") if isinstance(body.get("reason"), str) else None)
-        return 200, out | {"health": chealth.project_health(project)}
+        return 200, out | {"health": _health(project)}

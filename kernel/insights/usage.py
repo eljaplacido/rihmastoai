@@ -204,20 +204,29 @@ def _t_channel(c: dict[str, Any]) -> Row:
 
 
 def _bars(c: dict[str, Any], key: str, title: str, field: str, basis: str, **kw: Any) -> Row:
+    from kernel.chart_impact import bars as bars_impact
+
     rows = _by(c["rows"], field, **kw)[:12]
+    imp = bars_impact([(str(r.get("label") or "?"), r.get("value")) for r in rows], unit="tokens")
     return chart(key, title, "bars", rows=rows, unit="tokens", basis=basis,
-                 line=top("the " + title[0].lower() + title[1:], rows, "tokens"), why=NO_RUNS, how=HOW_RUNS)
+                 line=top("the " + title[0].lower() + title[1:], rows, "tokens"), why=NO_RUNS, how=HOW_RUNS,
+                 impact=imp)
 
 
 def _over_time(c: dict[str, Any], line: str | None) -> Row:
+    from kernel.chart_impact import impact as series_impact
+
     rows = c["rows"]
     points = [(r["at"], "prompt", r["in"]) for r in rows if r["in"] is not None]
     points += [(r["at"], "completion", r["out"]) for r in rows if r["out"] is not None]
     series = [{"key": "prompt", "label": "Prompt (input)"}, {"key": "completion", "label": "Completion (output)"}]
-    return chart("tokens_over_time", "Tokens over time", "columns", rows=series_rows(c["scope"], points), unit="tokens",
+    srows = series_rows(c["scope"], points)
+    totals = [sum(r["values"].values()) if r.get("values") else None for r in srows]
+    imp = series_impact(totals, good="down", unit="tokens", window=c["scope"].window)
+    return chart("tokens_over_time", "Tokens over time", "columns", rows=srows, unit="tokens",
                  series=series,
                  basis="ledger gnomon_run and model_run tokens, summed per " + unit_of(c["scope"].window), line=line,
-                 why=c["why"], how=HOW_RUNS)
+                 why=c["why"], how=HOW_RUNS, impact=imp)
 
 
 def _hosting(c: dict[str, Any], line: str | None) -> Row:

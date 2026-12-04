@@ -287,6 +287,27 @@ class FactsTest(AskCase):
             self.assertIn("1 requirement(s): R-1", out["answer"], q)
             self.assertEqual(out["navigate"]["route"], f"#/p/{p.pid}/align", q)
 
+    def test_FR_ASK1_AC_40_bare_state_phrases_about_tasks_environments_and_the_contract_get_their_records(self):
+        p = self.shop()
+        p.write("contract.json", {"requirements": [{"id": "R-1", "statement": "Orders are kept", "acceptance": []}],
+                                  "tasks": [{"id": "T-001", "title": "Keep the orders", "requirement": "R-1"}]})
+        for q, needle in (("open tasks", "task"), ("what are the open tasks?", "task"), ("list open tasks", "task"),
+                          ("environments", "environment"), ("which environments?", "environment"),
+                          ("the contract", "R-1"), ("what does the contract say?", "R-1"),
+                          ("show me the contract", "R-1")):
+            out = self.ask(q, persona="product_owner", project=p.pid)
+            self.assertEqual(out["by"], "rule", (q, out["answer"][:160]))
+            self.assertFalse(described(out), (q, out["answer"][:160]))
+            self.assertNotIn("Open a task is in", out["answer"], q)
+            self.assertNotIn("Spec & contract shows", out["answer"], q)
+            self.assertIn(needle, out["answer"].lower() if needle.islower() else out["answer"], q)
+        view = self.ask("what is Spec & contract?", persona="product_owner", project=p.pid)
+        self.assertEqual(view["by"], "map")                  # what a view is stays the map's description
+        for q in ("contract tests", "which contract checks fail?", "environment variables"):   # M-276: not those
+            out = self.ask(q, persona="product_owner", project=p.pid)
+            self.assertNotIn("1 requirement(s): R-1", out["answer"], q)
+            self.assertNotIn("Enforcement for", out["answer"], q)
+
 
 if __name__ == "__main__":
     unittest.main()

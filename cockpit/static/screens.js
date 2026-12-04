@@ -6,7 +6,7 @@ import {
   S, $, $$, h, fill, icon, chip, api, act, say, signed, needPerson, nav, enc, link, plural, button, card, empty,
   pageHead, skeleton, openModal, closeModal, profileOf, profileChip, personaLabel, segmented, viewChoice,
   setViewChoice, avatar, ago, fmtAge, fmtAt, nowChip, iconButton, infoButton, attachTip, local, AuthError,
-  KIND_LABEL, KIND_ICON, VERDICT_LABEL, CATALOGUE_STATE, FACTORY_PID, STAGE_ICON, ACCENTS, cap,
+  KIND_LABEL, KIND_ICON, VERDICT_LABEL, CATALOGUE_STATE, FACTORY_PID, STAGE_ICON, STAGE_COUNT, ACCENTS, cap,
   mayAct, decides, everything, inboxPersona, setWaiting, waitingOnYouSaid
 } from "./core.js";
 import { squareDiagram, catalogueCard, catalogueState, WIDGET_DEFS, liveState } from "./widgets.js";
@@ -17,7 +17,7 @@ import { elsewhereNote } from "./elsewhere.js";
 import {
   word, technical, pick, nowSaid, ambitionWord, modeWord, titleOf, factoryWord, cardTitle, cardTitleEl, plainCard, measureHow, stageWord,
 } from "./words.js";
-import { squareLanes, squareScope, squarePid, setSquarePid, scopeSwitch, scopeLine } from "./square.js";
+import { squareScope, squarePid, setSquarePid, scopeSwitch, scopeLine } from "./square.js";
 import { peopleCard, inboxPersonaFilter } from "./people.js";   // solo and team mode (FR-PPL1)
 import { heldAll } from "./hitl_held.js";   // required answers that hold delivery (FR-HITL2)
 import { dataTable } from "./charts.js";
@@ -29,12 +29,16 @@ import { pathField, browseButtons } from "./picker.js";
 import { foldersCard } from "./folders.js";
 import { postureSection } from "./posture.js";
 import { roadsCard, integrationsCard } from "./roads.js";
+import { notifyChannelsCard } from "./notify_setup.js";   // notification channels (FR-NOT1)
 import { archivedSection } from "./setup.js";
 import { agentObsSettingsCard } from "./agentobs.js";
 import { aboutCard } from "./about.js";
+import { organismsCard } from "./organisms.js";   // Inspired by nature, en and fi (FR-NAT1)
+import { moveControl } from "./signal_move.js";   // a held need to the project it is about (FR-SIG1-AC-14)
 import { enforcementSettingsCard as harnessSettingsCard } from "./whoacted.js";   // FR-NVL1
 import { enforcementSettingsCard } from "./enforcement.js";   // how strict each stage is, for all projects (FR-ENF1)
 import { teamsSettingsCard } from "./teams.js";   // teams, each tied to projects (FR-TM1)
+import { teamOwnSettingsSlot } from "./team_settings.js";   // a team's own settings, in their own slot (FR-TM8, CO-12)
 import { machinesSettingsCard } from "./asks.js";   // machines, asks between them, Test connection (FR-XAG1)
 import { settingsLead } from "./connect.js";   // what is connected and what is needed, first (FR-CNX1)
 import { vocabSettingsCard } from "./vocab.js";   // the team's words for Rihmasto's own terms (FR-TM2)
@@ -42,10 +46,29 @@ import { scopeSettingsCard } from "./applieswhere.js";   // what applies where (
 import { structureSettingsCard } from "./structure.js";   // Rihmasto's structure for all projects (FR-STR1)
 import { unreadableNote } from "./heal.js";   // a project that cannot be read is named (FR-NVL3)
 import { fixesPanel } from "./fixes.js";   // Rihma suggests: every area's fixes, Apply to all (F2, FR-FIX1)
+import { attentionStrip } from "./attention.js";   // Needs attention first (FR-STA1-AC-15)
 import { signalsSection, squareQuery } from "./square_signals.js";   // where users talk, what they say (FR-SIG1)
 import { decideQueue } from "./decidequeue.js";   // what waits on a decision, by cause and age (FR-DEC1)
 import { catalogueSection } from "./govern.js";   // per project: in use, pilot or proposed, with its proof (FR-GOV1)
 import { projectsStrips } from "./nowshould.js";   // now vs should per project, Set it up for me (FR-INS2)
+import { unclaimedCard } from "./unclaimed.js";   // folders no project claims, also before any project (FR-PRT1-AC-4)
+// Each build area's imports go in its own block (C9).
+// >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+import { machineSource } from "./machine_copy.js";   // adopt from a folder on another machine (FR-MCH2)
+// <<< mch
+
+// >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+import { testControl, hideOnMachine } from "./conntest.js";
+// <<< conn
+
+// >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+import "./agentreview_proposals.js";   // Ask Rihma proposes reviews and decisions on findings (FR-ARV1)
+// <<< rev
+
+// >>> pru: what Rihmasto understood of each project, for your role (FR-UND1)
+import { understoodAll } from "./understood_all.js";
+import { readinessAllCard } from "./readiness.js";
+// <<< pru
 
 const CHANNEL_ICON = { chat: "message-square", feed: "signal", form: "file-check", email: "send", monitoring: "activity",
   meeting: "users", embed: "code", manual: "edit" };
@@ -118,10 +141,16 @@ function signalForm(sq) {
   const text = h("textarea", { rows: "3", maxlength: "8000", placeholder: "What was asked, in the words it came in", "aria-label": pick("The request", "The need") });
   const channel = h("select", { "aria-label": pick("Came in through", "Channel") }, sq.channels.map((c) => h("option", { value: c, selected: c === "chat" }, channelWord(c))));
   const source = h("input", { maxlength: "200", placeholder: "Where: #ops-team, a meeting, a feed", "aria-label": pick("Where exactly", "Source") });
+  const currentPid = squarePid();
+  const project = h("select", { "aria-label": "Project (optional)" },
+    h("option", { value: "" }, "Not sure yet (triage chooses)"),
+    (S.projects || []).filter((p) => !p.factory && !String(p.id).startsWith("_") && !p.archived)
+      .map((p) => h("option", { value: p.id, selected: p.id === currentPid }, p.title || p.id)));
   const form = h("form", { class: "sig-form", novalidate: true, id: "log-signal" },
     h("div", { class: "field" }, h("label", null, pick("The request", "The need")), text),
     h("div", { class: "row2" }, h("div", { class: "field" }, h("label", null, pick("Came in through", "Channel")), channel),
       h("div", { class: "field" }, h("label", null, pick("Where exactly", "Source")), source)),
+    h("div", { class: "field" }, h("label", null, "Project (optional)"), project),
     h("div", { class: "btns" }, h("button", { type: "submit", class: "btn primary", "data-control": "log_signal" }, icon("plus"), pick("Log the request", "Log the signal")),
       h("span", { class: "muted small" }, pick("Saved under your name. Rihma will file it under a project or turn it into a new idea for you to approve.",
         "Signed with your name. Triage routes it to a project, or makes a concept."))));
@@ -130,7 +159,9 @@ function signalForm(sq) {
     if (!text.value.trim()) { say("Write the need first.", "warning"); text.focus(); return; }
     if (!needPerson()) return;
     actKeep(form, form.querySelector('button[type="submit"]'), async () => {
-      const out = await api("POST", "/api/signals", Object.assign({ text: text.value.trim(), channel: channel.value, source: source.value.trim() }, signed()));
+      const body = { text: text.value.trim(), channel: channel.value, source: source.value.trim() };
+      if (project.value) body.project = project.value;
+      const out = await api("POST", "/api/signals", Object.assign(body, signed()));
       say(out.signal.id + pick(" is logged. Sort it to send it to a project or make it an idea.", " is logged. Triage it to route it."), "good");
       S.focusNext = '[data-key="' + CSS.escape("triage:" + out.signal.id) + '"]';   // the next step: its Triage
       await nav.rerender();
@@ -186,7 +217,9 @@ function signalRow(s) {
     h("div", { class: "sig-b" }, h("p", null, s.text),
       h("div", { class: "sig-m" }, h("span", { class: "mono" }, s.id), h("span", null, cap(s.channel) + " · " + s.source),
         s.person ? h("span", null, "raised by " + s.person) : null, h("span", { tip: fmtAt(s.at) }, ago(s.at)))),
-    h("div", { class: "sig-a" }, chip(st[0], st[1], st[2]), action));
+    h("div", { class: "sig-a" }, chip(st[0], st[1], st[2]), action,
+      s.state === "new" || s.state === "concept"
+        ? h("details", { class: "sig-move small" }, h("summary", null, "About another project?"), moveControl(s.project || "", s.id, () => nav.rerender())) : null));
 }
 
 function conceptCard(c) {
@@ -298,6 +331,20 @@ function focusConcept(main) {
   el.focus({ preventScroll: true });
 }
 
+// Ask Rihma's Take me there to a need logged on the Square (#/square?trace=S-<n>, FR-FBL1): the need is listed, in
+// view and focused, once; the address then drops it, as a concept's does.
+function heldTrace() { const t = squareQuery().trace || ""; return /^S-\d+$/.test(t) ? t : null; }
+function focusHeld(main, ref) {
+  if (!ref) return;
+  history.replaceState(null, "", "#/square");
+  const el = main.querySelector('.sig-row[data-id="' + CSS.escape(ref) + '"]');
+  if (!el) { say(ref + " is not listed on the Square: show every signal to find it.", "warning"); return; }
+  el.classList.add("focused");
+  el.setAttribute("tabindex", "-1");
+  el.scrollIntoView({ block: "center" });
+  el.focus({ preventScroll: true });
+}
+
 function jumpSquare(targetId) {
   const el = $(targetId);
   if (!el) return;
@@ -323,13 +370,16 @@ function squareInsight(sq, counts, open) {
 
 export async function renderSquare(seq) {
   const main = $("#main");
-  const ask = SQ_EVERY ? "?signals=all" : SQ_SHOWN.size ? "?show=" + enc([...SQ_SHOWN].join(",")) : "";
+  const held = heldTrace();
+  const shown = [...SQ_SHOWN, ...(held && !SQ_SHOWN.has(held) ? [held] : [])];
+  const ask = SQ_EVERY ? "?signals=all" : shown.length ? "?show=" + enc(shown.join(",")) : "";
   const [all] = await loaded(main, "the delivery square", () => Promise.all([api("GET", "/api/square" + ask),
     S.projects ? Promise.resolve(S.projects) : api("GET", "/api/projects").then((p) => { S.projects = p; return p; })]));
   if (seq !== S.seq) return;
   // All projects, or one: the scope switch at the top (square.js, FR-UXO1).
   const asked = squareQuery().project;   // a cell's evidence or Ask Rihma's Take me there names the project (FR-SIG1)
   if (asked && (S.projects || []).some((p) => p.id === asked)) setSquarePid(asked);
+  else if (held) setSquarePid("");      // a need logged on the Square may be on no project yet: all projects list it
   const pidNow = (S.projects || []).some((p) => p.id === squarePid()) ? squarePid() : "";
   const sc = squareScope(all, pidNow);
   const sq = sc.sq;
@@ -338,7 +388,7 @@ export async function renderSquare(seq) {
   const counts = sq.signals || { new: listed.filter((s) => s.state === "new").length, total: listed.length };
   const pipe = WIDGET_DEFS.pipeline.render({ pipeline: sq.pipeline }, { size: "L" });
   // Every new signal is always listed, and the ones triaged here; older ones beyond the newest may be asked for.
-  const kept = sq.signals_shown || [];
+  const kept = (sq.signals_shown || []).filter((x) => x !== held || SQ_SHOWN.has(x));   // triaged here, not traced
   const more = sq.signals_all && !SQ_EVERY ? null
     : h("p", { class: "muted small sig-more" }, SQ_EVERY ? "Every signal is listed. " : "Listed: every new signal, the newest others"
       + (kept.length ? " and " + (kept.length === 1 ? kept[0] + ", which you triaged here" : "the " + kept.length + " you triaged here (" + kept.join(", ") + ")") : "")
@@ -349,13 +399,10 @@ export async function renderSquare(seq) {
   const untriaged = typeof sq.end_user_feedback_untriaged === "number" ? sq.end_user_feedback_untriaged : null;
   fill(main,
     pageHead("Delivery square", word("square.lede") + ". A need arrives, a person validates it, Rihma builds it, end users test it, and it runs in production; feedback loops back.",
-      { icon: "square", actions: [scopeSwitch(pidNow, (v) => { setSquarePid(v); history.replaceState(null, "", "#/square"); nav.rerender(); }),
-        button(pick("Add a request by hand", "Log a signal by hand"), { icon: "plus", kind: "small", "data-control": "log_signal",
-          onclick: () => { const d = $("#log-signal-d"); if (d) d.open = true; const t = $("#log-signal textarea"); if (t) { t.scrollIntoView({ block: "center" }); t.focus(); } } })] }),
+      { icon: "square", actions: [scopeSwitch(pidNow, (v) => { setSquarePid(v); history.replaceState(null, "", "#/square"); nav.rerender(); })] }),
     scopeLine(sc),
     signalsSection(pidNow),
     squareInsight(sq, counts, open),
-    squareLanes(sc),
     pidNow ? null : h("details", { class: "sq-howloop" }, h("summary", null, "How the loop works: the square at a glance"),
       card({ title: "The square at a glance", icon: "square", cls: "sq-card", info: "The delivery square (toimitusneliö): four corners around one canon. "
       + "Every arrow is a hand-over with a person who decides." }, namePeopleOnMap(squareDiagram(sq, { people: sq.people,
@@ -367,7 +414,8 @@ export async function renderSquare(seq) {
           + "a signal about an existing project becomes a change on it; a new need becomes a concept for a business owner or product owner." },
       listed.length ? h("ul", { class: "sig-list" }, listed.map(signalRow)) : empty("signal", pick("Nothing logged by hand. What users say is collected above.",
         "No signal logged by hand: Rihma collects them from where users talk (above).")), more,
-      h("details", { class: "sq-hand", id: "log-signal-d" }, h("summary", null, pick("Add one by hand", "Log one by hand")), signalForm(sq))),
+      h("details", { class: "sq-hand", id: "log-signal-d" }, h("summary", null, pick("Add one by hand", "Log one by hand")),
+        h("p", { class: "small muted" }, "Rihma collects what users say from where they talk; add one by hand only when it came in some other way."), signalForm(sq))),
       card({ title: pick("New ideas to approve", "Concepts to validate"), icon: "lightbulb", id: "concepts", tools: [people(sq.people.concept, "who decide concepts")],
         info: "Nothing becomes a project without a person's decision. Edit the title, profile, maturity and mode, then validate, park or reject." },
       (sq.concepts || []).length ? h("div", { class: "concepts" }, sq.concepts.map(conceptCard))
@@ -398,6 +446,7 @@ export async function renderSquare(seq) {
   // where the focus goes when the last concept is decided, or when a signal's row cannot take it
   ["#concepts-h", "#needs-h"].forEach((sel) => { const el = $(sel, main); if (el) el.setAttribute("tabindex", "-1"); });
   focusConcept(main);
+  focusHeld(main, held);
 }
 
 // -- the capability catalogue -------------------------------------------------------------------
@@ -461,7 +510,7 @@ export async function renderCatalogue(seq) {
       : mode === "table" ? dataTable([{ label: "Capability", value: (r) => h("a", { href: r.project ? "#/p/" + enc(r.project) : r.card ? conceptHref(r.card) : "#/square" }, r.title) },
         { label: "State", value: (r) => { const st = catalogueState(r); return chip(st.tone, st.icon, st.word); } },
         { label: "Profile", value: (r) => profileChip(r.profile, { short: true }) }, { label: "Deliverable", value: (r) => cap(deliverableOf(r).replace("_", " ")) },
-        { label: "Stage", value: (r) => (r.stage ? r.stage + " of 7" : "concept") }, { label: "Maturity", value: (r) => r.maturity || "-" },
+        { label: "Stage", value: (r) => (r.stage ? r.stage + " of " + STAGE_COUNT : "concept") }, { label: "Maturity", value: (r) => r.maturity || "-" },
         { label: pick("Released", "Pack"), value: packWords }], items, "Capabilities")
         : h("div", { class: "cat-grid wide" }, items.map(catCard)),
     technical() ? h("p", { class: "muted small foot-note" }, icon("package"),
@@ -476,7 +525,7 @@ function projectNow(p) {
   return chip(st.tone, st.icon, st.word, { tip: nowSaid((p.now || {}).line) });
 }
 function miniStages(stage) {
-  return h("span", { class: "mini-steps", "aria-label": "Stage " + stage + " of 7" }, [1, 2, 3, 4, 5, 6, 7].map((n) =>
+  return h("span", { class: "mini-steps", "aria-label": "Stage " + stage + " of " + STAGE_COUNT }, Array.from({ length: STAGE_COUNT }, (_, i) => i + 1).map((n) =>
     h("span", { class: "ms " + (n < stage ? "done" : n === stage ? "now" : "ahead") })));
 }
 const FACTORY_LINE = "Ideas not yet part of a project. Approve them to start one.";
@@ -520,8 +569,12 @@ export async function renderProjectsPage(seq) {
     pageHead("Projects", plural(products.length, "project") + ", each from the first request to the live service.",
       { icon: "folder", actions: [moduleShows("controls", "new_project") ? button("New project", { icon: "plus", kind: "primary", "data-control": "new_project", onclick: () => newProjectModal() }) : null] }),
     unreadableNote(broken.unreadable),
+    products.length ? attentionStrip() : null,   // which project needs attention first, and why (FR-STA1-AC-15)
     products.length ? fixesPanel() : null,   // what to fix first, across projects (FR-FIX1)
     products.length ? projectsStrips() : null,   // one strip per project, most gaps first (FR-INS2)
+    products.length ? understoodAll() : null,   // what Rihmasto understood of each, in your role's lens (FR-UND1)
+    readinessAllCard(),   // platform-wide readiness expectations, also before any project (FR-RDY1-AC-4)
+    unclaimedCard(),   // where work happened that no project claims: Adopt helps most before the first project
     h("div", { class: "filters" }, filter, h("span", { class: "spacer" }),
       segmented("proj-view", [["cards", "Cards", "catalogue"], ["table", "Table", "table"]], mode, (v) => { setViewChoice("projects", v); nav.rerender(); }, { label: "View", iconOnly: true })),
     !products.length ? h("div", { class: "card intro" }, empty("folder", "No project yet. Rihma turns a business need into a running, monitored service.",
@@ -856,28 +909,30 @@ export async function renderSettings(seq) {
   fill(main,
     pageHead("Settings", pick("The AI models, where the AI works, the parts of Rihmasto in use, standard setups for hosting and data, integrations, "
       + "website embeds, how the cockpit looks, and sign-in links.",
-    "The models, the cell runners, the modules in use, the paved roads, integrations, embeds for websites, how the cockpit looks, and sign-in links."), { icon: "settings" }),
+    "The models, the harnesses, the modules in use, the paved roads, integrations, embeds for websites, how the cockpit looks, and sign-in links."), { icon: "settings" }),
     settingsLead(),    // the one IT view's line and its first needs, with Open (connect.js, FR-CNX1)
     card({ title: "Models", icon: "cpu", id: "set-models", tools: [h("a", { href: "#/models", class: "btn small primary", "data-control": "models_open", "data-key": "set:models" },
       icon("cpu"), h("span", { class: "lbl" }, "Open Models setup"))] },
     h("p", null, "Which model answers for each role (the analyst, the builder, the verifier, the assistant and more): a server on this machine or a hosted "
       + "OpenAI-compatible provider, with a Test that sends it a tiny prompt.")),
-    card({ title: "Runners", icon: "layers", id: "set-runners", tools: [h("a", { href: "#/runners", class: "btn small primary", "data-control": "runners_open", "data-key": "set:runners" },
-      icon("layers"), h("span", { class: "lbl" }, "Open Runners"))] },
+    card({ title: "Harnesses", icon: "layers", id: "set-runners", tools: [h("a", { href: "#/runners", class: "btn small primary", "data-control": "runners_open", "data-key": "set:runners" },
+      icon("layers"), h("span", { class: "lbl" }, "Open Harnesses"))] },
     h("p", null, pick("Which AI coding tool builds the work: Gnomon, which enforces the rules while it works, or another tool such as Claude Code, "
       + "Codex or OpenCode, approved by IT with its version fixed and checked after every run.",
     "Which harness runs the factory's cells: Gnomon, which enforces the rules during a run, or another harness such as Claude Code, Codex or "
       + "OpenCode, approved by IT with its version pinned and checked after every run."))),
     peopleCard(projects),             // People and access: solo or team (people.js, FR-PPL1)
     modulesCard(projects),
-    roadsCard(), integrationsCard(),   // paved roads and what a capability can reach (roads.js)
+    roadsCard(), integrationsCard(), notifyChannelsCard(),   // paved roads, capability integrations, notification channels
     foldersCard(),             // the folders the cockpit may read for a person (FR-RPJ1)
     agentObsSettingsCard(),   // the agent observability hub's address, once the module is on somewhere (FR-OBS1)
     aboutCard(),              // About and help: the version, this machine, the guides (about.js, FR-PUB2)
+    organismsCard(),          // Inspired by nature: each organism and where it lives now (organisms.js, FR-NAT1)
     harnessSettingsCard(),   // Harness and enforcement: Gnomon on by default, an opt-out recorded (FR-NVL1)
     enforcementSettingsCard(),   // levels per environment for every project (FR-ENF1)
     structureSettingsCard(),   // Rihmasto's own conventions: Off, Advise or Enforce for every project (FR-STR1)
     teamsSettingsCard(),       // teams, each tied to projects (teams.js, FR-TM1)
+    teamOwnSettingsSlot(),     // a team's own settings, their own card (team_settings.js, FR-TM8, CO-12)
     machinesSettingsCard(projects),   // the machines, how each is reached, Test connection (asks.js, FR-XAG1)
     vocabSettingsCard(),       // the team's words for Rihmasto's own terms (vocab.js, FR-TM2)
     scopeSettingsCard(projects),   // what applies where: every setting's scope (scope.js, FR-TM3)
@@ -1065,12 +1120,25 @@ export function newProjectModal(opts) {
       needBrowse),
     h("div", { class: "np-prof-h" }, h("span", { class: "label-h" }, "Work profile"), propose), basis, grid, nowaitField);
   const repoPart = h("div", { class: "np-part" },
+    // C9: MCH sets repoPart.dataset.where ("machine" | "here"); CONN's Test connection hides itself on "machine".
+    // >>> mch: Where is it? This computer or another machine, and its fields (FR-MCH2)
+    machineSource(repo, (m) => {   // writes machine:<name>:<path> into the source; no folder scan for it
+      repoPart.dataset.where = m ? "machine" : "here";
+      setSubmit();
+      if (m) fill(submit, icon("server"), "Adopt from " + m);
+    }),
+    // <<< mch
     h("div", { class: "field" }, h("label", null, "Folder or git address"),
       pathField(repo, { kind: "folder", name: "the project's folder", title: "Choose the project's folder", onPick: scanNow }),
       h("small", { class: "muted" }, "A folder on this machine (a git repository or not), or an https address git clones without a password. For a private repository, clone it first and give the folder. Rihmasto scans it first, and never changes your folder.")),
     h("div", { class: "field" }, h("label", null, "What should Rihmasto do with it?"), intent, intentHelp),
     h("div", { class: "field" }, h("label", null, "Where it runs today"), runsAt,
       h("small", { class: "muted" }, "Optional: Rihmasto probes it there and opens an incident if it stops answering.")),
+    // >>> conn: Test connection beside Folder or git address and Where it runs today (FR-RCH2)
+    hideOnMachine(h("div", { class: "field ct-pair" },
+      testControl("adopt.source", () => repo.value, { input: repo, label: "Test the folder or address" }),
+      testControl("adopt.base_url", () => runsAt.value, { input: runsAt, label: "Test where it runs" }))),
+    // <<< conn
     h("p", { class: "muted small" }, "Rihma proposes the work profile from the repository's README; you can change it later."));
   repoPart.hidden = true;
   // Shape it in chat (D-0022): no form at all; the profile, mode and maturity are chosen when the chat creates the project.
@@ -1104,7 +1172,7 @@ export function newProjectModal(opts) {
     formParts.forEach((el) => { el.hidden = k === "chat"; });
     scanner.reset();
     setSubmit();
-  }, { label: "Start from", control: "np_start" });
+  }, { label: "Start from", "data-control": "np_start" });
   for (const field of [repo, source]) {
     field.addEventListener("input", () => { if (scanner.source && scanner.source !== folderOf()) scanner.reset(); setSubmit(); });
   }

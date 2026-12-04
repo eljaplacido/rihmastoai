@@ -146,10 +146,16 @@ def parts(factory: Any, project: Any, persona: str, q: str) -> dict[str, Any] | 
         return _out(f"{_title(project)} lists no part: its records are Rihmasto's own. Next: add the folder it lives "
                     "in as a part on its Overview.", f"#/p/{project.pid}/overview", "parts", ["parts"])
     named = _named_parts(rows, q)
-    if named:
+    if named:   # with its cards per column, and the Board narrowed to it (FR-OBD1-AC-5)
+        from urllib.parse import quote
+
+        from kernel import organic_board_part
+
         said = "; ".join(_one_part(one) for one in named[:3])
-        return _out(f"{_title(project)}'s part {said}. Next: its work is on the Board, by part.",
-                    f"#/p/{project.pid}/board", "dev_filters", ["board"])
+        label = str(named[0].get("label") or "")
+        return _out(f"{_title(project)}'s part {said}. {organic_board_part.said(project, label)} Next: its cards are "
+                    f"on the Board, narrowed to {label}.", f"#/p/{project.pid}/board?part={quote(label)}",
+                    "board_part", ["board"])
     said = "; ".join(_part_said(p) for p in rows[:6])
     return _out(f"{_title(project)} is made of {len(rows)} part(s): {said}. Next: the Overview lists each with where "
                 "work happened this week.", f"#/p/{project.pid}/overview", "parts", ["parts"])

@@ -64,8 +64,9 @@ CAUSES: dict[str, Cause] = {c.id: c for c in (
        "automatic checks on its main line: it may have none set up yet.", "setup",
        "Set up automatic checks for the project on GitHub, or turn this check off."),
     _C("secrets_real", "A saved password or key, confirmed real", "A person confirmed a value saved in the "
-       "project's code is a real password or key.", "real", "Replace it at its provider, take it out of the file, and "
-                                                            "remove it from the code's history."),
+       "project's code is a real password or key.", "real", "Follow its rotation change, filed when it was confirmed "
+       "real (Explain names it): replace it at its provider, take it out of the file, and remove it from the code's "
+       "history."),
     _C("secrets_look", "A value that may be a real key", "The secret scan found values with no sign of being a "
        "fixture or an example: a person decides whether each is real.", "look",
        "Open the files: mark each a fixture (with why), or confirm it real, which starts its rotation."),
@@ -90,6 +91,9 @@ CAUSES: dict[str, Cause] = {c.id: c for c in (
        "package they need is not installed on this computer. No test ran.", "setup",
        "Install the project's packages in the console, run the tests on the machine where they are installed, or "
        "import results from there."),
+    _C("tests_imported_stale", "Imported test results are too old", "The latest test results were produced on "
+       "another machine more than 14 days ago, so they no longer say how the code stands now.", "setup",
+       "Import a newer results file, or run the tests here."),
     _C("tests_none_found", "No test command known", "No test command is stated and none was found by rule.", "setup",
        "Map the project's own test runner (its folder and command)."),
     _C("tests_none_ran", "No test ran", "The test command ran but collected no test.", "setup",
@@ -116,6 +120,8 @@ CAUSES: dict[str, Cause] = {c.id: c for c in (
     _C("not_measured", "The check could not measure", "The check could not say pass or fail; its summary says why.",
        "setup", "Do what the summary says, then run the check again."),
 )}
+CAUSES.update({r[0]: _C(r[0], r[1], r[2], r[3], r[4], r[5])   # a followed deployment's causes (FR-DPL2)
+               for r in __import__("kernel.deploy_causes", fromlist=["ROWS"]).ROWS})
 # The causes that open no incident: setup gaps and judged noise live on Health's cause board with their fix. The
 # check breaking is Rihmasto's own bug, and a check that could not measure for a reason no rule names is unknown:
 # both still open one.
@@ -239,15 +245,16 @@ def check_row(project: Any, key: str, entry: dict[str, Any]) -> dict[str, Any]:
 
     kind = str(entry.get("kind") or key.split(":")[0])
     last = rows[-1] if (rows := cstore.results(project, key, 1)) else None
+    paused = entry.get("paused") or None         # a paused check keeps its last result and cause, said paused
     if last is None:
-        return {"check": key, "kind": kind, "last": None, "verdict": None, "judged": None,
+        return {"check": key, "kind": kind, "last": None, "verdict": None, "judged": None, "paused": paused,
                 "cause": CAUSES["not_run"].public(), "state": "not_measured"}
     cause_id = classify(project, {"kind": kind, "check": key, **last})
     judged = last.get("judged") if isinstance(last.get("judged"), dict) else None
     if kind == "secrets" and judged:
         cause_id, judged = _marked_since(project, last, cause_id, judged)
     cause = of(cause_id)
-    return {"check": key, "kind": kind, "last": last, "verdict": last.get("verdict"),
+    return {"check": key, "kind": kind, "last": last, "verdict": last.get("verdict"), "paused": paused,
             "cause": cause.public() if cause else None, "state": _row_state(cause, last.get("verdict")),
             "judged": judged}
 
@@ -332,18 +339,23 @@ def board(factory: Any) -> list[dict[str, Any]]:
 
 
 def _hits(members: list[dict[str, Any]]) -> dict[str, int]:
-    """The secret hits of a group, each repository's counted once (three copies of one repository: one set)."""
+    """The secret hits of a group, each repository's counted once (three copies of one repository: one set). Real
+    and look count distinct values (a line repeated in each copy of a part is one value, as the scan says it);
+    ``repeats`` is how many more hits those values have in copies, there only when some do."""
     seen: set[str] = set()
-    total = {"real": 0, "look": 0, "noise": 0}
+    total, raw = {"real": 0, "look": 0, "noise": 0}, 0
     for m in members:
         j = m.get("judged") or {}
         key = m.get("repo") or m["project"]
         if not j or key in seen:
             continue
         seen.add(key)
-        for k in total:
-            total[k] += int(j.get(k) or 0)
-    return total
+        total["noise"] += int(j.get("noise") or 0)
+        for k in ("real", "look"):
+            total[k] += int(j.get(f"{k}_distinct", j.get(k)) or 0)
+            raw += int(j.get(k) or 0)
+    repeats = raw - total["real"] - total["look"]
+    return total | ({"repeats": repeats} if repeats > 0 else {})
 
 
 def headline(groups: list[dict[str, Any]]) -> dict[str, Any]:

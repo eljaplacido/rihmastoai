@@ -72,18 +72,30 @@ def _named_suggestion(item: dict[str, Any]) -> dict[str, Any]:
     return {"suggestion": named} if named else {}
 
 
+def _kind(item: dict[str, Any]) -> str | None:
+    return (item["action"] or {}).get("kind")
+
+
+def _said_list(lead: str, rows: list[str]) -> str:
+    return lead + "; ".join(rows) + "." if rows else ""
+
+
 def setup_answer(factory: Any, project: Any, persona: str) -> dict[str, Any]:
     from kernel.project_setup import checklist
 
     c = checklist(factory, project.pid)
     offered = [i for i in c["items"] if i["state"] == "offered"]
+    one_click = [i for i in offered if _kind(i) == "do"]
+    theirs = [i for i in one_click if i.get("may") is not None and persona not in i["may"]]
     proposals = [ops.proposal(factory, "setup_step", {"item": i["id"], **_named_suggestion(i)}, persona=persona,
                               project=project, summary=i["action"]["label"])
-                 for i in offered if (i["action"] or {}).get("kind") == "do"]
-    by_hand = [i["label"] + ": " + i["action"]["label"] for i in offered if (i["action"] or {}).get("kind") == "open"]
-    text = f"{c['title']}: {c['line']}"
-    if by_hand:
-        text += " Chosen by hand, in their own place: " + "; ".join(by_hand) + "."
+                 for i in one_click if i not in theirs]
+    by_hand = [i["label"] + ": " + i["action"]["label"] for i in offered if _kind(i) == "open"]
+    text = f"{c['title']}: {c['line']}" + _said_list(" Chosen by hand, in their own place: ", by_hand)
+    # never offered to a persona its own path refuses (FR-ASK1): whose step it is instead
+    text += _said_list(" For another persona (switch persona, or ask one of them): ",
+                       [f"{i['label']}, for the {' or '.join(w.replace('_', ' ') for w in i['may'])} persona"
+                        for i in theirs])
     return _answer(text, proposals, matches=["setup_checklist"],
                    nav={"route": f"#/p/{project.pid}/overview", "control": "setup_checklist"}, extra={"setup": c})
 

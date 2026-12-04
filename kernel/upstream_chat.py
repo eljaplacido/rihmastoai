@@ -60,14 +60,14 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
     """The answer when the question asks whether the open (or named) adopted project's code is up to date."""
     if not ASKS.search(str(question or "")):
         return None
-    from kernel import adopt, adopt_origin, origin_ahead, upstream_cards
+    from kernel import adopt, origin_ahead, upstream_cards
     from kernel.assistant_howto import named_project
 
     here = named_project(factory, question, project.pid if project is not None else None) or project
     if here is None or here.pid.startswith("_") or not adopt.is_adopted(here):
         return None
     title = here.meta.get("title") or here.pid
-    origin = adopt_origin.said(here)
+    origin = __import__("kernel.machine_fetch", fromlist=["x"]).origin_said(here)   # a copy on a machine too
     step, route, control, propose = _next(factory, here, persona, origin)
     behind = origin_ahead.ahead(here) if origin else None         # the person's clone behind its origin: said
     text = (f"{title}: " + (f"{origin['line']} " if origin else "") + _looked(here) + upstream_cards.said(here)

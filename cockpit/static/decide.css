@@ -29,11 +29,11 @@
 .dq-gh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; font-size: 0.98rem; }
 .dq-gh .count { font-variant-numeric: tabular-nums; color: var(--text-2); font-weight: 500; }
 .dq-why { margin: 0 0 var(--s1); overflow-wrap: anywhere; }
-.dq-rows { display: grid; gap: 2px; margin: 0; padding: 0; }
+.dq-rows { display: grid; gap: 2px; margin: 0; padding: 0; min-width: 0; }
 .dq-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, 14rem); gap: var(--s2); align-items: center;
-  border-radius: 6px; padding: 2px; }
+  border-radius: 6px; padding: 2px; min-width: 0; }
 .dq-row.is-blocking { box-shadow: inset 3px 0 0 var(--warning-mark); }
-.dq-open { display: grid; grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr) minmax(5rem, 9rem) 4.5rem; gap: var(--s2);
+.dq-open { display: grid; grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr) minmax(5rem, 9rem) minmax(4.5rem, auto); gap: var(--s2);
   align-items: center; width: 100%; min-width: 0; text-align: left; padding: 6px var(--s2); border: 1px solid transparent;
   border-radius: 6px; background: none; color: var(--text); cursor: pointer; font: inherit; }
 .dq-open:hover, .dq-open:focus-visible { background: var(--hover); border-color: var(--border); }
@@ -46,7 +46,7 @@
 .dq-bar { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w, 0%); border-radius: 3px; }
 .dq-target { position: absolute; top: -3px; bottom: -3px; left: var(--t, 0%); width: 2px; background: var(--text-2); }
 .dq-age { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dq-prop { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.dq-prop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .dq-prop .ic { width: 13px; height: 13px; flex: none; }
 .dq-yes { cursor: pointer; }
 .dq-confirm-list > li { margin-bottom: var(--s2); overflow-wrap: anywhere; }
@@ -62,11 +62,11 @@
 .dq-rule-list li { overflow-wrap: anywhere; }
 
 /* the Inbox's strip: fewer columns */
-.dq-compact .dq-open { grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr) minmax(4rem, 7rem) 4rem; }
+.dq-compact .dq-open { grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr) minmax(4rem, 7rem) minmax(4rem, auto); }
 
 @media (max-width: 720px) {
   .dq-row { grid-template-columns: minmax(0, 1fr); }
-  .dq-open, .dq-compact .dq-open { grid-template-columns: minmax(0, 1fr) 4rem; grid-template-areas: "who age" "t t" "bar bar"; }
+  .dq-open, .dq-compact .dq-open { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who age" "t t" "bar bar"; }
   .dq-who { grid-area: who; }
   .dq-t { grid-area: t; white-space: normal; }
   .dq-bar-w { grid-area: bar; }

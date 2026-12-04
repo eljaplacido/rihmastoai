@@ -1,6 +1,7 @@
 """Which Rihmasto this is, About and help, Ask Rihma's answers about Rihmasto itself, the repository settings
 check and an Unreleased section that stays open (FR-PUB2)."""
 
+import base64
 import contextlib
 import copy
 import io
@@ -161,15 +162,34 @@ class AskRihmaTest(FactoryTestCase):
             self.assertIsNone(self.asked(q).get("topic"), q)
 
 
-def fetcher(ruleset: dict, repo: dict, endpoints: dict):
+def fetcher(ruleset: dict, repo: dict, endpoints: dict, tags: tuple = ("v1.0.0a1",)):
+    """The settings as given; a tag and its GitHub Release exist for each of ``tags`` (the release audit's GETs)."""
     def fetch(path: str):
         if path.endswith("/rulesets"):
             return 200, [{"id": ruleset["id"], "target": "branch", "enforcement": "active"}]
         if "/rulesets/" in path:
             return 200, copy.deepcopy(ruleset)
         tail = path.split("rihmastoai", 1)[1]
+        if tail.startswith(("/git/ref/tags/", "/releases/tags/")):
+            return (200, {}) if tail.rsplit("/", 1)[1] in tags else (404, None)
+        if tail.startswith("/commits?path=pyproject.toml"):
+            return 200, [{"sha": "c1"}]
+        if tail.startswith("/contents/pyproject.toml"):
+            return 200, {"content": base64.b64encode(b'version = "1.0.0a1"\n').decode("ascii")}
         return endpoints[tail] if tail else (200, copy.deepcopy(repo))
     return fetch
+
+
+def release_root(tmp: Path) -> Path:
+    """A checkout whose README is current with its changelog, for the release audit's local sections."""
+    from test_release_audit import CHANGELOG, PYPROJECT, README, SECURITY
+
+    root = tmp / "checkout"
+    root.mkdir(parents=True, exist_ok=True)
+    for name, body in (("CHANGELOG.md", CHANGELOG), ("README.md", README), ("pyproject.toml", PYPROJECT),
+                       ("SECURITY.md", SECURITY)):
+        (root / name).write_text(body, encoding="utf-8")
+    return root
 
 
 GOOD_RULESET = {"id": 7, "name": "Protect main", "target": "branch", "enforcement": "active", "node_id": "x",
@@ -229,16 +249,33 @@ class RepoSettingsTest(FactoryTestCase):
             return base(path)
         out, fix = io.StringIO(), self.tmp / "rs.json"
         with contextlib.redirect_stdout(out):
-            code = repo_settings.main(["check", "--write-fix", str(fix)], fetch=fetch)
+            code = repo_settings.main(["check", "--write-fix", str(fix)], fetch=fetch, root=release_root(self.tmp))
         self.assertEqual(code, 1)
         self.assertIn("nothing here changed GitHub", out.getvalue())
         self.assertEqual(json.loads(fix.read_text(encoding="utf-8"))["bypass_actors"][0]["bypass_mode"],
                          "pull_request")
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(repo_settings.main(["check"], fetch=fetcher(GOOD_RULESET, GOOD_REPO, GOOD_ENDPOINTS)), 0)
+            self.assertEqual(repo_settings.main(["check"], fetch=fetcher(GOOD_RULESET, GOOD_REPO, GOOD_ENDPOINTS),
+                                                root=release_root(self.tmp)), 0)
         source = (REPO / "tools" / "repo_settings.py").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r'"-X"|"--method"', source), [])     # gh api is only ever called to GET
         self.assertTrue(all(p.startswith("repos/") for p in seen))
+
+    def test_FR_PUB2_AC_6_the_settings_check_also_runs_the_release_audit_and_prints_its_commands(self):
+        good = fetcher(GOOD_RULESET, GOOD_REPO, GOOD_ENDPOINTS, tags=())
+        result = repo_settings.check(good, release_root=release_root(self.tmp))
+        self.assertEqual(result["gaps"], [])                                    # every setting matches ...
+        self.assertFalse(result["ok"])                                          # ... but v1.0.0a1 is not tagged
+        self.assertEqual([g["setting"] for g in result["release"]["gaps"]], ["tag v1.0.0a1"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = repo_settings.main(["check"], fetch=good, root=release_root(self.tmp))
+        self.assertEqual(code, 1)
+        self.assertIn("every documented setting matches", out.getvalue())
+        self.assertIn('tag -s v1.0.0a1 -m "Rihmasto 1.0.0a1" c1', out.getvalue())
+        self.assertIn("push origin v1.0.0a1", out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):                         # the settings alone still pass
+            self.assertEqual(repo_settings.main(["check", "--settings-only"], fetch=good, root=self.tmp), 0)
 
     def test_FR_PUB2_AC_4_the_maintainers_page_names_the_check_and_the_dependabot_settings(self):
         page = " ".join((REPO / "docs" / "maintainers.md").read_text(encoding="utf-8").split())

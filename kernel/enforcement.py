@@ -102,25 +102,36 @@ def _reviewer(doc: dict[str, Any], family: str) -> str | None:
     return value if value in REVIEWERS else None
 
 
-def cell(factory: Any, project: Any, env: str, family: str) -> dict[str, Any]:
-    """The level and reviewer in force for one cell, and the scope each comes from."""
+def team_settings_doc(factory: Any, project: Any, team: str | None = None) -> dict[str, Any]:
+    """The project's team's levels and reviewers (kernel/team_settings.py, D-0029), or {} when it set none."""
+    from kernel import team_settings
+
+    return team_settings.enforcement_doc(factory, project, team)
+
+
+def cell(factory: Any, project: Any, env: str, family: str, *, team: str | None = None) -> dict[str, Any]:
+    """The level and reviewer in force for one cell, and the scope each comes from: the project's own, else its
+    team's (FR-TM8), else the one every team shares, else the shipped default. ``team`` reads a team's own grid."""
     plat, own = platform_settings(factory), project_settings(project) if project is not None else {}
+    mine = team_settings_doc(factory, project, team) if project is not None or team else {}
     level, scope = _cell(own, env, family), "project"
-    if level is None:
-        level, scope = _cell(plat, env, family), "platform"
+    for doc, name in ((mine, "team"), (plat, "platform")):
+        if level is None:
+            level, scope = _cell(doc, env, family), name
     if level is None:
         level, scope = DEFAULT_LEVEL, "default"
     reviewer, rscope = _reviewer(own, family), "project"
-    if reviewer is None:
-        reviewer, rscope = _reviewer(plat, family), "platform"
+    for doc, name in ((mine, "team"), (plat, "platform")):
+        if reviewer is None:
+            reviewer, rscope = _reviewer(doc, family), name
     if reviewer is None:
         reviewer, rscope = DEFAULT_REVIEWER[family], "default"
     return {"env": env, "family": family, "level": level, "scope": scope, "reviewer": reviewer,
             "reviewer_scope": rscope}
 
 
-def grid(factory: Any, project: Any = None) -> list[dict[str, Any]]:
-    return [cell(factory, project, e, f) for e in ENVIRONMENTS for f in FAMILIES]
+def grid(factory: Any, project: Any = None, *, team: str | None = None) -> list[dict[str, Any]]:
+    return [cell(factory, project, e, f, team=team) for e in ENVIRONMENTS for f in FAMILIES]
 
 
 def levels_of(cells: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
@@ -235,10 +246,20 @@ def wanted_levels(levels: Any, preset: str | None) -> dict[str, dict[str, str]]:
 
 def set_levels(factory: Any, project: Any, *, levels: Any = None, reviewers: Any = None, preset: str | None = None,
                person: str, persona: str, reason: str = "", repo: str | None = None, names: Any = None,
-               gate_env: str | None = None) -> dict[str, Any]:
+               gate_env: str | None = None, team: str | None = None) -> dict[str, Any]:
     """Set the platform's levels (``project`` None) or a project's own, signed; recorded in that scope's ledger.
     A level loosened (enforce to advise, say), a name placed in a less strict stage or the gate's changes sent to
-    one needs a reason, as every override does (FR-ENF2)."""
+    one needs a reason, as every override does (FR-ENF2). ``team``: a team's own levels (kernel/team_settings.py,
+    IT's in a team; FR-TM8), in the factory's ledger with the value before."""
+    if team is not None:
+        if project is not None or any(x is not None for x in (repo, names, gate_env)):
+            raise ValueError("a team sets levels and reviewers only; a project's own are set on the project")
+        from kernel import team_settings
+
+        out = team_settings.set(factory, team, enforcement={"levels": levels, "reviewers": reviewers,
+                                                            "preset": preset}, person=person, persona=persona,
+                                reason=reason)
+        return {"scope": "team", **out, "cells": grid(factory, None, team=team)}
     check_setter(person, persona)
     wanted, who = wanted_levels(levels, preset), _checked_reviewers(reviewers)
     if not any((wanted, who, *(x is not None for x in (repo, names, gate_env)))):

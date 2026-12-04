@@ -13,6 +13,7 @@ import { watch as pwatch, progressUrl } from "./progress.js";
 import { originChip } from "./alignment_triage.js";
 import { headlineCard, findingExtras, testsCard } from "./assessment_precise.js";   // FR-ASP1
 import { governPanel } from "./govern.js";   // now vs should, audit or enforce (FR-GOV1)
+import { riskMatrix } from "./risk_matrix.js";   // severity x perspective, a cell lists its findings (FR-ITR1)
 
 const VERDICT = { failed: ["critical", "x-circle", "Finding"], "not measured": ["nm", "dashed", "Not measured"],
   passed: ["good", "check-circle", "Passed"], "not applicable": ["neutral", "info", "Not applicable"] };
@@ -139,7 +140,7 @@ function summaryCard(a) {
   const arrive = handed;
   handed = false;
   return card({ title: r.id + " of revision " + short(r.revision), icon: "file-check", id: "as-sum", cls: arrive ? "prg-arrive" : null },
-    riskMatrixStrip(a),
+    riskMatrix(a) || riskMatrixStrip(a),   // the strip only for a record without the matrix
     h("p", null, "Recorded ", ago(r.at), " by ", personBadge(r.asked_by.person, r.asked_by.persona), " on ",
       h("span", { class: "mono" }, r.ref), ". ", plural(c.findings || 0, "finding"), " by rule", sev.length ? ": " : ".", sev,
       c.proposed ? h("span", null, " · " + plural(c.proposed, "proposal") + " from the panel, kept apart") : null),
@@ -157,7 +158,7 @@ function findingRow(pid, f, filed, picked) {
   box.checked = picked.has(f.id);
   box.addEventListener("change", () => { if (box.checked) picked.add(f.id); else picked.delete(f.id); });
   const x = filed[f.key];
-  return h("li", { class: "as-row", "data-id": f.id },
+  return h("li", { class: "as-row", "data-id": f.id, "data-sev": f.severity || null },
     h("div", { class: "as-h" }, box, h("label", { for: id }, h("b", { class: "mono" }, f.id), " " + f.title), severityChip(f.severity),
       f.by === "model_proposed" ? agentBadge("panel: " + String(f.panel || "").replace("_", " "), null) : null,
       x ? h("a", { class: "small", href: link(pid, "changes", x.card) }, "Filed as " + x.card + (x.state ? " (" + x.state + ")" : "")) : null),
@@ -330,7 +331,7 @@ export function viewAssessment(p, ctx, kit) {
   if (a.run && a.run.state === "running") fill(slot, liveCard(pid, a, kit, false).el);
   const out = h("div", { class: "assess" }, head, governPanel(pid, "assessment"), actions(pid, a, kit, slot), slot);
   if (!a.latest) {
-    out.append(a.problem ? h("p", { class: "note warning" }, icon("alert"), h("span", null, a.problem)) : teach(a));
+    out.append(a.problem ? h("p", { class: "note warning" }, icon("alert"), h("span", null, a.problem)) : teach(a), testsCard(pid, a, kit));
     return out;
   }
   const picked = new Set();

@@ -229,6 +229,17 @@ def fields(factory: Any, a: dict[str, Any]) -> dict[str, Any]:
     return {"target": f"{kind}:{name}" if name else kind}
 
 
+def kept_target(old: dict[str, Any], merged: dict[str, Any]) -> dict[str, Any]:
+    """An edit of a run_assessment automation whose action says nothing of its target keeps the target it had, so
+    a client that sends no target (an older builder) never turns a targeted assessment into the code assessment
+    (M-091). A ``target`` given, even an empty one, is the person's choice and stands."""
+    new, was = merged.get("action"), old.get("action")
+    if (isinstance(new, dict) and isinstance(was, dict) and new.get("kind") == "run_assessment" == was.get("kind")
+            and "target" not in new and was.get("target")):
+        merged["action"] = dict(new, target=was["target"])
+    return merged
+
+
 def handle(factory: Any, a: dict[str, Any], f: dict[str, Any], tools: Any) -> dict[str, Any]:
     """Run the target on the firing's project with the owner's rights; its outcome for the automation's history."""
     if not (a.get("action") or {}).get("target"):       # no target: the repository's assessment again (assess_auto)
@@ -258,3 +269,27 @@ def register(automations: Any, actions: Any) -> None:
 def public() -> list[dict[str, str]]:
     """The targets as the cockpit offers them."""
     return [{"id": k, "label": v} for k, v in TARGETS.items()]
+
+
+def offered(factory: Any) -> list[dict[str, str]]:
+    """Every target the automation builder can choose, named as ``run_assessment`` takes it (M-091, M-092): the kinds
+    that need no name, each Gnomon audit, every eval set (Gnomon's and the role eval sets), every check family and
+    the checks enabled on some project. ``check:`` and ``family:`` also take a name typed in."""
+    from kernel import checks, gnomon_evals, role_evals
+    from kernel.checks import store as cstore
+
+    out = [{"id": k, "label": v} for k, v in TARGETS.items() if k not in ("gnomon", "evalset", "check", "family")]
+    out += [{"id": f"gnomon:{e.id}", "label": f"Gnomon: {e.label}"} for e in gnomon_evals.CATALOGUE]
+    out += [{"id": f"evalset:role:{sid}", "label": f"Role eval set: {r['label']}"}
+            for sid, r in role_evals.SETS.items()]
+    out += [{"id": f"family:{c['kind']}", "label": f"Every enabled {c['label']} check"} for c in checks.public()]
+    keys: set[str] = set()
+    for project in factory.projects():
+        if project.pid.startswith("_"):
+            continue
+        try:
+            keys.update(cstore.enabled(project))
+        except (ValueError, OSError):       # one damaged checks.json: that project's checks are simply not offered
+            continue
+    out += [{"id": f"check:{k}", "label": f"The check {k}"} for k in sorted(keys)]
+    return out

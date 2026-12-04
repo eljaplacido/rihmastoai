@@ -21,6 +21,7 @@
    only (the CSP): status.css and vizkit.css. */
 
 import { h, icon, fill, chip, button } from "./core.js";
+import { liftToasts, dropToasts } from "./expandkeep.js";
 import { localDateTime } from "./words.js";
 
 let dlg = null;
@@ -31,6 +32,7 @@ function drawerEl() {
   if (dlg && dlg.isConnected) return dlg;
   dlg = h("dialog", { id: "td-drawer", class: "td-drawer", "aria-labelledby": "td-h" });
   dlg.addEventListener("close", () => {
+    dropToasts();
     current = null;
     fill(dlg);
     const back = opener;
@@ -84,6 +86,8 @@ function actionsEl(actions) {
 }
 
 function draw(d, o) {
+  const lifted = d.open;
+  if (lifted) dropToasts();
   const close = button("Close", { icon: "x", kind: "small quiet", cls: "td-close", key: "td:close", aria: "Close " + (o.title || "details"),
     onclick: () => d.close() });
   fill(d, h("div", { class: "td-in" },
@@ -96,6 +100,7 @@ function draw(d, o) {
     sourceEl(o.source), stepsEl(o.steps, o.stepsTitle),
     typeof o.body === "function" ? o.body() : (o.body || null),
     recordEl(o), actionsEl(o.actions)));
+  if (lifted) liftToasts(d);
   return close;
 }
 
@@ -123,6 +128,7 @@ export function openDrawer(opts) {
   if (o.load) o.loading = true;
   const close = draw(d, o);
   if (!d.open) d.showModal();
+  liftToasts(d);
   close.focus();
   if (o.load) {
     Promise.resolve().then(() => o.load()).then((more) => {

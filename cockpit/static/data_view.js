@@ -13,12 +13,15 @@
    steps with who acted, the record itself (custody-safe) and the actions (read it again, signed; map its own
    plans; open where it is used). Classes only (the CSP): context.css. */
 
-import { S, h, fill, icon, chip, button, api, enc, say, needPerson, signed, num, card, plural, link } from "./core.js";
+import { S, h, fill, icon, chip, button, api, enc, say, needPerson, signed, num, card, plural, link, personaLabel } from "./core.js";
 import { sparkline, dataTable } from "./charts.js";
 import { openDrawer } from "./tracedrawer.js";
 import { matrix, table as gridTable } from "./scorecard.js";
 import { fixesPanel } from "./fixes.js";
 import { pick, datum, localDateTime } from "./words.js";
+import { coverageCard } from "./data_coverage.js";   // what each project's agents know (FR-CTX2-AC-4)
+import { confirmReread } from "./data_reread.js";      // Read again, confirmed first (FR-DAT2-AC-1)
+import { budgetsCard } from "./data_budgets.js";       // stores against their budgets (FR-DAT2-AC-4)
 
 const TONE = { ok: "good", look: "warning", gap: "neutral", failing: "critical", not_measured: "nm", na: "neutral" };
 const ICON = { ok: "check-circle", look: "eye", gap: "plus", failing: "x-circle", not_measured: "dashed", na: "" };
@@ -34,11 +37,12 @@ export function kb(bytes) {
   return (bytes / 1073741824).toFixed(1) + " GB";
 }
 
-/* The sentence a card starts with: what it tells, and what to do. */
+/* The sentence a card starts with: what it tells, what to do, and why it matters for the persona (FR-DAT1-AC-9). */
 export function lede(ex) {
   if (!ex) return null;
   return h("div", { class: "dv-lede" }, h("p", { class: "dv-tells" }, datum(ex.tells)),
-    ex.do ? h("p", { class: "dv-do" }, icon("arrow-right"), " ", datum(ex.do)) : null);
+    ex.do ? h("p", { class: "dv-do" }, icon("arrow-right"), " ", datum(ex.do)) : null,
+    ex.why ? h("p", { class: "dv-why" }, icon("user"), " For you as " + personaLabel(ex.persona || S.persona) + ": ", datum(ex.why)) : null);
 }
 
 /* A number that opens the records behind it: a quiet button, never bare text. */
@@ -89,7 +93,8 @@ export function openSource(pid, sid, after) {
     if (r.reread) {
       actions.push({ label: r.reread.label, icon: "refresh", kind: "primary", key: "dv-reread:" + sid,
         control: r.reread.op === "sync_upstream" ? SYNC["data-control"] : r.reread.control,
-        onclick: (e, dr) => signedPost(r.reread.path, {}, () => { dr.close(); if (after) after(); }) });
+        onclick: (e, dr) => (r.reread.op === "sync_upstream" ? signedPost(r.reread.path, {}, () => { dr.close(); if (after) after(); })
+          : confirmReread(r, () => { dr.close(); if (after) after(); })) });
     }
     const props = d.proposals;
     const body = () => h("div", { class: "dv-facts" },
@@ -98,6 +103,7 @@ export function openSource(pid, sid, after) {
         h("div", null, h("dt", null, "Read"), h("dd", null, r.at ? localDateTime(r.at) + " (" + r.age_said + ")" : "never")),
         h("div", null, h("dt", null, "Freshness"), h("dd", null, chip((LEVEL[r.level] || LEVEL.none)[0], null, (LEVEL[r.level] || LEVEL.none)[1]))),
         r.behind ? h("div", null, h("dt", null, "Behind"), h("dd", null, datum(r.behind))) : null,
+        d.drift ? h("div", null, h("dt", null, "Since read"), h("dd", null, datum(d.drift))) : null,
         r.fix ? h("div", null, h("dt", null, "Rihma suggests"), h("dd", null, r.reread ? r.reread.label + " (the button below), or apply it to every project it fits from Rihma suggests." : "see Rihma suggests")) : null),
       props ? h("div", { class: "dv-props" }, h("h4", null, "What Rihma finds to map"),
         props.items.length ? h("ul", { class: "plain dv-list" }, props.items.map((p) => h("li", null,
@@ -119,12 +125,18 @@ export function openSource(pid, sid, after) {
 export function openTrail(pid, ref) {
   return openDrawer({ title: ref, icon: "layers", load: async () => {
     const d = await api("GET", "/api/projects/" + enc(pid) + "/trail?ref=" + enc(ref));
+    const fx = d.fix || {};
+    const first = fx.none || !fx.label ? [] : [fx.path ? { label: fx.label, icon: "sparkles", kind: "primary", key: "dv-fix:" + ref, control: "record_fix",
+      onclick: (e, dr) => signedPost(fx.path, fx.args || {}, () => { dr.close(); openTrail(pid, ref); }) }
+      : { label: fx.label, icon: "sparkles", kind: "primary", href: fx.href, key: "dv-fix:" + ref, control: fx.control || "record_fix" }];
     return { title: ref + " · " + d.kind, sub: d.state ? "state: " + d.state : null, what: d.title,
+      body: () => h("div", { class: "dv-facts", "data-control": "record_fix" }, h("h4", null, "What fixes it"),
+        h("p", { class: "small" + (fx.none ? " muted" : "") }, datum(fx.none || fx.why || "Nothing to fix here."))),
       source: { path: "projects/" + pid + "/" + d.file + (d.line ? ":" + d.line : ""), label: "Where it is kept" },
       steps: stepsOf(pid, d.trail), stepsTitle: plural((d.trail || []).length, "step") + " in the record of events",
       record: d.record, recordId: ref, recordOpen: !(d.trail || []).length,
-      actions: [{ label: "Ask Rihma about it", icon: "bot", key: "dv-ask:" + ref, onclick: (e, dr) => askAbout(dr, "trace " + ref) },
-        { label: "See it in the graph", icon: "share", href: link(pid, "graph") + "?focus=" + enc(ref), key: "dv-graph:" + ref }] };
+      actions: [...first, { label: "Ask Rihma about it", icon: "bot", key: "dv-ask:" + ref, onclick: (e, dr) => askAbout(dr, "trace " + ref) },
+        { label: "See it in the graph", icon: "graph", href: link(pid, "graph") + "?focus=" + enc(ref), key: "dv-graph:" + ref }] };
   } });
 }
 
@@ -154,7 +166,7 @@ export function openRecords(pid, kind, state, label) {
 
 export function sourcesCard(pid, redraw) {
   const box = h("div", { "data-control": "data_sources" }, h("p", { class: "muted small", role: "status" }, "Reading where its knowledge comes from…"));
-  api("GET", "/api/projects/" + enc(pid) + "/data/sources").then((d) => {
+  api("GET", "/api/projects/" + enc(pid) + "/data/sources?persona=" + enc(S.persona || "")).then((d) => {
     fill(box, lede(d), h("ul", { class: "plain dv-src" }, d.sources.map((r) => h("li", null,
       h("button", { type: "button", class: "dv-row", "data-key": "dv-src:" + r.id, "data-source": r.id,
         "aria-label": pick(r.plain, r.label) + ": " + r.cell + ". Open its record and trail", onclick: () => openSource(pid, r.id, redraw) },
@@ -253,7 +265,7 @@ function ledgersCard(d) {
   return card({ title: pick("Each project's record of events", "Ledgers"), icon: "layers", id: "data-ledgers",
     info: "Every project's record of events, its chain checked now, with how many records each of the last 14 days holds. Press a row for its latest records." },
   lede(ex),
-  h("ul", { class: "plain dv-ledgers" }, rows.map((l) => h("li", null,
+  h("ul", { class: "plain dv-ledgers", "data-control": "data_ledgers" }, rows.map((l) => h("li", null,
     h("button", { type: "button", class: "dv-row", "data-key": "dv-ledger:" + (l.project || l.ledger), disabled: l.project ? null : true,
       "aria-label": (l.title || l.ledger) + ": " + num(l.records) + " records, " + (l.intact ? "intact" : "broken") + ". Open its latest records",
       onclick: () => l.project && openLedger(l.project, l.title || l.project) },
@@ -306,32 +318,57 @@ function cleanupCard(d) {
       + kb(p.bytes), p.state === "proposed" && can.may ? apply(p.id) : null))) : null);
 }
 
+/* A demo marker left over in a home that holds projects of its own (kernel/data_stores.py leftover_marker): what it
+   is, and Retire it for IT, operations or a developer (signed; the marker is renamed, never deleted), else who may. */
+function leftoverMarker(d) {
+  const left = d.demo_marker;
+  if (!left) return null;
+  const may = (left.retirers || []).includes(S.persona);
+  const retire = !may ? null : button("Retire the marker", { icon: "check", kind: "small", key: "data-demo-retire", "data-control": "data_demo_retire", onclick: async () => {
+    if (!needPerson()) return;
+    try {
+      const out = await api("POST", "/api/data/demo-marker/retire", signed());
+      say("The demo marker is retired: kept as " + out.retired.retired + ".", "good");
+      renderDataAgain();
+    } catch (e) { say("Not retired: " + e.message, "warning"); }
+  } });
+  return h("p", { class: "note warning small", "data-id": "data_demo_marker" }, icon("info"), " ",
+    h("span", null, "A " + left.said + ". "), retire,
+    may ? null : h("span", { class: "muted", "data-control": "data_demo_retire" }, "Retired by " + (left.retirers || []).join(", ") + ": switch to one of them, or run " + left.retire + "."));
+}
+
 export async function renderDataPage(seq, healthCard) {
   const main = document.getElementById("main");
   rerender = () => renderDataPage(S.seq, healthCard);
   const head = h("div", { class: "page-head" }, h("div", { class: "ph-main" }, h("span", { class: "ph-ic" }, icon("server")),
     h("div", null, h("h1", { id: "view-title", tabindex: "-1" }, "Data and context"),
       h("p", { class: "lede" }, "Where Rihma's knowledge of each project comes from and how fresh it is, what this home keeps, and whether every record holds. Every number opens its records."))),
-  h("div", { class: "ph-actions" }, button("Refresh", { icon: "refresh", kind: "quiet", key: "data-refresh", onclick: () => renderDataAgain() })));
+  h("div", { class: "ph-actions" }, button("Refresh", { icon: "refresh", kind: "quiet", key: "data-refresh", "data-control": "context_refresh", onclick: () => renderDataAgain() })));
   document.title = "Data and context · Rihmasto";
   fill(main, head, h("p", { class: "muted", role: "status", "aria-busy": "true", "data-loading": "data" }, "Reading what each project's knowledge rests on…"));
   let d, src;
   try {
-    [d, src] = await Promise.all([api("GET", "/api/data"), api("GET", "/api/data/sources?persona=" + enc(S.persona || ""))]);
+    const who = "?persona=" + enc(S.persona || "");
+    [d, src] = await Promise.all([api("GET", "/api/data" + who), api("GET", "/api/data/sources" + who)]);
   } catch (e) { fill(main, head, h("p", { class: "note critical" }, e.message)); return; }
   if (seq !== S.seq) return;
   const inc = d.explain.incidents;
   fill(main, head,
+    coverageCard(seq),     // loads on its own, as Context health does
     sourcesGrid(src),
     fixesPanel({ area: "data" }),
     h("div", { class: "cx-grid" },
       card({ title: pick("What this home keeps", "Stores"), icon: "server", id: "data-stores",
         info: "Every place of this home, largest first, with how long it is kept. Press one to see its largest entries and what can be cleaned." },
-      lede(d.explain.stores), storeBars(d),
+      lede(d.explain.stores), leftoverMarker(d), storeBars(d),
       h("p", { class: "small dv-inc" }, icon("alert"), " ", datum(inc.tells + " " + inc.do), " ", h("a", { href: "#/incidents" }, "Open Incidents"))),
       ledgersCard(d),
       healthCard,
-      cleanupCard(d)));
+      cleanupCard(d),
+      budgetsCard(openStore)));
+  // a deep link opens its store drawer: #/data?store=<name>
+  const qStore = new URLSearchParams((location.hash.split("?")[1]) || "").get("store");
+  if (qStore) openStore(qStore);
 }
 
 export { dataTable };

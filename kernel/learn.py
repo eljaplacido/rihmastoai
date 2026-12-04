@@ -80,7 +80,8 @@ def lessons(factory) -> list:
             c = crit.get(lesson.get("regression_criterion"), {})
             then = c.get("then") or lesson.get("text", "")
             out.append({"project": p.pid, "criterion": lesson.get("regression_criterion"), "then": then,
-                        "given": c.get("given", "-"), "when": c.get("when", "-"), "class": signature(then)})
+                        "given": c.get("given", "-"), "when": c.get("when", "-"), "class": signature(then),
+                        "at": lesson.get("at")})
     return out
 
 
@@ -111,11 +112,12 @@ def propose(factory: Factory) -> list:
         fp = fp or factory_project(factory)
         canon = Canon(fp)
         ex = entry["examples"][0]
+        effect = __import__("kernel.causal_effects", fromlist=["x"]).lesson_effect(factory, entry)   # FR-CAU1
         card = canon.card("approval", f"Add a default check to every project: {ex['then'][:70]}",
                           body=f"Seen in {len(entry['projects'])} projects: {', '.join(entry['projects'])}.",
                           refs={"scope": "factory", "kind": "default_check"},
                           payload={"class": entry["class"], "given": ex["given"], "when": ex["when"],
-                                   "then": ex["then"], "projects": entry["projects"]})
+                                   "then": ex["then"], "projects": entry["projects"], "effect": effect})
         fp.log("factory_proposal", {"card": card["id"], "class": entry["class"], "projects": entry["projects"]})
         opened.append(card)
     return opened

@@ -2,10 +2,11 @@
    each step here is one click that opens the place where a person does it, prefilled: the change form (the
    person edits it and files it, signed), a walkthrough, a view, the hand-off dialog, or a command to copy.
    Nothing is written by the plan itself. The hand-off dialog gives a coding agent its brief: copy, download,
-   or "Run it with <runner>" when cell runners are in this Rihmasto. */
+   or "Run it with <harness>" when harnesses (cell runners) are in this Rihmasto. */
 
 import { S, h, icon, chip, button, api, enc, say, act, needPerson, signed, openModal, closeModal, nav, withName } from "./core.js";
 import { pick } from "./words.js";
+import { sessionPicker } from "./handoff_session.js";   // hand off into a running session (FR-SWM2-AC-5)
 
 const STEP_BUTTON = { draft_change: ["Draft it", "edit"], walkthrough: ["Start the walkthrough", "play"],
   open: ["Open", "arrow-right"], configure: ["Open the settings", "sliders"], enable_check: ["Open Health", "pulse"],
@@ -55,7 +56,7 @@ function runStep(pid, s) {
   const a = s.action || {};
   if (a.kind === "draft_change") return openDraftChange(pid, a.text, a.hint);
   if (a.kind === "walkthrough") return startWalkthrough(a.name);
-  if (a.kind === "handoff") return openHandoff(pid, { to: a.to, change: a.change || a.task });
+  if (a.kind === "handoff") return openHandoff(pid, { to: a.to, change: a.change || a.task, check: a.check });
   // the person's own words go with them into Automations' Describe it, read there into a draft (setup.js)
   if (a.kind === "automation" && a.describe) S.automationAsk = { pid, text: a.describe, template: a.template || null };
   if (a.route) { location.hash = a.route; return null; }
@@ -89,7 +90,7 @@ export function planBlock(out, item) {
 export function openHandoff(pid, opts) {
   const o = opts || {};
   const to = h("select", { id: "ho-to", "data-key": "ho-to", "aria-label": "Which agent" });
-  const change = h("input", { id: "ho-change", "data-key": "ho-change", maxlength: "12", placeholder: "C-0004 or T-002 (optional)", autocomplete: "off",
+  const change = h("input", { id: "ho-change", "data-key": "ho-change", maxlength: "12", placeholder: "C-0004, T-002 or RW-0001 (optional)", autocomplete: "off",
     "aria-describedby": "ho-change-msg" });
   change.value = o.change || "";
   const changeMsg = h("p", { id: "ho-change-msg", class: "small", role: "status" });
@@ -99,12 +100,13 @@ export function openHandoff(pid, opts) {
   const acts = h("div", { class: "btns", id: "ho-acts" });
   let data = null;
   const record = async (via) => {
-    const out = await api("POST", "/api/projects/" + enc(pid) + "/handoff", Object.assign({ to: to.value, via, change: change.value.trim() }, signed()));
+    const out = await api("POST", "/api/projects/" + enc(pid) + "/handoff", Object.assign({ to: to.value, via, change: change.value.trim() }, o.check ? { check: o.check } : {}, signed()));
     if (nav.rerender) nav.rerender();     // the Agents strip counts the hand-off
     return out;
   };
   async function load() {
-    const q = "?to=" + enc(to.value || o.to || "generic") + (change.value.trim() ? "&change=" + enc(change.value.trim()) : "")
+    // a failing Health check's own section: its cause, files, fix and how to verify (FR-HLT2)
+    const q = "?to=" + enc(to.value || o.to || "generic") + (change.value.trim() ? "&change=" + enc(change.value.trim()) : "") + (o.check ? "&check=" + enc(o.check) : "")
       + "&persona=" + enc(S.persona) + (S.person.trim() ? "&person=" + enc(S.person.trim()) : "");
     // an unknown change or task is said beside the field; the brief shown so far stays, and so does what Copy copies
     try { data = await api("GET", "/api/projects/" + enc(pid) + "/handoff" + q); } catch (e) {
@@ -140,6 +142,8 @@ export function openHandoff(pid, opts) {
     // replaceChildren writes a null as the text "null" (SW-shell-2): only the buttons this agent has
     acts.replaceChildren(...[
       liveBtn,
+      button("Send into a running session", { icon: "send", kind: "small", key: "ho-session", control: "handoff_session",
+        onclick: () => how.replaceChildren(sessionPicker(pid, { to: to.value, change: change.value.trim(), done: () => closeModal() })) }),
       button("Copy the brief", { icon: "copy", kind: liveBtn ? "small" : "primary small", key: "ho-copy", onclick: () => act(acts, async () => {
         if (!needPerson()) return;
         await copy(data.markdown, "The brief");
@@ -156,7 +160,8 @@ export function openHandoff(pid, opts) {
         await record("download");
         say("Downloaded, and the hand-off is on the project's timeline.", "good");
       }) }),
-      data.run.available
+      /^RW-/i.test(change.value.trim()) ? chip("nm", "info", "A review is not built: copy it, download it or run it live")   // FR-ARV1
+        : data.run.available
         ? button("Run it with " + data.run.label, { icon: "play", kind: "small human", key: "ho-run", onclick: () => act(acts, async () => {
           if (!needPerson()) return;
           const out = await record("run");
@@ -164,13 +169,14 @@ export function openHandoff(pid, opts) {
           say("Filed " + out.card + pick(": when a product owner accepts it, the AI build team does it with ", ": when a product owner accepts it, the factory's builder cell runs it with ")
             + data.run.label + ", checked after the run.", "good");
         }) })
-        : chip("nm", "info", "Run it with a runner: " + data.run.why_not)].filter(Boolean));
+        : chip("nm", "info", "Run it with a harness: " + data.run.why_not)].filter(Boolean));
   }
   to.addEventListener("change", load);
   change.addEventListener("change", load);
   openModal("Hand off to an agent", h("div", { class: "ho" },
     h("p", { class: "muted small" }, "A brief for a coding agent: the goal, the criteria, the open questions, the plan, the findings, how to run the tests and how to report back. The agent's writes come back as proposals and channel posts."),
     h("div", { class: "ho-row" }, h("label", { for: "ho-to" }, "Agent"), to, h("label", { for: "ho-change" }, "Change or task"), change), changeMsg,
+    o.check ? h("p", { class: "small", id: "ho-check", "data-key": "ho-check" }, chip("warning", "pulse", "For the failing check " + o.check)) : null,   // FR-HLT2
     warn, pre, how, acts), { icon: "send", wide: true });
   load();
 }

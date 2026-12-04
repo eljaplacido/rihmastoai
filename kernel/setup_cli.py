@@ -79,7 +79,7 @@ def _describe(f: Factory, a: Args, model: Callable[[], Any]) -> dict[str, Any]:
             raise ValueError(f"the draft does not check out: {out['why']}")
         from kernel import automations as au
 
-        out["saved"] = au.add(f, out["draft"], person=a.person, persona=a.persona)
+        out["saved"] = au.add(f, out["draft"], person=a.person, persona=a.persona, origin="describe")
     return out
 
 

@@ -5,6 +5,9 @@
 
 import { S, h, fill, icon, chip, api, say, card, button, signed, needPerson, AuthError } from "./core.js";
 import { pathField } from "./picker.js";
+// >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+import { testControl } from "./conntest.js";
+// <<< conn
 
 export function foldersCard() {
   const list = h("ul", { class: "plain fold-list", "aria-live": "polite" });
@@ -15,7 +18,11 @@ export function foldersCard() {
   const who = h("p", { class: "muted small" });
   const form = h("form", { class: "fold-form", novalidate: true, "aria-label": "Allow a folder" },
     h("div", { class: "field" }, h("label", { for: "fold-new" }, "Folder"),
-      pathField(input, { kind: "folder", purpose: "allow", name: "a folder to allow", title: "Choose a folder to allow" })),
+      pathField(input, { kind: "folder", purpose: "allow", name: "a folder to allow", title: "Choose a folder to allow" }),
+      // >>> conn: is it there, and may it be allowed? (FR-RCH2)
+      testControl("roots.folder", () => input.value, { input, label: "Test the folder" }),
+      // <<< conn
+    ),
     h("label", { class: "np-check", for: "fold-yes" }, confirm, h("span", null, "Yes: the cockpit may read every folder under it")),
     h("div", { class: "btns" }, add), who);
   let roots = null;

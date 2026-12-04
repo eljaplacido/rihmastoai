@@ -30,8 +30,8 @@ HANDOFF_STALL_H = 2
 DUP_MIN = 10
 CONTEXT_HIGH = 80
 HANDOFF_WORDS = {"copy": "brief copied", "download": "brief downloaded", "console": "launched live in Console",
-                 "run": "filed for the builder cell"}
-STEP_WORDS = {"sent": "Sent", "delivered": "Delivered", "answered": "Answered"}
+                 "run": "filed for the builder cell", "session": "sent into a session"}   # session: FR-SWM2-AC-5
+STEP_WORDS = {"sent": "Sent", "delivered": "Delivered", "seen": "Seen", "answered": "Answered"}   # seen: SWM2-AC-6
 
 
 def moment(stamp: Any) -> dt.datetime | None:
@@ -187,19 +187,44 @@ def _handoff_item(i: dict[str, Any], msgs: list[dict[str, Any]], nudges: list[di
 
 # -- nudges and questions --------------------------------------------------------------------------------------------
 
-def nudge_item(n: dict[str, Any], reach_of: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def _unanswered(n: dict[str, Any], steps: list[dict[str, Any]], now: str | None) -> dict[str, Any] | None:
+    """A delivered nudge nobody answered past nudge_track.RESEND_MIN: stalled at answered, with Send again."""
+    from kernel import nudge_track
+
+    waited = nudge_track.minutes_since((n.get("delivered") or {}).get("at"), now) if now else None
+    if n["state"] != "delivered" or waited is None or waited < nudge_track.RESEND_MIN:
+        return None
+    seen = next((s for s in steps if s["key"] == "seen"), {})
+    told = f"seen ({seen['said']})" if seen.get("done") else "not seen since"
+    return {"step": "answered", "why": f"delivered to session {str(n['delivered'].get('session'))[:8]} at "
+            f"{str(n['delivered'].get('at'))[11:16]} and {told}; no answer for {round(waited)} min",
+            "fix": {"kind": "resend", "label": "Send again", "nudge": n["id"]}}
+
+
+def _not_delivered(n: dict[str, Any], reach: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A nudge sent and never delivered past nudge.STALL_MIN: stalled at delivered, with the reach's fix."""
+    if n["state"] != "sent" or not n["stalled"]:
+        return None
+    why = (reach or {}).get("said") or "no hook of Rihmasto's reaches this agent"
+    return {"step": "delivered", "why": f"not delivered after {n['waited_min']} min: {why}",
+            "fix": (reach or {}).get("fix") or swarm_reach.COPY_FIX}
+
+
+def nudge_item(n: dict[str, Any], reach_of: dict[str, dict[str, Any]], *, presence: dict[str, Any] | None = None,
+               msgs: list[dict[str, Any]] | None = None, now: str | None = None) -> dict[str, Any]:
+    from kernel import nudge_track  # seen, send again, the answer (FR-SWM2-AC-6)
+
     target = f"{n['to']}:{n['session']}" if n.get("session") else n["to"]
     reach = reach_of.get(target) or reach_of.get(n["to"])
-    stalled = None
-    if n["state"] == "sent" and n["stalled"]:
-        why = (reach or {}).get("said") or "no hook of Rihmasto's reaches this agent"
-        stalled = {"step": "delivered", "why": f"not delivered after {n['waited_min']} min: {why}",
-                   "fix": (reach or {}).get("fix") or swarm_reach.COPY_FIX}
+    steps = nudge_track.with_seen(n["steps"], n, presence or {}, msgs or [])
+    stalled = _not_delivered(n, reach) or _unanswered(n, steps, now)
     who = n["target"] + (f" (session {n['session']})" if n.get("session") else "")
     return {"kind": "nudge", "id": n["id"], "title": f"{n['by']} to {who}: {n['text'][:120]}", "to": n["to"],
             "session": n.get("session"), "delivered_to": str((n.get("delivered") or {}).get("session") or "")[:8],
-            "at": n["at"], "state": n["state"], "steps": [s | {"word": STEP_WORDS[s["key"]]} for s in n["steps"]],
-            "stalled": stalled, "message": n["message"], "reach": reach,
+            "at": n["at"], "state": n["state"], "steps": [s | {"word": STEP_WORDS[s["key"]]} for s in steps],
+            "stalled": stalled, "message": n["message"], "reach": reach, "answer": n.get("answer"),
+            "resend": nudge_track.can_resend(n, now) if now else None,
+            "resend_of": (n.get("refs") or {}).get("resend_of"),
             "nudge": {k: n[k] for k in ("id", "kind", "text", "by")}}
 
 
@@ -232,9 +257,12 @@ def _question(m: dict[str, Any], reach_of: dict[str, dict[str, Any]], now: str) 
 
 def tracker(project: Any, reach_of: dict[str, dict[str, Any]], now: str) -> list[dict[str, Any]]:
     """Every item: the stalled first, then the open, then the answered; the newest first within each."""
+    from kernel import agent_hook
+
     nudges = nudge.listed(project, now)
-    items = [nudge_item(n, reach_of) for n in nudges] + handoffs(project, now) + \
-        channel_asks(project, nudges, reach_of, now)
+    presence, msgs = agent_hook.read_presence(project), ch.read(project).get("messages") or []   # read once
+    items = [nudge_item(n, reach_of, presence=presence, msgs=msgs, now=now) for n in nudges] + \
+        handoffs(project, now) + channel_asks(project, nudges, reach_of, now)
     items.sort(key=lambda t: str(t["at"]), reverse=True)
     items.sort(key=lambda t: (t["state"] == "answered", not t.get("stalled")))
     return items

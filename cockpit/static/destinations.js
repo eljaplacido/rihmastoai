@@ -7,6 +7,7 @@
 import { h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, empty, ago, link, nav } from "./core.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
 import { tracePanel } from "./govern.js";   // from report to running (FR-GOV1)
+import { followedPanel, checkFollowed } from "./deployments.js";   // where it already runs, followed (FR-DPL1..3)
 
 // The interface overhaul's capsules: this view belongs in "Run". A capsule registry, when one is loaded, takes it
 // from nav.capsuleViews; until then it is a project view (core.js VIEWS, project.js VIEW_FN).
@@ -94,7 +95,7 @@ function destCard(pid, d, again) {
   if (d.note) lines.push(h("p", { class: "dst-line muted small" }, icon("info"), h("span", null, d.note)));
   const missing = (d.missing || []).length ? h("ul", { class: "dst-missing", "aria-label": "What is missing" },
     d.missing.map((m) => h("li", null, m))) : null;
-  const acts = (d.actions || []).filter((a) => a.id !== "check");
+  const acts = (d.actions || []).filter((a) => a.id !== "check" && (d.kind !== "followed" || a.href));   // the panel has the rest
   return h("li", { class: "dst-card", "data-id": d.id, "data-state": d.state, "data-key": "dst:" + d.id },
     h("div", { class: "dst-top" }, h("b", { class: "dst-label" }, d.label), stateChip(d.state)),
     h("div", { class: "dst-chips" }, tierChip(d), d.details && d.details.road_kind ? chip("neutral", "server", d.details.road_kind) : null,
@@ -124,7 +125,8 @@ function head(view, pid, again) {
   check.addEventListener("click", () => act(check.parentElement, async () => {
     if (!needPerson()) return;
     const out = await api("POST", base(pid) + "/destinations/check", signed());
-    say(out.said, out.tone);
+    const more = await checkFollowed(pid, view);   // the followed part, with its own rights (deployments.js)
+    say((out.said || "Checked.") + more.said, more.tone || out.tone);
     await again();
   }));
   return h("div", { class: "q dst-head" },
@@ -146,7 +148,7 @@ function reachCard(pid, view, myc) {
     ? "Rihmasto monitors the live environments below and can check them on demand."
     : files.length
       ? "Its files declare " + files.slice(0, 3).map((f) => f.label + " (" + (f.files || []).slice(0, 1).join(", ") + ")").join(", ")
-        + ": it may already run there, at an address Rihmasto does not know yet. Attach an HTTP probe with its address to check it."
+        + ": it may already run there, at an address Rihmasto does not know yet. Follow that deployment to check it is up and which version runs."
       : "No cloud endpoint is configured yet — you don't need AWS, Azure, or Google Cloud to keep moving. Preview or emulate locally on localhost first, or attach a cloud road or HTTP probe when you are ready.";
   const ask = button("Ask Rihma how to preview or deploy", { icon: "sparkles", kind: "small primary", key: "dst-ask-reach",
     onclick: () => { openAssistant(); askRihma("No cloud endpoint is configured yet — how can I preview this locally on localhost or connect a deployment pipeline and monitor?"); } });
@@ -158,7 +160,8 @@ function reachCard(pid, view, myc) {
     h("div", { class: "btns" }, ask,
       h("a", { class: "btn small", href: link(pid, "console") }, icon("terminal"), h("span", { class: "lbl" }, "Preview locally (Console)")),
       h("a", { class: "btn small", href: link(pid, "releases") }, icon("server"), h("span", { class: "lbl" }, "Choose a paved road")),
-      h("a", { class: "btn small", href: link(pid, "checks") }, icon("pulse"), h("span", { class: "lbl" }, "Attach an HTTP probe"))));
+      button("Follow a deployment", { icon: "pulse", kind: "small", key: "dst-follow", "data-control": "deploy_follow",
+        onclick: () => { const b = document.querySelector('[data-key="dpl-new"]'); if (b) { b.scrollIntoView({ block: "center" }); b.click(); } } })));
 }
 
 async function draw(box, pid) {
@@ -169,7 +172,7 @@ async function draw(box, pid) {
   if (!box.isConnected && box.dataset.drawn) return;
   const again = () => draw(box, pid).catch((e) => say(e.message, "critical"));
   box.dataset.drawn = "1";
-  fill(box, head(view, pid, again), tracePanel(pid), reachCard(pid, view, myc), h("div", { class: "dst-map", "data-control": "destinations_map" },
+  fill(box, head(view, pid, again), followedPanel(pid, again), tracePanel(pid), reachCard(pid, view, myc), h("div", { class: "dst-map", "data-control": "destinations_map" },
     ["deployed", "data", "channels", "published"].map((g) => groupSection(pid, view, g, again))));
 }
 

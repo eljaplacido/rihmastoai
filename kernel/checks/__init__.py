@@ -105,7 +105,20 @@ def catalogue() -> dict[str, Check]:
 
     found: dict[str, Check] = {}
     for module in (suite, ci, deps, scans, licences, probe, destinations, gnomon,   # FR-DST1; FR-EVL1
-                   infra, infra_data, infra_ai):                                     # infrastructure (FR-ITO1)
+                   infra, infra_data, infra_ai,                                      # infrastructure (FR-ITO1)
+                   # each build area's check module in its block: __import__("kernel.checks.x", fromlist=["CHECKS"]),
+                   # >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+                   __import__("kernel.checks.machine_copy", fromlist=["CHECKS"]),   # official_copy
+                   # <<< mch
+
+                   # >>> run: following existing deployments (FR-DPL1..3)
+                   __import__("kernel.checks.deployment", fromlist=["CHECKS"]),   # followed deployments
+                   # <<< run
+
+                   # >>> w5-aia: uptime, error rate, replication (FR-ITO1-AC-8)
+                   __import__("kernel.checks.infra_ops", fromlist=["CHECKS"]),
+                   # <<< w5-aia
+                   ):
         for check in module.CHECKS:
             found[check.kind] = check
     return found

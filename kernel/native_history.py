@@ -69,6 +69,9 @@ def fetch(project: Any, *, timeout: int = 120) -> dict[str, Any]:
         return _git(bare, "rev-parse", "--verify", "-q", ref + "^{commit}").decode().strip()
 
     before = head()
+    got = __import__("kernel.machine_fetch", fromlist=["upstream_fetch"]).upstream_fetch(project, timeout=timeout)
+    if got is not None:      # its official copy is on a machine (FR-MCH1): read there; offline is not measured
+        return got
     try:
         adopt._net(bare, "fetch", "-q", "--prune", "upstream", timeout=timeout)
     except RuntimeError as exc:

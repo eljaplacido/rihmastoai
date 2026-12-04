@@ -27,7 +27,7 @@ import datetime as dt
 from typing import Any
 
 from kernel import automations as au
-from kernel import run_events
+from kernel import run_events, run_output
 from kernel.automation_runs import APPROX_S, RECORD_ID, RUN_ID, SAID, TONE, _when
 
 NOTICES = ("automation_notice", "relay_sent", "signal_received", "change_submitted", "card_opened")
@@ -272,6 +272,10 @@ def trace(factory: Any, run: str) -> dict[str, Any]:
     """One run as steps, its record, what it wrote and what can be done next; KeyError for an unknown run."""
     from kernel import custody
 
+    if str(run).startswith("ci:"):                     # a CI run Health read, kept in its history (FR-AUM1-AC-14)
+        return __import__("kernel.ci_run_trace", fromlist=["trace"]).trace(factory, run)
+    if ":hook:" in str(run):                            # a git hook, its runs inferred from the commits
+        return __import__("kernel.hook_trace", fromlist=["trace"]).trace(factory, run)
     project, rec = find(factory, run)
     ev = run_events.normalise(rec, project.pid)
     if ev is None:
@@ -281,9 +285,14 @@ def trace(factory: Any, run: str) -> dict[str, Any]:
     if ev["kind"] == "automation_ran":
         changed, approx = _changed(factory, target, _record_in(target, rec), ev)
         steps, a = _automation_steps(factory, target, ev, pl, changed, approx)
+        output = run_output.read(factory, pl.get("run"))     # what it printed, masked (kernel/run_output.py)
+        if output:
+            steps.insert(-1, _step("code", "Output: " + " | ".join(output["lines"][-12:])[:600]
+                                   + (" (Open the full output below)" if len(output["lines"]) > 12 else "")))
         title = f"{pl.get('id')} {a['name'] if a else ''}".strip()
         actions = {"automation": pl.get("id") if a else None, "state": a.get("state") if a else None}
     elif ev["kind"] == "check_ran":
+        output = None
         changed, approx, actions = [], False, {"check": pl.get("check")}
         steps, title = _check_steps(project, ev, pl), f"Check {pl.get('check')}"
     else:
@@ -293,7 +302,8 @@ def trace(factory: Any, run: str) -> dict[str, Any]:
             "said": SAID.get(str(ev.get("outcome")), str(ev.get("outcome") or "").replace("_", " ")),
             "tone": TONE.get(str(ev.get("outcome")), "neutral"), "at": ev.get("ended"), "started": ev.get("started"),
             "machine": ev.get("machine"), "steps": steps, "changed": changed[:40], "approximate": approx,
-            "record": custody.ledger_record(rec), "ledger": project.pid, "seq": rec.get("seq"), "actions": actions}
+            "record": custody.ledger_record(rec), "ledger": project.pid, "seq": rec.get("seq"), "actions": actions,
+            "output": output}
 
 
 def _title(factory: Any, pid: Any) -> str | None:

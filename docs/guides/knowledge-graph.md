@@ -19,7 +19,12 @@ graph itself is described in [Knowledge graphs and ontologies](../knowledge-grap
   by area" (by links, time, kind, project, named group, who decided), "Which area of Trail game is least
   covered?", "What is missing in the knowledge graph?", "Formalize the docs cluster as 'Design notes'" and "Why
   are the records of the docs cluster together?" are answered from the records, with the fixes, the group or the
-  change proposed for you to confirm.
+  change proposed for you to confirm. The map's views by words (FR-GRV3): "Expand the apps/game/data cluster",
+  "Collapse the map" or "Expand all clusters" (the bubbles below); "Show only the game's own rules in the graph" or
+  "Hide the assessment on the map" (the layers below); "Put the area coverage of Trail game on my Home" (the strip
+  on Home below); "Save this graph grouped by area as 'Game rules by zone'" (Saved views below); and "Tell me
+  about rule ford.cross in the graph" (a node in depth: its links, what it rests on, its clusters, its trail in the
+  ledger and its file, with the next step from its state). Take me there opens the map in that state.
 - The command line: `rihmasto graph view <project> [--kinds requirement,criterion,test] [--states open]
   [--focus R-1 --hops 2] [--json]`, or `rihmasto graph view --all` for every project.
 
@@ -83,16 +88,33 @@ group:
 Each cluster is a tinted area with its name, its size and how much of it is tested. Colour and shape still say a
 node's family (a triangle is where it lives in the project); the cluster's tint is only its area. Labels follow
 the zoom: far out only the clusters' names, closer the busiest records and the one you chose, close up every
-label. Click a node: it and its neighbours stay, the rest fades, and its details read all its links (not only those
-drawn), what it rests on, what rests on it, its history in the ledger and the file it is kept in. Click a
+label. Drag the background to pan; drag a node to pin it where you drop it (a pin glyph marks it): its details
+offer **Unpin**, and **Unpin all** in the saved views menu lets every node settle again. Click a node: it and its
+neighbours stay, the rest fades, and its details read all its links (not only those
+drawn), what it rests on, what rests on it, its history in the ledger, the file it is kept in and **In clusters**:
+a chip for the cluster it is in for each way the map groups (area, links, time, kind, named group...), each
+opening that grouping with the cluster's panel. Click a
 cluster's name: its panel says why its records are together, how covered it is, what is in it, and offers
 **Formalize** (name it as a group; propose it as requirements in one change for the deciders; for a business
 owner or product owner, make an epic of its requirements), its **Fix**, and Ask Rihma. With the keyboard, the
 arrows move to the nearest node that way, `[` and `]` to the previous and next cluster.
 
+**Bubbles**: a map of more than 250 nodes draws each cluster as one bubble: its size in the centre and a ring of
+arcs for what is tested, untested, in contradiction and with nothing to test, dashed when something is missing
+(what is not measured is drawn as such, never as 0). Click a bubble or press Enter on it for its panel; press **E**
+on it, double click it, or press **Expand** in its panel to open it in place. The panel's **Expand all** and
+**Collapse all** draw every cluster open or as bubbles, at any size. The route keeps it: `collapse=all` (or
+`none`, or `auto`, the default) and `expand=<cluster id>,...` for the clusters open, so the view can be sent.
+
 **Layers** in the filters choose what is drawn: Rihmasto's records, the project's own rules and findings, areas
 and documents, the latest assessment, named groups, and what is missing. A project with more than 200
-superseded versions shows its open and closed records only, and says so.
+superseded versions shows its open and closed records only, and says so. Ask Rihma ticks them from words: "only"
+keeps the layers named, "hide" (or turn off, without, leave out) leaves them out, "show" draws every layer. The
+words it takes: Rihmasto's records (or governed, records layer); the project's own rules, own findings or native;
+areas, documents, docs or folders; assessment or checks; named groups; and missing, gaps or placeholders. The
+answer says how many records each named layer holds now, and Take me there opens the map with only those ticked
+(`layers=native`). "Show the gaps in the knowledge graph" stays the What is missing answer, and "show the least
+covered areas" the coverage answer; "hide the gaps in the map" is a layer.
 
 Below the map, **Now vs what to improve** compares the clusters, biggest gap first: how many records each holds,
 how much of what can be tested is, its issues, how much it changed in 30 days, its failed checks and what is
@@ -103,27 +125,77 @@ adoption added, and offers its set-up.
 
 **What is missing here** says in words what is missing, each with the fix Rihma proposes: read the code by area,
 read the code for alignment (a project on its starter records only), capture what the busy areas need (one change
-naming every area that changed with nothing traced), assess the project, read its own sources. **Fix** shows what
-it does and writes before anything runs; Confirm applies it, signed by you, and records it in the project's
-ledger. The same fixes are in Rihma suggests, and the Knowledge column of the scorecard reads the same rules.
+naming every area that changed with nothing traced), assess the project, read its own sources. Two more
+(FR-GRV2-AC-10):
+
+- **Open requirements with no test**: a dashed "Missing: a test for R-4" beside each requirement in force that no
+  test or holdout checks (the first twelve; one more placeholder counts the rest). Its fix asks a coding agent for
+  the tests: one request in the project's agent channel naming them all, never one per requirement, put to
+  whichever coding agent reads the channel next (`@coding-agent`). It is recorded even when no agent is connected
+  yet, and waits there for the next session. While it waits it is not offered again: the placeholders stay and
+  say "asked a coding agent on <date>, waiting", with no fix to press. A requirement the request does not name
+  (a new one with no test) is asked for in a new request. A cluster counts a missing test once, as its
+  requirement's, never again for its placeholder.
+- **Its own sources found and none mapped**: an adopted or attached project whose repository keeps its own rule
+  files, findings, task lists or test results, with none of them mapped, gets "Missing: the project's own sources
+  mapped". Its fix maps the first one found, as Map does on the project's own sources. Finding them reads the
+  repository, so the answer is kept until the project or its code changes; when it cannot be read it is not
+  measured and nothing is proposed.
+
+**Fix** shows what it does and writes before anything runs; Confirm applies it, signed by you, and records it in
+the project's ledger. The same fixes are in Rihma suggests, and the Knowledge column of the scorecard reads the same
+rules: its "Traced to tests" cell offers the missing tests' request, and its "Own rules read" cell offers mapping the
+sources found.
 
 **Trace** is the graph drawn in columns along the trace: what was asked, the requirements, their criteria, the tasks and
 tests, then the runs and releases. Colour says a node's family (what was asked and agreed; who decided and what
 changed; what was built and checked) and its shape says it again (circle, square, diamond), with its label
-beside it. Drag to pan; **+** and **-** (or Ctrl and the mouse wheel, or a trackpad pinch) zoom; **Fit** shows it whole.
+beside it. Drag to pan (on the trace a node is not pinned); **+** and **-** (or Ctrl and the mouse wheel, or a trackpad pinch) zoom; **Fit** shows it whole.
 With the keyboard, Tab reaches the graph, the arrow keys move between nodes, Enter opens one, Escape closes it.
 
 **Table** shows the same slice as two tables, the nodes and the relations, each node with its state, issues and
 a link to its record. On a phone the table is what opens first; the map is one tap away.
 
+## Select on the map, and make an epic (FR-GRV2-AC-9)
+
+**Shift and drag** on the map draws a rectangle and selects the nodes inside it; **Shift and click** takes one in or
+out; on the keyboard **Space** toggles the focused node and **Escape** clears (`cockpit/static/graph_lasso.js`). The
+selection bar says how many are selected and offers what a cluster's panel offers: **Formalize** (name them as a
+group), **Propose as requirements**, **Make an epic**, **Focus on these**, **Ask Rihma about these** and **Clear**.
+
+**Make an epic** holds the spec's requirements and the project's own rules by ref (`native_refs`,
+`kernel/epics_native.py`), so a cluster of only its own rules can become an epic; an unknown ref is refused with the
+ones it has. An epic stays a business owner's or product owner's; anyone else is offered to propose it as a change.
+Ask Rihma: "Make an epic of the apps/game/data cluster" proposes the epic with its requirements and own rules to a
+business owner or product owner (`kernel/graph_epic_chat.py`), and a change for them to anyone else.
+
+## What depends on a record (FR-GRV2-AC-11)
+
+Ask Rihma: "What depends on R-1?", "What rests on rule:ford.cross in the graph?", "What breaks if T-001 changes?"
+list what rests on the record (or, for "What does R-1-AC-1 rest on?", what it rests on) with their kinds, the first
+eight and how many more, and for one of Rihmasto's own requirements the tasks a change would reopen and the
+releases that carry it (`kernel/graph_depends_chat.py`). When what rests on it is untested, the graph's fixes are
+proposed. Take me there opens the map focused on it two hops out. An unknown id says so, with the nearest names.
+"Show the project's own rules in the graph" opens the map with those layers.
+
+Over MCP, `rihma_graph`, `rihma_graph_node` and `rihma_graph_depends` read the same, redacted as every tool
+([MCP](../mcp.md)).
+
 ## Make it yours
 
-- **Saved views**: **Save this view...** names the current filters ("Only open requirements and their tests").
-  Open a saved view from the same menu, make one open first (**Open ... by default**), or delete it.
+- **Saved views**: **Save this view...** names the current filters ("Only open requirements and their tests"),
+  and keeps the cluster you opened and the nodes you pinned in place; opening it puts them back. Open a saved
+  view from the same menu, make one open first (**Open ... by default**), or delete it. Ask Rihma saves one from
+  words: "save this graph grouped by area with the project's own rules as 'Game rules by zone'" proposes the view
+  the words describe (filters, grouping, layers), added to the views you have, signed when you confirm. Ask Rihma
+  cannot see your screen, so the cluster open and the pins are kept by Save view on the map.
 - **Opens as**: the table on a phone and the map elsewhere (the default), always the map, or always the
   table.
-- **Pin to Home** adds the current slice to your Home layout as a *Knowledge graph* widget: what matches, its
-  issues, its least covered clusters, and a link back.
+- **Pin to Home** adds the coverage strip of the current grouping to Home, as a *Knowledge graph* widget: the
+  clusters, biggest gap first, at most five rows and compact. Each row's name opens its cluster on the map, and
+  each row has its **Fix**, shown before it runs and applied on one signed Confirm. What is not measured says so.
+  Ask Rihma's "put the area coverage of Trail game on my Home" proposes the same widget as a layout edit, with a
+  preview before it is kept; a Knowledge graph widget already on Home keeps its own slice.
 - **Reset to default** forgets your views for this project and goes back to the automatic mode.
 
 Views are kept per person in the cockpit's own folder (`_cockpit/graph_views/`), as a Home layout is, and never
@@ -152,11 +224,17 @@ wrong.
   `kernel/graph_node.py`. Named groups: `kernel/graph_groups.py` (`canon/groups.json`, ledger `group_named`). The
   scorecard's Knowledge area and the fixes provider: `kernel/graph_score.py`. Command: `kernel/graph_view_cli.py`.
   Ask Rihma: `kernel/graph_assist.py` and `kernel/graph_chat.py` (operations `name_group`, `file_change`,
-  `read_areas`).
+  `read_areas`); the views by words: `kernel/graph_bubble_chat.py` (bubbles), `kernel/graph_layers_chat.py`
+  (layers), `kernel/graph_pin_chat.py` (the strip on Home), `kernel/graph_view_chat.py` (saved views) and
+  `kernel/graph_node_chat.py` with `kernel/graph_node_clusters.py` (a node in depth and its clusters).
 - Routes: `GET /api/projects/<pid>/graph?cluster=&layers=`, `GET /api/graph`, `GET /api/projects/<pid>/graph/node
   ?id=`, `POST /api/projects/<pid>/graph/groups`, `GET` and `PUT /api/graph/prefs` (`cockpit/graph_routes.py`).
 - Page: `cockpit/static/graph.js`, `graph_map.js` and `graph_layout.js` (the map: seeded, packed clusters, no
-  library), `graph_compare.js` (the coverage strip and the depth table), `graph_formalize.js` (the cluster panel,
+  library), `graph_bubbles.js` (clusters as bubbles), `graph_widget.js` (the strip on Home),
+  `graph_compare.js` (the coverage strip and the depth table), `graph_formalize.js` (the cluster panel,
   Formalize, Fix, a node's depth), `graph_draw.js` (the trace), `graph_panel.js`, `graph.css`.
-- Tests: `tests/test_graph_view.py`, `tests/test_graph_map.py`, `tests/test_ui_graph.py`,
-  `tests/test_ui_graph_map.py`.
+- Tests: `tests/test_graph_view.py`, `tests/test_graph_map.py`, `tests/test_graph_bubble_chat.py`,
+  `tests/test_graph_layers_chat.py`, `tests/test_graph_pin_chat.py`, `tests/test_graph_view_saved.py`,
+  `tests/test_graph_node_chat.py`, `tests/test_graph_node_clusters.py`, and in a browser `tests/test_ui_graph.py`,
+  `tests/test_ui_graph_map.py`, `tests/test_ui_graph_bubbles.py`, `tests/test_ui_graph_widget.py`,
+  `tests/test_ui_graph_layers.py`.

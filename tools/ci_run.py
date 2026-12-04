@@ -10,6 +10,9 @@ browser tests that then pass run again ALONE once everything else has finished (
 a browser wait can time out while two other processes load it, and the log names each test that needed the quiet
 rerun. A browser test that fails alone too, any failure outside the browser process, or more than RERUN_MAX browser
 failures, fails the run.
+Each process runs with its own temporary ``GF_LANES``, and the run fails when a new entry appears under the real
+``~/gf-lanes/workspaces`` (or the caller's ``$GF_LANES/workspaces``) even if every test passed, naming it
+(tools/ci_lanes_guard.py); ``RIHMA_TEST_REAL_LANES=1`` lets the processes use the real lanes.
 Usage: ``python tools/ci_run.py --shards 2`` (one browser process and one other).
 """
 
@@ -22,6 +25,9 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_lanes_guard  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
@@ -74,15 +80,17 @@ def share(names: list[str], count: int) -> list[list[str]]:
 def run_one(index: int, names: list[str], results: dict[int, int], outs: dict[int, list[str]] | None = None) -> None:
     results[index] = 1          # failed until the process says otherwise: a crash here must never read as a pass
     # SHARDS_ENV tells a test that measures time that it shares the machine with the other processes.
+    env = ci_lanes_guard.child_env(os.environ)     # its own temporary lanes, never ~/gf-lanes (CO-1)
     proc = subprocess.Popen([sys.executable, "-u", "-m", "unittest", "-v", *names], cwd=ROOT, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
-                            env={**os.environ, SHARDS_ENV: str(SHARDS[0])})
+                            env={**env, SHARDS_ENV: str(SHARDS[0])})
     assert proc.stdout is not None
     for line in proc.stdout:
         print(f"[{index}] {line.rstrip()}", flush=True)
         if outs is not None:
             outs.setdefault(index, []).append(line)
     results[index] = proc.wait()
+    ci_lanes_guard.drop(env)
 
 
 def plan(shards: int) -> list[list[str]]:
@@ -123,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
     # crashes on one would leave its process unread (and blocked on a full pipe). Replace what can't be shown.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    real = ci_lanes_guard.real_workspaces()
+    before = ci_lanes_guard.snapshot(real)          # the real lanes as the run found them (CO-1)
     parts = plan(args.shards)
     SHARDS[0] = len(parts)
     results: dict[int, int] = {}
@@ -134,9 +144,11 @@ def main(argv: list[str] | None = None) -> int:
         t.join()
     bad = [i for i in range(len(parts)) if results.get(i, 1) != 0]      # a missing result is a failure
     print(f"shards: {len(parts)}; failed: {bad or 'none'}", flush=True)
-    if bad and quiet_rerun(bad, outs):
-        return 0
-    return 1 if bad else 0
+    ok = not bad or quiet_rerun(bad, outs)
+    leaks = ci_lanes_guard.leaked(before, ci_lanes_guard.snapshot(real))
+    for line in ci_lanes_guard.said(leaks):
+        print(line, flush=True)
+    return 0 if ok and not leaks else 1
 
 
 if __name__ == "__main__":

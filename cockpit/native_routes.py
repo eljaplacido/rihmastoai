@@ -13,6 +13,8 @@ nothing is written to the repository:
 - ``POST .../sources/use-anyway``: use a planning document (``path``) although it may be an old plan;
 - ``POST .../sources/import-results``: a results file produced elsewhere (``text``), with ``produced_at`` and
   ``machine``;
+- ``POST .../own-requirements/import``: accept its own requirements not in the contract yet (kernel/own_vs_contract.py;
+  ``GET .../own-requirements`` compares them with the contract);
 - ``POST .../sources/run``: run a mapped test root's command, after ``confirm``: a job (live in Running now), since
   it runs the project's own code on this machine, through IT's isolation runner when access is enforced.
 """
@@ -34,6 +36,8 @@ ROUTES = [
     ("POST", rf"/api/projects/{PID}/sources/use-anyway", "post_native_use_anyway"),
     ("POST", rf"/api/projects/{PID}/sources/import-results", "post_native_import"),
     ("POST", rf"/api/projects/{PID}/sources/run", "post_native_run"),
+    ("GET", rf"/api/projects/{PID}/own-requirements", "get_own_requirements"),            # FR-SRC1-AC-10..12
+    ("POST", rf"/api/projects/{PID}/own-requirements/import", "post_own_requirements_import"),
 ]
 MAX_RESULTS = 4 * 1024 * 1024
 Reply = tuple[int, dict[str, Any]]
@@ -147,3 +151,23 @@ class NativeSourceRoutes:
                                     ["-m", "kernel.cli", "sources", "run", project.pid, root or ".", "--yes",
                                      "--person", person, "--persona", persona], {"person": person, "persona": persona})
         return 201, {"job": self.server.job_view(job)}
+
+    def get_own_requirements(self, pid: str, **_: Any) -> Reply:
+        from kernel import own_vs_contract
+
+        if pid == FACTORY_PID:      # every read answers: Rihmasto's own records have no requirements source
+            return 200, {"applies": False, "measured": False, "why": "Rihmasto's own records have no requirements "
+                         "source of their own", "own": [], "not_in": [], "contract_only": []}
+        project, _, _ = self._own_sources(pid)
+        return 200, own_vs_contract.compare(project)
+
+    def post_own_requirements_import(self, pid: str, body: dict[str, Any], **_: Any) -> Reply:
+        from kernel import own_vs_contract
+        from kernel.access import require
+
+        project, person, persona = self._own_sources(pid, body)
+        require(project, person, persona)
+        refs = body.get("refs")
+        if refs is not None and not (isinstance(refs, list) and all(isinstance(r, str) for r in refs)):
+            raise _server().ApiError(400, "refs is a list of its own requirements' ids, such as RULE-001")
+        return 200, own_vs_contract.import_own(project, refs[:500] if refs else None, person=person, persona=persona)

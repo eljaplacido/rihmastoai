@@ -11,6 +11,12 @@ game or a web service should hear from the people using it and from testers; any
 an issue tracker; what runs should report its errors. A family that applies and has nothing is a gap the Square
 says, with how to start listening; one that does not apply is said as such, never as missing.
 
+A person may say a find is not where users talk (``Not here``, kernel/signal_find_dismiss.py): it reads
+``dismissed``, never proposed again until someone connects it. ``detect(..., fresh=True)`` (Look again) forgets what
+is kept about the project's revision and finds first, so a place added since is found at once (FR-SIG1-AC-12). The
+project's own Telegram feedback chat and doorbells are finds too (kernel/signal_inbox.py), and a detected Telegram
+group or website form reads collected once one of those is (kernel/signal_held.py, FR-SIG1-AC-11).
+
 Reading only.
 """
 
@@ -125,10 +131,13 @@ def forget(project: Any = None) -> None:
             _kept.pop(k, None)
 
 
-def detect(factory: Any, project: Any) -> dict[str, Any]:
+def detect(factory: Any, project: Any, fresh: bool = False) -> dict[str, Any]:
     """The project's finds, joined with its connected sources, and the families it should hear from (kept for a
-    few seconds, so one page's several reads of them read once)."""
+    few seconds, so one page's several reads of them read once); ``fresh``: looked at again, nothing kept used."""
     key = (str(factory.home), project.pid)
+    if fresh:
+        sd.forget(project)
+        forget(project)
     with _lock:
         got = _kept.get(key)
         if got and time.monotonic() - got[0] < KEEP_S:
@@ -139,6 +148,37 @@ def detect(factory: Any, project: Any) -> dict[str, Any]:
     return out
 
 
+def _pushed(factory: Any, project: Any) -> list[dict[str, Any]]:
+    """The project's feedback chat and doorbells (kernel/signal_inbox.py): finds a push fills."""
+    from kernel import signal_inbox
+
+    return signal_inbox.finds(factory, project)
+
+
+def _covered(project: Any, f: dict[str, Any]) -> dict[str, Any] | None:
+    """The push-fed source that answers a detected Telegram group or website form (kernel/signal_held.py)."""
+    from kernel import signal_held
+
+    return signal_held.covers(project, f["key"]) if f["key"] in signal_held.COVERS else None
+
+
+def _mark(project: Any, finds: list[dict[str, Any]], connected: dict[str, dict[str, Any]],
+          dismissed: dict[str, Any]) -> None:
+    """Each find's source and state: collected (or the push-fed source that answers it), kept by Rihmasto, said Not
+    here (with who and why), else found."""
+    for f in finds:
+        s = connected.get(f["key"]) or _covered(project, f)
+        f["source"] = s["id"] if s else None
+        if s:
+            f["state"] = s["state"]
+        elif f["how"] == "built_in":
+            f["state"] = "built_in"
+        elif f["key"] in dismissed:
+            f["state"], f["dismissed"] = "dismissed", dismissed[f["key"]]
+        else:
+            f["state"] = "found"
+
+
 def _detect(factory: Any, project: Any) -> dict[str, Any]:
     from kernel import signal_sources as ss
 
@@ -146,12 +186,9 @@ def _detect(factory: Any, project: Any) -> dict[str, Any]:
     is_own = own(project, t)
     finds = [dict(f) for f in tree_found]
     gh, no_github = _github(project) if t is not None else ([], "")
-    finds += gh + _held(factory, project, is_own)
+    finds += gh + _held(factory, project, is_own) + _pushed(factory, project)
     connected = {s["key"]: s for s in ss.sources(project)}
-    for f in finds:
-        s = connected.get(f["key"])
-        f["source"] = s["id"] if s else None
-        f["state"] = (s["state"] if s else ("built_in" if f["how"] == "built_in" else "found"))
+    _mark(project, finds, connected, ss._book(project).get("dismissed") or {})
     # a source connected earlier whose find is gone (the file moved) is still listed, said as such
     seen = {f["key"] for f in finds}
     for s in connected.values():

@@ -304,8 +304,20 @@ def build(factory: Any, *, pid: str | None = None, window: str = "30d", context:
             "heatmap": heatmap(rows, scope), "trend": trend(scope, rows), "tools": tools,
             "overhead": more.overhead(rows, audit), "context": more.context(factory, scope, audit),
             "drift": drift(scope, rows), "hub": hub(scope), "runs": list(reversed(rows))[:MAX_RUNS],
+            "impact": impacts(trend(scope, rows), totals, WINDOW_WORDS[window]),   # what the charts mean (FR-VIZ2)
             "runs_total": len(rows), "pricing": agentops_prices.summary(factory, rows, prices),
             "_audit": audit, "_rows": rows, "_prices": prices}
+
+
+def impacts(tr: Row, totals: Row, window: str) -> Row:
+    """What the cost and tokens trend mean, in one line each (kernel/chart_impact.py): less is the good direction."""
+    from kernel.chart_impact import impact
+
+    pts = tr["points"]
+    tokens = [sum(p["tokens"].values()) if p["tokens"] else None for p in pts]
+    return {"cost": impact([p["cost"] for p in pts], good="down", unit=str(totals.get("currency") or ""),
+                           window=window),
+            "tokens": impact(tokens, good="down", unit="tokens", window=window)}
 
 
 def public(view: Row) -> Row:

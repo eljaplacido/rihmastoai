@@ -25,6 +25,7 @@ import re
 from typing import Any
 
 from kernel import agent_channel as ch
+from kernel import context_knowledge as known  # what the team told agents (FR-CTX1-AC-9)
 from kernel.bridge_open import failed_gates, still_open, task_scope  # only open feedback is handed on
 from kernel.copilot_catalog import optional
 
@@ -66,6 +67,8 @@ def _change(project: Any, card_id: str | None) -> dict[str, Any] | None:
         return None
     if re.fullmatch(r"T-\d{1,6}", card_id.upper()):     # a contract task handed on its own ("hand off T-002")
         return task_scope(project, card_id.upper())
+    if re.fullmatch(r"RW-\d{4,6}", card_id.upper()):    # an agent review handed to an agent (FR-ARV1)
+        return __import__("kernel.agent_review", fromlist=["scope"]).scope(project, card_id.upper())
     try:
         card = Canon(project).get_card(card_id.upper())
     except (KeyError, ValueError, OSError):      # never a bare id as the whole answer
@@ -83,6 +86,8 @@ def _change(project: Any, card_id: str | None) -> dict[str, Any] | None:
 
 def change_said(card: dict[str, Any]) -> list[str]:
     """A change's text, whether a person has decided it, and that it alone is the work (FR-RPJ1)."""
+    if card.get("kind") == "review":       # a review is read-only, its deliverable a findings report (FR-ARV1)
+        return __import__("kernel.agent_review_brief", fromlist=["said"]).said(card)
     lines = [card["text"], ""]
     if card.get("kind") == "task":
         return [*lines, f"The scope is this task alone: the project's other work below is context, not part of "
@@ -216,6 +221,9 @@ def conventions(project: Any) -> dict[str, Any] | None:
 
 
 def _tests(project: Any, conv: dict[str, Any] | None) -> list[str]:
+    found = __import__("kernel.brief_tests", fromlist=["lines"]).lines(project)   # its record or CI (FR-BTC1)
+    if found:
+        return [*found, __import__("kernel.brief_tests", fromlist=["gate_line"]).gate_line(project)]
     stated = [s["command"] for s in (conv or {}).get("stated") or [] if isinstance(s, dict) and s.get("kind") == "test"]
     if stated:
         return stated
@@ -314,7 +322,7 @@ def brief(project: Any, *, change: str | None = None, goal: str | None = None) -
         "criteria": _criteria(project, set(card["requirements"]) if card else set()),
         **opened, "plan": _plan(project), "plan_steps": _goal_steps(project, goal),
         "waits_for": next_step(project).get("waits_for"), **_feedback(project),
-        "conventions": conv, "tests": _tests(project, conv),
+        "conventions": conv, "tests": _tests(project, conv), "knowledge": known.given(project),
         "report_back": [line.format(pid=project.pid) for line in REPORT_BACK],
     }
 
@@ -398,7 +406,7 @@ def _conventions_lines(conv: dict[str, Any]) -> list[str]:
 def render(b: dict[str, Any]) -> str:
     """The brief as the Markdown an agent reads."""
     conv = b["conventions"] or {}
-    out = _head(b) + _work(b) + _feedback_lines(b)
+    out = _head(b) + _work(b) + _feedback_lines(b) + known.lines(b.get("knowledge"))
     out += _section("The project's conventions", _conventions_lines(conv) if conv else [])
     out += _section("How to run the tests", [f"- {t}" for t in b["tests"]])
     out += _section("How to report back", [f"- {line}" for line in b["report_back"]])
@@ -412,7 +420,7 @@ def header(b: dict[str, Any]) -> dict[str, Any]:
     lists = ("questions", "assumptions", "plan", "findings", "failed_gates", "failed_checks", "review", "alignment")
     return {"project": b["project"], "goal": b["goal"], "change": b["change"], "waits_for": b["waits_for"],
             "criteria": [c["id"] for c in b["criteria"]], "counts": {k: len(b.get(k) or []) for k in lists},
-            "in_markdown": "every item in full, as the agent reads it"}
+            "in_markdown": "every item in full, as the agent reads it", "knowledge": known.by_ref(b)}
 
 
 def for_agent(factory: Any, project: Any, b: dict[str, Any], *, to: str = "generic", operator: str = "<your name>",

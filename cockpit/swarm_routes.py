@@ -21,9 +21,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from cockpit.swarm_more_routes import MORE_ROUTES, SwarmMoreRoutes
 from kernel import nudge as knudge
-from kernel import scorecard_swarm  # noqa: F401  (registers the swarm's fixes: Connect it, FR-SWM1)
+from kernel import (
+    scorecard_swarm,  # noqa: F401  (registers the swarm's fixes: Connect it, FR-SWM1)
+    swarm_lane_more,
+    swarm_plus,
+)
 from kernel import swarm as kswarm
+from kernel.swarm_seen import delivery_word
 
 PID = r"(?P<pid>_factory|[a-z0-9][a-z0-9-]{0,80})"
 NID = re.compile(r"N-\d{4,6}\Z")
@@ -32,6 +38,7 @@ ROUTES = [
     ("GET", rf"/api/projects/{PID}/swarm/lane", "get_swarm_lane"),
     ("POST", rf"/api/projects/{PID}/swarm/nudge", "post_swarm_nudge"),
     ("POST", rf"/api/projects/{PID}/swarm/withdraw", "post_swarm_withdraw"),
+    *MORE_ROUTES,       # the graph, across projects, usage, rules and the attention batch (FR-SWV1, FR-SWM2)
 ]
 Reply = tuple[int, dict[str, Any]]
 REF_KEYS = ("tasks", "cards", "handoff")
@@ -56,7 +63,7 @@ def _refs(value: Any) -> dict[str, Any]:
     return out
 
 
-class SwarmRoutes:
+class SwarmRoutes(SwarmMoreRoutes):
     """Mixed into the cockpit's Api: it has ``factory``, ``_who`` and ``_project``."""
 
     factory: Any
@@ -77,7 +84,7 @@ class SwarmRoutes:
     def get_swarm(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         window = str(query.get("window") or "24h")
         try:
-            return 200, kswarm.view(self._project(pid), window)
+            return 200, swarm_plus.view(self._project(pid), window)   # with its strip, rules, idle lines (SWV1)
         except ValueError as exc:
             raise _error(400, str(exc)) from None
 
@@ -87,7 +94,7 @@ class SwarmRoutes:
             return 200, {"lane": None, "lanes": kswarm.lanes_listed(project),
                          "said": "Name a lane (lane=claude-code:1a2b3c4d) to read that session in depth."}
         try:
-            return 200, kswarm.lane(project, str(query.get("lane") or ""))
+            return 200, swarm_lane_more.drawer(project, str(query.get("lane") or ""))   # + usage, flags, known
         except KeyError as exc:
             raise _error(404, str(exc.args[0] if exc.args else exc)) from None
 
@@ -103,8 +110,9 @@ class SwarmRoutes:
         except knudge.NudgeRefused as exc:
             raise _error(400, str(exc)) from None
         reach = kswarm.reach_for(project, made["to"], made.get("session"))
+        reach["delivery"] = delivery_word(reach)      # queued, or can't deliver until connected (FR-SWV1-AC-7)
         return 201, {"nudge": made, "reach": reach,
-                     "said": f"{made['id']} sent to {reach['target']}. {reach['word']}: {reach['said']}"}
+                     "said": f"{made['id']} sent to {reach['target']}. {reach['word']}: {reach['delivery']}."}
 
     def post_swarm_withdraw(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)

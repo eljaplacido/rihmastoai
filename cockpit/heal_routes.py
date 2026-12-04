@@ -22,6 +22,8 @@ import threading
 import traceback
 from typing import Any
 
+from cockpit.heal_cause_routes import ROUTES as CAUSE_ROUTES
+from cockpit.heal_cause_routes import HealCauseRoutes
 from kernel import feedback as kfeedback
 from kernel import heal_feed, heal_fix, heal_investigate, heal_wiring, immune
 from kernel import incidents as inc
@@ -44,6 +46,7 @@ ROUTES = [
     ("POST", r"/api/feedback", "post_feedback"),
     ("POST", r"/api/feedback/(?P<fpid>FP-\d{4,9})/settle", "post_feedback_settle"),
 ]
+ROUTES += CAUSE_ROUTES   # the open incidents by cause, resolved together (FR-HEAL1-AC-14)
 # An investigation asks a model and a fix runs suites: outside the write lock (their records keep their own locks).
 UNLOCKED = {"post_incident_investigate", "post_incident_fix"}
 REPORTED = ("report", "action_failed", "view_broken", "view_empty", "refused", "job_failed", "product_not_running",
@@ -134,7 +137,7 @@ class Watcher:
             self._stop.wait(self.every)
 
 
-class HealRoutes:
+class HealRoutes(HealCauseRoutes):
     """Mixed into the cockpit's Api: it has ``server``, ``factory``, ``_who`` and ``_project``."""
 
     server: Any

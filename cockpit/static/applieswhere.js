@@ -8,14 +8,17 @@
 
 import { h, fill, icon, chip, api, enc, card, AuthError } from "./core.js";
 import { pick, datum, emptyState } from "./words.js";
+import { gnomonPart, reachButton } from "./scopereach.js";   // Gnomon's latest, a change's reach (FR-TM3-AC-9/10)
 
 const SRC_TONE = { project: "accent", home: "info", team: "info", default: "neutral", none: "neutral", per_project: "neutral", personal: "neutral" };
-const SRC_ICON = { project: "folder", home: "layers", team: "users", default: "layers", none: "minus", per_project: "folder", personal: "user" };
+const SRC_ICON = { project: "folder", home: "layers", team: "users", default: "layers", none: "dashed", per_project: "folder", personal: "user" };
 const ROW = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 8px", margin: "6px 0" };
 
 function rowOf(r, d) {
-  const link = r.change_for_project || r.change_for_team;
-  const forHome = r.change_for_project && r.change_for_team;
+  const own = r.source === "team" && r.change_for_own_team;   // the value is the team's: its own settings first (FR-TM8)
+  const link = own || r.change_for_project || r.change_for_team;
+  const forHome = (own || r.change_for_project) && r.change_for_team;
+  const label = own ? pick("Change it for the team", "Team") : pick(r.change_for_project ? "Change it for this project" : "Change it", "Change");
   const wider = r.scopes.length > 1;                  // a surface that only exists per project has nothing to differ from
   return h("li", { class: "sc-row", "data-surface": r.id, "data-source": r.source },
     h("div", { style: ROW }, h("b", { style: { flex: "1 1 220px", minWidth: "0" } }, datum(r.label)),
@@ -24,10 +27,14 @@ function rowOf(r, d) {
     h("p", { class: "small muted" }, pick("Can be set at: ", "Scopes: "), r.scope_words.join(", ").toLowerCase() + ".",
       r.set_per_project && wider ? pick(" A project may differ from the wider setting.", " A project's own setting wins.") : ""),
     h("div", { style: ROW }, link ? h("a", { class: "btn small", href: link.route, "data-key": "sc-change:" + r.id, "data-link-control": link.control },
-      icon("arrow-right"), h("span", { class: "lbl" }, pick(r.change_for_project ? "Change it for this project" : "Change it", "Change")))
+      icon(own ? "users" : "arrow-right"), h("span", { class: "lbl" }, label))
       : h("span", { class: "small muted" }, pick("Nothing to change here: it is shipped.", "Shipped.")),
+    own && r.change_for_project ? h("a", { class: "btn small quiet", href: r.change_for_project.route, "data-key": "sc-project:" + r.id,
+      "data-link-control": r.change_for_project.control }, icon("folder"), h("span", { class: "lbl" }, pick("Change it for this project", "This project"))) : null,
     forHome ? h("a", { class: "btn small quiet", href: r.change_for_team.route, "data-key": "sc-team:" + r.id }, icon("layers"),
-      h("span", { class: "lbl" }, pick(d.solo ? "Change it for all projects" : "Change it for all teams", d.solo ? "All projects" : "All teams"))) : null));
+      h("span", { class: "lbl" }, pick(d.solo ? "Change it for all projects" : "Change it for all teams", d.solo ? "All projects" : "All teams"))) : null),
+    r.note ? h("p", { class: "small muted", "data-key": "sc-note:" + r.id }, icon("info"), " ", r.note) : null,
+    r.id === "gnomon" ? gnomonPart() : null, d.project ? null : reachButton(r.id));
 }
 
 function body(d) {

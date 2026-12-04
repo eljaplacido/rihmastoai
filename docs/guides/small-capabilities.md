@@ -271,6 +271,10 @@ D-0017 asks every path to leave the same trace. For a small capability:
   is set, goes out as a signed event; the factory's doorbell records `hook_received`. Rihmasto is not
   the system of record for operational telemetry (D-0017): runs stay with the capability.
 
+## The MCP server package
+
+Choose **MCP server** under Outputs (or `rihmasto output <pid> --target mcp_server --person "<your name>" --persona developer`) on a delivered capability whose declaration offers the MCP face. The package holds the release's `capability-pack.json` and `runtime.json`, an `mcp.json` client configuration that runs `rihmasto capability serve <pid> --face mcp --release N` behind the pack guard, a `README.md` listing its tools with their effects and its secrets by name only, and `smoke.json` with the pack's smoke set and the face's `initialize`. The same records give the same bytes. With no release, no declaration or no MCP face it is not ready, and says why (FR-OUT8).
+
 ## What is built and what is planned
 
 **Built** (FR-SC1 to FR-SC6, proven by [tests/test_small_capabilities.py](../../tests/test_small_capabilities.py)):

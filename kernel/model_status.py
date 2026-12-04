@@ -50,6 +50,9 @@ def keep(factory: Any, role: str, result: dict[str, Any], *, person: str) -> dic
     row = {"ok": bool(result.get("ok")), "model": result.get("model"), "host": result.get("host"),
            "latency_ms": result.get("latency_ms"), "error": str(result.get("error") or "")[:300] or None,
            "at": factory.clock.stamp(), "by": person}
+    diag = result.get("diagnosis")          # the cause and the fix, by rule (kernel/model_diagnose.py, FR-MDL1-AC-11)
+    if isinstance(diag, dict) and not row["ok"]:
+        row["diagnosis"] = {k: diag.get(k) for k in ("cause", "said", "fix", "proposal", "retry")}
     with updating_json(_path(factory), {}) as doc:
         doc[str(role)] = row
     return row
@@ -93,7 +96,9 @@ def test_state(factory: Any, role: dict[str, Any], test: dict[str, Any] | None) 
         return {"state": "untested", "said": f"tested on {test['model']}, and it uses {role.get('model')} now: "
                                              "press Test"}
     if not test.get("ok"):
-        return {"state": "failed", "said": f"failed its last Test: {test.get('error') or 'no answer'}"}
+        diag = test.get("diagnosis")
+        said = (diag.get("said") if isinstance(diag, dict) else None) or test.get("error") or "no answer"
+        return {"state": "failed", "said": f"failed its last Test: {said}"}
     if days is not None and days > STALE_DAYS:
         return {"state": "stale", "said": f"answered, {int(days)} days ago: Test again"}
     return {"state": "answered", "said": f"answered in {test.get('latency_ms')} ms"}

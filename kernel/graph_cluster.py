@@ -269,8 +269,8 @@ def _numbers(members: list[dict[str, Any]]) -> dict[str, Any]:
     """A cluster's coverage: testable and tested, issues, missing, activity, failed checks, open findings."""
     t: Counter = Counter()
     for n in members:
-        if n.get("family") == "gap":
-            t["ghosts"] += 1
+        if n.get("family") == "gap":       # a missing test is counted once: as its requirement's untested
+            t["ghosts"] += (n.get("detail") or {}).get("rule") != "untested"
         else:
             _tally(n, t)
     keys = ("testable", "tested", "warning", "critical", "ghosts", "failed_checks", "open_findings", "activity_30d",

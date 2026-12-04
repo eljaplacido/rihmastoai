@@ -15,7 +15,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rihmasto"
-version = "1.0.0a1"
+version = "1.0.0a2"
 description = "Turns an idea or an existing repository into a spec and a tested contract, builds it with coding agents behind a gate that runs the tests itself, and has a person sign every decision. Alpha; delivers for real only to a local preview so far; on the Gnomon harness."
 readme = "README.md"
 license = "Apache-2.0"
@@ -63,4 +63,4 @@ rihma-mcp = "mcp.server:main"
 # Every package directory (tests/test_wiring.py lists them): the checks, Insights, the red team, the cell runners,
 # agent observability.
 packages = ["kernel", "kernel.checks", "kernel.insights", "kernel.redteam", "kernel.runners", "kernel.agentobs",
-            "kernel.gnomon_posture", "adapters", "cockpit", "embed", "gateway", "mcp"]
+            "kernel.gnomon_posture", "kernel.insight_import", "adapters", "cockpit", "embed", "gateway", "mcp"]

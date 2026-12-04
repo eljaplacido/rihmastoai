@@ -95,35 +95,47 @@ def _branch_gone(project: Any, adopted: dict[str, Any], *, at: str) -> dict[str,
 
 def _unanswered(project: Any, origin: dict[str, Any] | None, drift: dict[str, Any]) -> dict[str, Any]:
     """The drift as not measured when the origin elsewhere did not answer: what was read instead, and why."""
-    from kernel import adopt_origin
-
     if origin is None or origin.get("ok"):
         return drift
-    line = (adopt_origin.said(project) or {}).get("line") or f"Its origin did not answer ({origin.get('why')})."
+    said = __import__("kernel.machine_fetch", fromlist=["x"]).origin_said(project)   # a copy on a machine too
+    line = (said or {}).get("line") or f"Its origin did not answer ({origin.get('why')})."
     local = (f" The local copy alone holds {drift['new_commits']} commit(s) since it was brought in."
              if drift.get("new_commits") else "")
     return drift | {"verdict": "not measured", "reason": f"not measured: {line}{local}",
                     "origin": {"ok": False, "why": origin.get("why"), "tried": origin.get("tried"),
-                               "url": origin.get("url")}}
+                               "url": origin.get("url"), "machine": origin.get("machine")}}
 
 
-def sync(project: Any, *, timeout: int = 300) -> dict[str, Any]:
-    """Fetch the upstream again, and its origin elsewhere when it was adopted from a local clone
-    (kernel/adopt_origin.py), and record the drift since the baseline. When the upstream moved
-    since the last look, open a change card for people to review (it supersedes the older ones).
-    When the origin does not answer, the drift is not measured, with why. `main` is not moved."""
-    from kernel import adopt_origin, change_outcome, upstream_cards
+def _fetched(project: Any, bare: Any, timeout: int, asked: bool) -> tuple[dict[str, Any] | None,
+                                                                         RuntimeError | None]:
+    """(what its origin said, the upstream fetch's failure or None). A copy on a machine is read there through
+    kernel/machine_fetch.py's one throttled read (FR-MCH1): offline is not measured, never a failure. A person's
+    Sync (``asked``) always tries it; a poll shares the last read."""
+    from kernel import adopt_origin
 
-    adopted = project.read("adopted.json")
-    if not adopted:
-        raise ValueError(f"{project.pid} was not adopted: there is no upstream to sync")
-    bare, at = project.path("repo.git"), project.factory.clock.stamp()
+    got = __import__("kernel.machine_fetch", fromlist=["x"]).upstream_fetch(project, timeout=timeout, asked=asked)
+    if got is not None:
+        return got, None
     try:
         adopt._net(bare, "fetch", "-q", "--prune", "upstream", timeout=timeout)
         failed = None
     except RuntimeError as exc:
         failed = exc
-    origin = adopt_origin.refresh(project, timeout=timeout, force=True)    # where the work happens, read-only
+    return adopt_origin.refresh(project, timeout=timeout, force=True), failed    # where the work happens, read-only
+
+
+def sync(project: Any, *, timeout: int = 300, asked: bool = False) -> dict[str, Any]:
+    """Fetch the upstream again, and its origin elsewhere when it was adopted from a local clone
+    (kernel/adopt_origin.py), and record the drift since the baseline. When the upstream moved
+    since the last look, open a change card for people to review (it supersedes the older ones).
+    When the origin does not answer, the drift is not measured, with why. `main` is not moved."""
+    from kernel import change_outcome, upstream_cards
+
+    adopted = project.read("adopted.json")
+    if not adopted:
+        raise ValueError(f"{project.pid} was not adopted: there is no upstream to sync")
+    bare, at = project.path("repo.git"), project.factory.clock.stamp()
+    origin, failed = _fetched(project, bare, timeout, asked)
     if failed is not None and not (origin or {}).get("ok"):
         project.log("upstream_sync_failed", {"error": str(failed)[:300]})
         return {"verdict": "not measured", "reason": f"not measured: the upstream could not be fetched ({failed})",

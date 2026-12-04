@@ -8,7 +8,9 @@
    column filters the signals to its week); what it is about (themes, each with Make a change); from what was said
    to what changed (a step filters the signals); the newest signals, each opening its drill drawer (where it came
    from, how it was collected, its theme, what it became and the loop from report to running), and how to start
-   listening where nothing is found. Every write is signed. 100% CSP-safe: classes only (square.css). */
+   listening where nothing is found. A signal's drawer marks it told, reopens it or takes a noise mark off
+   (signal_acts.js); a theme's drawer renames, merges or marks it noise, and every open theme becomes a change at once
+   (square_theme_edit.js, FR-SGA1). Every write is signed. 100% CSP-safe: classes only (square.css). */
 
 import { S, h, fill, icon, chip, api, button, say, signed, needPerson, plural, enc, link, AuthError, card } from "./core.js";
 import { pick, technical } from "./words.js";
@@ -17,15 +19,21 @@ import { matrix, strip, table } from "./scorecard.js";
 import { openDrawer, closeDrawer } from "./tracedrawer.js";
 import { fixesPanel } from "./fixes.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
+import { traceActs } from "./signal_acts.js";   // told, reopen, not noise (FR-SGA1)
+import { themeMenu, allThemesButton, joinedSince, staleNote, noiseThemes } from "./square_theme_edit.js";   // FR-SGA1
+import { lookAgain, notHere, setupFor, telegramPanel, flowNote } from "./square_signal_tools.js";   // FR-SIG1-AC-4, AC-11, AC-12, AC-15
+import { moveControl, movedLine } from "./signal_move.js";   // to the project it is about (FR-SIG1-AC-14)
+import { governPanel } from "./govern.js";   // now vs should, audit or enforce here (FR-GVA1)
 
 const FAM_ICON = { people: "users", testers: "gamepad", issues: "flag", chat: "message-square", errors: "activity", rihmasto: "sparkles" };
 const FAM_SLOT = { people: 1, testers: 2, issues: 3, chat: 4, errors: 5, rihmasto: 6 };
 const STATE = { connected: ["good", "check-circle", "Collected"], built_in: ["good", "check-circle", "Kept by Rihmasto"],
-  found: ["suggested", "sparkles", "Found, not collected"], stopped: ["neutral", "pause", "Stopped"] };
+  found: ["suggested", "sparkles", "Found, not collected"], stopped: ["neutral", "pause", "Stopped"],
+  dismissed: ["neutral", "x", "Not here"] };
 const HOW = { needs_it: ["warning", "key", "Needs IT first"], no_connector: ["neutral", "dashed", "No reader yet"] };
 const STEP_TONE = { ok: "good", look: "warning", failing: "critical", not_measured: "nm", waiting: "neutral" };
-const STEP_ICON = { reported: "message-square", fix: "code", ci: "check-circle", shipped: "package", running: "server" };
-const STEP_PLAIN = { reported: "Reported", fix: "Fixed in the code", ci: "Automatic checks", shipped: "In the main version", running: "Running" };
+const STEP_ICON = { reported: "message-square", fix: "code", ci: "check-circle", shipped: "package", running: "server", told: "send" };
+const STEP_PLAIN = { reported: "Reported", fix: "Fixed in the code", ci: "Automatic checks", shipped: "In the main version", running: "Running", told: "Said back" };
 const STEPS_SHOWN = 30;
 
 export function squareQuery() {
@@ -81,8 +89,10 @@ function gapActs(g, family) {
 function findRow(pid, f, repaint) {
   const st = f.state === "found" && HOW[f.how] ? HOW[f.how] : (STATE[f.state] || STATE.found);
   const acts = [];
-  if ((f.state === "found" || f.state === "stopped") && f.how === "connectable") {
-    acts.push(button(f.state === "stopped" ? "Collect again" : pick("Collect it", "Connect and collect"), { icon: "plus", kind: "small primary", key: "sq-collect:" + f.key,
+  if ((f.state === "found" || f.state === "stopped" || f.state === "dismissed") && f.how === "connectable") {
+    const label = f.state === "stopped" ? "Collect again"
+      : (f.state === "dismissed" ? "Collect anyway" : pick("Collect it", "Connect and collect"));
+    acts.push(button(label, { icon: "plus", kind: "small primary", key: "sq-collect:" + f.key,
       "data-control": "signal_collect", onclick: () => write("/api/projects/" + enc(pid) + "/signal-sources", { source: f.key }, (out) => {
         say(f.label + ": collected, " + plural(out.read.count, "signal") + " read; read again every morning"
           + (out.automation ? " (" + out.automation + ")" : ""), "good");
@@ -106,10 +116,13 @@ function findRow(pid, f, repaint) {
       typeof f.count === "number" ? h("span", { class: "muted small" }, plural(f.count, "record")) : null),
     f.said ? h("p", { class: "small", "data-ud": "" }, f.said) : null,
     f.why ? h("p", { class: "small muted", "data-ud": "" }, f.why) : null,
+    f.dismissed ? h("p", { class: "small muted", "data-key": "sq-dismissed:" + f.key },
+      "Said not here by ", h("span", { "data-ud": "" }, f.dismissed.by || "a person"),
+      f.dismissed.why ? [": ", h("span", { "data-ud": "" }, f.dismissed.why)] : null) : null,
     (f.steps || []).length ? h("ol", { class: "small sqs-steps" }, f.steps.map((s) => h("li", { "data-ud": "" }, s))) : null,
     (f.samples || []).length ? h("ul", { class: "plain small sqs-samples" }, f.samples.map((s) => h("li", { "data-ud": "" }, "“" + s + "”"))) : null,
     f.where ? h("p", { class: "small muted" }, "Where: ", h("code", null, f.where)) : null,
-    acts.length ? h("div", { class: "btns" }, acts) : null);
+    acts.length ? h("div", { class: "btns" }, acts) : null, setupFor(pid, f, repaint), notHere(pid, f, repaint));
 }
 
 function openFamily(d, pid, family, repaint) {
@@ -118,15 +131,22 @@ function openFamily(d, pid, family, repaint) {
   if (!proj) return;
   const finds = proj.finds.filter((f) => f.family === family);
   const gap = (d.gaps || []).find((g) => g.project === pid && g.family === family);
-  openDrawer({ title: proj.title + ": " + fam.label, icon: FAM_ICON[family] || "signal", sub: fam.plain,
+  const content = (chat) => h("div", null, finds.length ? h("ul", { class: "plain sqs-finds" }, finds.map((f) => findRow(pid, f, repaint)))
+    : h("div", null, h("p", { class: "note small" }, icon("info"), " ", h("span", { "data-ud": "" }, gap ? gap.how
+      : fam.label + " does not apply to " + proj.title + (proj.profile ? " (" + proj.profile.replace(/_/g, " ") + ")" : "")
+        + ": nothing of this kind is found in its code, and its kind does not call for it.")),
+      gap ? h("div", { class: "btns" }, gapActs(gap, family)) : null),
+  family === "chat" ? telegramPanel(pid, proj.title, chat, repaint) : null,
+  h("p", { class: "small muted" }, "Rihma reads only; nothing is written to the project. A collected source is read every morning by an automation you can see in Automations."));
+  const opts = { title: proj.title + ": " + fam.label, icon: FAM_ICON[family] || "signal", sub: fam.plain,
     what: finds.length ? plural(finds.length, "place") + " found where its users talk." : "Nothing found here yet.",
-    body: () => h("div", null, finds.length ? h("ul", { class: "plain sqs-finds" }, finds.map((f) => findRow(pid, f, repaint)))
-      : h("div", null, h("p", { class: "note small" }, icon("info"), " ", h("span", { "data-ud": "" }, gap ? gap.how
-        : fam.label + " does not apply to " + proj.title + (proj.profile ? " (" + proj.profile.replace(/_/g, " ") + ")" : "")
-          + ": nothing of this kind is found in its code, and its kind does not call for it.")),
-        gap ? h("div", { class: "btns" }, gapActs(gap, family)) : null),
-    h("p", { class: "small muted" }, "Rihma reads only; nothing is written to the project. A collected source is read every morning by an automation you can see in Automations.")),
-    actions: [{ label: "Show only these signals", icon: "filter", key: "sq-only:" + family, onclick: () => { closeDrawer(); setQuery({ project: pid, family }); repaint(); } }] });
+    actions: [{ label: "Show only these signals", icon: "filter", key: "sq-only:" + family, onclick: () => { closeDrawer(); setQuery({ project: pid, family }); repaint(); } }] };
+  if (family === "chat") opts.load = async () => {
+    const chat = await api("GET", "/api/projects/" + enc(pid) + "/feedback-chat");
+    return { body: () => content(chat) };
+  };
+  else opts.body = () => content(null);
+  openDrawer(opts);
 }
 
 function loopSteps(loop) {
@@ -142,27 +162,30 @@ export function openTrace(pid, ref, repaint) {
       const r = t.record;
       const reason = h("input", { class: "inp", "aria-label": "Why it is noise", placeholder: "Why it is noise (a test, a duplicate…)", "data-key": "sq-noise-why" });
       const theme = t.theme;
+      const acts = traceActs(pid, ref, t, write, (words) => { say(words, "good"); closeDrawer(); repaint(); });
       return { title: t.title + ": " + t.family.label, what: r.text,
         source: r.path ? { path: r.path, line: r.line, label: "Where it is kept" } : (r.url ? { path: r.url, href: r.url, label: "Where it is" } : null),
         steps: loopSteps(t.loop),
         body: () => h("div", { class: "sqs-trace" },
-          h("p", { class: "small" }, h("b", null, "Collected: "), h("span", { "data-ud": "" }, t.source ? t.source.label + " (" + t.source.id + ")" : "the reports testers filed on Try it"),
+          h("p", { class: "small" }, h("b", null, "Collected: "), h("span", { "data-ud": "" }, t.source ? t.source.label + " (" + t.source.id + ")" : (t.moved ? "moved from " + (t.moved.from_title || t.moved.from) + " (" + t.moved.ref + ")" : (r.label || "the reports testers filed on Try it"))),
             t.read && t.read.at ? " · last read " + String(t.read.at).slice(0, 16).replace("T", " ") : "",
             t.automation ? h("span", null, " · ", h("a", { href: "#/automations" }, t.automation.id + " (" + t.automation.state + ")")) : null),
-          theme ? h("p", { class: "small" }, h("b", null, "Theme: "), h("span", { "data-ud": "" }, theme.label + " (" + theme.reason + "), " + theme.open + " open of " + theme.total),
+          theme ? h("p", { class: "small" }, h("b", null, "Theme: "), h("span", { "data-ud": "" }, theme.label + " (" + theme.reason + "), " + theme.left + " of " + theme.total),
             theme.change ? h("span", null, " · ", h("a", { href: link(pid, "changes", theme.change.card) }, theme.change.card + " (" + theme.change.state + ")")) : null) : null,
           r.who ? h("p", { class: "small" }, h("b", null, "Said by: "), h("span", { "data-ud": "" }, r.who)) : null,
-          t.noise ? h("p", { class: "note small" }, icon("info"), " Marked noise by " + t.noise.by + ": ", h("span", { "data-ud": "" }, t.noise.why)) : h("div", { class: "sqs-noise" }, reason)),
+          t.noise ? h("p", { class: "note small" }, icon("info"), " Marked noise by " + t.noise.by + ": ", h("span", { "data-ud": "" }, t.noise.why)) : h("div", { class: "sqs-noise" }, reason),
+          movedLine(t), t.noise || t.moved ? null : moveControl(pid, ref, () => { closeDrawer(); repaint(); }),
+          acts.body),
         record: r, recordId: r.id,
         actions: [
-          theme && !theme.change && theme.open ? { label: "Make a change from its theme", icon: "plus", kind: "primary", key: "sq-tr-change", control: "signal_theme_change",
+          theme && !theme.change && theme.undecided ? { label: "Make a change from its theme", icon: "plus", kind: "primary", key: "sq-tr-change", control: "signal_theme_change",
             onclick: () => themeChange(pid, theme, repaint) } : null,
           !t.noise ? { label: "Mark as noise", icon: "x", key: "sq-tr-noise", control: "signal_mark", onclick: () => {
             if (!reason.value.trim()) { say("Say why it is noise first.", "warning"); reason.focus(); return; }
             write("/api/signals/mark", { signal: ref, verdict: "noise", project: pid, reason: reason.value.trim() }, () => {
               say(ref + " is marked noise; it leaves every count.", "good"); closeDrawer(); repaint();
             });
-          } } : null].filter(Boolean) };
+          } } : null].filter(Boolean).concat(acts.actions) };
     } });
 }
 
@@ -173,14 +196,16 @@ function themeChange(pid, t, repaint) {
   });
 }
 
-function openTheme(t, repaint) {
-  openDrawer({ title: t.label, icon: "layers", sub: t.project_title, what: t.open + " open of " + t.total + " (" + t.reason + ")"
-      + (t.no_status ? "; " + t.no_status + " from sources that keep no status count as open" : ""),
-    body: () => h("ul", { class: "plain sqs-theme-refs" }, t.refs.slice(0, STEPS_SHOWN).map((ref) =>
+function openTheme(t, repaint, themes) {
+  const edit = themeMenu(t, themes, write, (words) => { say(words, "good"); closeDrawer(); repaint(); });
+  openDrawer({ title: t.label, icon: "layers", sub: t.project_title, what: t.left + " of " + t.total + " (" + t.reason + ")"
+      + (t.no_status ? "; a record with no status (a play-test note keeps none) is left to act on, not open and not fixed" : ""),
+    body: () => h("div", null, h("ul", { class: "plain sqs-theme-refs" }, t.refs.slice(0, STEPS_SHOWN).map((ref) =>
       h("li", null, button(ref, { kind: "small quiet", key: "sq-theme-ref:" + ref, "data-control": "signal_trace", onclick: () => openTrace(t.project, ref, repaint) })))),
+    edit.body),
     actions: [t.change ? { label: "Open " + t.change.card, icon: "arrow-right", href: link(t.project, "changes", t.change.card), key: "sq-th-open" }
-      : !t.open ? null : { label: "Make a change from it", icon: "plus", kind: "primary", key: "sq-th-change", control: "signal_theme_change", onclick: () => themeChange(t.project, t, repaint) },
-    { label: "Show only these signals", icon: "filter", key: "sq-th-only", onclick: () => { closeDrawer(); setQuery({ project: t.project, theme: t.key }); repaint(); } }].filter(Boolean) });
+      : !t.undecided ? null : { label: "Make a change from it", icon: "plus", kind: "primary", key: "sq-th-change", control: "signal_theme_change", onclick: () => themeChange(t.project, t, repaint) },
+    { label: "Show only these signals", icon: "filter", key: "sq-th-only", onclick: () => { closeDrawer(); setQuery({ project: t.project, theme: t.key }); repaint(); } }].filter(Boolean).concat(edit.actions) });
 }
 
 // -- the cards ------------------------------------------------------------------------------------------------------
@@ -188,18 +213,22 @@ function openTheme(t, repaint) {
 function tells(d, pid) {
   const next = d.proposals.length ? pick("Next: let Rihma collect what it found, people's own words first (Rihma suggests, below).",
     "Next: connect what Rihma found, end-user feedback first (Rihma suggests, below).")
-    : d.themes.some((t) => !t.change && t.open) ? "Next: make a change from the theme people raise most (What it is about)."
+    : d.themes.some((t) => !t.change && t.undecided) ? "Next: make a change from the theme people raise most (What it is about)."
       : d.gaps.length ? "Next: start listening where nothing is found yet (How to start listening, below)." : "Nothing waits on you here.";
   return h("div", { class: "note info sqs-tells", "data-key": "sqs-tells" }, icon("insight"),
     h("div", null, h("p", null, h("b", null, "What this tells you: "), h("span", { "data-ud": "" }, d.line + "."),
-      " " + plural(d.flow.open, "signal") + " open" + (pid ? " on this project." : " across your projects.")), h("p", { class: "small" }, next)));
+      " " + plural(d.flow.open, "signal") + " open" + (d.flow.no_status ? ", " + d.flow.no_status + " with no status" : "")
+        + (pid ? " on this project." : " across your projects.")), h("p", { class: "small" }, next)));
 }
 
 function coverageCard(d, grid, pid, repaint) {
   const onCell = (c, row, col) => openFamily(d, row.project, col.key, repaint);
   const body = pid ? strip(grid, { control: "square_coverage", onCell, title: "Where its users are heard" })
     : matrix(grid, { control: "square_coverage", onCell, title: "Project", rowHref: (r) => "#/square?project=" + enc(r.project) });
+  const tgBtn = pid ? button("Feedback chat", { icon: "message-square", kind: "small quiet", key: "sq-tg-open",
+    "data-control": "signal_telegram", onclick: () => openFamily(d, pid, "chat", repaint) }) : null;
   return card({ title: pick("Where your users are heard", "Where users are heard"), icon: "signal", id: "sq-coverage", cls: "sqs-cov",
+    tools: [tgBtn, lookAgain(pid, repaint)].filter(Boolean),
     info: "Each project against the places its users should be heard: collected, found and not collected yet (Collect), needing IT or a reader "
       + "Rihmasto does not have yet (said why), missing (how to start), or not applicable. A cell opens where it was found and what to do." },
   h("div", { "data-control": "square_coverage" }, body), h("details", { class: "small" }, h("summary", null, "As a table"), table(grid)));
@@ -214,8 +243,8 @@ function volumeCard(d, repaint) {
   }
   const series = fams.map((f) => ({ key: f.key, label: f.label, color: SERIES(FAM_SLOT[f.key] || 1) }));
   const rows = v.weeks.map((w, i) => ({ label: "Week of " + w, short: w.slice(5), values: Object.fromEntries(fams.map((f) => [f.key, v.series[f.key][i]])),
-    tipFoot: v.open[i] + " of these still open" }));
-  const chart = columns({ series, rows, height: 150 });
+    tipFoot: v.open[i] + " of these still open" + ((v.no_status || [])[i] ? ", " + v.no_status[i] + " with no status" : "") }));
+  const chart = columns({ series, rows, height: 150, impact: v.impact, impactKey: "signals" });
   Array.from(chart.querySelectorAll(".col.mark")).forEach((el, i) => {
     el.setAttribute("data-key", "sq-week:" + v.weeks[i]);
     const go = () => { setQuery({ week: v.weeks[i] }); repaint(); };
@@ -224,43 +253,45 @@ function volumeCard(d, repaint) {
   });
   return card({ title: "How much arrives", icon: "bar-chart", id: "sq-volume", tools: [sparkline(v.open), h("span", { class: "muted small" }, "open per week")],
     info: "Signals per week over the last 12 weeks, by where they came from. A column shows only that week's signals below." },
-  chart, v.undated ? h("p", { class: "small muted" }, plural(v.undated, "signal") + " have no date: counted in the totals, not drawn here.") : null,
+  h("div", { "data-control": "square_volume" }, chart), v.undated ? h("p", { class: "small muted" }, plural(v.undated, "signal") + " have no date: counted in the totals, not drawn here.") : null,
   h("details", { class: "small" }, h("summary", null, "As a table"), dataTable([{ label: "Week", key: "label" }].concat(series.map((s) => ({ label: s.label, num: true, value: (r) => r.values[s.key] }))), rows)));
 }
 
-function themeRow(t, max, repaint) {
-  const act = t.change ? h("a", { class: "btn small", href: link(t.project, "changes", t.change.card), "data-key": "sq-theme-card:" + t.key }, icon("arrow-right"), h("span", { class: "lbl" }, t.change.card + " (" + t.change.state + ")"))
-    : !t.open ? chip("good", "check", "All fixed")
+function themeRow(t, max, repaint, themes) {
+  const act = t.change ? h("a", { class: "btn small", href: link(t.project, "changes", t.change.card), "data-key": "sq-theme-card:" + t.key }, icon("arrow-right"), h("span", { class: "lbl" }, t.change.card + " (" + t.change.state + ")" + joinedSince(t)))
+    : !t.undecided ? chip("good", "check", "All fixed")
     : button("Make a change", { icon: "plus", kind: "small", key: "sq-theme-change:" + t.project + ":" + t.key, "data-control": "signal_theme_change", onclick: () => themeChange(t.project, t, repaint) });
-  const bar = h("span", { class: "sqs-bar" }, h("span", { class: "sqs-bar-fill", style: { width: Math.max(2, t.open / max * 100) + "%" } }));
+  const bar = h("span", { class: "sqs-bar" }, h("span", { class: "sqs-bar-fill", style: { width: Math.max(2, t.undecided / max * 100) + "%" } }));
   return h("li", { class: "sqs-theme", "data-key": "sq-theme:" + t.key },
-    h("button", { type: "button", class: "sqs-theme-l", "data-control": "signal_trace", onclick: () => openTheme(t, repaint) },
+    h("button", { type: "button", class: "sqs-theme-l", "data-control": "signal_trace", onclick: () => openTheme(t, repaint, themes) },
       h("b", { "data-ud": "" }, t.label), h("small", { class: "muted" }, t.project_title + " · " + t.total + " in all · " + Object.entries(t.kinds).map(([k, n]) => k + " " + n).join(", "))),
-    bar, h("span", { class: "sqs-theme-n" }, t.open + " open"), sparkline(t.weeks, { min: 0 }), act);
+    bar, h("span", { class: "sqs-theme-n" }, t.left), sparkline(t.weeks, { min: 0 }), act);
 }
 
 function themesCard(d, repaint) {
   const list = d.themes.slice(0, 12);
-  const max = Math.max(1, ...list.map((t) => t.open));
-  return card({ title: "What it is about", icon: "layers", id: "sq-themes", tools: [h("span", { class: "muted small" }, plural(d.themes_total, "theme"))],
-    info: "Signals grouped by the area their source names, else by the words they share; by rule, never by a model. Most open first. "
+  const max = Math.max(1, ...list.map((t) => t.undecided));
+  return card({ title: "What it is about", icon: "layers", id: "sq-themes", tools: [allThemesButton(d, write, repaint), h("span", { class: "muted small" }, plural(d.themes_total, "theme"))].filter(Boolean),
+    info: "Signals grouped by the area their source names, else by the words they share; by rule, never by a model. Most left to act on first (open, or with no status as a play-test note keeps). "
       + "Make a change turns a theme into one change that names every signal it covers." },
-  list.length ? h("ul", { class: "plain sqs-themes" }, list.map((t) => themeRow(t, max, repaint)))
-    : h("p", { class: "muted small" }, "No theme yet: nothing is collected. Collect what Rihma found, above."));
+  list.length ? h("ul", { class: "plain sqs-themes" }, list.map((t) => themeRow(t, max, repaint, d.themes)))
+    : h("p", { class: "muted small" }, "No theme yet: nothing is collected. Collect what Rihma found, above."), staleNote(d),
+  noiseThemes(d, write, repaint));
 }
 
 function flowStrip(d, repaint) {
   const steps = d.flow.steps;
   const all = steps[0].count || 0;
-  const filter = { arrived: { state: "" }, themed: { state: "" }, change: { state: "open" }, fixed: { state: "fixed" }, told: { state: "fixed" } };
-  return card({ title: "From what was said to what changed", icon: "pipeline", id: "sq-flow",
+  const filter = { arrived: { state: "" }, themed: { state: "" }, change: { state: "open" }, fixed: { state: "fixed" }, told: { state: "told" } };
+  return card({ title: "From what was said to what changed", icon: "pipeline", id: "sq-flow", dataId: "square_flow",
     info: "Each step's count and how it is counted. Fixed counts what the source's own record says is fixed, even outside Rihmasto." },
   h("ol", { class: "sqs-flow" }, steps.map((s) => h("li", { class: "sqs-step" + (s.count ? "" : " zero") },
     h("button", { type: "button", class: "sqs-step-b", "data-key": "sq-flow:" + s.id, tip: s.basis,
       onclick: () => { setQuery(filter[s.id]); repaint(); } },
     h("span", { class: "sqs-step-n" }, String(s.count)), h("span", { class: "sqs-step-l" }, s.label),
     h("span", { class: "sqs-step-p small muted" }, all ? Math.round(s.count / all * 100) + "%" : "")),
-    h("p", { class: "small muted sqs-step-why", "data-ud": "" }, s.basis)))));
+    h("p", { class: "small muted sqs-step-why", "data-ud": "" }, s.basis)))),
+  flowNote(d, (q) => { setQuery(q); repaint(); }));
 }
 
 function streamCard(d, pid, repaint) {
@@ -302,6 +333,7 @@ export function signalsSection(pid, opts) {
   const o = opts || {};
   const box = h("div", { class: "sqs", "data-panel": "signals" }, h("p", { class: "muted", "aria-live": "polite" }, "Reading where your users talk…"));
   const repaint = () => paint();
+  const gov = pid ? governPanel(pid, "square") : null;   // now vs should, audit or enforce here (FR-GVA1)
   const paint = async () => {
     const q = squareQuery();
     const f = ["family", "week", "state", "theme"].filter((k) => q[k]).map((k) => k + "=" + encodeURIComponent(q[k])).join("&");
@@ -312,8 +344,9 @@ export function signalsSection(pid, opts) {
       fill(box, tells(d, pid), fixesPanel({ area: "signals", project: pid || null, onApplied: repaint }), coverageCard(d, grid, pid, repaint),
         sourcesCard(d, pid, repaint),
         h("div", { class: "sq-cols" }, volumeCard(d, repaint), flowStrip(d, repaint)),
-        themesCard(d, repaint), streamCard(d, pid, repaint), gapsCard(d));
-      if (q.trace && !o.traced) { o.traced = true; openTrace(pid || q.project, q.trace, repaint); }
+        themesCard(d, repaint), streamCard(d, pid, repaint), gapsCard(d), gov);
+      // a need logged on the Square (S-<n>) is focused in its list by the Square itself (screens.js focusHeld)
+      if (q.trace && !o.traced && !/^S-\d+$/.test(q.trace)) { o.traced = true; openTrace(pid || q.project, q.trace, repaint); }
     } catch (e) {
       if (!(e instanceof AuthError)) fill(box, h("p", { class: "note warning" }, icon("alert"), " The signals could not be read: " + e.message));
     }

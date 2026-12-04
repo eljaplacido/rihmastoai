@@ -136,3 +136,61 @@
   .nvs-area { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
   .nvs-area > :last-child { grid-column: 1 / -1; }
 }
+
+/* Now vs should by perspective (insights_matrix.js, FR-INS2-AC-2): row headers with a commit spark and a chip. */
+.pm-grid .pm-rh { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.pm-rh-t { font-weight: 600; overflow-wrap: anywhere; }
+.pm-area .pm-rh-t { font-weight: 500; font-family: var(--font-mono); font-size: var(--fs-sm); }
+.pm-rh-m { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pm-spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; }
+.pm-spark.nm { height: auto; }
+.pm-spark-b { display: inline-block; width: 6px; min-height: 2px; border-radius: 1px; background: var(--text-3); }
+.pm-spark-b.pm-last { background: var(--accent-text); }
+.pm-spark-n { margin-left: 3px; color: var(--text-2); font-size: var(--fs-xs); }
+.pm-twin { margin-top: var(--s2); }
+.pm-twin .tbl { max-width: 100%; overflow-x: auto; }
+.lq-byarea { margin-top: var(--s3); }
+.lq-byarea > summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-sm); }
+
+/* Open incidents by cause (heal_causes.js, FR-HEAL1-AC-14): one row per cause, a bar of its count. */
+.hc-list { display: grid; gap: var(--s3); }
+.hc-row { display: grid; gap: 4px; padding: var(--s2) 0; border-top: 1px solid var(--border); min-width: 0; }
+.hc-row:first-child { border-top: 0; }
+.hc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.hc-ic .ic { color: var(--st, var(--text-2)); }
+.hc-t { overflow-wrap: anywhere; }
+.hc-bar { display: inline-block; flex: 1 1 6rem; max-width: 14rem; height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+.hc-bar-f { display: block; height: 100%; }
+.hc-n { font-size: var(--fs-sm); color: var(--text-2); }
+.hc-fix, .hc-why { margin: 0; overflow-wrap: anywhere; }
+.hc-why .ic { color: var(--warning-mark); width: 14px; height: 14px; }
+
+/* The fix queue (fixqueue.js, FR-FIX1-AC-9), Needs attention first (attention.js, FR-STA1-AC-15), producer/judges/
+   decider (judgement_card.js, FR-JDG1) and Capacity (capacity.js, FR-F1, FR-QTA1). */
+.fq-group + .fq-group { margin-top: var(--s3); }
+.fq-gh { margin: 0 0 var(--s2); font-size: var(--fs-sm); color: var(--text-2); }
+.fq-list { display: grid; gap: var(--s2); }
+.fq-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; padding: var(--s2) 0; border-top: 1px solid var(--border); }
+.fq-row:first-child { border-top: 0; }
+.fq-row.mine .fq-rank { background: var(--accent); color: var(--on-accent, #fff); }
+.fq-rank { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--sunken); font-size: var(--fs-sm); }
+.fq-t { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.fq-imp { display: inline-flex; align-items: center; gap: 4px; }
+.fq-bar { display: inline-block; width: 5rem; height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+.fq-fill { display: block; height: 100%; background: var(--accent); width: 0; }
+.fq-fill.w1 { width: 10%; } .fq-fill.w2 { width: 20%; } .fq-fill.w3 { width: 30%; } .fq-fill.w4 { width: 40%; }
+.fq-fill.w5 { width: 50%; } .fq-fill.w6 { width: 60%; } .fq-fill.w7 { width: 70%; } .fq-fill.w8 { width: 80%; }
+.fq-fill.w9 { width: 90%; } .fq-fill.w10 { width: 100%; }
+.att-list { display: grid; gap: var(--s2); }
+.att-row { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr auto; gap: var(--s2); align-items: start; padding: var(--s2) 0; border-top: 1px solid var(--border); min-width: 0; }
+.att-row:first-child { border-top: 0; }
+.att-row.st-critical .att-t { color: var(--critical-mark, var(--text)); }
+.att-why { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .att-row { grid-template-columns: 1fr; } }
+.jg-pjd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-basis: 100%; }
+.jg-pjd p { margin: 0; overflow-wrap: anywhere; }
+.cap-tbl-wrap { overflow-x: auto; max-width: 100%; }
+.cap-tbl { width: 100%; }
+.cap-tbl td { vertical-align: top; overflow-wrap: anywhere; }
+.cap-quota ul { margin: 0; }
+.pt-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: var(--s2); }

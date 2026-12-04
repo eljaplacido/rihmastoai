@@ -34,9 +34,15 @@ RULES: tuple[tuple[str, str], ...] = (
      r"\b(?:kunnossa|failaa\w*|feilaa\w*|läpi)\b|\bmitkä testit\b", "are the tests passing?"),
     (r"\bkorjaa\b[^?.!]{0,15}\btesti\w*", "fix the tests"),
     (r"\bsalaisuu\w*|\bsalasan\w*", "are there secrets in the code?"),
+    (r"\btaulu\w*\b[^?.!]{0,30}\b(?:viikolla|viikon)\b|"
+     r"\b(?:muuttui|uutta)\b[^?.!]{0,30}\btaulu\w*[^?.!]{0,20}\b(?:viikolla|viikon)\b",
+     "what changed on the board this week?"),
+    (r"\btaulu\w*\b[^?.!]{0,30}\b(?:muuttui|uutta|eilen)\b|\b(?:muuttui|uutta)\b[^?.!]{0,30}\btaulu\w*",
+     "what changed on the board since yesterday?"),
     (r"\btaulu\w*\b|\btyön alla\b|\bkesken\b", "what is on the board?"),
     (r"\bspe(?:ksi|sifikaatio)\w*|\bvaatimukset\b", "what is in the spec?"),
     (r"\bmikä estää\b|\bestää\w*\b|\bjumissa\b", "what is blocking it?"),
+    (r"\bkuka\b[^?.!]{0,20}\b(?:muutti|muuttanut|muokkasi|muokannut|muutoksi\w*)\b", "who changed this?"),
     (r"\bkuka\b[^?.!]{0,15}\b(?:tekee|tehnyt|tekevät|tehneet)\b", "who works on this?"),
     (r"\bajan tasalla\b|\bmikä haara\b|\bviimeisin commit\w*\b|\bmitä (?:\w+ ){0,3}(?:muuttui|tapahtunut|tapahtui)\b|"
      r"\bmitä uutta\b|\bcommitit\b", "what changed lately?"),
@@ -49,10 +55,13 @@ RULES: tuple[tuple[str, str], ...] = (
     (r"\blisää kone\w*\b", "add the machine this comes from"),
     (r"\bnäytä terveys\b|\bnäytä terveystila\b", "show health"),
     (r"\bkerää\b[^?.!]{0,25}palaut\w*", "collect the user feedback"),
+    (r"\bvie\b[^?.!]{0,20}\b(?:todiste\w*|evidenssi\w*)|\btodistepaketti\w*|\blataa todiste\w*|"
+     r"\bvie (?:tiedot )?ulos\b", "export the evidence"),
     (r"\bluottamuksellinen\b", "is it confidential?"),
     (r"\b(?:paljonko|mitä) (?:se |tämä )?(?:maksaa|maksoi)\b|\bkustannu\w*\b|\bkulut\b", "what did the agents cost"),
     (r"\bhäiriö\w*\b|\bpoikkeam\w*\b", "any incidents?"),
     (r"\bkoneita\b|\bmitkä koneet\b", "which machines do I have?"),
+    (r"\byhtey\w*|\bintegraati\w*", "what is connected vs needed?"),     # a machine named is REACH's, read first
     (r"\bonko\b[^?.!]{0,20}\b(?:terve|kunnossa|rikki)\b|\brikki\b", "is it healthy?"),
 )
 # A machine named in the words: "onko gpu1 päällä", "onko gpu1 yhteys kunnossa", "testaa yhteys gpu1",
@@ -65,8 +74,38 @@ COMPILED = tuple((re.compile(rx, re.I), en) for rx, en in RULES)
 # A Finnish question: its letters or its question and request words. An English question is never read here, so
 # "CI" or "compliance" in English words keeps its own answerer.
 FINNISH = re.compile(r"[äö]|\b(?:onko|mikä|mitä|miksi|miten|missä|mistä|kuka|mitkä|näytä|korjaa|lisää|kerää|synkkaa|"
-                     r"synkronoi|hae|testaa|skannaa|kerro|paljonko|montako|kuinka|tämä|tässä|projektin|testit|koodi)\b",
-                     re.I)
+                     r"synkronoi|hae|testaa|skannaa|kerro|paljonko|montako|kuinka|tämä|tässä|projektin|testit|koodi|"
+                     r"aja|kytke|laita|luo|sammuta|poista|vie|lataa)\b", re.I)
+# Requests to act on a check, read with the check they name (kernel/ask_do.py named_checks), so the English request
+# gets the same proposal: off before on ("ota pois päältä"), then a fix, then a run.
+OFF = re.compile(r"\bsammuta\b|\bpoista\b[^?.!]{0,30}\bkäytöstä\b|\b(?:kytke|ota|laita)\b[^?.!]{0,30}\bpois\b", re.I)
+ON = re.compile(r"\b(?:kytke|ota|laita|käynnistä)\b[^?.!]{0,40}\b(?:päälle|käyttöön)\b", re.I)
+FIX = re.compile(r"\bkorjaa\b", re.I)
+AGAIN = re.compile(r"\b(?:aja|ajaa|käynnistä)\b", re.I)
+TASK = re.compile(r"\b(?:luo|tee|lisää)\s+(?:uusi\s+|uuden\s+)?tehtävä\w*\b[\s:,-]*(?P<rest>[^?!]*)", re.I)
+
+
+def _request(q: str) -> str | None:
+    """The English request for a Finnish one that acts: a task to create, or a check to turn off, on, fix or run.
+    None for a question ("miksi CI ei aja testejä?") or an automation asked for ("luo automaatio, joka ajaa ..."),
+    which keep their own answerers."""
+    from kernel.ask_do import ASKING, _automating, named_checks
+
+    if ASKING.match(q) or _automating(q):
+        return None
+    task = TASK.search(q)
+    if task:
+        rest = task.group("rest").strip(" .")
+        return f"create a task to {rest if len(rest) >= 3 else q.strip()}"
+    keys = named_checks(q)
+    if not keys:
+        return None
+    named = f"the {' and '.join(keys)} check"
+    for rx, en in ((OFF, f"turn off {named}"), (ON, f"turn on {named}"), (FIX, f"fix {named}"),
+                   (AGAIN, f"run {named} again")):
+        if rx.search(q):
+            return en
+    return None
 
 
 def english(question: str) -> str | None:
@@ -74,6 +113,9 @@ def english(question: str) -> str | None:
     q = str(question or "")
     if FINNISH.search(q) is None:
         return None
+    asked = _request(q)
+    if asked:
+        return asked
     up = REACH.search(q)
     if up:
         return f"is {up.group(1) or up.group(2)} reachable?"

@@ -42,6 +42,7 @@ def set_policy(project: Any, *, allowed_paths: list[str] | None = None,
     project.log("path_guard_set", {"allowed": len(saved["allowed_paths"]),
                                    "forbidden": len(saved["forbidden_paths"]),
                                    "person": person, "persona": persona})
+    __import__("kernel.path_guard_enforce", fromlist=["x"]).write_cache(project)   # the hook's cache (FR-PTH1)
     return policy(project)
 
 

@@ -46,6 +46,19 @@ function askAboutText(viewTitle, snippet) {
     + snippet + "\". What is its real impact, is it relevant here, and what decision or next step do you recommend?");
 }
 
+/* A chart pointed at (FR-VIZ2): Rihma answers with the chart's own "What it means" line from the server, its place
+   and its fix, by rule (kernel/chart_impact.py), instead of reading the chart's text. */
+function chartQuestion(el) {
+  // the figure's own caption, else the card's (a line chart or heatmap whose line is drawn beside it)
+  const cap = [el, el.closest("figure.viz, figure.smx-fig"), el.closest(".card")].filter(Boolean)
+    .map((x) => (x.matches("figcaption[data-control='chart_impact']") ? x : x.querySelector("figcaption[data-control='chart_impact']")))
+    .find(Boolean);
+  if (!cap) return null;
+  const said = ((cap.querySelector(":scope > span") || cap).textContent || "").replace(/"/g, "'").trim().slice(0, 380);
+  const key = cap.getAttribute("data-impact") || "";
+  return "What does this chart mean? " + (key ? "[chart: " + key + "] " : "") + "It says: \"" + said + "\"";
+}
+
 function pickTarget(rawTarget) {
   if (!rawTarget || !(rawTarget instanceof Element)) return null;
   if (rawTarget.closest("#inspect-fab, #inspect-banner, #assistant, #assistant-fab")) return null;
@@ -69,8 +82,10 @@ function onClick(e) {
   if (!hit) return;
   e.preventDefault();
   e.stopPropagation();
-  const info = describeElement(hit);
+  const chart = hit.closest("figure.viz, figure.smx-fig, figcaption[data-control='chart_impact']") || hit.querySelector("figure.viz") ? chartQuestion(hit) : null;
   exitMode();
+  if (chart) { openAssistant(); askRihma(chart); return; }
+  const info = describeElement(hit);
   askAboutText(info.viewTitle, info.label ? info.label + " — " + info.raw : info.raw);
 }
 

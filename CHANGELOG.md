@@ -8,6 +8,7 @@ Every notable change to Rihmasto is recorded here, newest first. The format foll
 | Version | Date | In short | Tag |
 |---|---|---|---|
 | [Unreleased](#unreleased) | | what has merged since the last version | |
+| [1.0.0a2](#100a2---2026-12-04) | 2026-12-04 | the second alpha: agent swarm, nudges and swarm across projects, Start here, Scan to the organic Board, Health by cause, the Square, Development now, Cloud agents, Following deployments, Insights from elsewhere, Agent reviews, Connect and Test connection everywhere, official copies on SSH machines, Stage 8 and model versions, teams and scope, proportional governance, tracked feedback and kept answers | `v1.0.0a2` |
 | [1.0.0a1](#100a1---2026-11-25) | 2026-11-25 | the first alpha: working on existing projects day to day, solo and team, self-healing, the knowledge graph and context views, audits and evals, automations, checks, Review, Insights, models setup, your coding agent as the model, and the docs rewritten | `v1.0.0a1` |
 | [1.0.0.dev0](#100dev0---2026-11-23) | 2026-11-23 | the first public snapshot: the chain from a need to a running service, the cockpit, the capability layer and Rihmasto's own red team | none: published before releases were tagged |
 
@@ -19,6 +20,38 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 <!-- A change merged from now on goes under one of these headings, never under a dated version below. -->
 
 ### Added
+
+### Changed
+
+### Fixed
+
+## [1.0.0a2] - 2026-12-04
+
+### Added
+
+- **Tags, releases and a current README, checked (FR-PUB2-AC-6, AC-7, `tools/release_audit.py`).** `check` reads,
+  with GET only, whether every version the changelog's table tags has its tag and GitHub Release; for a missing tag
+  it names the public commit whose `pyproject.toml` first declares the version and prints the owner's two commands.
+  It also checks that the README's Status names the declared version and that its Capabilities table links every
+  guide the newest Added entries link. `python tools/repo_settings.py check` runs the same sections
+  (`--settings-only` skips them). `prepare <version>` cuts a version in this checkout: the changelog, `pyproject.toml`,
+  `SECURITY.md` and the README's Status ([maintainers](docs/maintainers.md)).
+- **The results report (FR-RES1, `tools/results_report.py`).** One report per revision from the real outputs: the
+  suite's counts and failures, the contract check and trace, the gate, the acceptance matrix by state, each browser
+  test module (one whose tests all skipped drove no browser, so it is not counted as run) and the screenshot index
+  of the full tour (`tests/test_ui_tour_shots.py`, on a demo home, every view
+  for each persona, light and dark, and a 390 px phone). What was not run says *not run*, never passed or 0
+  ([results](docs/results/README.md)).
+- **Beyond one machine ([scaling](docs/guides/scaling.md), `kernel/scaling_chat.py`).** What is per machine today,
+  what already spans machines, the limits, sizing from what is measured (*not measured* elsewhere) and the options
+  ahead. Ask Rihma answers "can Rihmasto run on several machines?" from the access mode, IT's proxy and the machines
+  registered, with the next step. It answers only when Rihmasto itself is what is scaled: the font scale, a product's
+  scale or deployment, a team's tool and a plan's readiness stay with their own answers.
+- **The daily playbook ([docs/playbook.md](docs/playbook.md)).** Each persona's day in real moves, each with the view
+  or control to press and the Ask Rihma words that do the same; a test keeps it current with the cockpit's map and
+  checks that each Ask Rihma phrase takes you to a view or control its own step cites, never a description of a view.
+- **"What should I review?" across projects (`kernel/ask_records_across.py`).** Ask Rihma counts what the Review
+  holds for you by group, names the first item and its project, and says the next step, on the Review page.
 
 - **Health by cause (FR-HLT1, `kernel/health_causes.py`).** Every failing or unmeasured check names its cause: what
   it means, whether it is real, how far it reaches and its one fix, which Rihma applies on one confirmation
@@ -238,8 +271,88 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
   failed and what should I do?", "What checks should this project have?" and "Why did AU-001 fail?" from the records,
   with the next step.
 
+<!-- >>> mch -->
+- Projects on several machines (FR-MCH1, FR-MCH2): a project's official copy may live on a registered ssh machine and is read there read-only (branches, commits, work in progress), offline said as not measured with last seen; adopt from a machine, move the official copy between machines and back, the `official_copy` check, `rihmasto official-copy`, three MCP tools and Ask Rihma by rule.
+<!-- <<< mch -->
+
+<!-- >>> dev -->
+- **Development now** (FR-DEV3, FR-DEV4): who works on what, where, now, on every machine: this computer read live,
+  other machines over your own ssh read-only, a relay or any tool posting dev-event/1 or OpenTelemetry logs with a
+  relay token shown once, or a reading imported by hand. Sessions are attributed to projects by folder; each machine
+  says how it is read or why not; a remote session is a Swarm lane reached by an ask. Ask Rihma, the command line
+  (`rihmasto devlive ...`) and MCP (`rihma_dev_now`, `rihma_dev_machines`, `rihma_dev_report`) say the same.
+<!-- <<< dev -->
+
+<!-- >>> run -->
+- **Following existing deployments** (FR-DPL1..3): a project follows the places it already runs, read-only,
+  through the person's own `gh` sign-in, a version address or fixed read-only commands over SSH. Each is a Health
+  check (`deployment:<name>`): up, which commit or version, drift from the code line, failed deploys; a failure
+  opens one incident, offline is not measured. Destinations panel, Ask Rihma, `rihmasto deployments`, MCP tools.
+  See [docs/guides/following-deployments.md](docs/guides/following-deployments.md).
+  Guards: only a commit hash is kept (a revision label never reaches git, which also gets `--end-of-options`); a
+  name is read only when it resolves to global addresses, connected at the checked one, unless marked private; a
+  person's Check now tries a machine skipped a moment ago; docker logs work on a Windows PowerShell 5.1 shell; a fix
+  whose containment cannot be told is not measured on the trace; suggestions say when `gh` is missing or signed out.
+<!-- <<< run -->
+
+<!-- >>> cld -->
+- Cloud agents (FR-CLD1, FR-CLD2): a project's Cloud agents view lists what cloud and remote agents (Copilot coding
+  agent, Codex, Claude Code on the web, bots, scheduled agents) produced on GitHub, attributed by rule with its
+  confidence, its state and whose turn it is; read through git and the person's own `gh`, read-only and bounded;
+  what could not be read is not measured with its fix. New and changed outputs reach the agent channel, the Review
+  and a Swarm band; a reply to the agent is posted on the pull request in a solo home or drafted to paste, as an ask
+  answered by the agent's next push; Ask Rihma, `rihmasto cloud` and MCP answer and propose the same.
+<!-- <<< cld -->
+
+<!-- >>> ins -->
+- **Insights from elsewhere** (FR-INS3, FR-INS4): analyses and ideas made outside Rihmasto arrive through one
+  record shape (Markdown with front matter, JSON Lines or JSON) from a folder, a folder on a listed machine over
+  sftp, a git fetch-only mirror, an https address, a push to the intake door at `/i/v1/insights` with an `xi_`
+  token, a paste or a coding agent's MCP offer. Each is masked, attributed and de-duplicated, waits unvetted until a
+  person accepts it as a change or a question or dismisses it with a reason, and is shown on Insights, Decide what
+  matters, Ask Rihma and `rihmasto insights-in`. A source that cannot be read says not read now with its fix, never
+  zero. [Guide](docs/guides/insights-from-elsewhere.md).
+<!-- <<< ins -->
+
+<!-- >>> rev -->
+- Agent reviews and audits (FR-ARV1, FR-ARV2): a review is its own kind of work, handed to a named agent as an ask
+  with a read-only brief; its findings report comes back over MCP, as the ask's answer or pasted, is kept masked by
+  its sha256, ranked, its evidence checked once read-only, and each finding is accepted into a change card or
+  dismissed with a reason; a change card filed for a review by mistake becomes one. `rihmasto agent-review`,
+  `rihma_reviews`, `rihma_review_report`, the Agent reviews view and Ask Rihma.
+- The hand-off brief states the project's own test command (FR-BTC1): a person's mapping, else its CI workflow's
+  command with its folder, file, line and setup lines; never a generic command for a project whose CI states its own.
+<!-- <<< rev -->
+
+<!-- >>> conn -->
+- **Test connection wherever a connection is typed (FR-RCH2, FR-RCH3, `kernel/conn_test.py`).** Beside every field
+  that takes an ssh address, a repository address, a folder, a URL or a host and port, one read-only test says Works,
+  Needs a fix (the reason and the steps for that system) or Not measured (why), before it is saved. Typed input never
+  becomes an option, a credential is refused and never echoed, private addresses are tested only where they may be
+  saved, cloud metadata never. Add the machine keeps the test of its address as its last test, signed. A project's
+  typed connections are tested together on Integrations and data; Ask Rihma, `rihmasto reach VALUE [--strict]` and
+  MCP's `rihma_test_connection` give the same result.
+<!-- <<< conn -->
+
+- Stage 8, maintain and evolve (FR-STG8): a project in service enters it by rule on the first passing production
+  probe after a promotion, or by a person's signed Move to maintain; the Maintain view, Ask Rihma and
+  `rihmasto maintain` read its health from the records (not measured never 0) and Retire it, archived with its
+  records kept. A project adopted to be maintained starts there.
+- Model versions (FR-MLO1..3): a register with data cards, run records and evaluations, promotion one step at a time
+  through the eval gate, a one-step rollback, drift as a retrain proposal a person decides, and the training template
+  of the ML profile. Model versions view, Ask Rihma, `rihmasto model-version` and a weekly drift automation.
+- The causal layer (FR-CAU1, FR-CAU2, FR-G9): did a change help as a paired effect with its decision ladder, the
+  canary's anytime-valid confidence sequence in shadow, a single incident's cause only as a hypothesis, and the
+  claim check on agent-written prose. The MCP server export package of a delivered capability (FR-OUT8), and
+  maturity, mode and title from Ask Rihma in a person's own words (FR-SCH1).
+
 ### Changed
 
+- The product is Rihmasto by name in every file the public release ships: the first specs name the old working
+  name once, as "formerly", and a scaffolded product's Server header is `rihmasto-product`. The architecture page and
+  its picture name the agent swarm, the feedback loop, the project scan into the Board, Connect, teams and scope,
+  machines and asks and the sync alerts, each with its code; the README's Capabilities and Status name what was
+  added since 1.0.0a1.
 - The design page's inbox example warns first instead of throttling lanes. The README says what is solo and what
   is team, that no GPU is needed (every role routes to a local or hosted model through Gnomon, or to your coding
   agent), and that governance is as heavy as each project chooses; signed and anchored ledger heads moved from

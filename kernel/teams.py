@@ -288,8 +288,23 @@ def move_project(factory: Factory, project: Project, to: str, *, person: str, pe
               "reason": str(reason or "")[:300]}
     project.log(MOVED_KIND, record)
     _journal(factory, MOVED_KIND, f"project:{project.pid}", **record)
-    return {"project": project.pid, "team": _row(factory, there),
-            "lines": [f"{project.meta.get('title') or project.pid} is now in {there['name']}."]}
+    surfaces = _resurface(factory, project, before, there["id"])
+    return {"project": project.pid, "team": _row(factory, there), "surfaces": surfaces,
+            "lines": [f"{project.meta.get('title') or project.pid} is now in {there['name']}.",
+                      *_surface_lines(surfaces)]}
+
+
+def _resurface(factory: Factory, project: Project, before: str | None, after: str | None) -> list[dict[str, Any]]:
+    """The project compiled again when its new team's models differ from its old one's (kernel/team_surface.py)."""
+    from kernel import team_surface
+
+    return team_surface.after_move(factory, project, before, after)
+
+
+def _surface_lines(rows: list[dict[str, Any]]) -> list[str]:
+    from kernel import team_surface
+
+    return team_surface.lines(rows)
 
 
 # -- undo and the record -------------------------------------------------------------------------------------
@@ -333,8 +348,9 @@ def undo(factory: Factory, *, team: str | None = None, project: Project | None =
         project.log(MOVED_KIND, {"project": project.pid, "before": last["after"], "after": last["before"],
                                  "by": person, "persona": persona, "reason": "undo"})
     _journal(factory, UNDONE_KIND, key, by=person, persona=persona, restored=last.get("before"))
-    return {"undone": key, "restored": last.get("before"), "lines": ["The earlier reading is back; the change "
-                                                                    "stays in the record."]}
+    surfaces = _resurface(factory, project, last["after"], last["before"]) if project is not None and not team else []
+    return {"undone": key, "restored": last.get("before"), "surfaces": surfaces,
+            "lines": ["The earlier reading is back; the change stays in the record.", *_surface_lines(surfaces)]}
 
 
 def history(factory: Factory, limit: int = 20) -> list[dict[str, Any]]:

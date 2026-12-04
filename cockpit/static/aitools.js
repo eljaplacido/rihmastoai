@@ -9,6 +9,12 @@
 import { S, h, fill, icon, chip, api, enc, card, button, say, plural, withName, signed, needPerson, AuthError } from "./core.js";
 import { pick, technical, emptyState } from "./words.js";
 import { obsToolsGroup } from "./agentobs.js";
+// >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+import { testControl } from "./conntest.js";
+// <<< conn
+// >>> pru: where it lives, beside what it is made of (FR-WHR1-AC-7)
+import { whereLivesCard } from "./wherelives.js";
+// <<< pru
 
 const GROUPS = [
   ["instructions", "Project instructions", "file-check"],
@@ -161,7 +167,11 @@ function partsCard(pid) {
         paint();
       } catch (e) { say("Not added: " + e.message, "warning"); }
     } });
-    fill(body, h("ul", { class: "plain ait-parts" }, rows), h("div", { class: "chips" }, path, add));
+    fill(body, h("ul", { class: "plain ait-parts" }, rows), h("div", { class: "chips" }, path, add,
+      // >>> conn: is the folder there, and may it be read? (FR-RCH2)
+      testControl("parts.folder", () => path.value, { pid, input: path, label: "Test the folder" }),
+      // <<< conn
+    ));
   }).catch((e) => { if (!(e instanceof AuthError)) fill(body, h("p", { class: "muted small" }, e.message)); });
   paint();
   return card({ title: "What this project is made of", icon: "layers", id: "parts", cls: "ait-card", dataId: "parts",
@@ -190,7 +200,7 @@ export function aiTools(p) {
   api("GET", "/api/projects/" + enc(p.meta.id) + "/ai-tools" + q).then((out) => {
     holder.removeAttribute("aria-busy");
     if (!out.applies) { fill(holder); holder.hidden = true; return; }
-    fill(holder, partsCard(p.meta.id), toolsCard(out.context, obsToolsGroup(p.meta.id, out.agent_observability)), ideCard(out));   // FR-OBS1, FR-PRT1
+    fill(holder, partsCard(p.meta.id), whereLivesCard(p.meta.id), toolsCard(out.context, obsToolsGroup(p.meta.id, out.agent_observability)), ideCard(out));   // FR-OBS1, FR-PRT1
   }).catch((e) => {
     if (e instanceof AuthError) return;
     holder.removeAttribute("aria-busy");

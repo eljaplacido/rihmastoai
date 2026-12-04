@@ -13,8 +13,10 @@ automations react to it (kernel/automations.py). A delivery is accepted only whe
 - its id was not seen before (replay protection; a repeat is answered 200 and stores nothing).
 
 An accepted ring keeps only external ids (an event name, an action, a repository, a number, a pushed
-branch, a `ref`), never text from the body, and becomes one **signal** in the delivery square, or one **change
-proposal** on a named project, with its ref. A second ring for a ref whose signal is still new, or
+branch, a `ref`), never text from the body, and becomes one **signal** in the delivery square (on its project when
+the source names one or is bound to one only, FR-SIG1-AC-10), one **change proposal** on a named project, with its
+ref, or (``project_signal``) one record in each bound project's signal inbox, collected on its Square as a source
+(kernel/signal_inbox.py, FR-SIG1-AC-16). A second ring for a ref whose signal is still new, or
 whose change card is still open, adds nothing. Nothing an outside system sends decides a card.
 Reading the item itself is a connector's job, through Gnomon (kernel/connectors.py).
 
@@ -40,7 +42,7 @@ from kernel.people import is_person
 from kernel.store import Factory, read_json, updating_json
 
 SCHEMES = ("standard", "github")
-BECOMES = ("signal", "change")
+BECOMES = ("signal", "change", "project_signal")
 MAX_BODY = 64 * 1024          # bytes; a doorbell carries ids, never a document
 TOLERANCE = 300               # seconds a Standard Webhooks timestamp may differ from the clock
 GITHUB_KEEP = 7 * 24 * 3600   # seconds a GitHub delivery id is remembered (GitHub sends no timestamp)
@@ -130,6 +132,25 @@ def _bound(factory: Factory, projects: list[str] | None) -> list[str]:
     return [factory.project(str(p)).pid for p in dict.fromkeys(projects or [])]
 
 
+def _becomes(factory: Factory, becomes: str, project: str | None, bind: list[str] | None) -> list[str] | None:
+    """What a ring becomes, checked against its project: a change names its project; a project's signal is bound to
+    its projects (its named project included); a signal may name the project it is about (FR-SIG1-AC-10)."""
+    if becomes == "change" and not project:
+        raise ValueError("a source that becomes a change names its project (--project)")
+    if becomes == "project_signal" and not (bind or project):
+        raise ValueError("a source that becomes a project's signal is bound to its projects (--bind)")
+    if not project:
+        return bind
+    factory.project(project)
+    return list(dict.fromkeys([*(bind or []), project])) if becomes == "project_signal" else bind
+
+
+def _forget_finds() -> None:
+    from kernel import signal_found
+
+    signal_found.forget()
+
+
 def add_source(factory: Factory, source_id: str, *, scheme: str, secret_env: str, person: str, persona: str,
                becomes: str = "signal", project: str | None = None, tolerance: int = TOLERANCE,
                bind: list[str] | None = None) -> dict[str, Any]:
@@ -144,10 +165,7 @@ def add_source(factory: Factory, source_id: str, *, scheme: str, secret_env: str
     if not ENV_NAME.match(secret_env):
         raise ValueError("name the environment variable that holds the secret (A_NAME_LIKE_THIS), not the "
                          "secret: Rihmasto never stores one")
-    if (becomes == "change") != bool(project):
-        raise ValueError("a source that becomes a change names its project (--project), and only then")
-    if project:
-        factory.project(project)
+    bind = _becomes(factory, becomes, project, bind)
     if not 30 <= int(tolerance) <= 3600:
         raise ValueError("the tolerance is 30 to 3600 seconds")
     src = {"id": source_id, "scheme": scheme, "secret_env": secret_env, "becomes": becomes, "project": project,
@@ -157,6 +175,7 @@ def add_source(factory: Factory, source_id: str, *, scheme: str, secret_env: str
         data["sources"] = [s for s in data["sources"] if s["id"] != source_id] + [src]
     keys = ("id", "scheme", "becomes", "project", "projects", "by", "persona")
     factory_project(factory).log("hook_source_added", {k: src[k] for k in keys})
+    _forget_finds()
     return src
 
 
@@ -172,6 +191,7 @@ def bind_source(factory: Factory, source_id: str, projects: list[str], *, person
         src["projects"] = pids
     factory_project(factory).log("hook_source_bound", {"id": source_id, "projects": pids, "by": person,
                                                        "persona": persona})
+    _forget_finds()
     return dict(src)
 
 
@@ -184,6 +204,7 @@ def remove_source(factory: Factory, source_id: str, *, person: str, persona: str
             raise KeyError(f"no active inbound source {source_id!r}")
         src.update(state="removed", removed_by=person, removed_at=factory.clock.stamp())
     factory_project(factory).log("hook_source_removed", {"id": source_id, "by": person, "persona": persona})
+    _forget_finds()
     return dict(src)
 
 
@@ -257,11 +278,37 @@ def _become(factory: Factory, src: dict[str, Any], ids: dict[str, Any]) -> dict[
             return {"repeat_of": same[0]["id"]}
         card = submit(project, persona="stakeholder", person=f"webhook {src['id']}", text=text)
         return {"change": card["id"], "project": project.pid}
+    if src["becomes"] == "project_signal":
+        return _to_inboxes(factory, src, ids, text)
     same = [s for s in signals.signals(factory, "new") if s.get("ref") == ids["ref"]]
     if same:
         return {"repeat_of": same[0]["id"]}
-    sig = signals.receive(factory, text, channel="feed", source=f"webhook {src['id']}", ref=ids["ref"])
-    return {"signal": sig["id"]}
+    bound = src.get("projects") or []
+    pid = _about(factory, src.get("project") or (bound[0] if len(bound) == 1 else None))   # (FR-SIG1-AC-10)
+    sig = signals.receive(factory, text, channel="webhook" if pid else "feed", source=f"webhook {src['id']}",
+                          ref=ids["ref"], project=pid, voice="machine",
+                          ext={"system": ids.get("system"), "ref": ids["ref"]})
+    return {"signal": sig["id"], **({"project": pid} if pid else {})}
+
+
+def _about(factory: Factory, pid: str | None) -> str | None:
+    """The project a ring is about, when it is still one a signal may be filed on (an archived one is not)."""
+    from kernel import signal_record
+
+    try:
+        return signal_record.check(factory, pid, None, None)
+    except ValueError:
+        return None
+
+
+def _to_inboxes(factory: Factory, src: dict[str, Any], ids: dict[str, Any], text: str) -> dict[str, Any]:
+    """A ring kept in each bound project's signal inbox (ids only, as every ring), collected on its Square."""
+    from kernel import signal_inbox
+
+    kept = [pid for pid in src.get("projects") or []
+            if signal_inbox.keep(factory.project(pid), f"hook:{src['id']}", rid=ids["ref"], text=text,
+                                 who=f"webhook {src['id']}", at=factory.clock.stamp(), kind="feedback")]
+    return {"inbox": kept} if kept else {"repeat_of": ids["ref"]}
 
 
 def _verified(src: dict[str, Any], headers: Mapping[str, str], body: bytes, env: Mapping[str, str],

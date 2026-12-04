@@ -111,10 +111,13 @@ class HomeScopeTest(FactoryTestCase):
             self.assertEqual((r["source"], r["source_word"]), ("home", "set for all teams"), p.pid)
         for sid in ("structure", "enforcement", "modules", "itops", "harness", "runners", "roads"):
             r = row(self.factory, self.b, sid)
-            self.assertNotIn("team", r["scopes"], sid)
-            self.assertNotEqual(r["source"], "team", sid)
-            self.assertNotIn("This team", r["scope_words"], sid)
+            self.assertNotEqual(r["source"], "team", sid)                 # the team set nothing
             self.assertIn("All teams", r["scope_words"], sid)
+            if sid in ("enforcement", "roads"):                            # a team's own since D-0029 (FR-TM8)
+                self.assertIn("team", r["scopes"], sid)
+                continue
+            self.assertNotIn("team", r["scopes"], sid)
+            self.assertNotIn("This team", r["scope_words"], sid)
         self.assertEqual(row(self.factory, self.b, "vocabulary")["scopes"], ["default", "team", "project"])  # the words are a team's
         self.assertEqual(row(self.factory, None, "structure")["source"], "home")    # the home's own reading, no project
         from kernel import enforcement as ke

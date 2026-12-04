@@ -1780,7 +1780,8 @@ label.scan-label { cursor: pointer; }
 /* The set-up checklist's and suggestions' buttons carry long labels: on a phone they wrap instead of widening the page. */
 .mdl-row { flex-wrap: wrap; min-width: 0; }
 .mdl-main, .mdl-tools { min-width: 0; max-width: 100%; }
-.mdl-tools .btn { white-space: normal; max-width: 100%; text-align: left; height: auto; }
+.mdl-tools .btn { white-space: normal; overflow-wrap: anywhere; max-width: 100%; text-align: left; height: auto; }
+.mdl-tools .btn .lbl { min-width: 0; overflow-wrap: anywhere; }
 /* People and access (people.js, FR-PPL1): solo or team, users, groups, roles, pages, the provider, agents */
 .fr-mode { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; margin: 0 0 var(--s3); }
 .fr-mode legend { padding: 0 4px; font-weight: 600; }

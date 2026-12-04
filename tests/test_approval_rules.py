@@ -52,6 +52,31 @@ class StandingRuleTest(FactoryTestCase):
         with self.assertRaisesRegex(ValueError, "never approved by a rule"):
             approval_rules.set_rules(self.p, person="Elja", persona="developer", max_risk="critical")
 
+    def test_FR_APL1_AC_2_light_holds_a_deploy_or_publish_and_still_approves_routine_local_work(self):
+        approval_rules.set_rules(self.p, person="Elja", persona="developer", preset="light")
+        for action in ("deploy the service to staging", "npm publish", "git push origin feature",
+                       "twine upload dist/*", "helm upgrade web ./chart", "release v1.2 to the store",
+                       "kubectl rollout restart deploy/web", "docker push registry.example/web:1.2"):
+            held = action_gate.request_approval(self.p, agent="claude-code", action=action, risk="low",
+                                                target="src/app.py", operator="Elja")
+            self.assertEqual((held["state"], held["risk"]), ("pending", "high"), action)
+            self.assertTrue(held["outward"], action)
+            self.assertIn("deploy or publish always waits for a person", held["why"])
+        local = action_gate.request_approval(self.p, agent="claude-code", action="rm -r build/ and rebuild",
+                                             risk="low", target="src/app.py", operator="Elja")
+        self.assertEqual((local["state"], local["risk"]), ("approved", "high"))
+        self.assertFalse(local.get("outward"))
+        notes = action_gate.request_approval(self.p, agent="claude-code", action="edit the notes", risk="low",
+                                             target="docs/release-notes.md", operator="Elja")
+        self.assertEqual(notes["state"], "approved")        # a release in the target's name is still local work
+        approval_rules.set_rules(self.p, person="Elja", persona="developer", preset="light", agents=["release-bot"])
+        named = action_gate.request_approval(self.p, agent="release-bot", action="npm publish", risk="low",
+                                             target="src/app.py", operator="Elja")
+        self.assertEqual(named["state"], "approved")        # a rule that names its agent is the person's explicit act
+        from kernel import hitl_chat
+        out = hitl_chat.answer(self.factory, "light standing rule please", self.p, "developer")
+        self.assertIn("deploy and publish still wait", out["answer"])
+
     def test_FR_APL1_AC_3_agents_targets_and_the_daily_cap_bound_the_rule(self):
         approval_rules.set_rules(self.p, person="Elja", persona="developer", max_risk="medium",
                                  agents=["claude-code"], targets=["src/*"], daily_cap=2)

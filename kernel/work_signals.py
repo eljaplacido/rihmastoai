@@ -13,10 +13,10 @@ import re
 from pathlib import PurePosixPath
 from typing import Any
 
+from kernel import agent_workflow, pr_links, work_ownership
 from kernel.origin_files import Tree
-from kernel.work_structures import MAX_FILES_READ, Source, _is_file, _line_of, _text, _words
+from kernel.work_structures import MAX_FILES_READ, Source, _is_file, _text, _words
 
-DECISION = re.compile(r"\b(D-(?:[A-Z]{1,6}-)?\d{2,4}|ADR-\d{1,4})\b")
 URL = re.compile(r"https?://[^\s)>\]\"'`]+")
 TRACKERS = (("claude.ai/", "a Claude artifact"), ("atlassian.net", "Jira"), ("linear.app", "Linear"),
             ("trello.com", "Trello"), ("github.com/orgs/", "a GitHub project"), ("/projects/", "a GitHub project"),
@@ -24,53 +24,12 @@ TRACKERS = (("claude.ai/", "a Claude artifact"), ("atlassian.net", "Jira"), ("li
 COLLECTION_WORDS = ("epic", "item", "card", "lane", "update", "question", "story", "sprint", "backlog", "board")
 DOC_FILES = {"readme": "README", "deploy": "DEPLOY", "deployment": "DEPLOY", "architecture": "ARCHITECTURE",
              "config": "CONFIG", "qa": "QA", "changelog": "CHANGELOG", "handover": "HANDOVER", "sync": "SYNC",
-             "contributing": "CONTRIBUTING", "security": "SECURITY"}
+             "contributing": "CONTRIBUTING", "security": "SECURITY", "runbook": "RUNBOOK", "release": "RELEASE",
+             "releasing": "RELEASE", "operations": "OPERATIONS"}   # delivery documents (FR-OBD1-AC-7)
 SKILL_DIRS = (".claude/skills", ".cursor/skills", ".agents/skills", "skills")
 
 
-# -- owners, decisions, contracts, the agent's workflow, documents ---------------------------------------------
-
-def _owners(root: Source, files: list[str]) -> dict[str, Any]:
-    out: dict[str, Any] = {"codeowners": None, "team_folders": []}
-    for rel in ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS", ".gitlab/CODEOWNERS"):
-        text = _text(root, rel, 256 * 1024)
-        if text:
-            rules = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
-            owners = sorted({w for ln in rules for w in ln.split()[1:] if w.startswith("@") or "@" in w})
-            out["codeowners"] = {"path": rel, "rules": len(rules), "owners": owners[:30]}
-            break
-    team = sorted({f.split("/")[2] for f in files if f.lower().startswith("docs/team/") and f.count("/") >= 3})
-    out["team_folders"] = team[:30]
-    return out
-
-
-# Hand-over notes: any .md under a handover(s)/ or handoff(s)/ folder, and a HANDOVER*.md or HANDOFF*.md file at the
-# root or anywhere else (FR-SRC2 finds root-level handoff notes; sweep SW-board-2).
-HANDOVER = re.compile(r"(^|/)hand(over|off)s?/|(^|/)hand[-_]?(over|off)[\w.-]*\.md$")
-
-
-def _decisions(root: Source, files: list[str]) -> dict[str, Any]:
-    logs = [f for f in files if re.search(r"(^|/)(decisions?|adr|adrs)(/|\.md$|-log\.md$)", f.lower())
-            or PurePosixPath(f).name.lower() in ("decisions.md", "decision-log.md", "decision_log.md")]
-    ids: set[str] = set()
-    first: dict[str, Any] | None = None
-    for rel in logs[:MAX_FILES_READ]:
-        text = _text(root, rel, 256 * 1024)
-        got = DECISION.findall(text)
-        ids.update(got)
-        if got and first is None:
-            first = {"path": rel, "line": _line_of(text, got[0])}
-    handovers = sorted((f for f in files if HANDOVER.search(f.lower()) and f.lower().endswith(".md")
-                        and "template" not in f.lower()), reverse=True)
-    return {"ids": len(ids), "files": logs[:20], "first": first, "handovers": handovers[:10],
-            "handover_count": len(handovers)}
-
-
-def _contracts(files: list[str]) -> list[str]:
-    names = {"contracts.md", "contract-registry.md", "contract.json"}
-    return [f for f in files if PurePosixPath(f).name.lower() in names
-            or re.search(r"(^|/)contracts?/registry\.(toml|ya?ml|json)$", f.lower())][:20]
-
+# -- the agent's workflow, documents (owners, decisions and contracts: kernel/work_ownership.py) -----------------
 
 def _skills(root: Source) -> list[dict[str, str]]:
     if isinstance(root, Tree):
@@ -99,10 +58,14 @@ def _hooks(root: Source) -> list[str]:
 
 
 def _agent(root: Source, files: list[str]) -> dict[str, Any]:
+    """Skills, hooks and rules files, and its evals, tools, PR template and branch rule (kernel/agent_workflow.py)."""
     rules = [n for n in ("CLAUDE.md", "AGENTS.md", ".cursorrules", "GEMINI.md") if _is_file(root, n, files)]
-    template = next((f for f in (".github/pull_request_template.md", ".github/PULL_REQUEST_TEMPLATE.md",
-                                 "docs/pull_request_template.md") if _is_file(root, f, files)), None)
-    return {"skills": _skills(root), "hooks": _hooks(root), "rules": rules, "pr_template": template}
+    return {"skills": _skills(root), "hooks": _hooks(root), "rules": rules} | agent_workflow.read(root, files)
+
+
+def _prs(root: Source) -> dict[str, Any] | None:
+    """A git folder's pull requests (kernel/pr_links.py); none read from a mirror or a folder inside another."""
+    return None if isinstance(root, Tree) or not (root / ".git").exists() else pr_links.read(root)
 
 
 def _tracker(url: str) -> str | None:
@@ -121,7 +84,8 @@ def _board_links(rel: str, text: str, seen: set[str]) -> list[dict[str, Any]]:
             tracker = _tracker(url)
             if tracker and url not in seen:
                 seen.add(url)
-                out.append({"url": url, "tracker": tracker, "path": rel, "line": i, "collections": cols})
+                out.append({"url": url, "tracker": tracker, "path": rel, "line": i, "collections": cols,
+                            "model": __import__("kernel.board_model", fromlist=["read"]).read(text)})   # STA1-AC-18
     return out
 
 
@@ -170,10 +134,13 @@ def _docs(files: list[str]) -> dict[str, str]:
 
 
 def read(root: Source, files: list[str]) -> dict[str, Any]:
-    """Every signal of one folder (or mirror): owners, decisions, contracts, agent, boards, checkpoint, documents."""
-    agent = _agent(root, files)
-    return {"owners": _owners(root, files), "decisions": _decisions(root, files), "contracts": _contracts(files),
-            "agent": agent, "boards": _boards(root, files, agent["skills"]), "checkpoint": _checkpoint(root, files),
+    """Every signal of one folder (or mirror): owners, decisions, contracts (kernel/work_ownership.py), agent, its
+    pull requests, boards, checkpoint, documents."""
+    agent, prs = _agent(root, files), _prs(root)
+    agent["prs_read"] = {k: v for k, v in prs.items() if k != "prs"} if prs else None
+    return {"owners": work_ownership.owners(root, files), "decisions": work_ownership.decisions(root, files),
+            "contracts": work_ownership.contracts(root, files), "agent": agent, "prs": (prs or {}).get("prs") or [],
+            "boards": _boards(root, files, agent["skills"]), "checkpoint": _checkpoint(root, files),
             "docs": _docs(files)}
 
 

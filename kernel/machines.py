@@ -213,6 +213,10 @@ def remove(factory: Factory, name: str, *, person: str, persona: str) -> dict[st
         row = next((m for m in rows if m["name"] == key), None)
         if row is None:
             raise MachineRefused(f"there is no machine {key!r}")
+        held = __import__("kernel.machine_copy", fromlist=["held_by"]).held_by(factory).get(key)   # FR-MCH1
+        if held:
+            raise MachineRefused(f"{key} holds the official copy of {', '.join(h['title'] for h in held)}: move "
+                                 "each official copy first (its Overview, Official copy, Change)")
         rows.remove(row)
     forget_test(factory, key)               # a machine added again under this name is not tested yet
     factory_project(factory).log(REMOVED, {"machine": key, "person": person, "persona": persona})

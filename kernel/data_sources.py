@@ -136,7 +136,7 @@ def _from_origin(project: Any, at: str | None, detail: str) -> tuple[str | None,
     as fresh as a look at the local copy alone (stale: a look for a person), and said."""
     from kernel import adopt_origin
 
-    origin = adopt_origin.said(project)
+    origin = adopt_origin.said(project) or __import__("kernel.machine_fetch", fromlist=["x"]).said_as_origin(project)
     if origin is None:
         return at, detail, False
     stale = origin["state"] != "fetched"
@@ -279,14 +279,8 @@ SOURCES: tuple[Source, ...] = (
            lambda p: p.path("agent_channel.json").exists(), _channel, ages=False),
 )
 BY_ID = {s.id: s for s in SOURCES}
-# The signed operation that reads a source again now (kernel/assistant_ops.py OPS), and the fix id it is offered as.
-REREAD: dict[str, tuple[str, str]] = {
-    "repository": ("sync_upstream", "Sync its code now"),
-    "structure": ("align_scan", "Read its code's structure again"),
-    "own_plans": ("read_sources", "Read its own plans again"),
-    "assessment": ("run_assessment", "Assess its code again"),
-}
-
+# The signed operation that reads a source again now, its words and what it reads (kernel/data_reread.py).
+from kernel.data_reread import BEHIND_ONLY, REREAD  # noqa: E402
 
 # -- freshness ------------------------------------------------------------------------------------------------------
 
@@ -372,6 +366,8 @@ def _fix_of(src: Source, row: dict[str, Any], project: Any) -> str | None:
         return None
     if src.id == "repository" and not _adopted(project):
         return None
+    if src.id in BEHIND_ONLY:            # taken once: read again only when the code moved on since (FR-DAT2-AC-1)
+        return f"data.{src.id}" if row["present"] and row.get("behind") else None
     if not row["present"]:
         return f"data.{src.id}.missing"
     if row["level"] in ("low", "none") or row.get("behind"):
@@ -391,8 +387,10 @@ def _reread(src: Source, row: dict[str, Any], project: Any) -> dict[str, Any] | 
     if op not in assistant_ops.OPS:
         return None
     req = assistant_ops.call(op, {}, project.pid)
+    from kernel.data_reread import describe  # what the confirmation says: what is read, from where, what is written
+
     return {"op": op, "label": label, "method": req["method"], "path": req["path"],
-            "control": assistant_ops.control(op)}
+            "control": assistant_ops.control(op), **describe(src.id, project)}
 
 
 def context(project: Any) -> dict[str, Any]:

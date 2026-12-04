@@ -81,11 +81,11 @@ function pastRecord(p) {
   return openDrawer({ title: (p.batch || "A batch") + " · " + (p.kind === "decide" ? "Rihma's proposed decisions" : "Rihma's fixes"),
     icon: p.kind === "decide" ? "inbox" : "sparkles", load: async () => {
       const d = await api("GET", "/api/projects/_factory/trail?ref=" + enc(p.record));
-      return { what: appliedSaid(p) + " applied and " + p.left.length + " left, signed by " + (p.person || "someone")
+      return { what: appliedSaid(p) + " " + (p.did || "applied") + " and " + p.left.length + " left, signed by " + (p.person || "someone")
         + (p.persona ? " as " + String(p.persona).replace(/_/g, " ") : "") + ".",
       source: { path: "projects/_factory/ledger.jsonl" + (d.line ? ":" + d.line : ""), label: pick("Where it is kept", "Ledger record") },
       body: () => h("div", { class: "bt-past-b" },
-        h("h4", null, "Applied"), p.applied.length ? h("ul", { class: "plain small" }, p.applied.map((k) => h("li", null, h("code", null, k)))) : h("p", { class: "muted small" }, "Nothing."),
+        h("h4", null, p.did === "dismissed" ? "Dismissed" : "Applied"), p.applied.length ? h("ul", { class: "plain small" }, p.applied.map((k) => h("li", null, h("code", null, k)))) : h("p", { class: "muted small" }, "Nothing."),
         h("h4", null, "Left, with why on each project's own record"), p.left.length ? h("ul", { class: "plain small" }, p.left.map((k) => h("li", null, h("code", null, k)))) : h("p", { class: "muted small" }, "Nothing.")),
       record: d.record, recordId: p.record };
     } });
@@ -97,8 +97,8 @@ function pastList(past) {
     h("ul", { class: "plain bt-past" }, past.map((p) => h("li", null,
       h("button", { type: "button", class: "dq-link", "data-control": "record_trail", "data-key": "bt-past:" + p.record,
         "aria-label": "Open the record of " + (p.batch || p.record), onclick: () => pastRecord(p) },
-      h("b", null, p.batch || p.record), " · ", p.kind === "decide" ? "decisions" : "fixes"),
-      " ", h("span", { class: "small" }, appliedSaid(p) + " applied" + (p.left.length ? ", " + p.left.length + " left" : "")
+      h("b", null, p.batch || p.record), " · ", p.kind === "decide" ? "decisions" : p.did === "dismissed" ? "fixes dismissed" : "fixes"),
+      " ", h("span", { class: "small" }, appliedSaid(p) + " " + (p.did || "applied") + (p.left.length ? ", " + p.left.length + " left" : "")
         + " · " + (p.person || "") + (p.at ? " · " + localDateTime(p.at) : ""))))));
 }
 

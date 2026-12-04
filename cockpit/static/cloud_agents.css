@@ -1,0 +1,29 @@
+/* Cloud and remote agents (cloud_agents.js, FR-CLD1, FR-CLD2). */
+.cl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--s2, .5rem); margin: 0 0 var(--s3, .75rem); }
+.cl-kpi { display: flex; flex-direction: column; gap: .15rem; padding: .5rem .75rem; border: 1px solid var(--line, #ddd); border-radius: var(--r, 8px); }
+.cl-kpi { background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.cl-kpi:focus-visible { outline: 2px solid var(--accent, #3558d6); outline-offset: 2px; }
+.cl-kpi b { font-size: 1.35rem; line-height: 1.1; }
+.cl-kpi.st-warning { border-color: var(--warning, #b58100); }
+.cl-kpi.st-critical { border-color: var(--critical, #c62828); }
+.cl-kpi.st-good { border-color: var(--good, #2e7d32); }
+.cl-cannot .note { margin: 0 0 var(--s2, .5rem); }
+.cl-list { display: flex; flex-direction: column; gap: var(--s2, .5rem); margin: 0; padding: 0; }
+.cl-row { border: 1px solid var(--line, #ddd); border-radius: var(--r, 8px); padding: .5rem .75rem; }
+.cl-row p { margin: .25rem 0; }
+.cl-need { border: 1px solid var(--line, #ddd); border-radius: var(--r, 8px); padding: .5rem .75rem; overflow-wrap: anywhere; }
+.cl-need p { margin: .25rem 0; }
+.cl-head { margin: 0 0 var(--s3, .75rem); align-items: center; }
+.cl-open { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; width: 100%; background: none; border: 0;
+  padding: 0; text-align: start; color: inherit; font: inherit; cursor: pointer; }
+.cl-open:focus-visible { outline: 2px solid var(--accent, #3558d6); outline-offset: 2px; }
+.cl-what { min-width: 0; overflow-wrap: anywhere; }
+.cl-chips { white-space: nowrap; }
+.cl-ids { margin: .25rem 0 .75rem; padding: 0; }
+.cl-id { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .2rem 0; }
+.cl-id.off { opacity: .7; }
+.cl-form { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.cl-form input { min-width: 9rem; }
+.cl-reply textarea { width: 100%; box-sizing: border-box; }
+.cl-copy { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
+@media (max-width: 640px) { .cl-kpis { grid-template-columns: repeat(2, 1fr); } .cl-open { flex-direction: column; } .cl-form input, .cl-form select { width: 100%; } }

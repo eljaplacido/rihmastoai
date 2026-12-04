@@ -6,13 +6,15 @@
 
 import { pick, emptyState, technical } from "./words.js";
 import { S, $, h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, pageHead, skeleton, empty,
-  openModal, closeModal, segmented, ago, nav, personaLabel } from "./core.js";
+  openModal, closeModal, segmented, ago, nav, personaLabel, mayAct } from "./core.js";
 import { pathField } from "./picker.js";
 import { suggestionsCard, describeCard } from "./setup.js";   // suggested and described automations (FR-SET1)
 import { fixesPanel } from "./fixes.js";
 // what runs where, the coverage, the runs and their traces, audit or apply (FR-AUM1)
 import { kpiStrip, coverageCard, whereCard, openItem, itemFromRoute, modeCard } from "./automation_map.js";
 import { runsCard, openTrace } from "./automation_runs.js";
+import { notifyBanner } from "./notify_setup.js";   // alerts that would go nowhere: set up a channel (FR-NOT1)
+import { isArchived } from "./archived.js";
 
 const STATE = { active: ["good", "play", "Active"], paused: ["warning", "pause", "Paused"] };
 const OUTCOME = { done: ["good", "check-circle"], nothing: ["neutral", "dashed"], would: ["info", "eye"],
@@ -47,10 +49,14 @@ function row(a, again) {
   const result = h("p", { class: "mdl-result muted small", "aria-live": "polite" });
   const btn = (label, ic, attrs, fn) => {
     const control = attrs["data-control"];
-    const b = button(label, { icon: ic, kind: "small", "data-control": control, key: control + ":" + a.id, aria: label + " " + a.id });
+    const b = button(label, { icon: ic, kind: "small", "data-control": control, key: control + ":" + a.id, aria: label + " " + a.id,
+      disabled: attrs.disabled || null, tip: attrs.tip || null });
     b.addEventListener("click", () => act(tools, fn));
     tools.append(b);
   };
+  const owner = (a.owner || {}).person || "";
+  const mayChange = !S.person.trim() || S.person.trim() === owner || mayAct(["it"]);
+  const whyNot = mayChange ? null : "Only its owner, " + owner + ", or IT changes " + a.id + ".";
   btn("Run now", "play", { "data-control": "automations_run" }, () => post(a, "/run", {}, (out) => {
     if (out.ran === false) { say(out.why, "warning"); return; }     // nothing in its scope: never "runs now" (FR-NVL3)
     say(a.id + (out.scheduler ? " runs now." : " runs on the next tick (the scheduler runs while the cockpit runs, or `rihmasto automations tick`)."), "good");
@@ -62,11 +68,11 @@ function row(a, again) {
     fill(result, d.firings.length ? d.firings.map((f) => h("span", { class: "amn-would" }, (f.project || "the factory") + ": " + f.would
       + (f.guard === "holds" ? "" : " (guard " + f.guard + ")"))) : "Nothing would run on the next tick" + (d.next_at ? "; next at " + d.next_at : "") + ".");
   }));
-  if (a.state === "paused") btn("Resume", "play", { "data-control": "automations_resume" }, () => post(a, "/resume", {}, again));
+  if (a.state === "paused") btn("Resume", "play", { "data-control": "automations_resume", disabled: !mayChange, tip: whyNot }, () => post(a, "/resume", {}, again));
   else btn("Pause", "pause", { "data-control": "automations_pause" }, () => post(a, "/pause", { reason: "paused in the cockpit" }, again));
-  btn("Edit", "edit", { "data-control": "automations_edit" }, () => openBuilder(a, again));
+  btn("Edit", "edit", { "data-control": "automations_edit", disabled: !mayChange, tip: whyNot }, () => openBuilder(a, again));
   // Remove asks once more on the button itself: removing cannot be undone, and is kept in sight after (FR-NVL3)
-  btn("Remove", "x", { "data-control": "automations_remove" }, async () => {
+  btn("Remove", "x", { "data-control": "automations_remove", disabled: !mayChange, tip: whyNot }, async () => {
     const b = tools.querySelector('[data-control="automations_remove"]');
     if (b && !b.dataset.armed) {
       b.dataset.armed = "1";
@@ -114,6 +120,14 @@ function schedOf(t) {
   return ["daily", "02:00"];
 }
 
+// What run_assessment runs (kernel/itops_assess.py offered): the repository's code assessment by the rules when none
+// is chosen; a target the list does not hold (a check of another project) is kept as it is (M-091, M-092).
+function assessChoices(o, cur) {
+  const rows = [["", "The repository's code assessment, by the rules"]].concat((o.assess_targets || []).map((t) => [t.id, t.label]));
+  if (cur && !rows.some((r) => r[0] === cur)) rows.push([cur, cur]);
+  return rows;
+}
+
 function builderForm(a) {
   const o = OFFERS;
   const t = a.trigger || {}, g = a.guard || {}, x = a.action || {}, sc = a.scope || {}, lim = a.limits || {}, n = a.notify || {};
@@ -148,6 +162,8 @@ function builderForm(a) {
         inp("amn-a-every", x.every || "", "Keep probing production every (15m to 1d; empty: once)")),
       h("div", { "data-show": "action:run_eval" }, sel("amn-a-eval", (o.evals || []).map((e) => [e.id, e.label]), x.eval || "security", "Which audit or eval")),
       h("div", { "data-show": "action:run_check" }, sel("amn-a-check", (o.checks || []).map((c) => [c.id, c.label]), x.check || "tests", "Which check (enabled on Health)")),
+      h("div", { "data-show": "action:run_assessment" }, sel("amn-a-assess", assessChoices(o, x.target || ""), x.target || "", "Which assessment"),
+        inp("amn-a-assess-name", "", "Or a check or family by name (check:probe:prod, family:tls), optional")),
       h("div", { "data-show": "action:gate" }, h("label", { class: "chk", for: "amn-a-nover" }, h("input", { type: "checkbox", id: "amn-a-nover", checked: x.verifier === false ? true : null }), " Without the verifier"))),
     h("fieldset", { class: "amn-part" }, h("legend", null, "For"),
       sel("amn-scope", [["project", "One project"], ["projects", "Some projects"], ["tag", "Projects with a tag"], ["profile", "Projects of a profile"], ["source", "Projects of a source"], ["factory", "Every project"]], sc.kind || "project", "Scope"),
@@ -187,7 +203,8 @@ function draftOf() {
     project: ak === "change" ? val("amn-a-target") || null : null, verifier: !$("#amn-a-nover").checked,
     targets: val("amn-a-targets").split(",").map((s) => s.trim()).filter(Boolean),
     environment: ak === "probe" ? val("amn-a-env") || null : null, every: ak === "probe" ? val("amn-a-every") || null : null,
-    eval: ak === "run_eval" ? val("amn-a-eval") : null, check: ak === "run_check" ? val("amn-a-check") : null };
+    eval: ak === "run_eval" ? val("amn-a-eval") : null, check: ak === "run_check" ? val("amn-a-check") : null,
+    target: ak === "run_assessment" ? val("amn-a-assess-name") || val("amn-a-assess") || null : null };
   const sk = val("amn-scope");
   const picks = [...document.querySelectorAll(".amn-pick:checked")].map((c) => c.value);
   const scope = sk === "project" || sk === "projects" ? { kind: picks.length > 1 ? "projects" : "project", projects: picks }
@@ -197,7 +214,8 @@ function draftOf() {
   return { name: val("amn-name"), trigger, guard, action, scope, limits, notify };
 }
 
-function openBuilder(a, again) {
+// origin: where a new one comes from, kept on it (M-157): the builder, a template ({via, ref}) or a description.
+function openBuilder(a, again, origin) {
   const editing = !!a.id;
   const summary = h("p", { class: "note amn-summary", id: "amn-summary", "aria-live": "polite" }, icon("info"), h("span", null, "…"));
   const save = h("button", { type: "submit", class: "btn primary", "data-control": "automations_save", "data-key": "amn-save" }, icon("check"), editing ? "Save the changes" : "Set it up");
@@ -220,7 +238,7 @@ function openBuilder(a, again) {
     e.preventDefault();
     if (!needPerson()) return;
     act(form, async () => {
-      const body = Object.assign({ automation: draftOf() }, signed());
+      const body = Object.assign({ automation: draftOf() }, editing ? {} : { origin: origin || "builder" }, signed());
       let out;
       try {
         out = editing ? await api("PUT", "/api/automations/" + enc(a.id), body) : await api("POST", "/api/automations", body);
@@ -257,7 +275,7 @@ function templates(again, preset) {
       const b = button((!technical() && TPL_PLAIN[t.id]) || t.label, { icon: "plus", kind: "small", "data-control": "automations_template", key: "amn-tpl:" + t.id,
         tip: waits.length ? t.about + " Not yet: " + waits.join("; ") + "." : t.about, disabled: waits.length ? true : null });
       b.setAttribute("data-ud", "");   // the template's own name, as the kernel offers it (kernel/automations_text.py)
-      b.addEventListener("click", () => openBuilder(Object.assign(JSON.parse(JSON.stringify(t.draft)), preset ? { scope: preset } : {}), again));
+      b.addEventListener("click", () => openBuilder(Object.assign(JSON.parse(JSON.stringify(t.draft)), preset ? { scope: preset } : {}), again, { via: "template", ref: t.id }));
       return waits.length ? h("span", { class: "amn-tpl-wait" }, b, h("small", { class: "muted", "data-waits": t.id }, " " + waits.join("; "))) : b;
     })));
 }
@@ -273,13 +291,13 @@ function overview(pid, again) {
   const url = "/api/automations/map" + (pid ? "?project=" + enc(pid) : "");
   api("GET", url).then((map) => {
     fill(kpis, h("p", { class: "amp-said", "data-ud": "" }, map.kpis.said), kpiStrip(map, opts));
-    fill(where, whereCard(map, opts));
+    fill(where, whereCard(map, opts)); import("./automation_flow.js").then((f) => where.append(f.automationFlow(map, opts)));   // what feeds what (FR-VIZ1-AC-3)
     const want = itemFromRoute();
     const found = want.item && (map.items || []).find((it) => it.id === want.item);
     if (found) openItem(found, opts);
     else if (want.run) openTrace(want.run, { again });
   }).catch((e) => fill(kpis, h("p", { class: "note warning" }, icon("alert"), h("span", null, "What runs where could not be read: " + e.message))));
-  return h("div", { class: "amp-overview" }, kpis, fixesPanel({ project: pid || null, area: "automations" }),
+  return h("div", { class: "amp-overview" }, notifyBanner(pid || null), kpis, fixesPanel({ project: pid || null, area: "automations" }),
     coverageCard(opts), where, runsCard(opts));
 }
 
@@ -361,8 +379,11 @@ async function drawTab(box, pid) {
   if (!box.isConnected) return;
   OFFERS = all;
   const again = () => drawTab(box, pid);
-  const tags = h("input", { id: "amn-tags", value: mine.tags.join(", "), autocomplete: "off", spellcheck: "false", "aria-label": "Tags (separate with commas)" });
-  const saveTags = button("Save tags", { icon: "check", kind: "small", "data-control": "automations_tags", key: "amn-tags-save" });
+  const archived = isArchived(pid);
+  const tags = h("input", { id: "amn-tags", value: mine.tags.join(", "), autocomplete: "off", spellcheck: "false",
+    disabled: archived || null, "aria-label": "Tags (separate with commas)" });
+  const saveTags = button("Save tags", { icon: "check", kind: "small", "data-control": "automations_tags", key: "amn-tags-save",
+    disabled: archived || null, tip: archived ? "Archived: read-only until restored." : null });
   saveTags.addEventListener("click", () => act(saveTags.parentNode, async () => {
     if (!needPerson()) return;
     const out = await api("PUT", "/api/projects/" + enc(pid) + "/tags", Object.assign({ tags: tags.value.split(",").map((s) => s.trim()).filter(Boolean) }, signed()));

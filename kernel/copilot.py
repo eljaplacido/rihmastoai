@@ -217,7 +217,8 @@ def rule_plan(factory: Any, project: Any, goal: str, *, cat: dict[str, Any] | No
     automation = "schedule" in found and re.search(r"\bautomat|\bautomaatio", goal.lower()) is not None
     if set(found) - {"handoff", "monitor", "audit"} and not automation:
         steps.append(cs.change_step(goal, found, f, label))
-    steps += _walkthrough_steps(cat, found)
+    if not automation:
+        steps += _walkthrough_steps(cat, found)
     builders = {"develop": lambda: cs.develop(cat, f, views, goal.lower(), project),
                 "connect": lambda: cs.connect(cat, f, views, system, gaps),
                 "cloud": lambda: cs.cloud(cat, f, views, goal.lower(), gaps),
@@ -228,6 +229,8 @@ def rule_plan(factory: Any, project: Any, goal: str, *, cat: dict[str, Any] | No
     for name in found:
         if name in builders:
             steps += builders[name]()
+    if automation:
+        steps += _walkthrough_steps(cat, found)
     steps += cs.harness_step(cat, f)    # no model answers: the coding agent you already have (FR-HMD1)
     steps.append(cs.handoff_step(f, agent_named(goal)))     # the plan ends with handing the work on
     return _shaped(goal, found, _unique(steps), gaps, f, by="rules")
@@ -400,7 +403,9 @@ def plan(factory: Any, project: Any, goal: str, *, model: Any = None) -> dict[st
         return rule_plan(factory, project, goal) | {"note": CONFIDENTIAL_NOTE, "confidential": True}
     if model is None:
         return rule_plan(factory, project, goal)
-    from kernel.assistant import _own_lane  # a question never waits behind the factory's analyst lane
+    from kernel.assistant import (
+        _own_lane,  # a question never waits behind the factory's analyst lane
+    )
 
     return model_plan(factory, project, goal, _own_lane(model))
 

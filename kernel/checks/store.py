@@ -4,9 +4,12 @@
   settings, its schedule (``every``), what a failure does (``on_fail``: log a signal, open a change proposal)
   and who enabled it (person, persona and, with access enforced, the verified identity).
 - ``checks/results.json`` keeps each check's last results (50), with their evidence.
-- The ledger has ``check_enabled``, ``check_disabled`` and ``check_ran`` (the verdict and a one-line summary,
-  never a tool's whole output), each with who; a scheduled run names the person who enabled it. A run also says
-  how long it took, on which machine, its cause id when one is named (``cause_of``) and the commit it saw (F6).
+- A paused check keeps its settings, schedule and ``on_fail`` with ``paused`` (who, when, why); the schedule skips
+  it until it is resumed, and Run now still runs it.
+- The ledger has ``check_enabled``, ``check_disabled``, ``check_paused``, ``check_resumed`` and ``check_ran`` (the
+  verdict and a one-line summary, never a tool's whole output), each with who; a scheduled run names the person
+  who enabled it. A run also says how long it took, on which machine, its cause id when one is named
+  (``cause_of``) and the commit it saw (F6).
 
 Who: a check that runs the project's own code (tests, custom, repo gate) is enabled and run by a persona the
 console allows on the project (kernel/console.py); any other by a developer, IT, operations, compliance or a
@@ -162,6 +165,38 @@ def disable(project: Project, key: str, *, person: str, persona: str) -> dict[st
     return {"check": key, "enabled": False}
 
 
+def pause(project: Project, key: str, *, person: str, persona: str, reason: str = "") -> dict[str, Any]:
+    """Pause a check, signed: its schedule stops until someone resumes it, and its settings, schedule and what a
+    failure does are kept (Disable removes them). Recorded as ``check_paused`` with who and why."""
+    check, key = check_of(key)
+    _may(project, check, person, persona)
+    why = " ".join(str(reason or "").split())[:300]
+    with updating_json(project.path("checks.json"), {}) as kept:
+        entry = (kept.get("enabled") or {}).get(key)
+        if entry is None:
+            raise ValueError(f"{key} is not enabled on {project.pid}")
+        if entry.get("paused"):
+            raise ValueError(f"{key} is already paused on {project.pid}: resume it to run on its schedule again")
+        entry["paused"] = {k: v for k, v in _by(project, person, persona).items() if k != "groups"} | {"why": why}
+    project.log("check_paused", {"check": key, "reason": why, "person": person, "persona": persona})
+    return {"check": key, "paused": entry["paused"]}
+
+
+def resume(project: Project, key: str, *, person: str, persona: str) -> dict[str, Any]:
+    """Resume a paused check, signed: it runs on its schedule again with the settings it kept (``check_resumed``)."""
+    check, key = check_of(key)
+    _may(project, check, person, persona)
+    with updating_json(project.path("checks.json"), {}) as kept:
+        entry = (kept.get("enabled") or {}).get(key)
+        if entry is None:
+            raise ValueError(f"{key} is not enabled on {project.pid}")
+        if not entry.get("paused"):
+            raise ValueError(f"{key} is not paused on {project.pid}")
+        del entry["paused"]
+    project.log("check_resumed", {"check": key, "person": person, "persona": persona})
+    return {"check": key, "paused": None, "every": entry.get("every")}
+
+
 def results(project: Project, key: str | None = None, limit: int = 20) -> list[dict[str, Any]]:
     kept = project.read("checks/results.json", {}) or {}
     rows = kept.get(key, []) if key else [r for v in kept.values() for r in v]
@@ -188,7 +223,8 @@ def _on_fail(project: Project, key: str, entry: dict[str, Any], row: dict[str, A
         from kernel.signals import receive
 
         receive(project.factory, text, channel="monitoring", source=f"check {key}", person=by["person"],
-                persona=by["persona"], ref=f"check:{project.pid}:{key}")
+                persona=by["persona"], ref=f"check:{project.pid}:{key}", project=project.pid, voice="machine",
+                kind="error")   # filed on its project (FR-SIG1-AC-10)
         done.append("signal")
     if "change" in entry.get("on_fail", []):
         from kernel.change import submit
@@ -261,13 +297,14 @@ def _traced(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def record(project: Project, key: str, entry: dict[str, Any], out: dict[str, Any], *, person: str, persona: str,
-           via: str, seconds: float = 0.0) -> dict[str, Any]:
+           via: str, seconds: float = 0.0, machine: str | None = None) -> dict[str, Any]:
+    """Keep one result and its ledger record; ``machine``: where it was produced, when not here (an import)."""
     from kernel.run_events import this_machine
 
     before = (results(project, key, 1) or [{}])[-1].get("verdict")
     row = {**out, "check": key, "kind": entry["kind"], "at": project.factory.clock.stamp(),
            "seconds": round(seconds, 2), "by": {"person": person, "persona": persona}, "via": via,
-           "machine": this_machine()}
+           "machine": str(machine)[:120] if machine else this_machine()}
     if cause := cause_of(project, row):
         row["cause"] = cause
     _keep(project, key, row)
@@ -294,13 +331,13 @@ def _parse(stamp: Any) -> dt.datetime | None:
 
 
 def due(factory: Factory) -> list[tuple[Project, str]]:
-    """Each enabled check whose schedule says it should run now."""
+    """Each enabled check whose schedule says it should run now; a paused one never is."""
     now = factory.clock.now()
     out = []
     for project in factory.projects():
         for key, entry in enabled(project).items():
             every = minutes(entry.get("every")) if entry.get("every") else None
-            if every is None or running(project, key):
+            if every is None or entry.get("paused") or running(project, key):
                 continue
             last = (results(project, key, 1) or [{}])[-1].get("at")
             at = _parse(last)

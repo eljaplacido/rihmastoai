@@ -1,7 +1,8 @@
 /* The Knowledge graph's filter panel and legend (graph.js, FR-GRV1). One panel scopes the graph and the table
    alike: kinds by family (each with how many there are), relations, states, the time window, only issues and,
    across projects, the projects. On a wide screen it sits beside the graph; on a phone it opens as a sheet. Each
-   change applies at once and is kept in the route. A state and an issue always carry an icon and a word. */
+   change applies at once and is kept in the route. A state and an issue always carry an icon and a word. The Layers
+   (FR-GRV3) are Ask Rihma's too: "show only the game's own rules in the graph" opens the map with them ticked. */
 
 import { S, h, icon, chip, button } from "./core.js";
 import { shapeOf } from "./graph_draw.js";
@@ -59,7 +60,7 @@ export function graphPanel(st, set) {
     Object.entries(WINDOW).map(([v, l]) => h("option", { value: v, selected: (f.window || "all") === v || null }, l)));
   win.addEventListener("change", () => set(st, { window: win.value }));
   const issues = box("Only nodes with an issue", f.issues === true || f.issues === "1", "gvi", (e) => set(st, { issues: e.target.checked }));
-  const layers = h("fieldset", { class: "gv-fs" }, h("legend", null, "Layers"),
+  const layers = h("fieldset", { class: "gv-fs gv-layers", "data-control": "graph_layers" }, h("legend", null, "Layers"),
     (m.layers || []).map((l) => box(LAYER[l] || l, has(f.layers, l), "gvl:" + l, () => set(st, { layers: picked(root, "gvl:") }))),
     h("p", { class: "muted small" }, "What the project holds besides Rihmasto's records: its own rules, areas, assessment, groups, and what is missing."));
   const projects = m.scope === "factory" ? h("fieldset", { class: "gv-fs" }, h("legend", null, "Projects"),

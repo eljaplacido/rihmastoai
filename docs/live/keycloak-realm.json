@@ -1,0 +1,47 @@
+{
+  "realm": "rihmasto-test",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 900,
+  "groups": [
+    {"name": "owners", "path": "/owners"},
+    {"name": "it", "path": "/it"},
+    {"name": "developers", "path": "/developers"}
+  ],
+  "users": [
+    {"username": "test-owner", "enabled": true, "email": "test-owner@example.invalid", "emailVerified": true, "firstName": "Test", "lastName": "Owner", "groups": ["/owners"]},
+    {"username": "test-it", "enabled": true, "email": "test-it@example.invalid", "emailVerified": true, "firstName": "Test", "lastName": "IT", "groups": ["/it"]},
+    {"username": "test-dev", "enabled": true, "email": "test-dev@example.invalid", "emailVerified": true, "firstName": "Test", "lastName": "Dev", "groups": ["/developers"]},
+    {"username": "test-outsider", "enabled": true, "email": "test-outsider@example.invalid", "emailVerified": true, "firstName": "Test", "lastName": "Outsider", "groups": []}
+  ],
+  "clientScopes": [
+    {
+      "name": "groups",
+      "protocol": "openid-connect",
+      "attributes": {"include.in.token.scope": "true"},
+      "protocolMappers": [
+        {"name": "groups", "protocol": "openid-connect", "protocolMapper": "oidc-group-membership-mapper", "consentRequired": false,
+         "config": {"full.path": "false", "id.token.claim": "true", "access.token.claim": "true", "userinfo.token.claim": "true", "claim.name": "groups"}}
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "rihmasto-cockpit",
+      "name": "Rihmasto cockpit (live acid test)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["https://127.0.0.1:4180/oauth2/callback", "http://127.0.0.1:4180/oauth2/callback"],
+      "webOrigins": ["+"],
+      "defaultClientScopes": ["profile", "email", "groups"],
+      "protocolMappers": [
+        {"name": "audience rihmasto-cockpit", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper", "consentRequired": false,
+         "config": {"included.client.audience": "rihmasto-cockpit", "id.token.claim": "false", "access.token.claim": "true"}}
+      ]
+    }
+  ]
+}

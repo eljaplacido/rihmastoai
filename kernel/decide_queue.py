@@ -62,6 +62,8 @@ CAUSES: dict[str, tuple[str, str, bool]] = {
     "repo": ("Proposals from the project's own repository", "the repository's own plans, tests and Rihmasto's "
                                                            "conventions wait to be accepted, deferred or rejected; "
                                                            "the code never changes", False),
+    "insight": ("Insights from elsewhere to vet", "an imported insight waits to be accepted or dismissed; nothing "
+                                                  "is held", False),
     "other": ("Other decisions a person takes", "only a person decides this kind; nothing is held meanwhile", False),
 }
 ORDER = list(CAUSES)
@@ -150,7 +152,7 @@ def _card_cause(card: dict[str, Any]) -> str:
     return "change" if card["kind"] in triage.DEFER else "other"
 
 
-_REQUEST = re.compile(r"^\[(?:embed|signal) [A-Z]+-\d+(?: via [\w-]+)?\]\s*")
+_REQUEST = re.compile(r"^\[(?:embed|signal|insight) [A-Z]+-\d+(?: via [\w-]+)?\]\s*")
 _PLURAL = re.compile(r"\b(\d+) ([a-z][a-z -]*?)\(s\)")
 
 
@@ -286,6 +288,7 @@ def project_items(factory: Any, project: Any) -> tuple[list[dict[str, Any]], dic
     items += [_action_item(factory, project, a) for a in action_gate.list_requests(project, state="pending")]
     items += _ask_items(factory, project)
     items += _grown(factory, project)
+    items += __import__("kernel.insight_import.view", fromlist=["x"]).decide_items(factory, project, _item, _href)
     head = None if project.pid.startswith("_") else alignment_head(project)
     if head and head.get("scanned"):
         items += _repo_items(factory, project, head)
@@ -377,11 +380,21 @@ def _groups(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def by_project(take: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The proposal's count per project, the largest first (FR-ASK1-AC-32)."""
+    rows: dict[str, dict[str, Any]] = {}
+    for i in take:
+        r = rows.setdefault(i["project"], {"project": i["project"], "title": i.get("project_title") or i["project"],
+                                           "count": 0})
+        r["count"] += i["count"]
+    return sorted(rows.values(), key=lambda r: (-r["count"], r["title"]))
+
+
 def _proposal(items: list[dict[str, Any]]) -> dict[str, Any]:
     take = [i for i in items if i["proposal"] and i["yours"]]
     theirs = [i for i in items if i["proposal"] and not i["yours"]]
     return {"keys": [i["key"] for i in take], "rows": len(take), "count": sum(i["count"] for i in take),
-            "projects": sorted({i["project"] for i in take}), "not_yours": len(theirs),
+            "projects": sorted({i["project"] for i in take}), "not_yours": len(theirs), "by_project": by_project(take),
             "by_verdict": {v: sum(i["count"] for i in take if i["proposal"]["verdict"] == v)
                            for v in sorted({i["proposal"]["verdict"] for i in take})}}
 

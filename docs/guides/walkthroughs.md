@@ -87,7 +87,33 @@ sends a tiny prompt and says how fast it answered, or the error.
 ### Get started
 
 A five-stop tour: Home, the Inbox, a project's overview with What's next, Project settings and Ask
-Rihma itself. Each stop takes you there and highlights the place; Next and Back move on.
+Rihma itself. Each stop takes you there and highlights the place; Next and Back move on. Its last
+stop names the area tours below.
+
+### The area tours (FR-WLK2)
+
+One tour per area of the cockpit. Each is about one project: the one you name when you ask ("walk
+me through the health of Harbour tickets"), else the newest. With no project yet, the tour says so
+and points to New project. Every stop says "n of N", reads the project now (its counts, the worst
+item and why), takes you to the place and highlights its control. Not measured is said as not
+measured, never as failing. A stop whose state has a fix ends in a proposal of the same signed
+operation as the button there (apply the area's fixes, accept a suggested automation, scan the
+project): nothing is written before you press **Confirm**, and Confirm goes through that
+operation's own cockpit route, signed with your name and persona. On the command line such a
+Confirm is refused with nothing changed: confirm it in the cockpit or Ask Rihma.
+
+| Tour | Ask, for example | Stops |
+| --- | --- | --- |
+| Connect your agents | "tour of the agents", "agenttien kierros" | how far Rihmasto reaches each coding agent, nudging any agent, the swarm's fix |
+| Read the automations | "read the automation matrix" | the matrix against what should run, a suggested automation to accept, a run traced |
+| What do the agents know? | "what do the agents know", "mitä agentit tietävät" | where the agents' knowledge comes from and how fresh, the data fix |
+| Why is Health red? | "why is health red", "miksi terveys on punainen" | each check's cause, then its fix |
+| Explore your project as a map | "explore my project as a map", "projekti karttana" | its clusters, then its gaps and their fix |
+| Understand a project | "understand this project" | its scan (proposed when never scanned), the status strip, what the scan proposes, its Board |
+| Where your users tell you things | "where do my users tell me things", "missä käyttäjät kertovat" | where its users are heard, then connecting another place |
+
+Each tour also has its button in the Walkthroughs panel (`walk_agents`, `walk_automations`,
+`walk_data`, `walk_health`, `walk_graph`, `walk_project`, `walk_square` on the cockpit's map).
 
 ## What is kept, and what is recorded
 

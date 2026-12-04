@@ -20,7 +20,7 @@ and verification.
 
 > Models propose. The kernel (plain code, with no model in it) decides. People own intent and policy.
 
-**Status: alpha (1.0.0a1), one maintainer, Apache-2.0.** The chain runs end to end and is covered
+**Status: alpha (1.0.0a2), one maintainer, Apache-2.0.** The chain runs end to end and is covered
 by an offline test suite with scripted models. The one delivery target that has run for real is the
 local preview on your own machine; the docker and Google Cloud Run roads, proxy sign-in, notices and
 data connectors are tested only against stand-ins. The live acceptance run with real models has not
@@ -78,13 +78,14 @@ Each capability works in the cockpit and through Ask Rihma, and most from the co
 
 | Area | What you can do | Guides |
 |---|---|---|
-| **Intake and shaping** | Shape a need in chat or from a spec, plan or folder; a panel asks only the questions that change what gets built; 13 kinds of work (3 ready, 10 *preview*) and four postures; change any of it later. | [shape it in chat](docs/guides/shape-in-chat.md), [inputs](docs/guides/inputs.md), [postures](docs/guides/postures.md), [change anything](docs/guides/change-anything.md) |
-| **Existing projects** | Adopt or attach a repository from your own development environment, capture its structure (specs, ADRs, API contracts, tests, AI-tool setup), track live Work in progress (branch, uncommitted changes), assess it with live progress, align its specs and tests with a contract, and watch upstream drift. | [existing project](docs/scenarios/existing-project.md), [alignment](docs/guides/alignment.md), [assessment](docs/guides/assessment.md) |
+| **Intake and shaping** | Shape a need in chat or from a spec, plan or folder; a panel asks only the questions that change what gets built; 13 kinds of work (3 ready, 10 *preview*) and four postures; change any of it later. | [shape it in chat](docs/guides/shape-in-chat.md), [inputs](docs/guides/inputs.md), [postures](docs/guides/postures.md), [change anything](docs/guides/change-anything.md), [project setup](docs/guides/project-setup.md), [autopilot and tracking](docs/guides/autopilot-and-tracking.md) |
+| **Existing projects** | Adopt or attach a repository from your own development environment, capture its structure (specs, ADRs, API contracts, tests, AI-tool setup), track live Work in progress (branch, uncommitted changes), assess it with live progress, align its specs and tests with a contract, and watch upstream drift. | [existing project](docs/scenarios/existing-project.md), [alignment](docs/guides/alignment.md), [assessment](docs/guides/assessment.md), [your IDE and Rihmasto](docs/guides/ide-and-rihmasto.md) |
 | **Build and verify** | A contract pinned by its hash; builder cells in Gnomon; a gate that runs the tests itself, checks fail-first, asks a verifier from another model family and runs holdouts the builder never saw; a security gate. | [how it works](docs/how-it-works.md), [harnesses](docs/guides/harnesses.md), [security](docs/guides/security.md) |
-| **Run and deliver** | The local preview road (real); docker and Google Cloud Run *(stand-ins)*; Azure Container Apps *(preview)*; **Deploy & runtime reach** detecting external CI/CD pipelines (GitHub Actions, Azure DevOps, Bicep, Terraform, Docker, Cloud Build) with localhost preview, Console, and HTTP probes so you never hit a dead end; outputs per audience; small capabilities over MCP, an OpenAI-compatible endpoint, a website chat or HTTP. | [deploying](docs/guides/deploying.md), [destinations](docs/guides/destinations.md), [small capabilities](docs/guides/small-capabilities.md) |
-| **Monitor and keep healthy** | Monitor deployed software and agentic capabilities wherever they run (web, cloud, containers, local hosts, MCP/HTTP faces) with scheduled checks, live probes (HTTP, DNS, database, agent runs) that open incidents, automations with guards and a circuit breaker, self-healing with remedies and Investigate with Rihma, a recorded console, and Review each morning. | [improve and maintain](docs/scenarios/improve-and-maintain.md), [console and checks](docs/guides/console-and-checks.md), [automations](docs/guides/automations.md), [self-healing](docs/guides/self-healing.md) |
-| **Agents and machines** | Proactive **Ask Rihma** & universal **Point & Ask (`Alt+I`)** in every view grounded in live commits, WIP, assessment findings, local IDE sessions, external CI/CD pipelines, origin links, and explicit visibility gaps; the organic three-layer **Visual Command Map (Live map / Mycelium)** (**Soil** ↔ **Core** ↔ **Canopy**) comparing IDE/terminal agents (Claude Code, Cursor, Codex, **Antigravity CLI `agy`**) vs Rihmasto agents; **live Console hand-off**; **Agent performance, context drift & tool/skill telemetry** + top-bar **Live Sync & Alerts Bell**; governed **External Research & Sanity-Checks**; walkthroughs; goals; MCP server; **Machines, cross-machine agent asks & Test connection**; **Gnomon safety posture**; **Agent operations** and skills. | [configure with your agents](docs/guides/configure-your-agents.md), [agentic help](docs/guides/agentic-help.md), [machines and asks](docs/guides/machines-and-asks.md), [Gnomon posture](docs/guides/gnomon-posture.md), [MCP](docs/mcp.md), [agent operations](docs/guides/agent-operations.md), [development board](docs/guides/development-board.md) |
-| **See and govern** | Insights with **Judgement quality & anti-rubber-stamp metrics**, **Missing Lenses & Devil's Advocate** on every decision card (separating Producers/Agents, Judges/Lenses, and Deciders/Roles), visual **Risk Matrix** (Assessment) & **Delivery Pipeline Rail** (Releases), Knowledge graph, Context and data, Gnomon's audits and evals, capability and evidence packs, solo or team access, **Teams, layered vocabulary & scope**, autonomy cap, **enforcement levels** per environment, **Bring someone in** (`/o/` rich live read-only views + `/r/` signed reviewer links + **Telegram / WhatsApp / Signal** group bundles & opt-in 2-way Telegram Bot webhook), **N-of-M quorum with no self-approval**, a declared **path guard** for coding agents, a portable signed **Decision Evidence Object** with a GitHub PR merge-gate, and an **MCP action gate** (`rihma_request_action`) so an agent's risky action waits for a named person, **Focus for `<Lens>`** tab filtering, IT's **Integrations and data** view, and live % progress bars on waiting windows. | [insights](docs/guides/insights.md), [knowledge graph](docs/guides/knowledge-graph.md), [packs](docs/guides/packs-and-evidence.md), [access](docs/guides/access.md), [teams and words](docs/guides/teams-and-words.md), [enforcement levels](docs/guides/enforcement-levels.md), [people in the loop](docs/guides/people-in-the-loop.md), [integrations and data](docs/guides/integrations-and-data.md), [never lost](docs/guides/never-lost.md) |
+| **Run and deliver** | The local preview road (real); docker and Google Cloud Run *(stand-ins)*; Azure Container Apps *(preview)*; **Deploy & runtime reach** detecting external CI/CD pipelines (GitHub Actions, Azure DevOps, Bicep, Terraform, Docker, Cloud Build) with localhost preview, Console, and HTTP probes so you never hit a dead end; outputs per audience; small capabilities over MCP, an OpenAI-compatible endpoint, a website chat or HTTP. | [deploying](docs/guides/deploying.md), [destinations](docs/guides/destinations.md), [small capabilities](docs/guides/small-capabilities.md), [Google Cloud](docs/guides/gcp.md), [outputs](docs/guides/outputs.md), [following deployments](docs/guides/following-deployments.md) |
+| **Monitor and keep healthy** | Monitor deployed software and agentic capabilities wherever they run (web, cloud, containers, local hosts, MCP/HTTP faces) with scheduled checks, live probes (HTTP, DNS, database, agent runs) that open incidents, automations with guards and a circuit breaker, self-healing with remedies and Investigate with Rihma, a recorded console, and Review each morning. | [improve and maintain](docs/scenarios/improve-and-maintain.md), [console and checks](docs/guides/console-and-checks.md), [automations](docs/guides/automations.md), [self-healing](docs/guides/self-healing.md), [Review](docs/guides/review.md) |
+| **Agents and machines** | Proactive **Ask Rihma** & universal **Point & Ask (`Alt+I`)** in every view grounded in live commits, WIP, assessment findings, local IDE sessions, external CI/CD pipelines, origin links, and explicit visibility gaps; the organic three-layer **Visual Command Map (Live map / Mycelium)** (**Soil** ↔ **Core** ↔ **Canopy**) comparing IDE/terminal agents (Claude Code, Cursor, Codex, **Antigravity CLI `agy`**) vs Rihmasto agents; **live Console hand-off**; **Agent performance, context drift & tool/skill telemetry** + top-bar **Live Sync & Alerts Bell**; governed **External Research & Sanity-Checks**; walkthroughs; goals; MCP server; **Machines, cross-machine agent asks & Test connection**; **Gnomon safety posture**; **Agent operations** and skills. | [configure with your agents](docs/guides/configure-your-agents.md), [agentic help](docs/guides/agentic-help.md), [machines and asks](docs/guides/machines-and-asks.md), [Gnomon posture](docs/guides/gnomon-posture.md), [MCP](docs/mcp.md), [agent operations](docs/guides/agent-operations.md), [development board](docs/guides/development-board.md), [models setup](docs/guides/models-setup.md), [walkthroughs](docs/guides/walkthroughs.md), [projects on several machines](docs/guides/projects-on-several-machines.md), [development as it happens](docs/guides/development-as-it-happens.md), [cloud agents](docs/guides/cloud-agents.md) |
+| **See and govern** | Insights with **Judgement quality & anti-rubber-stamp metrics**, **Missing Lenses & Devil's Advocate** on every decision card (separating Producers/Agents, Judges/Lenses, and Deciders/Roles), visual **Risk Matrix** (Assessment) & **Delivery Pipeline Rail** (Releases), Knowledge graph, Context and data, Gnomon's audits and evals, capability and evidence packs, solo or team access, **Teams, layered vocabulary & scope**, autonomy cap, **enforcement levels** per environment, **Bring someone in** (`/o/` rich live read-only views + `/r/` signed reviewer links + **Telegram / WhatsApp / Signal** group bundles & opt-in 2-way Telegram Bot webhook), **N-of-M quorum with no self-approval**, a declared **path guard** for coding agents, a portable signed **Decision Evidence Object** with a GitHub PR merge-gate, and an **MCP action gate** (`rihma_request_action`) so an agent's risky action waits for a named person, **Focus for `<Lens>`** tab filtering, IT's **Integrations and data** view, and live % progress bars on waiting windows. | [insights](docs/guides/insights.md), [knowledge graph](docs/guides/knowledge-graph.md), [packs](docs/guides/packs-and-evidence.md), [access](docs/guides/access.md), [teams and words](docs/guides/teams-and-words.md), [enforcement levels](docs/guides/enforcement-levels.md), [people in the loop](docs/guides/people-in-the-loop.md), [integrations and data](docs/guides/integrations-and-data.md), [never lost](docs/guides/never-lost.md), [context and data](docs/guides/context-and-data.md), [insights from elsewhere](docs/guides/insights-from-elsewhere.md), [agent reviews](docs/guides/agent-reviews.md) |
+| **Daily work beside your agents** | **Start here** on every project says what to do now from its real state; **Scan this project** reads its folders, git, task lists and agents' to-dos into the organic **Development board**; the **agent swarm** shows every coding-agent session as a lane, and a **nudge** reaches a running session (or is withdrawn) with its delivery tracked; **Health by cause** gives each failing check its meaning and one fix; **the Square** finds where your users talk; **alignment triage** and **Decide what matters** settle what blocks; **Who acted** sits under every answer; **governance audits or enforces**, with standing rules so approvals stay proportional; **your feedback** is tracked to the commit that fixed it; and a daily **playbook** per persona. | [start here](docs/guides/start-here.md), [agent swarm](docs/guides/agent-swarm.md), [development board](docs/guides/development-board.md), [health](docs/guides/health.md), [the Square](docs/guides/square-and-signals.md), [alignment](docs/guides/alignment.md), [decide](docs/guides/decide.md), [governance](docs/guides/governance.md), [playbook](docs/playbook.md), [beyond one machine](docs/guides/scaling.md) |
 | **Integrations** | Website chats, signed events out and verified webhooks in; Teams, Slack and email notices, data bindings and a Google Drive connector *(stand-ins)*. | [embeds](docs/guides/embeds.md), [events](docs/guides/integrations.md), [data](docs/guides/data-integrations.md) |
 
 Use as little as you need: spec only, gate my code, assess, security or evidence only, a capability,
@@ -273,9 +274,11 @@ happens under the hood**. The [scenario index](docs/scenarios/README.md) helps y
 
 ## Status
 
-Version **1.0.0a1**, alpha, with one maintainer ([governance](GOVERNANCE.md)). There has been no
-independent security review or penetration test; it is installed from source, with no release on a
-package registry. It is not yet recommended for production company use. Commands, file formats and
+Version **1.0.0a2**, alpha, with one maintainer ([governance](GOVERNANCE.md)). A version is
+published as a tagged GitHub Release with its source archives, SBOM and checksums; the tags are the
+maintainer's to push, and `python tools/release_audit.py check` says whether each version's tag and
+release exist yet, with the commands for any that does not. There has been no independent security review or
+penetration test; it is installed from source, with no release on a package registry. It is not yet recommended for production company use. Commands, file formats and
 the cockpit's API may still change before 1.0.0. [SECURITY.md](SECURITY.md) has the threat model.
 
 **Built and covered by the offline test suite** (scripted models, no network): the chain from intake
@@ -290,6 +293,17 @@ packs, the autonomy ladder, delegation and the autopilot; solo and team access; 
 scan, dynamic probes and agentic red team. The live end-to-end acceptance run with real models has not
 happened yet ([acceptance](docs/acceptance.md)).
 
+**In 1.0.0a2, built and covered the same way:** the agent swarm, nudges and swarm across projects,
+Start here, Scan this project into the organic Board, Health by cause, the Square, Development now across
+machines, Cloud agents on GitHub, following existing deployments, insights from elsewhere, agent reviews
+with project test commands, Connect and Test connection beside every connection, official copies on
+registered SSH machines, Stage 8 maintain and evolve with model versions and causal checks, alignment
+triage and Decide what matters, Who acted, governance that audits or enforces with standing rules, your
+feedback tracked and closed to its running commit, signed and anchored ledger heads, and pages served
+from kept answers ([CHANGELOG](CHANGELOG.md#100a2---2026-12-04)). The latest results report for one
+revision (the suite, the contract, the gate, the acceptance matrix, the browser tests and the
+screenshots) is in [docs/results](docs/results/README.md).
+
 **Built, tested only against stand-ins:** the docker road (a fake docker CLI); the Google Cloud Run
 road and the Google Drive connector (a fake gcloud and a Drive stand-in); proxy sign-in (tokens signed
 with test keys, never a real Entra ID, Okta, Google IAP or AWS load balancer); data bindings (local
@@ -303,8 +317,7 @@ Container Apps road, rendered and validated but never deployed; recipes, sandbox
 bundles, from Python only; the capability gateway (`python -m gateway.server`).
 
 **Designed, not built:** integrations through Gnomon as governed tool calls; the portability exports;
-publishing to a registry; signed SBOMs; SCIM provisioning; projects on other machines over SSH; a shared
-database and a second node for high availability.
+publishing to a registry; signed SBOMs; SCIM provisioning; a shared database and a second node for high availability.
 
 **Know before you rely on it:**
 
@@ -327,7 +340,8 @@ database and a second node for high availability.
   make the same cockpit a shared one, each person signing as themselves ([access](docs/guides/access.md)).
   It is still one process on one machine: it binds only to 127.0.0.1 and a team reaches it through IT's
   HTTPS front or identity-aware proxy, or an SSH tunnel. No shared database and no high availability yet:
-  back the home up yourself.
+  back the home up yourself. [Beyond one machine](docs/guides/scaling.md) says what is per machine, what
+  already spans machines, and how to size it from what is measured.
 - **Governance as heavy as the work needs.** Every agent action waits for a person until someone sets a
   standing rule (balanced: low risk approved at once; light: all but critical), in their name and in the
   ledger; several actions or change cards are decided together; card kinds the rules can settle are
@@ -378,4 +392,6 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/) and every notable c
 [CHANGELOG.md](CHANGELOG.md), newest first, one section per version. A version is published by pushing
 its tag: the release workflow builds the source archives, a CycloneDX SBOM, `SHA256SUMS` and a signed
 build provenance attestation, and a GitHub Release carries them
-([maintainers](docs/maintainers.md)).
+([maintainers](docs/maintainers.md)). `python tools/release_audit.py check` (also run by
+`python tools/repo_settings.py check`) confirms each version's tag and release exist and that this README
+is current with the changelog.

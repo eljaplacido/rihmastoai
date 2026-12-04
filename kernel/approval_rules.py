@@ -10,7 +10,9 @@ every action they approve is in the ledger, and the rule's author is the one acc
 
 Presets name the common choices: ``strict`` (every action waits for a person), ``balanced`` (low risk is approved
 by rule), ``light`` (everything below critical is approved by rule; for a personal or throw-away project). A project
-with no rules is strict, as before.
+with no rules is strict, as before. Whatever the level, an action that reaches outside the machine (a deploy, release,
+publish, push or apply: kernel/action_gate.py ``outward``) waits for a person unless the rule names its agents or
+targets, so a preset alone never ships anything.
 
 The **load** says how the approvals are going: what waits and for how long, what rules approved, how fast people
 decide, and, when the queue grows or approvals look rubber-stamped, what would ease it: a preset, a batch decision,
@@ -189,6 +191,9 @@ def _held_by(rule: dict[str, Any], item: dict[str, Any]) -> str | None:
         return "a critical action always waits for a person"
     if risk not in RISKS or RISKS.index(risk) > RISKS.index(rule["max_risk"]):
         return f"{risk} risk is above standing rule {rule['id']}'s {rule['max_risk']}"
+    if item.get("outward") and not (rule["agents"] or rule["targets"]):
+        return (f"a deploy or publish always waits for a person under standing rule {rule['id']}: only a rule that "
+                "names its agents or targets approves one")
     if rule["agents"] and item.get("agent") not in rule["agents"]:
         return f"agent {item.get('agent')} is not named in standing rule {rule['id']}"
     if rule["targets"] and not any(_glob(str(item.get("target") or ""), t) for t in rule["targets"]):

@@ -15,6 +15,9 @@ attached) keeps that structure: Rihmasto takes it as given. For each convention 
 - ``enforce`` (the default for a project Rihmasto builds): counted as a decision to make, one card per convention
   in the Inbox (kernel/structure_cards.py), and named at the repo gate.
 
+A convention added later may start at Advise for every kind (``CONVENTION_DEFAULT``): "work belongs to an epic" finds
+something on most projects, so it opens no card anywhere until a person raises it (warn first).
+
 The platform sets the default per kind of project (its own structure, or built by Rihmasto); a project may set its
 own; every row says which scope its level comes from. Every change is previewed first, signed by a person with
 the reason they give, and recorded in that scope's ledger (``structure_set``). Nothing is written to the
@@ -40,6 +43,7 @@ KINDS = ("own", "built")
 KIND_MEANING = {"own": "projects brought in with a structure of their own (adopted or attached)",
                 "built": "projects Rihmasto builds itself"}
 DEFAULT = {"own": "advise", "built": "enforce"}
+CONVENTION_DEFAULT = {"epic_links": "advise"}     # warn first: no new card on every project the day it is added
 SETTERS = ("business_owner", "product_owner", "developer", "it")
 FILE = "structure.json"
 EVENT = "structure_set"
@@ -69,6 +73,11 @@ CONVENTION: dict[str, dict[str, str]] = {
     "layout": {"label": "Repository layout checks",
                "asks": "a README, code owners and the files Rihmasto's checks look for",
                "follows": "the Assessment's README and code-owners findings"},
+    "epic_links": {"label": "Work belongs to an epic",        # one linked work hierarchy (FR-S2-AC-5)
+                   "asks": "every requirement and the project's own items sit under an epic, and merged work's "
+                           "epic is accepted by its owner",
+                   "follows": "the Board's Epics: work under no epic, own epics linked to none, merged tasks under "
+                              "an epic not accepted"},
 }
 CONVENTIONS = tuple(CONVENTION)
 GAP_CONVENTION = {"no_requirement": "test_trace", "no_test": "test_trace", "untestable": "criteria",
@@ -95,6 +104,11 @@ def project_doc(project: Any) -> dict[str, Any]:
     return _doc(project)
 
 
+def default_of(kind: str, conv: str) -> str:
+    """Rihmasto's default level of a convention for a kind of project."""
+    return CONVENTION_DEFAULT.get(conv) or DEFAULT[kind]
+
+
 def _valid(value: Any) -> str | None:
     return value if value in LEVELS else None
 
@@ -105,7 +119,7 @@ def row(factory: Any, project: Any, conv: str, *, kind: str | None = None) -> di
     kind = kind or (kind_of(project) if project is not None else "own")
     plat = platform_doc(factory)
     p_level = _valid(((plat.get("levels") or {}).get(kind) or {}).get(conv))
-    platform = {"level": p_level or DEFAULT[kind], "scope": "platform" if p_level else "default",
+    platform = {"level": p_level or default_of(kind, conv), "scope": "platform" if p_level else "default",
                 "why": ((plat.get("reasons") or {}).get(kind) or {}).get(conv)}
     own = project_doc(project) if project is not None else {}
     o_level = _valid((own.get("levels") or {}).get(conv))
@@ -166,6 +180,9 @@ def findings(project: Any) -> dict[str, list[dict[str, Any]]]:
         if conv:
             out[conv].append({"source": "assessment", "id": c.get("id"), "title": c.get("title"),
                               "group": "assessment"})
+    from kernel import epics_own  # work under no epic, merged work under an epic not accepted (FR-S2-AC-5)
+
+    out["epic_links"] = epics_own.findings(project)
     return out
 
 
@@ -291,6 +308,8 @@ def follow_assessment(factory: Any, project: Any, view: dict[str, Any]) -> dict[
             counts[r["level"]] += 1
             level_of[str(c.get("id"))] = r["level"]
     view["priority"] = _reordered(view.get("priority") or [], level_of)
+    if "matrix" in view:
+        view["matrix"] = __import__("kernel.assess_matrix", fromlist=["of"]).of(latest)
     view["structure"] = {"counts": counts, "hidden": _hidden_in(rows, latest.get("checks") or []),
                          "why": "findings about Rihmasto's own conventions follow this project's structure levels "
                                 "(Alignment > Rihmasto's structure)"}
@@ -373,7 +392,7 @@ def _one(factory: Any, project: Any, kind: str, plat: dict[str, Any], conv: str,
         to, n, who = after_set or now["platform"]["level"], len(findings(project)[conv]), "this project"
     else:
         projects = _following(factory, kind, conv)
-        to, n = after_set or DEFAULT[kind], sum(len(findings(p)[conv]) for p in projects)
+        to, n = after_set or default_of(kind, conv), sum(len(findings(p)[conv]) for p in projects)
         who = f"{_n(len(projects), 'project')} that follow{'s' if len(projects) == 1 else ''} all projects"
     change = {"convention": conv, "label": now["label"], "from": now["level"], "to": to, "from_scope": now["scope"],
               "findings": n}

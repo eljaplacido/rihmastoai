@@ -12,6 +12,7 @@ import {
 import { columns, bars, stack100, segbar, waterfall, dataTable, legend, meter, SERIES, STATUS_MARK, tipBox } from "./charts.js";
 import { TRACK, trackState } from "./track.js";
 import { tileOn } from "./modules.js";
+import { portfolioWidget, portfolioTable } from "./portfolio.js";   // the portfolio matrix (FR-PFL1)
 import {
   pick, tw, datum, kernelWord, stageWord, technical, localTime, basisWord, cardTitleEl, titleOf, nowSaid, activityLine,
   trackSaid, etaSaid, waitingCount, squareWord,
@@ -567,11 +568,12 @@ DEF.health = {
     const rows = d.projects || [];
     if (!rows.length) return empty("heart", "No project yet.");
     if (w.view === "chart") {
-      const by = { on_track: 0, at_risk: 0, off_track: 0, unread: 0 };
+      const by = { on_track: 0, at_risk: 0, off_track: 0, not_measured: 0, unread: 0 };
       rows.forEach((r) => { const st = (r.health || {}).status; by[st !== "unread" && by[st] !== undefined ? st : "unread"] += 1; });
       return segbar({ parts: [{ label: "On track", value: by.on_track, color: STATUS_MARK.good, icon: "check-circle" },
         { label: "At risk", value: by.at_risk, color: STATUS_MARK.warning, icon: "alert", ink: "ink-dark" },
         { label: "Off track", value: by.off_track, color: STATUS_MARK.critical, icon: "stop" },
+        { label: "Not measured", value: by.not_measured, color: STATUS_MARK.neutral, icon: "dashed", ink: "ink-text" },
         { label: "Health not read", value: by.unread, hatch: true, icon: "dashed", ink: "ink-text" }] });
     }
     // one verdict per project on the page: the track's answer (Staying on track says the same), else the health's
@@ -762,8 +764,12 @@ DEF.feed_health = {
 };
 DEF.eval_trend = {
   views: ["chart", "table"],
-  render: (d) => notMeasured((d.eval_trend || {}).why || "No eval run is recorded yet."),
-  table: () => dataTable([{ label: "Eval", key: "k" }, { label: "Trend", key: "v" }], [{ k: "All evals", v: null }], "Eval trend"),
+  // the production model versions' evals over time, from the model register (kernel/model_versions.py trend, FR-MLO1)
+  render: (d) => { const t = d.eval_trend || {}; return t.measured ? h("ul", { class: "plain small" }, (t.rows || []).map((r) => h("li", null,
+    (r.title || r.project) + " v" + r.version + ": " + r.metric + " " + r.values.join(" → ") + " (threshold " + r.threshold + ")" + (r.holds ? "" : " · does not hold"))))
+    : notMeasured(t.why || "No eval run is recorded yet."); },
+  table: (d) => dataTable([{ label: "Eval", key: "k" }, { label: "Trend", key: "v" }], ((d.eval_trend || {}).rows || []).length
+    ? d.eval_trend.rows.map((r) => ({ k: (r.title || r.project) + " v" + r.version + " " + r.metric, v: r.values.join(" → ") })) : [{ k: "All evals", v: null }], "Eval trend"),
 };
 DEF.try_it = {
   views: ["list", "table"],
@@ -811,6 +817,10 @@ DEF.track = {
   (d.track || {}).projects || [], "Staying on track"),
 };
 
+// The portfolio (kernel/portfolio.py): every project worst first, with activity, scan age, open work and status; it
+// reads its own model from /api/portfolio (portfolio.js). The list view is the top five rows (FR-PFL1).
+DEF.portfolio = { views: ["chart", "list", "table"], render: (d, w) => portfolioWidget(w), table: () => portfolioTable() };
+
 Object.entries(DEF).forEach(([type, def]) => {
   def.render = withProblems(type, def.render);
   def.table = withProblems(type, def.table);
@@ -839,4 +849,5 @@ export const SOURCES = {
   eval_trend: "A model or agent release's evals, re-measured over time.",
   try_it: "kernel.status.try_it: where the latest release was deployed, and its checks. Whether it still runs is not checked.",
   track: "kernel.track: each project's figures against its approved plan, every one with its basis; checkpoints and autopilots.",
+  portfolio: "kernel.portfolio: each project's last scan (its 14 days of activity, its age, its open work) and the scorecard's cells; never scans.",
 };

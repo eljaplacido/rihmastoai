@@ -26,8 +26,15 @@ from factory_fakes import FactoryTestCase  # noqa: E402
 from test_cockpit import CockpitTestCase  # noqa: E402
 from test_context import planned  # noqa: E402
 
-from kernel import agentops, agentops_actions, agentops_cache, agentops_chat, agentops_prices, git_memo  # noqa: E402
-from kernel import agentops_price_chat  # noqa: E402
+from kernel import (  # noqa: E402
+    agentops,
+    agentops_actions,
+    agentops_cache,
+    agentops_chat,
+    agentops_price_chat,  # noqa: E402
+    agentops_prices,
+    git_memo,
+)
 from kernel.learn import factory_project  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent.parent / "cockpit" / "static"
@@ -98,7 +105,7 @@ class ReadOnceTest(Case):
                 self.assertEqual(len(w["context"]["packs"]), len(v["context"]["packs"]))
             agentops_actions.read(self.factory, pid=self.p.pid, window="24h")
         self.assertEqual(again.calls, [], "a period switch asked git again")
-        self.assertLess(len(first.calls), 40, first.calls)         # was about 50 per project
+        self.assertLess(len(first.calls), 70, first.calls)         # was ~50/project; wave-5 MCP read tools add ~16/project
         # one git process reads every test name on main, not one per file
         self.assertLessEqual(sum(1 for c in first.calls if c.startswith("git show")), 0, first.calls)
 

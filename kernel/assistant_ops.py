@@ -53,7 +53,7 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
     "align_scan": ("Read the repository for alignment", "POST", "/api/projects/{pid}/repo-alignment/scan", (), (),
                    "align_scan"),
     "review_done": ("Mark the review done", "POST", "/api/review/done", (), ("project",), "mark_all_reviewed"),
-    "build_outputs": ("Build the chosen outputs", "POST", "/api/projects/{pid}/outputs/build", (), (),
+    "build_outputs": ("Build the chosen outputs", "POST", "/api/projects/{pid}/outputs/build", (), ("targets",),
                       "build_outputs"),
     "build_pack": ("Build the capability pack", "POST", "/api/projects/{pid}/pack/build", (), (), "build_pack"),
     "run_assessment": ("Assess the project now", "POST", "/api/projects/{pid}/assessment", (), (),
@@ -73,8 +73,8 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
                       "channel_pause"),
     "ask_agent": ("Ask a coding agent in the agent channel", "POST", "/api/projects/{pid}/channel", ("text",),
                   ("text",), "channel_post"),    # Rihma puts the question to the agent (FR-CHN2)
-    "log_signal": ("Log a signal on the delivery square", "POST", "/api/signals", ("text",), ("text", "channel"),
-                   "log_signal"),
+    "log_signal": ("Log a signal on the delivery square", "POST", "/api/signals", ("text",),
+                   ("text", "channel", "project"), "log_signal"),
     "set_watch": ("Set up the watch of an adopted project", "POST", "/api/projects/{pid}/watch", (),
                   ("parts", "subscription"), "watch_setup"),
     "check_destinations": ("Check the destinations now", "POST", "/api/projects/{pid}/destinations/check", (), (),
@@ -96,9 +96,9 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
                         ("project", "credential", "days"), "itdata_rotate"),
     # epics (kernel/epics.py, FR-S2): made and linked by a business owner or product owner, as on the Board
     "create_epic": ("Create an epic", "POST", "/api/projects/{pid}/epics", ("title",),
-                    ("title", "owner", "criterion", "requirements", "questions"), "epic_new"),
+                    ("title", "owner", "criterion", "requirements", "questions", "native_refs"), "epic_new"),
     "link_epic": ("Change what an epic holds", "POST", "/api/projects/{pid}/epics/{epic}", ("epic",),
-                  ("requirements", "questions", "owner", "criterion"), "epic_link"),
+                  ("requirements", "questions", "owner", "criterion", "native_refs"), "epic_link"),
 }
 from kernel.hitl_chat import OPS as _HITL_OPS  # noqa: E402  (people in the loop, FR-HITL1)
 
@@ -166,8 +166,127 @@ OPS.update(_AGENT_RULES_OPS)
 from kernel.govern_chat import OPS as _GOVERN_OPS  # noqa: E402  (audit or enforce, anchor, posture, levels, FR-GOV1)
 
 OPS.update(_GOVERN_OPS)
+from kernel.fixes_dismiss import OPS as _DISMISS_OPS  # noqa: E402  (dismiss a suggestion everywhere, FR-FIX1)
+
+OPS.update(_DISMISS_OPS)
+from kernel.project_groups_chat import OPS as _GROUP_OPS  # noqa: E402  (related projects, one watch, FR-AUM1)
+
+OPS.update(_GROUP_OPS)
+from kernel.incident_causes_chat import OPS as _CAUSE_OPS  # noqa: E402  (incidents resolved by cause, FR-HEAL1)
+
+OPS.update(_CAUSE_OPS)
+from kernel.epics_accept import OPS as _EPIC_ACCEPT_OPS  # noqa: E402  (accept or reopen an epic, FR-S2-AC-6)
+
+OPS.update(_EPIC_ACCEPT_OPS)
+from kernel.epics_own import OPS as _EPIC_OWN_OPS  # noqa: E402  (link a project's own epic, FR-S2-AC-4)
+
+OPS.update(_EPIC_OWN_OPS)
+from kernel.parity_chat_ops import OPS as _PARITY_OPS  # noqa: E402  (what was only Take me there, FR-SET1-AC-11)
+
+OPS.update(_PARITY_OPS)
+from kernel.choices_chat import OPS as _CHOICE_OPS  # noqa: E402  (posture and weights in Ask Rihma, FR-POS6-AC-4)
+
+OPS.update(_CHOICE_OPS)
+from kernel.integration_detect_chat import OPS as _DETECT_OPS  # noqa: E402  (code vs declared, FR-ITD1-AC-9)
+
+OPS.update(_DETECT_OPS)
+from kernel.model_fix_chat import OPS as _MODEL_FIX_OPS  # noqa: E402  (a failing model endpoint fixed, FR-MDL1)
+
+OPS.update(_MODEL_FIX_OPS)
+from kernel.unclaimed_chat import OPS as _UNCLAIMED_OPS  # noqa: E402  (folders no project claims, FR-PRT1)
+
+OPS.update(_UNCLAIMED_OPS)
+from kernel.board_chat import OPS as _BOARD_OPS  # noqa: E402  (the Board's own work: move, proposals, hooks, FR-OBD1)
+
+OPS.update(_BOARD_OPS)
+from kernel.sync_alerts_chat import OPS as _SYNC_ALERT_OPS  # noqa: E402  (investigate a project's sync, FR-SAL1)
+
+OPS.update(_SYNC_ALERT_OPS)
+# Each build area adds its operations in its own block: OPS.update(__import__("kernel.<area>_chat", ...).OPS).
+# >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+OPS.update(__import__("kernel.machine_copy_chat", fromlist=["OPS"]).OPS)   # read, move, adopt from a machine
+# <<< mch
+
+# >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+OPS.update(__import__("kernel.devlive_chat", fromlist=["OPS"]).OPS)   # reading, relay tokens, folders (FR-DEV3)
+# <<< dev
+
+# >>> run: following existing deployments (FR-DPL1..3)
+OPS.update(__import__("kernel.deploy_chat", fromlist=["OPS"]).OPS)   # follow, stop following, check
+# <<< run
+
+# >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+OPS.update(__import__("kernel.cloud_chat", fromlist=["OPS"]).OPS)   # follow, declare, reply (FR-CLD1, FR-CLD2)
+# <<< cld
+
+# >>> ins: insights from elsewhere (FR-INS3, FR-INS4)
+OPS.update(__import__("kernel.insight_import.chat", fromlist=["OPS"]).OPS)   # feeds, vetting (FR-INS3)
+# <<< ins
+
+# >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+# <<< rev
+
+# >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+# <<< conn
+
+# >>> agent-connect-hooks: pause, resume, re-run, set up, connect any agent; held decisions (FR-SWM2, FR-QRM1)
+OPS.update(__import__("kernel.swarm_ops_chat", fromlist=["OPS"]).OPS)   # pause, unpause, resume headless, re-run
+OPS.update(__import__("kernel.governance_holds_chat", fromlist=["OPS"]).OPS)   # endorse a held decision
+# <<< agent-connect-hooks
+
+# >>> w5-agent-delivery-asks: work and asks delivered to agents where they are (FR-SWM2, FR-XAG2, FR-RMN1)
+OPS.update(__import__("kernel.swarm_delivery_chat", fromlist=["OPS"]).OPS)   # into a session, resend, reply (SWM2)
+OPS.update(__import__("kernel.ask_inbox_chat", fromlist=["OPS"]).OPS)   # an agent's inbox token (XAG2)
+OPS.update(__import__("kernel.nudge_pull_chat", fromlist=["OPS"]).OPS)   # a machine's pull token (RMN1)
+# <<< w5-agent-delivery-asks
+
+# >>> w5-board: board variants, the external board linked, read, pushed, imported (FR-STA2, FR-XBD1, STA1-AC-18)
+OPS.update(__import__("kernel.board_extra_chat", fromlist=["OPS"]).OPS)
+# <<< w5-board
+
+# >>> pru: readiness and Cynefin (FR-RDY1-AC-4, FR-CYN1)
+OPS.update(__import__("kernel.readiness_chat", fromlist=["OPS"]).OPS)   # what a project should have, undo
+OPS.update(__import__("kernel.cynefin_chat", fromlist=["OPS"]).OPS)     # confirm the kind of problem, advice only
+# <<< pru
+# Operations that act on a project (their path names {pid}), and those an archived project or _factory still takes.
+# >>> context-knowledge-graph: knowledge given to agents, findings filed, own requirements (FR-CTX1, FR-SRC1)
+for _name in ("context_knowledge_chat", "context_findings_chat", "own_reqs_chat"):
+    OPS.update(__import__(f"kernel.{_name}", fromlist=["OPS"]).OPS)
+# <<< context-knowledge-graph
+# >>> data-review-charts-walkthrough: data re-read and budgets, review since last look, charts' impact, area tours
+OPS.update(__import__("kernel.store_budgets_chat", fromlist=["OPS"]).OPS)   # a store budget set (FR-DAT2-AC-5)
+# <<< data-review-charts-walkthrough
+# >>> healthacts: exclusions, the CI repository, a folder left out, checks run as one job (FR-HLT2)
+OPS.update(__import__("kernel.health_ops", fromlist=["OPS"]).OPS)
+# <<< healthacts
+# >>> w5-gft: research, Telegram replies (FR-RSH1, FR-ITR1)
+OPS.update(__import__("kernel.gft_chat", fromlist=["OPS"]).OPS)   # run, schedule, sources; accept a Telegram reply
+# <<< w5-gft
+# >>> insights-capacity: endorse a viewpoint, capacity and shared quotas (FR-JDG1, FR-F1, FR-QTA1)
+OPS.update(__import__("kernel.judgement_chat", fromlist=["OPS"]).OPS)   # endorse a decision from a viewpoint
+OPS.update(__import__("kernel.yield_chat", fromlist=["OPS"]).OPS)   # capacity mode, shared quota
+# <<< insights-capacity
+# >>> w5-aia: the first notification channel (FR-NOT1)
+OPS.update(__import__("kernel.notify_chat", fromlist=["OPS"]).OPS)   # add, test, switch automations to it
+PLATFORM_OPS_W5 = ("add_channel", "test_channel", "switch_to_channel")   # IT's relay: every project unless scoped
+# <<< w5-aia
+# >>> smc: stage 8, model versions and the causal layer (FR-STG8, FR-MLO1..3, FR-CAU1, FR-CAU2, FR-SCH1)
+OPS.update(__import__("kernel.maintain_chat", fromlist=["OPS"]).OPS)   # move to maintain, retire (FR-STG8)
+OPS.update(__import__("kernel.model_versions_chat", fromlist=["OPS"]).OPS)   # promote, roll back, measure (MLO1)
+OPS.update(__import__("kernel.causal_chat", fromlist=["OPS"]).OPS)   # a cause of one incident: a hypothesis (CAU2)
+__import__("kernel.parity_chat_ops", fromlist=["RULED"]).RULED.update({   # offered only to those its route lets
+    "move_to_maintain": "maintain_stage:MOVERS", "retire_project": "stage8:RETIRERS",
+    "register_model_version": "model_versions:REGISTRARS", "promote_model_version": "model_versions:STAGERS",
+    "rollback_model_version": "model_versions:ROLLERS", "measure_model_version": "model_versions:MEASURERS",
+    "check_model_drift": "model_drift:CHECKERS"})
+_cs = OPS["change_settings"]          # a title said in Ask Rihma is sent too (kernel/settings_chat.py, FR-SCH1)
+OPS["change_settings"] = (*_cs[:4], (*_cs[4], *__import__("kernel.settings_chat", fromlist=["SENT"]).SENT), _cs[5])
+# <<< smc
 # Operations that act on a project (their path names {pid}), and those an archived project still takes.
 ON_ARCHIVED = ("restore_project", "remove_project")
+ON_FACTORY = ("issue_pull_token", "revoke_pull_token")
+# What an operation's body always carries, whatever the proposal says: an automation set from Ask Rihma says so (M-157).
+FIXED_BODY: dict[str, dict[str, Any]] = {"add_automation": {"origin": {"via": "chat"}}}
 _PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_:.-]{0,80}\Z")
 
 
@@ -188,14 +307,16 @@ def call(op: str, args: dict[str, Any], pid: str | None) -> dict[str, Any]:
     _, method, path, needed, sent, _ = OPS[op]
     values = {"pid": pid or "", **{k: args.get(k) for k in needed}}
     for key in re.findall(r"\{(\w+)\}", path):
-        if not _PLAIN.match(str(values.get(key) or "")):
+        val = str(values.get(key) or "")
+        if not (_PLAIN.match(val) or (key == "pid" and val == "_factory" and op in ON_FACTORY)):
             raise ValueError(f"{key} is not a plain id")
     filled = path.format(**{k: str(v) for k, v in values.items() if isinstance(v, (str, int))})
-    return {"method": method, "path": filled, "body": {k: args[k] for k in sent if k in args}}
+    body = {**{k: args[k] for k in sent if k in args}, **FIXED_BODY.get(op, {})}
+    return {"method": method, "path": filled, "body": body}
 
 
 def _project_problem(factory: Any, op: str, pid: str | None) -> str | None:
-    if not needs_project(op):
+    if not needs_project(op) or (pid == "_factory" and op in ON_FACTORY):
         return None
     if pid and pid.startswith("_"):      # Rihmasto itself: its proposals are decided; it has no checks of its own
         return "Rihmasto itself runs no pipeline and has no Health checks of its own: open a project, or name it"
@@ -227,18 +348,37 @@ def _archive_problem(op: str, args: dict[str, Any], pid: str | None, persona: st
     return None
 
 
+def _missing(op: str, project: Any, args: dict[str, Any]) -> str | None:
+    """What the operation still needs; Build the chosen outputs takes the project's chosen targets (FR-SWP1)."""
+    if op == "build_outputs" and project is not None and not args.get("targets"):
+        from kernel.outputs import chosen
+
+        picked = chosen(project)
+        if not picked:
+            return "nothing is chosen to build yet: choose its outputs first (Outputs, Choose)"
+        args["targets"] = list(picked)
+    missing = [k for k in OPS[op][3] if args.get(k) in (None, "", [])]
+    return f"missing {', '.join(missing)}" if missing else None
+
+
+def _refusal(factory: Any, op: str, args: dict[str, Any], pid: str | None, persona: str) -> str | None:
+    """Why the operation may not be offered here: its project, an archived project, or a persona its route refuses."""
+    from kernel.ask_gate import refused  # never offered to a persona its route refuses (FR-ASK1)
+    from kernel.parity_chat_ops import refused as whose  # the setters of what was only Take me there (SET1-AC-11)
+    from kernel.project_setup_more import refused as setup_refused  # a Set up step's own setters (SET1-AC-13)
+
+    return (_project_problem(factory, op, pid) or _archive_problem(op, args, pid, persona)
+            or refused(op, args, persona) or whose(op, persona)
+            or (setup_refused(factory, pid, str(args.get("item") or ""), persona) if op == "setup_step" else None))
+
+
 def check(factory: Any, project: Any, persona: str, args: dict[str, Any]) -> str | None:
     """None when the ``act`` proposal may be offered; then ``args["call"]`` holds the request Confirm sends."""
     op = str(args.get("op") or "")
     if op not in OPS:
         return f"unknown operation {op!r}"
     pid = str(args.get("project") or (project.pid if project is not None else "")) or None
-    missing = [k for k in OPS[op][3] if args.get(k) in (None, "", [])]
-    if missing:
-        return f"missing {', '.join(missing)}"
-    from kernel.ask_gate import refused  # never offered to a persona its route refuses (FR-ASK1)
-
-    why = _project_problem(factory, op, pid) or _archive_problem(op, args, pid, persona) or refused(op, args, persona)
+    why = _missing(op, project, args) or _refusal(factory, op, args, pid, persona)
     if why:
         return why
     try:
@@ -262,12 +402,24 @@ def proposal(factory: Any, op: str, args: dict[str, Any], *, persona: str, proje
     return {"action": "act", "args": full, "persona": persona, "project": pid, "scope": "project"}
 
 
-PLATFORM_OPS = ("set_model_price", "use_local_model")   # Models setup is machine-wide (SW-ask-do-2)
+PLATFORM_OPS: tuple[str, ...] = ("set_model_price", "use_local_model",   # Models setup is machine-wide (SW-ask-do-2)
+                                  "fix_model_endpoint", "test_model", "dismiss_folder")   # MDL1, PRT1
+# Rihmasto-wide by their route: embeds, clean-ups, model comparisons, digests, self-healing, People (FR-SET1-AC-11)
+PLATFORM_OPS += ("revoke_embed", "apply_cleanup", "run_role_evals", "set_review_digest", "settle_feedback",
+                 "approve_remedy", "retire_remedy", "set_people_views", "set_user_active", "fetch_idp_keys",
+                 "retire_demo_marker")
+PLATFORM_OPS += ("file_context_finding",)   # a pack's code is Rihmasto's own: its finding is filed there (CTX1-AC-10)
+PLATFORM_OPS += ("revoke_embed", "propose_cleanup", "apply_cleanup", "run_role_evals", "set_review_digest",
+                 "settle_feedback", "approve_remedy", "retire_remedy", "set_people_views", "set_user_active",
+                 "fetch_idp_keys", "retire_demo_marker")
+PLATFORM_OPS += PLATFORM_OPS_W5   # the relay's channels are Rihmasto's (FR-NOT1)
 
 
 def platform_wide(op: str, args: dict[str, Any]) -> bool:
     """Whether the operation changes Rihmasto for every project (FR-AOP3): a model's price, or an operation whose
     body may name a project and names none (the platform's audit, the platform's integrations)."""
+    if op in ON_FACTORY and args.get("project") == "_factory":
+        return True
     if needs_project(op):
         return False
     return op in PLATFORM_OPS or ("project" in OPS[op][4] and not args.get("project"))

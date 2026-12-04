@@ -27,10 +27,12 @@ from mcp.server import PROTOCOL_VERSIONS, TOOLS, RihmaMCP, main, tool_list  # no
 IDEA = "Our team keeps losing track of who borrowed the drills and laptops."
 # The agent bridge's tools (mcp/bridge_tools.py, FR-BRG1, FR-CHN1): reads, and writes that are proposals or posts.
 BRIDGE_WRITES = ("rihma_progress", "rihma_propose_answer", "rihma_request_gate", "rihma_channel_post",
-                 "rihma_ask_rihma", "rihma_request_action", "rihma_feedback_fixed")
+                 "rihma_ask_rihma", "rihma_request_action", "rihma_feedback_fixed",
+                 "rihma_act")   # an Ask Rihma operation, through its route (FR-SET1-AC-12)
 BRIDGE_TOOLS = {"rihma_next", "rihma_plan", "rihma_questions", "rihma_handoff", "rihma_feedback", "rihma_insights",
                 "rihma_alignment", "rihma_health", "rihma_channel_read", "rihma_action_status", "rihma_feedback_open",
                 *BRIDGE_WRITES}
+GRAPH_TOOLS = {"rihma_graph", "rihma_graph_node", "rihma_graph_depends"}   # Knowledge graph reads (FR-N3-AC-4)
 PERSON = "Tessa"
 # Words a tool that takes a decision would carry. None may appear in the server's tool list.
 DECIDING = ("decide", "answer", "approve", "accept", "reject", "pause", "resume", "deploy", "assume", "settle",
@@ -195,11 +197,15 @@ class StdioTest(McpCase):
 
 class ProposalTest(McpCase):
     def test_FR_N3_AC_2_the_tool_list_holds_no_decide_answer_approve_pause_or_deploy_tool(self):
+        from mcp import area_tools
+
         tools = tool_list()
         self.assertEqual({t["name"] for t in tools},
                          {"rihma_projects", "rihma_project", "rihma_waiting", "rihma_floor", "rihma_timeline",
                           "rihma_evidence", "rihma_square", "rihma_ask", "rihma_report_change", "rihma_comment",
-                          "rihma_signal", "rihma_track", "rihma_autopilot", "rihma_assessment"} | BRIDGE_TOOLS)
+                          "rihma_signal", "rihma_track", "rihma_autopilot", "rihma_assessment"} | BRIDGE_TOOLS
+                         | GRAPH_TOOLS
+                         | set(area_tools.ADDED["tools"]))   # the build areas' own (mcp/area_tools.py)
         for t in tools:
             # a proposed answer is a suggestion a person confirms (FR-BRG1): "answer" only after "propose"
             name, title = (t["name"].replace("propose_answer", "propose"),
@@ -209,7 +215,7 @@ class ProposalTest(McpCase):
                 self.assertNotIn(word, title, t["name"])
             writes = not t["annotations"]["readOnlyHint"]
             self.assertEqual(writes, t["name"] in ("rihma_report_change", "rihma_comment", "rihma_signal",
-                                                   *BRIDGE_WRITES))
+                                                   *BRIDGE_WRITES, *area_tools.ADDED["write_routes"]))
         self.assertIn("No tool here decides a card, answers a question, approves, pauses, resumes or deploys",
                       self.server.instructions)
 
@@ -401,6 +407,34 @@ class CustodyTest(McpCase):
         if self.symlinked:                                                    # a project folder that leads out of the home
             self.assertIn("evil-1", [p.pid for p in self.factory.projects()])  # the kernel alone would list it
             self.assertTrue(call(s, "rihma_project", pid="evil-1")["result"]["isError"])
+
+
+class InsightsLensMcpTest(McpCase):
+    """``rihma_insights`` reads through a persona's lens (FR-INS2-AC-11, M-194)."""
+
+    def test_FR_INS2_AC_11_rihma_insights_reads_a_persona_lens_for_the_agent(self):
+        from unittest import mock
+
+        from kernel import agent_bridge as bridge
+
+        pid = self.built.pid
+        for persona in ("product_owner", "operations", "compliance"):
+            got = self.result("rihma_insights", pid=pid, persona=persona)
+            self.assertEqual(got["lens"]["lens"], persona)
+            self.assertTrue(got["lens"]["questions"])
+            self.assertIn("now_vs_should", got["lens"])
+            self.assertTrue(got["lens"]["now_vs_should"]["line"])
+            self.assertTrue(got["lens"]["measured_at"])
+            for q in got["lens"]["questions"]:
+                self.assertTrue(q["question"] and q["answer"], q)
+                self.assertNotIn("grid", q)
+        own = self.result("rihma_insights", pid=pid)
+        self.assertEqual(own["lens"]["persona"], "developer", "the server's own persona when none is named")
+        self.assertTrue(call(self.server, "rihma_insights", pid=pid, persona="nobody")["result"]["isError"])
+        with mock.patch.object(bridge, "insights", return_value=None):
+            off = self.result("rihma_insights", pid=pid, persona="operations")
+            self.assertFalse(off["insights"]["available"])
+            self.assertFalse(off["lens"]["available"])
 
 
 if __name__ == "__main__":

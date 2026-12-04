@@ -19,6 +19,7 @@ Reading the audit writes nothing.
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
 import json
 import re
@@ -143,9 +144,20 @@ def _compact_size(text: str) -> int | None:
         return None
 
 
-def project_audit(factory: Any, project: Any, *, persona: str | None = None, commands: bool = True) -> dict[str, Any]:
-    """One project's packs, outputs and findings."""
-    built = packs.every(factory, project, persona=persona)
+def _built(factory: Any, project: Any, persona: str | None, serve: bool) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The project's packs, and (when served) when they were built and whether they are being built again."""
+    if not serve:
+        return packs.every(factory, project, persona=persona), {}
+    got = packs.served(factory, project, persona)
+    return copy.deepcopy(got.value), {"measured_at": got.measured_at, "refreshing": got.stale}
+
+
+def project_audit(factory: Any, project: Any, *, persona: str | None = None, commands: bool = True,
+                  serve: bool = False) -> dict[str, Any]:
+    """One project's packs, outputs and findings. ``serve`` is for a page that must not wait on a build (FR-PRF1):
+    once any packs of the project are kept, they are served (with when they were built, and ``refreshing`` when
+    they are being built again in the background), never built while the page waits."""
+    built, kept = _built(factory, project, persona, serve)
     ready = [p for p in built if "unavailable" not in p]
     cmds = command_outputs(factory, project) if commands else []
     findings = [f for p in ready for f in pack_findings(p)] + _command_findings(project.pid, cmds)
@@ -153,7 +165,7 @@ def project_audit(factory: Any, project: Any, *, persona: str | None = None, com
     return {"project": project.pid, "title": project.meta.get("title"),
             "packs": [cp.summary(p) for p in ready] + [p for p in built if "unavailable" in p],
             "outputs": [{k: v for k, v in o.items() if k != "content"} for o in outputs],
-            "commands": cmds, "findings": findings, "_packs": ready}
+            "commands": cmds, "findings": findings, "_packs": ready, **kept}
 
 
 def _command_findings(pid: str, cmds: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -176,8 +188,18 @@ def health(audits: list[dict[str, Any]]) -> list[dict[str, Any]]:
                      "average_tokens": round(sum(sizes) / len(sizes)), "max_tokens": max(sizes),
                      "budget": got[0]["budget"]["tokens"], "over_budget": sum(p["over_budget"] for p in got),
                      "prefix_ratio": round(sum(p["prefix"]["ratio"] for p in got) / len(got), 3),
-                     "shared_ratio": round(sum(p["shared"]["ratio"] for p in got) / len(got), 3)})
+                     "shared_ratio": round(sum(p["shared"]["ratio"] for p in got) / len(got), 3),
+                     **_by_project(audits, pack_id)})
     return rows
+
+
+def _by_project(audits: list[dict[str, Any]], pack_id: str) -> dict[str, Any]:
+    """Each project's size for the pack, largest first, and the worst one, so a Context health row drills to the
+    project behind its numbers (FR-DAT2-AC-3)."""
+    rows = sorted(({"project": a["project"], "title": a.get("title") or a["project"],
+                    "tokens": p["with_system"]["tokens"], "over_budget": bool(p["over_budget"])}
+                   for a in audits for p in a["_packs"] if p["id"] == pack_id), key=lambda r: -r["tokens"])
+    return {"by_project": rows, "worst": {k: rows[0][k] for k in ("project", "title", "tokens")}} if rows else {}
 
 
 # One project's audit, kept while nothing it is built from changed (FR-NVL3: Context health over 30 projects took

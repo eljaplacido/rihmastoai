@@ -231,7 +231,7 @@ def commands(model: Callable[[], Any]) -> dict[str, Callable[[Factory, Args], An
         "automations templates": lambda f, a: {"templates": words.TEMPLATES},
         "automations show": show,
         "automations history": lambda f, a: {"history": run.history(f, a.id, project=a.project, limit=a.limit)},
-        "automations add": lambda f, a: view(au.add(f, draft(a), person=a.person, persona=a.persona), f),
+        "automations add": lambda f, a: view(au.add(f, draft(a), person=a.person, persona=a.persona, origin="cli"), f),
         "automations edit": lambda f, a: view(au.edit(f, a.id, draft(a, _parts(au.get(f, a.id))), person=a.person,
                                                       persona=a.persona), f),
         "automations pause": lambda f, a: au.pause(f, a.id, person=a.person, persona=a.persona, reason=a.reason),

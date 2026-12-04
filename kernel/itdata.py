@@ -192,19 +192,11 @@ def demo_home(factory: Any) -> bool:
 
     A home that began as a demo and now holds projects of its own (any project the demo did not build) is a real
     home: its real model endpoints are listed and checked, never the demo's scripted model (FR-CNX1). A marker that
-    does not list what the demo built cannot tell the two apart, so the home stays a demo."""
-    marker = Path(factory.home) / "demo.json" if factory is not None else None
-    if marker is None or not marker.is_file():
-        return False
-    listed = (read_json(marker, {}) or {}).get("projects")
-    if not isinstance(listed, dict):
-        return True
-    built = set(listed.values())
-    try:
-        mine = {p.pid for p in factory.projects() if not p.pid.startswith("_")}
-    except (OSError, ValueError):
-        return True
-    return mine <= built
+    does not list what the demo built cannot tell the two apart, so the home stays a demo. The one rule, kept in
+    kernel/demo_home.py (``is_demo``), that the cockpit's start, the lanes and Data and context read too."""
+    from kernel import demo_home as kdemo
+
+    return kdemo.of(factory)
 
 
 def models(factory: Any = None) -> list[dict[str, Any]]:

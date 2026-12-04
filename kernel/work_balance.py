@@ -317,11 +317,24 @@ def read(factory: Any, *, pid: str | None = None, window: str = "30d") -> dict[s
             "line": _line(dev, conform, where, taken),
             "warning": warning, "suggestions": _suggestions(factory, flagged, bool(warning)),
             "measured": bool(dev["n"] or conform["n"] or taken["n"]),
+            "impact": _impact(dev["n"], conform["n"], bool(warning)),   # what the two bars mean (FR-VIZ2)
             "how": "Development is counted from merges, passing checks, releases, applied changes and the "
                    "repository's own commits; conformance from Alignment decisions on Rihmasto's conventions, a "
                    "convention raised to Enforce and Will fix on its card. What is taken in from the project's own "
                    "files is its own structure, counted beside, in neither. Lowering a convention, reading, "
                    "scanning and settings count in neither."}
+
+
+def _impact(dev: int, conform: int, warn: bool) -> dict[str, Any]:
+    """The bars' one line: the larger side and its share; a warning when following the way takes most of the work,
+    with its fix (make Rihmasto's conventions suggestions instead of work)."""
+    from kernel.chart_impact import bars
+
+    out = bars([("Development", dev), ("Conformance", conform)], unit="items")
+    if warn:
+        return out | {"tone": "warning", "fix": {"label": "Make the conventions suggestions", "href": "#/settings"},
+                      "said": out["said"] + " Conformance takes most of the work: see the suggestions above."}
+    return out | {"tone": "good" if dev >= conform and dev else "neutral"}
 
 
 _KEPT = kept_answers.Kept("work balance", size=64)

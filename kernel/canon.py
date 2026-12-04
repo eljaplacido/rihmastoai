@@ -405,8 +405,7 @@ class Canon:
             if c["state"] != "open":
                 raise DecisionRefused(f"{card_id} is {c['state']}")
             self._check_decider(c["kind"], verdict, person, persona, c.get("deciders"))  # a card may narrow them
-            if (c["kind"], verdict) == ("enforcement", "approve") and c.get("blocking") and not str(reason).strip():
-                raise DecisionRefused(f"approving {card_id} is an override: say why, it is recorded with it (FR-ENF2)")
+            __import__("kernel.decision_holds", fromlist=["x"]).check(self, c, verdict, person, persona, reason)  # QRM1
             reason, held = self._custody(c, reason)
             d = self._record_decision(card_id, c["kind"], verdict, person, persona, reason, c["refs"], held)
             write_json(self.dir / "inbox" / f"{card_id}.json", self._as_recorded(c, {card_id: d}))

@@ -288,13 +288,18 @@ def data(project: Any) -> list[dict[str, Any]]:
 
 def view(project: Any) -> dict[str, Any]:
     """Every destination of the project, grouped, with a summary."""
-    found = deployed(project) + data(project) + more.channels(project, dest, action) + \
+    found = deployed(project) + _followed(project) + data(project) + more.channels(project, dest, action) + \
         more.published(project, dest, action)
     groups = {g: [d for d in found if d["group"] == g] for g in GROUPS}
     files = declared(project)
     return {"project": project.pid, "title": project.meta.get("title"), "maturity": project.meta.get("maturity"),
             "groups": groups, "labels": GROUP_LABEL, "states": list(STATES), "summary": summarize(found, files),
             "declared": files, "checked": feedback(project).get("at")}
+
+
+def _followed(project: Any) -> list[dict[str, Any]]:
+    """Where it already runs, followed (kernel/deploy_view.py, FR-DPL3): in the view only, never in ``deployed``."""
+    return __import__("kernel.deploy_view", fromlist=["rows"]).rows(project, dest, action)
 
 
 HOSTS = ("cloud", "container", "compose", "multiplayer")     # components a project runs as (kernel/insights_infra.py)

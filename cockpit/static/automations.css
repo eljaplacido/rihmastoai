@@ -3,7 +3,8 @@
    nm not measured and hatched, neutral nothing to judge); every pill and tile also carries an icon and a word.
    Classes only (the CSP); light and dark through tokens.css. */
 
-.amp-overview { display: grid; gap: var(--s4); margin-bottom: var(--s4); }
+.amp-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin-bottom: var(--s4); }
+.amp-overview > * { min-width: 0; }
 .amp-said { margin: 0 0 var(--s2); color: var(--text-2); }
 
 .amp-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--s2); }
@@ -38,10 +39,39 @@
 .amp-legend { margin-top: var(--s2); }
 .amp-list li { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; padding: 2px 0; }
 
-.amr { display: grid; gap: var(--s2); }
+.amr { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); min-width: 0; }
 .amr-said { margin: 0; color: var(--text-2); }
 .amt-changed li { display: flex; gap: var(--s2); align-items: baseline; padding: 2px 0; font-size: var(--fs-sm); }
 .amn-mode { margin-bottom: var(--s2); }
+
+/* what each place reads (dashed) and acts on (solid), FR-AUM1-AC-16: the lines as heavy as their count */
+.aml { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); margin-top: var(--s3); min-width: 0; }
+.aml > * { min-width: 0; }
+.aml-head { display: flex; gap: var(--s2); align-items: center; justify-content: space-between; }
+.aml-fig { overflow-x: auto; max-width: 100%; }
+.aml-svg { width: 100%; min-width: 36rem; height: auto; }
+.aml-label { font-size: 12px; fill: var(--text); }
+.aml-label.end { text-anchor: end; }
+.aml-label.start { text-anchor: start; }
+.aml-node.copy .aml-label { fill: var(--text-2); font-style: italic; }
+.aml-dot { fill: var(--surface); stroke: var(--border-strong); stroke-width: 2; }
+.aml-node.run .aml-dot { fill: var(--accent); stroke: var(--accent); }
+.aml-path { fill: none; stroke: var(--text-2); }
+.aml-link.reads .aml-path { stroke-dasharray: 6 4; }
+.aml-link.acts .aml-path { stroke: var(--accent); }
+.aml-link.w1 .aml-path { stroke-width: 1.5; }
+.aml-link.w2 .aml-path { stroke-width: 2.5; }
+.aml-link.w3 .aml-path { stroke-width: 3.5; }
+.aml-link.w4 .aml-path { stroke-width: 5; }
+.aml-count { font-size: 11px; fill: var(--text-2); text-anchor: middle; }
+.aml-link { cursor: pointer; outline: none; }
+.aml-link:hover .aml-path, .aml-link:focus-visible .aml-path { stroke: var(--focus, var(--accent)); stroke-width: 5; }
+.aml-link:focus-visible .aml-count { fill: var(--text); font-weight: 700; }
+.aml-list { display: none; margin: 0; padding-left: var(--s3); }
+.aml-list ul { margin: 0; padding-left: var(--s3); }
+.aml-key { display: inline-block; width: 2rem; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; }
+.aml-key.reads { border-top: 2px dashed var(--text-2); }
+.aml-key.copy { border-top: 2px dotted var(--text-2); }
 
 /* a phone: the bands read as a list, each column's label above its pills */
 @media (max-width: 640px) {
@@ -51,4 +81,20 @@
   .amp-cc:empty, .amp-cc:has(.amp-cell:empty) { display: none; }
   .amp-cc::before { content: attr(data-label); display: block; font-size: var(--fs-sm); color: var(--text-2); }
   .amp-pill-n { max-width: 70vw; }
+  .aml-fig, .aml-table, .aml-head .btn { display: none; }
+  .aml-list { display: block; }
 }
+
+/* a run's output in its trace (FR-AUM1-AC-14): what it printed, masked, wrapped to the drawer */
+.amt-out { max-height: 18rem; overflow: auto; margin: 0 0 var(--s2); padding: var(--s2); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-sm); font-size: var(--fs-sm); white-space: pre-wrap;
+  overflow-wrap: anywhere; }
+
+/* alerts that would go nowhere, and the first notification channel (FR-NOT1, notify_setup.js) */
+.ntf-banner { display: flex; gap: var(--s2); align-items: flex-start; }
+.ntf-banner p { margin: 0 0 var(--s1); }
+.ntf-waiting { margin: 0 0 var(--s2); padding: 0; overflow-wrap: anywhere; }
+.ntf-waiting li { margin: 2px 0; }
+.ntf-sinks { margin-bottom: var(--s2); flex-wrap: wrap; }
+.ntf-wizard input:not([type="checkbox"]), .ntf-wizard select { max-width: 100%; }
+.ntf-done .ic { color: var(--good-mark, var(--accent)); }

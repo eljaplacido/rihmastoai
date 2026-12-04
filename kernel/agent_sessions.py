@@ -18,7 +18,8 @@ seen at all. This module reads a project's sessions the way the swarm draws them
 - a Cursor workspace opened on one of the folders is one row, as is each Codex session whose working directory is
   one of them;
 - what cannot be seen is said: a folder that is not on this computer (and the machine its origin names), a tool
-  installed here that has no reader yet (OpenCode, the Antigravity CLI).
+  installed here that has no reader (OpenCode's and the Antigravity CLI's own stores are read:
+  kernel/sessions_opencode.py, kernel/sessions_agy.py; a store in a format not read yet is said).
 
 Reading only, with answers kept ``CACHE_S`` seconds. Titles and prompts keep the 140 redacted characters
 kernel/local_agents.py keeps; nothing else of a conversation is read into Rihmasto.
@@ -34,8 +35,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from kernel import cursor_work, origin_sessions, project_origin
 from kernel import local_agents as la
-from kernel import origin_sessions, project_origin
 from kernel.insights.lines import count
 
 CACHE_S = 30
@@ -147,11 +148,13 @@ def _scan_tail(lines: list[str], repo: Path, cwd: str | None = None) -> dict[str
                              "files": [], "seen": set(), "cwd": cwd, "turn_at": None}
     got: dict[str, Any] = {"now_doing": None, "todos": None, "context": None, "pending": False}
     tasks: dict[str, dict[str, Any]] = {}
+    tests: dict[str, dict[str, Any]] = {}       # the test runs it made, by tool call (FR-DEV3)
     for o in _rows(lines):
         la._claude_tail_entry(o, repo, state)
         state["turn_at"] = o.get("timestamp") if o.get("type") in TURNS and o.get("timestamp") else state["turn_at"]
         msg, blocks = _blocks(o)
         for blk in blocks:
+            _test_block(o, blk, tests)
             if blk.get("type") == "tool_use":
                 inp = took if isinstance(took := blk.get("input"), dict) else {}
                 name = str(blk.get("name") or "tool")
@@ -164,7 +167,25 @@ def _scan_tail(lines: list[str], repo: Path, cwd: str | None = None) -> dict[str
             got["context"] = {"tokens": n, "model": msg.get("model"), "at": o.get("timestamp")}
     todos = got["todos"] if got["todos"] is not None else list(tasks.values())
     return {"state": state, "now_doing": got["now_doing"], "todos": todos[:MAX_TODOS], "context": got["context"],
-            "tool_pending": got["pending"]}
+            "tool_pending": got["pending"], "tests": sorted(tests.values(), key=lambda t: str(t["at"] or ""),
+                                                            reverse=True)[:10]}
+
+
+def _test_block(o: dict[str, Any], blk: dict[str, Any], tests: dict[str, dict[str, Any]]) -> None:
+    """A shell call that runs tests (kernel/devprobe.py ``test_kind``), and its outcome and counts from its result."""
+    from kernel import devprobe
+
+    inp = blk["input"] if isinstance(blk.get("input"), dict) else {}
+    runner = devprobe.test_kind(inp.get("command")) if blk.get("type") == "tool_use" else None
+    if runner:
+        tests[str(blk.get("id"))] = {"command": la._clean_text(inp.get("command"), 120), "runner": runner,
+                                     "outcome": "unknown", "at": o.get("timestamp")}
+    elif blk.get("type") == "tool_result" and str(blk.get("tool_use_id")) in tests:
+        t = tests[str(blk.get("tool_use_id"))]
+        content = blk.get("content")
+        text = content if isinstance(content, str) else json.dumps(content)[-4096:]
+        t.update(devprobe.test_counts(text) or {}, outcome="failed" if blk.get("is_error") else "passed")
+        t["outcome"] = "failed" if t.get("failed") else t["outcome"]
 
 
 def _head(path: Path) -> tuple[str | None, str | None, str | None]:
@@ -232,7 +253,7 @@ def claude_session(path: Path, repo: Path, now: float, *, tail: int = TAIL_BYTES
             "last_active_at": last, "branch": s["branch"] or branch, "title": s["title"],
             "last_prompt": s["prompt"], "tools": s["tools"], "files_touched": s["files"], "size_bytes": st.st_size,
             "now_doing": got["now_doing"], "todos": got["todos"], "context": _context_said(got["context"]),
-            "tool_pending": got["tool_pending"] and (now - at) > 120}
+            "tool_pending": got["tool_pending"] and (now - at) > 120, "tests": got["tests"]}
 
 
 def _listed_only(path: Path, now: float) -> dict[str, Any]:
@@ -287,6 +308,7 @@ def _matched_by(d: dict[str, Any], row: dict[str, Any]) -> str:
 
 def _cursor(project: Any, cursor: dict[str, Any], home: Path, appdata: Path | None, now: float) -> list[dict[str, Any]]:
     rows, done = [], set()
+    dirs = {t.get("path"): t.get("dir") for t in cursor.get("transcripts") or []}   # its own to-dos (CO-6)
     for w in list(cursor.get("found") or []) + list(cursor.get("transcripts") or []):
         path = w.get("path")
         if not path or path in done:
@@ -299,7 +321,8 @@ def _cursor(project: Any, cursor: dict[str, Any], home: Path, appdata: Path | No
                    f"{plural(int(s.get('transcripts') or 0), 'agent transcript')}"
             rows.append(s | {"lane": lane_id("cursor", s["id"]), "parsed": True, "folder": w.get("folder"),
                              "title": said, "folder_path": path, "match": w.get("match") or "same",
-                             "matched_by": f"Cursor opened {w.get('folder')}", "now_doing": None, "todos": [],
+                             "matched_by": f"Cursor opened {w.get('folder')}", "now_doing": None,
+                             "todos": cursor_work.lane_todos(dirs.get(path) or w.get("dir")),
                              "context": None, "tool_pending": False})
     return rows
 
@@ -323,12 +346,11 @@ def installed(home: Path, appdata: Path | None = None) -> dict[str, bool]:
     return {"claude-code": (home / ".claude").is_dir() or shutil.which("claude") is not None,
             "cursor": (app / "Cursor").is_dir() or (home / ".cursor").is_dir(),
             "codex": (home / ".codex").is_dir(),
-            "opencode": (home / ".config" / "opencode").is_dir(),
+            "opencode": (home / ".config" / "opencode").is_dir() or (home / ".local" / "share" / "opencode").is_dir(),
             "agy": (home / ".gemini" / "antigravity").is_dir()}
 
 
-NO_READER = {"opencode": "OpenCode is installed on this computer, and Rihmasto cannot read its sessions yet",
-             "agy": "The Antigravity CLI is installed on this computer, and Rihmasto cannot read its sessions yet"}
+NO_READER: dict[str, str] = {}    # OpenCode and the Antigravity CLI are read now (kernel/sessions_opencode.py, _agy.py)
 
 
 def _elsewhere(project: Any) -> list[str]:
@@ -340,7 +362,11 @@ def _elsewhere(project: Any) -> list[str]:
     if org.get("kind") != "machine":
         return []
     known = org.get("machine")
-    how = ("it is registered, and Rihmasto reads no sessions over ssh yet" if known else
+    if known:     # its development is read, or why not, said by the machine's reading level (FR-DEV3)
+        state = __import__("kernel.devlive", fromlist=["machine_state"]).machine_state(project.factory, known)
+        if state["level"] not in ("off", "unreachable"):
+            return []
+    how = (f"it is registered: {state['said']}" if known else
            "Rihmasto does not know that machine yet: add it in Settings > Machines (ask Rihma \"add the "
            f"{org.get('host')} as a machine\") and test that it can be reached")
     return [f"This project's origin is on {org.get('host')} ({org.get('url')}): agents working there are not seen "
@@ -348,8 +374,11 @@ def _elsewhere(project: Any) -> list[str]:
 
 
 def _cannot(project: Any, folders: list[dict[str, Any]], tools: dict[str, bool]) -> list[str]:
-    out = [f"{f['label']} ({f['path']}) is not on this computer" for f in folders if not f["here"]]
-    return out + _elsewhere(project) + [NO_READER[t] for t, on in tools.items() if on and t in NO_READER]
+    out = [f"{f['label']} ({f['path']}) is not on this computer" for f in folders if not f["here"]
+           and not f.get("machine")]     # a folder on a registered machine is said by its reading (FR-DEV3)
+    heard = __import__("kernel.devlive", fromlist=["reported_harnesses"]).reported_harnesses(project.factory)
+    return out + _elsewhere(project) + [NO_READER[t] for t, on in tools.items() if on and t in NO_READER
+                                        and t not in heard]
 
 
 def _read(project: Any, home: Path, appdata: Path | None, ts: float) -> dict[str, Any]:
@@ -359,6 +388,12 @@ def _read(project: Any, home: Path, appdata: Path | None, ts: float) -> dict[str
         "claude_code": {"found": []}, "cursor": {"found": [], "transcripts": []}}
     claude, notes = _claude(found["claude_code"].get("found") or [], ts)
     rows = claude + _cursor(project, found["cursor"], home, appdata, ts) + _codex(folders, home, ts)
+    for reader in ("sessions_opencode", "sessions_agy"):      # OpenCode and the Antigravity CLI (FR-SWM2-AC-12)
+        got, said = __import__(f"kernel.{reader}", fromlist=["read"]).read(folders, home, ts)
+        rows, notes = rows + got, notes + said
+    extra = __import__("kernel.devlive", fromlist=["remote_rows"]).remote_rows(project, now=ts)   # FR-DEV3: the buffer
+    rows += extra["sessions"]
+    notes += extra["cannot_see"]
     rows.sort(key=lambda r: (not r["active"], -_epoch(r.get("last_active_at"))))
     tools = installed(home, appdata)
     return {"folders": folders, "sessions": rows, "installed": tools,
@@ -399,7 +434,8 @@ def project_view(project: Any, *, home: Path | None = None, appdata: Path | None
         h = harnesses.setdefault(r["harness"], {"label": r["harness_label"], "sessions": 0, "active": 0})
         h["sessions"] += 1
         h["active"] += 1 if r.get("active") else 0
-    return {"measured": bool(here), "working_copy": here[0]["path"] if here else None,
+    measured = bool(here) or any(r.get("machine") for r in got["sessions"])     # FR-DEV3: a machine's rows count
+    return {"measured": measured, "working_copy": here[0]["path"] if here else None,
             "folders": [f["path"] for f in here], "sessions": rows, "total": len(got["sessions"]),
             "active_count": sum(1 for r in got["sessions"] if r.get("active")), "harnesses": harnesses,
             "cannot_see": got["cannot_see"]}

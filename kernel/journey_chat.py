@@ -192,11 +192,29 @@ def start_here_next(project: Any, prog: dict[str, Any], persona: str | None = No
         return None
     done = "" if prog.get("complete") else f" Its onboarding: {prog.get('done')} of {prog.get('total')} steps done."
     text = (f"Next on {project.meta.get('title') or project.pid}, from its state now: "
-            + " ".join(f"{i}. {s['label']}: {sentence(s['why'])}" for i, s in enumerate(picked, 1)) + done)
+            + " ".join(f"{i}. {s['label']}: {sentence(s['why'])}" for i, s in enumerate(picked, 1)) + done
+            + _cut_decisions(project, picked, persona))
     first = picked[0]
     return {"answer": text, "navigate": {"route": first["route"], "control": first.get("control")}, "propose": [],
             "dropped": [], "sources": [project.pid], "by": "rule", "matches": ["start_here", "next"],
             "steps": picked}
+
+
+def _cut_decisions(project: Any, picked: list[dict[str, Any]], persona: str | None) -> str:
+    """A change waiting on a decision that the three steps left out, named after them (FB-0001, FR-FBX1): "And
+    C-0001 waits on you: decide it" for a persona who may decide it, else who it waits on."""
+    from kernel import start_here
+
+    said = {s.get("card") for s in picked if s.get("card")}
+    waits = [s for s in start_here._waits(project)[0] if s.get("card") and s["card"] not in said]
+    if not waits:
+        return ""
+    yours = [s for s in waits if persona in (None, "*") or not s.get("personas") or persona in s["personas"]]
+    if yours:
+        return " And " + "; ".join(f"{s['card']} waits on you: decide it ({s['label'].split(': ', 1)[-1]})"
+                                   for s in yours[:2]) + "."
+    who = " or ".join(p.replace("_", " ") for p in waits[0].get("personas") or [])
+    return f" {waits[0]['card']} waits on a decision by the {who}."
 
 
 def _held(factory: Any, persona: str | None) -> tuple[str, dict[str, Any] | None]:
@@ -268,12 +286,8 @@ def by_rule(factory: Any, project: Any, question: str, about: dict[str, Any] | N
 
         return own_cards(factory, project, persona, question)
     if kind == "next" or _real(project) is not None:
-        on = _real(project)
-        if model is not None and on is not None:
-            name = js.journey_for(on)
-            prog = _shown(js.progress(factory, name, project=on, persona=persona), _hidden(factory, on))
-            if prog["complete"] or _required_done(prog):
-                return None      # let Ask Rihma's AI model synthesise from the live project snapshot
+        # The next steps are the rule's, from the project's state now, model or not (FR-JRN1, FR-NXT1): onboarding's
+        # next step, Start here's, or the persona's own guide once onboarding is through.
         return ask_next(factory, project, persona=persona)
     return starters_answer(persona=persona)
 

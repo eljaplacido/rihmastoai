@@ -217,11 +217,19 @@ TOOL_OUTPUT = re.compile(r"(?i)(?:^|/)(?:\.(?:schemathesis|hypothesis|pytest_cac
                          r"cache|parcel-cache|turbo|nyc_output)|\.next/cache|fuzz(?:ing)?(?:[._-][\w.-]*)?|crashes|"
                          r"test-results|test-reports|htmlcov|coverage)/")
 DEMO = re.compile(r"(?i)(?:^|/)(?:demos?|examples?|samples?|showcase)(?:[._-][\w.-]*)?/")
+# A kept copy: an old, legacy or earlier-run folder, as the Board's scan reads an old plan (kernel/work_structures.py
+# OLD_DIR; "blueprints" left out, a web framework's folder of live code). A backup or a previous copy is left out
+# too: it holds the values the live code uses, and a committed copy leaks them just as much.
+OLD_COPY = re.compile(r"^(?:old|legacy|deprecated|attic)$|^runs?[-_].*\d|[-_]run\d+$", re.I)
+# An env or configuration file is never demoted as a kept copy: an old copy of one holds live values too
+CONFIG_FILE = re.compile(r"^(?:\.env.*|.*\.(?:ya?ml|json|ini|cfg|conf|toml|properties|env)|(?:settings|config|"
+                         r"secrets?|credentials?)\b.*)$", re.I)
 
 
 def made_folder(rel: str, where: str) -> str | None:
     """Why a hit is likely no secret because of the folder it sits in: a tool's cache or a recorded test or fuzz run,
-    a demonstration folder, or the test suite of generated output (an app's tests of itself), or None."""
+    a demonstration folder, an earlier run or an old or legacy copy, or the test suite of generated output (an app's
+    tests of itself), or None."""
     low = rel.replace("\\", "/")
     if TOOL_OUTPUT.search(low):
         return (f"a tool's cache or a recorded test or fuzz run ({rel}): values captured by a tool, such as a "
@@ -229,6 +237,9 @@ def made_folder(rel: str, where: str) -> str | None:
     if DEMO.search(low):
         return f"a demonstration or example folder ({rel}): values shown or made for the demo, not ones the code uses"
     parts = low.lower().split("/")
+    config = CONFIG_FILE.match(parts[-1]) or any(p in ("config", "configs", "settings", "secrets") for p in parts)
+    if any(OLD_COPY.search(p) for p in parts[:-1]) and not config:
+        return f"an earlier run, or an old or legacy copy ({rel}): values of a kept copy, not ones the code uses"
     if where == "tests" and any(p in GENERATED for p in parts[:-1]):
         return f"the test suite of generated output ({rel}): the values a generated app's tests use on themselves"
     return None

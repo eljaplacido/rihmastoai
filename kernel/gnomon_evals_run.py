@@ -177,7 +177,9 @@ def _written(path: Path) -> Any:
 
 
 def measure(project: Project, ev: ge.Eval, cfg: dict[str, Any], *, person: str, emit: Emit) -> dict[str, Any]:
-    """Run ``ev`` once and read its result; never raises for the apparatus: what failed is not measured, with why."""
+    """Run ``ev`` once and read its result; never raises for the apparatus: what failed is not measured, with why.
+    Its steps are said as ``audit:`` lines, for the job's live progress (kernel/progress_jobs.py)."""
+    emit("audit: preparing the workspace")
     ws, refused = _ready(project, ev, cfg, person, emit)
     if ws is None:
         return refused or answer("not measured", "it could not run here", why="not run")
@@ -192,6 +194,7 @@ def measure(project: Project, ev: ge.Eval, cfg: dict[str, Any], *, person: str, 
         plan = crun.isolate(plan)
     except IsolationRequired as exc:
         return answer("not measured", str(exc), why="isolation required")
+    emit("audit: running Gnomon")
     emit(f"$ gnomon {' '.join(ev.command('<workspace>', cfg))}" if ev.kind == "cli"
          else f"$ {Path(ev.marker).name} (Gnomon source checkout)")
     try:
@@ -200,6 +203,7 @@ def measure(project: Project, ev: ge.Eval, cfg: dict[str, Any], *, person: str, 
         return answer("not measured", f"it could not start: {exc}", why="did not start")
     if code is None:
         return answer("not measured", f"it did not finish in {ev.timeout} s", why="timed out")
+    emit("audit: reading what it found")
     doc = _written(out_file) if ev.out_file else None
     return read(ev.id, out, err, code, doc=doc, cfg=cfg) | {"exit": code}
 
@@ -223,6 +227,7 @@ def run(project: Project, eid: str, *, person: str, persona: str, config: Any = 
     finally:
         with _LOCK:
             _RUNNING.discard((project.pid, ev.id))
+    emit("audit: recording the result")
     row = record(project, ev, out, person=person, persona=persona, via=via, seconds=time.monotonic() - started,
                  config=cfg, request=request, identity=identity)
     emit(f"{row['verdict']}: {row['summary']} ({len(row['findings'])} finding(s), {row['new_findings']} new)")

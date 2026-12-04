@@ -146,7 +146,7 @@ class UiStructureTest(unittest.TestCase):
         self.assertIn("yours to decide", line)
         self.assertTrue(b.eval("!!document.querySelector('[data-key=\"al-folded:gaps\"]')"))
         rows = b.eval("[...document.querySelectorAll('#st-card-h ~ * .st-row, .st-row')].map((r) => r.dataset.convention)")
-        self.assertEqual(len(rows), 7)
+        self.assertEqual(len(rows), 8)   # with work belongs to an epic (FR-S2-AC-5)
         self.step("preview off for tests trace to requirements")
         b.eval("(() => { const s = document.querySelector('#st-p-test_trace'); s.value = 'off';"
                " s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()")

@@ -6,6 +6,11 @@
 import { h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, personaLabel, mayAct, heldPersonas, everything, S, ago } from "./core.js";
 import { pick, emptyState, datum, localDateTime } from "./words.js";
 import { onceLinks } from "./hitl_once.js";
+import { notifyAction } from "./notify_setup.js";
+// >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+import { testControl } from "./conntest.js";
+import { telegramReplies } from "./telegram_replies.js";   // replies in Telegram, accepted as answers (FR-ITR1)
+// <<< conn
 
 const FAMILY_ICON = { quality: "check-circle", governance: "shield", legal: "file-check", security: "key", general: "comment" };
 const STEP_WORD = { nudge: ["Reminded", "warning"], escalate: ["Escalated", "serious"], overdue: ["Overdue", "critical"] };
@@ -38,6 +43,7 @@ function answerForm(pid, a, again) {
   const b = button("Answer", { icon: "check", kind: "small primary", "data-control": "hitl_answer", aria: "Answer " + a.id });
   b.addEventListener("click", () => act(b.parentElement, async () => {
     if (!needPerson()) return;
+    if (!String(input.value || "").trim()) { say("Write your answer first.", "warning"); input.focus(); return; }
     await post(base(pid) + "/answer", { ask: a.id, answer: input.value, comment: note.value });
     say(a.id + " answered, signed with your name.", "good");
     await again();
@@ -81,6 +87,7 @@ function askCard(pid, a, view, again) {
     a.options.length && a.state === "open" ? h("p", { class: "small" }, "Choices: ", datum(a.options.join(" · "))) : null,
     answers,
     a.state === "open" ? h("div", { class: "btns" }, sendButton(pid, a, again)) : null,
+    a.state === "open" ? telegramReplies(pid, a, again) : null,
     mine ? answerForm(pid, a, again) : a.state === "open" ? notYours(a) : null);
 }
 
@@ -111,6 +118,7 @@ function askForm(pid, view, again) {
   const b = button("Ask", { icon: "send", kind: "primary", "data-control": "hitl_ask" });
   b.addEventListener("click", () => act(b.parentElement, async () => {
     if (!needPerson()) return;
+    if (!text.value.trim()) { say("Write what you want to ask first.", "warning"); text.focus(); return; }
     const opts = kind.value === "decision" ? options.value.split(",").map((s) => s.trim()).filter(Boolean) : [];
     const out = await post(base(pid) + "/asks", { text: text.value, kind: kind.value, family: fam.value, to_persona: to.value,
       to_person: person.value, options: opts });
@@ -146,6 +154,7 @@ function linkForm(pid, view, again) {
   b.addEventListener("click", () => act(b.parentElement, async () => {
     if (!needPerson()) return;
     const asks = boxes.map((l) => l.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
+    if (!name.value.trim() || !asks.length) { say("Name the person and pick at least one ask first.", "warning"); name.focus(); return; }
     const out = await post(base(pid) + "/links", { name: name.value, role: role.value, asks, channel: chan.value,
       address: addr.value, hours: Number(hours.value) || 72 });
     const once = (out.once || []).map((item) => Object.assign({}, item));
@@ -238,9 +247,11 @@ function nudgeBar(pid, view, again) {
 function levelRow(pid, lv, view, again) {
   const sel = select("hl-lv-" + lv.family, ["advise", "require"], lv.level,
     (v) => (v === "require" ? pick("Must answer before delivery", "Require") : pick("Advise only", "Advise")));
+  sel.setAttribute("aria-label", lv.label + " level");
   // the scope shows where the level now lives: pressing Set again changes it there, never makes a quiet override
   const scope = select("hl-sc-" + lv.family, ["project", "platform"], lv.set_in === "platform-wide" ? "platform" : "project",
     (v) => (v === "project" ? "This project" : "All projects"));
+  scope.setAttribute("aria-label", lv.label + " scope");
   const b = button("Set", { kind: "small", "data-control": "hitl_enforce", aria: "Set " + lv.label });
   b.addEventListener("click", () => act(b.parentElement, async () => {
     if (!needPerson()) return;
@@ -271,14 +282,20 @@ function channelsCard(view, again) {
     say("Channels saved: a key is read from its variable on this machine, never stored.", "good");
     await again();
   }));
-  const subs = c.relay.length ? c.relay.map((s) => s.id + " " + s.sink + " for " + s.personas.map(personaLabel).join(", ")).join(" · ")
-    : "No Teams, Slack or email channel yet: IT adds one (rihmasto relay subscribe).";
+  const subs = c.relay.length ? h("p", { class: "small" }, c.relay.map((s) => s.id + " " + s.sink + " for " + s.personas.map(personaLabel).join(", ")).join(" · "))
+    : h("div", { class: "btns" }, h("span", { class: "small muted" }, "No Teams, Slack or email channel yet."),
+      notifyAction(null, again, { kind: "small", key: "hitl-ntf" }));
   return h("details", { class: "hl-more" }, h("summary", null, "Channels (platform-wide, set by IT)"),
-    h("p", { class: "small" }, subs),
+    subs,
     h("p", { class: "small muted" }, "WhatsApp: " + (wa.configured ? wa.provider + (wa.key_present ? ", key present" : ", key not set on this machine (" + wa.key_env + ")") : "not set up")),
     h("div", { class: "hl-grid" }, field("hl-wp", "WhatsApp provider", prov), field("hl-wu", "Provider URL", url),
       field("hl-wk", "Key's variable name (never the key)", key), field("hl-wf", "Sender number", from),
-      field("hl-lb", "Where outside links point", linkBase)), h("div", { class: "btns" }, b));
+      field("hl-lb", "Where outside links point", linkBase)),
+    // >>> conn: the provider's address and the links' base, tested before they are saved (FR-RCH2)
+    h("div", { class: "btns ct-pair" }, testControl("hitl.webhook", () => url.value, { input: url, label: "Test the provider URL" }),
+      testControl("hitl.link_base", () => linkBase.value, { input: linkBase, label: "Test where links point" })),
+    // <<< conn
+    h("div", { class: "btns" }, b));
 }
 
 function telegramBotSection(pid, again) {
@@ -356,7 +373,7 @@ function head(view) {
 function standingRule(pid, rules, reload) {
   const presets = [["strict", "Strict: every action waits for a person"],
     ["balanced", "Balanced: low risk approved at once by rule"],
-    ["light", "Light: all but critical approved at once by rule"]];
+    ["light", "Light: all but critical approved at once by rule; deploy and publish still wait"]];
   const now = rules && rules.rule ? rules.preset : "strict";
   const sel = h("select", { "aria-label": "Standing rule for agent actions", "data-control": "act_auto" },
     presets.map(([v, t]) => h("option", { value: v, selected: v === now ? "" : null }, t)));
@@ -368,7 +385,7 @@ function standingRule(pid, rules, reload) {
     if (sel.value !== "strict") body.days = Number(days.value);
     await post("/api/projects/" + enc(pid) + "/approval-rules", body, "PUT");
     say(sel.value === "strict" ? "Every agent action now waits for a person." :
-      "Standing rule set: routine agent actions are approved at once in your name; critical ones always wait.", "good");
+      "Standing rule set: routine agent actions are approved at once in your name; critical ones, deploys and publishes wait for a person.", "good");
     await reload();
   });
   const r = rules && rules.rule;

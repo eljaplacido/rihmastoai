@@ -1,10 +1,13 @@
 /* An adopted project's own page parts (FR-RPJ1, docs/brownfield.md): its real state instead of the factory's
-   seven stages (monitoring, maintaining or improving; what was taken; its baseline and the command that made
+   eight stages (monitoring, maintaining or improving; what was taken; its baseline and the command that made
    it; its activity), the kind of work only once a person or the rule chose it, its watch, the stated test
    commands it could run as a baseline, and its Areas card (inventory and activity by area). */
 
 import { h, fill, icon, chip, api, say, card, button, signed, needPerson, enc, profileChip, openModal, closeModal, AuthError } from "./core.js";
 import { datum, tw } from "./words.js";
+// >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+import { testControl } from "./conntest.js";
+// <<< conn
 
 const STATE_ICON = { monitoring: "eye", maintaining: "shield", improving: "hammer" };
 const n = (x) => Number(x || 0).toLocaleString("en");
@@ -52,7 +55,7 @@ function stateCard(p) {
     ? n(a.left_out.uncommitted) + " uncommitted change(s) and " + n(a.left_out.untracked) + " untracked file(s) were left out" : null;
   const sync = a.last_sync;
   return card({ title: "How it is held", icon: STATE_ICON[a.state] || "eye", id: "adopted-state", cls: "adopted-card",
-    info: "An adopted project arrived built (or as a body of work): the factory " + a.state.replace(/ing$/, "s") + " it from here, instead of moving it through the seven stages." },
+    info: "An adopted project arrived built (or as a body of work): the factory " + a.state.replace(/ing$/, "s") + " it from here, instead of moving it through the eight stages." },
   h("dl", { class: "kv" },
     h("div", null, h("dt", null, "state"), h("dd", null, "Adopted to " + a.intent + ": " + a.state)),
     h("div", null, h("dt", null, "taken"), h("dd", null, datum(a.took_said), left ? datum("; " + left) : null)),
@@ -78,6 +81,9 @@ function watchCard(p, rerender) {
   if (frozen) parts.push(h("p", { class: "notice warn small" }, icon("alert"), " This project was adopted from "
     + (p.adopted.took_said || "a snapshot") + (p.adopted.source ? " of " + p.adopted.source : "") + ": new commits there do not reach it, "
     + "so a watch on new commits has nothing to follow. To follow the repository's commits, adopt it again from its last commit (New project, An existing project)."));
+  // >>> conn: can it follow new commits? Test the upstream before the watch is set up (FR-RCH2)
+  if (!w.watching && !frozen) parts.push(testControl("watch.upstream", () => "upstream", { pid, kind: "origin", label: "Test the upstream" }));
+  // <<< conn
   if (!w.watching) {
     const set = button("Set up the watch", { icon: "eye", kind: "small primary", "data-control": "watch_setup", key: "watch:setup" });
     set.addEventListener("click", async () => {
@@ -152,7 +158,7 @@ export function adoptedSide(p) {
     ["Baseline", datum(baselineText(a.baseline || {}))], ["Used today", datum(a.usage.said)],
     ["Watch", a.watch && a.watch.watching ? "watching" : "not watched yet"]];
   return card({ title: "Its state", icon: STATE_ICON[a.state] || "eye", cls: "stage-counts adopted-side",
-    info: "An adopted project is monitored, maintained or improved from where it is: it did not go through the factory's seven stages." },
+    info: "An adopted project is monitored, maintained or improved from where it is: it did not go through the factory's eight stages." },
   h("ul", { class: "sc-list" }, rows.map(([k, v]) => h("li", { class: "sc" }, h("span", { class: "sc-n" }, k), h("span", { class: "sc-c" }, v)))));
 }
 

@@ -150,6 +150,18 @@ class StateTest(AskCase):
         across = self.ask("mikä on projektin tila?")
         self.assertNotIn("Open a project first", across["answer"])
         self.assertNotIn("Incidents shows", across["answer"])
+        same = (("kuka muutti tätä?", "who changed this?"), ("kuka on muuttanut tätä viimeksi?", "who changed this?"),
+                ("mitä yhteyksiä on?", "what is connected vs needed?"),
+                ("mitkä yhteydet on?", "what is connected vs needed?"),
+                ("sammuta salaisuusskannaus", "turn off the secret scan"),
+                ("poista testit käytöstä", "turn off the tests check"), ("kytke testit pois", "turn off the tests check"),
+                ("vie todisteet", "export the evidence"), ("vie tiedot ulos", "export the evidence"))
+
+        def shape(out):
+            return out["by"], out["matches"], props(out)
+        for fi, en in same:
+            self.assertEqual(shape(self.ask(fi, project=p.pid)), shape(self.ask(en, project=p.pid)), fi)
+        self.assertEqual(props(self.ask("sammuta salaisuusskannaus", project=p.pid)), ["disable_check"])
 
     def test_FR_ASK1_AC_10_the_status_line_reads_health_as_the_health_tab_does(self):
         from kernel import ask_health_line
@@ -216,6 +228,49 @@ class DoTest(AskCase):
                          [(card["id"], "accept")])
         watch = self.ask("set up a watch", project=p.pid)
         self.assertNotIn("set_watch", props(watch))                   # attached, not adopted: said, no failing write
+
+    def test_FR_ASK1_AC_5_finnish_requests_and_requests_with_no_project_open_get_the_same_write(self):
+        p = self.shop({"tests/test_ok.py": "def test_ok():\n    pass\n"})
+        pairs = {"aja salaisuusskannaus uudelleen": "run the secret scan again",
+                 "käynnistä salaisuusskannaus uudestaan": "run the secret scan again",
+                 "kytke testit päälle": "turn on the tests check", "ota testit käyttöön": "turn on the tests check",
+                 "luo tehtävä vaatimusdokumentista": "create a task to add a requirements doc"}
+        for fi, en in pairs.items():
+            want = props(self.ask(en, project=p.pid))
+            self.assertTrue(want, en)
+            out = self.ask(fi, project=p.pid)
+            self.assertEqual(props(out), want, (fi, out["answer"]))
+        for q in ("miksi CI ei aja testejä?", "miksi testit pitää ajaa uudelleen?",      # a question, not a request
+                  "luo automaatio, joka ajaa salaisuusskannauksen joka yö"):          # an automation, not a check
+            out = self.ask(q, project=p.pid)
+            self.assertNotIn("enable_check", props(out), (q, out["answer"]))
+        out = self.ask("luo automaatio, joka ajaa testit öisin", project=p.pid)
+        self.assertEqual(props(out), ["add_automation"], out["answer"])
+        alone = ("run the secret scan again", "turn on the tests check", "run all checks",
+                 "create a task to add a requirements doc", "aja salaisuusskannaus uudelleen", "kytke testit päälle")
+        for q in alone:          # no project open, one project live: as for that project
+            out = self.ask(q)
+            self.assertEqual(props(out), props(self.ask(q, project=p.pid)), (q, out["answer"]))
+            self.assertEqual({x["project"] for x in out["propose"] if x["action"] != "open"}, {p.pid}, q)
+        two = self.shop({"settings.py": f'AWS_KEY_ID = "{KEY}"\n'}, title="Shop two")
+        self.run_check(two, "secrets")
+        out = self.ask("run the secret scan again")          # the one project whose secret scan is on
+        self.assertEqual([(x["args"]["op"], x["project"]) for x in out["propose"] if x["action"] == "act"],
+                         [("run_check", two.pid)], out["answer"])
+        out = self.ask("turn on the tests check")             # each project it applies to, with its own write
+        self.assertEqual(sorted((x["args"]["op"], x["project"]) for x in out["propose"] if x["action"] == "act"),
+                         sorted([("enable_check", p.pid), ("enable_check", two.pid)]), out["answer"])
+        self.assertIn("Shop two", out["answer"])
+        self.assertNotIn("no project is open", out["answer"])
+        cstore.enable(p, "tests", person=PERSON, persona="developer")
+        out = self.ask("turn on the tests check")             # only where it is off
+        self.assertEqual([(x["args"]["op"], x["project"]) for x in out["propose"] if x["action"] == "act"],
+                         [("enable_check", two.pid)], out["answer"])
+        out = self.ask("Read the automatic checks from GitHub")     # a request about checks, not an automation
+        self.assertTrue({x["args"]["op"] for x in out["propose"] if x["action"] == "act"} <= {"enable_check",
+                        "run_check", "apply_fixes"}, out["answer"])
+        self.assertTrue([x for x in out["propose"] if x["action"] == "act"], out["answer"])
+        self.assertNotIn("Enforcement view", out["answer"])
 
     def test_FR_ASK1_AC_6_a_show_question_never_proposes_a_write_and_turn_on_names_its_check(self):
         from kernel import rule_propose

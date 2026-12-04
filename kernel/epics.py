@@ -21,6 +21,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from kernel import epics_native
 from kernel.canon import DecisionRefused
 from kernel.graph_records import object_of as _d
 from kernel.people import is_person
@@ -82,25 +83,32 @@ def _text(value: Any, what: str, *, required: bool) -> str:
 
 
 def add(project: Any, *, title: str, owner: str = "", criterion: str = "", goal: str = "",
-        requirements: Any = (), questions: Any = (), person: str, persona: str) -> dict[str, Any]:
-    """A new epic, signed by ``person`` as a business owner or product owner, recorded as ``epic_created``."""
+        requirements: Any = (), questions: Any = (), person: str, persona: str, native_refs: Any = ()
+        ) -> dict[str, Any]:
+    """A new epic, signed by ``person`` as a business owner or product owner, recorded as ``epic_created``; it may
+    hold the project's own rules by ref (kernel/epics_native.py, FR-S2-AC-7)."""
     reqs, qs = _checked(project, person, persona, requirements, questions)
+    native = epics_native.checked(project, native_refs)
     epic = {"title": _text(title, "title", required=True), "owner": _text(owner, "owner", required=False),
             "criterion": _text(criterion, "criterion in the owner's words", required=False),
             "goal": _text(goal, "goal", required=False), "requirements": reqs, "questions": qs, "state": "open",
+            **({"native_refs": native} if native else {}),
             "created": project.factory.clock.stamp(), "by": {"person": person, "persona": persona}}
     with updating_json(project.path(FILE), []) as items:
         epic = {"id": f"E-{len(items) + 1}", **epic}
         items.append(epic)
     project.log("epic_created", {"id": epic["id"], "title": epic["title"], "owner": epic["owner"] or None,
-                                 "requirements": reqs, "questions": qs, "person": person, "persona": persona})
+                                 "requirements": reqs, "questions": qs, "person": person, "persona": persona,
+                                 **({"native_refs": native} if native else {})})
     return epic
 
 
 def link(project: Any, eid: str, *, requirements: Any = None, questions: Any = None, owner: str | None = None,
-         criterion: str | None = None, person: str, persona: str) -> dict[str, Any]:
-    """Change what an epic holds: its requirements and questions (each list as a whole), its owner or criterion."""
+         criterion: str | None = None, person: str, persona: str, native_refs: Any = None) -> dict[str, Any]:
+    """Change what an epic holds: its requirements, questions and own rules (each list as a whole), its owner or
+    criterion."""
     reqs, qs = _checked(project, person, persona, requirements, questions)
+    native = epics_native.checked(project, native_refs) if native_refs is not None else None
     changed: dict[str, Any] = {}
     with updating_json(project.path(FILE), []) as items:
         epic = next((e for e in items if isinstance(e, dict) and e.get("id") == eid), None)
@@ -110,6 +118,8 @@ def link(project: Any, eid: str, *, requirements: Any = None, questions: Any = N
             changed["requirements"] = epic["requirements"] = reqs
         if questions is not None:
             changed["questions"] = epic["questions"] = qs
+        if native is not None:
+            changed["native_refs"] = epic["native_refs"] = native
         if owner is not None:
             changed["owner"] = epic["owner"] = _text(owner, "owner", required=False)
         if criterion is not None:
@@ -117,7 +127,7 @@ def link(project: Any, eid: str, *, requirements: Any = None, questions: Any = N
                                                              required=False)
         out = dict(epic)
     if not changed:
-        raise ValueError("say what changes: requirements, questions, owner or criterion")
+        raise ValueError("say what changes: requirements, questions, own rules, owner or criterion")
     project.log("epic_linked", {"id": eid, **changed, "person": person, "persona": persona})
     return out
 
@@ -169,10 +179,13 @@ def tree(project: Any) -> dict[str, Any]:
     for e in found:
         rows.append({**e, **qualification(project, e, linked),
                      "requirements": [_req_row(reqs[rid], tasks) for rid in e.get("requirements") or []
-                                      if rid in reqs]})
-    return {"project": project.pid, "epics": rows,
-            "unlinked": [_req_row(r, tasks) for rid, r in reqs.items() if rid not in held],
-            "requirements": sorted(reqs), "deciders": list(DECIDERS)}
+                                      if rid in reqs], "native_refs": epics_native.rows(project, e.get("native_refs"))})
+    out = {"project": project.pid, "epics": rows,
+           "unlinked": [_req_row(r, tasks) for rid, r in reqs.items() if rid not in held],
+           "requirements": sorted(reqs), "deciders": list(DECIDERS)}
+    from kernel import epics_own  # the project's own epics, in the same tree (FR-S2-AC-4)
+
+    return epics_own.merged(project, out, tasks)
 
 
 def epics_of_tasks(project: Any) -> dict[str, list[str]]:

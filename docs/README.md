@@ -30,6 +30,11 @@ is not.
 - [Use only what you need](guides/use-only-what-you-need.md): the modules and the presets (spec only,
   gate my code, assess, security or evidence only, a capability, the full chain), and changing them.
 - [The acceptance matrix](acceptance.md): every use case and mode, measured, and the live acid test.
+- [The daily playbook](playbook.md): each persona's day in real moves (Start here, Scan this project into the
+  Board, the agent swarm and nudges, Connect and Test connection, your feedback tracked to its commit), each with
+  the control to press and the Ask Rihma words that do the same.
+- [Results](results/README.md): the latest results report for one revision (the suite, the contract, the gate,
+  the acceptance matrix, the browser tests and the screenshots), where *not run* is never counted as passed.
 
 ## By scenario
 
@@ -199,9 +204,28 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
   (including mapped native tasks, open findings, and zero-config local Claude Code, Cursor, and
   Codex sessions), the developer briefing with the next step, the trace of every person and agent,
   and optional session hooks for Claude Code and Cursor.
+- [Views per role](guides/roles.md): Priorities, an Eisenhower matrix of what to do first for each persona,
+  and Product, the product owner's goals, epics and requirements rolled up from their criteria, with
+  suggested links for work under no epic.
 - [Project status](guides/project-status.md): Scan this project (the main folder and every part, its own
   work structures, the agents' to-dos), the organic Board that scales, hand-offs you can follow and one-click
   model presets.
+- [Discipline boards](guides/discipline-boards.md): the Board as one board per discipline (a game studio's or a
+  product team's, or your own), for this project or every project, with the needs between disciplines, a heartbeat
+  each and their handbooks.
+- [A board kept outside git](guides/external-board.md): its data model and export read onto the Board, and the board
+  (GitHub, Jira, Linear, or one only your coding agent reaches) kept in step with signed pushes.
+- [Readiness, understanding per role, and where a project lives](guides/readiness-and-understanding.md): six
+  areas now vs should with signed, previewed expectations; every record tab against its target; what Rihmasto
+  understood read as your role, with the goal's impact; what proves a control; where it lives; Cynefin as advice.
+- [Live sync alerts and the portfolio](guides/sync-alerts-and-portfolio.md): the bell's alerts per project (deploy
+  failing or behind the latest release, CI, IDE, people in the loop), critical ones pushed once; and Home's
+  portfolio, worst first, with activity, scan age, open work and status, stale ones scanned at once.
+- [Inspired by nature](guides/nature-inspired.md): each organism Rihmasto's design borrows a mechanism from, in
+  English and Finnish, and where it lives now or the open item it waits on.
+- [Nudges on other machines](guides/remote-nudges.md): remote pull tokens and hooks so coding agents on other
+  machines hear nudges and answer in the channel.
+- [Live documentation index](live/README.md): generated live reference snapshots beside the guides.
 - [Connections](guides/connections.md): what is connected and what each project needs, with who set each one up,
   its Test and Disconnect, the fixes Rihma applies on a confirmation, audit only or apply, each model role's last
   Test and the runs with no price.
@@ -242,6 +266,9 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
   the access file, and setting up an identity-aware proxy (oauth2-proxy with Entra ID, Okta, Google
   or Keycloak; Google IAP; an AWS load balancer) whose signed token the cockpit verifies, and the
   isolation runner untrusted code runs through.
+- [Beyond one machine](guides/scaling.md): what is per machine today (one home, one cockpit on loopback),
+  what already spans machines (people through an HTTPS front, agents through Machines and asks, deployments,
+  relay, witness), the limits said plainly, sizing from what is measured, and the options ahead.
 - [Deploying on paved roads](guides/deploying.md): the short version of how a product lands.
 - [Destinations](guides/destinations.md): every place a capability goes (where it runs, the data it
   reaches, the channels it is used through, where it is published), publishing to a registry test first
@@ -300,6 +327,54 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
 - [MCP](mcp.md): the MCP server for your own coding agent, with its tools, resources and safety
   boundary.
 
+<!-- Per-area blocks (C23): each build area writes only between its own two markers. -->
+
+<!-- >>> mch -->
+- [Projects on several machines](guides/projects-on-several-machines.md): a project whose work happens on
+  another computer (a laptop, a build server) is read where it lives, over ssh and read-only: its official copy,
+  adopting from a machine, moving the official copy, and offline said as not measured.
+<!-- <<< mch -->
+
+<!-- >>> dev -->
+- [Development as it happens](guides/development-as-it-happens.md): who works on what, where, now, on every
+  machine; ssh read-only, relay tokens, dev-event/1 and OpenTelemetry intake, imports.
+<!-- <<< dev -->
+
+<!-- >>> run -->
+- [Following deployments](guides/following-deployments.md): follow where a project already runs, read-only:
+  up, which version, drift from the code line, failed deploys, in the cockpit, Ask Rihma, the CLI and MCP.
+<!-- <<< run -->
+
+<!-- >>> cld -->
+- [Cloud agents](guides/cloud-agents.md): what cloud and remote agents (Copilot, Codex, Claude Code on the
+  web, bots) did on each project, attributed by rule, with whose turn it is, and how to reply to them.
+<!-- <<< cld -->
+
+<!-- >>> ins -->
+- [Insights from elsewhere](guides/insights-from-elsewhere.md): import analyses and ideas made by other tools
+  (folders, machines, git, https, a push door, an agent's offer), then vet each into a change or dismiss it.
+<!-- <<< ins -->
+
+<!-- >>> rev -->
+- [Agent reviews and audits](guides/agent-reviews.md): hand an independent review or audit to a coding agent
+  as its own kind of work; its findings come back ranked with checked evidence, and you accept or dismiss each;
+  and the hand-off brief's own test command.
+<!-- <<< rev -->
+
+<!-- >>> conn -->
+- [Test connection wherever a connection is typed](guides/machines-and-asks.md#test-connection-wherever-a-connection-is-typed):
+  one read-only test beside every typed address, folder or host and port, before it is saved: Works, Needs a fix
+  with the steps, or Not measured, in the cockpit, Ask Rihma, `rihmasto reach` and MCP.
+<!-- <<< conn -->
+
+<!-- >>> swarmview -->
+- [The agent swarm seen whole](guides/agent-swarm-more.md): filter the agents by what they need, one row per agent
+  with its heartbeat and hand-off arrows, the hand-off graph and goals, act on many Needs you items and keep standing
+  rules, what a session knows and what it used and cost, and each session on the Live map.
+- [Every agent, across projects](guides/swarm-across-projects.md): every agent lane of every live project with its
+  state and cost (not measured said, never $0), filtered and opened in place.
+<!-- <<< swarmview -->
+
 ## See and govern
 
 - [Review what agents shipped](guides/review.md): since you last looked, grouped by what needs you
@@ -343,6 +418,8 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
 - [The changelog](../CHANGELOG.md): what changed in each release.
 - [Maintainers: releases and the two-way sync](maintainers.md): how a snapshot of the maintainers'
   development repository reaches `main`, and how merged contributions are brought back.
+  `python tools/release_audit.py` checks that every version's tag and GitHub Release exist and that the
+  README is current with the changelog, and prints the owner's commands for what is missing.
 - [Licence](../LICENSE) (Apache-2.0) and [notice](../NOTICE).
 - [The contract](../contract/contract.json): Rihmasto's own requirements, criteria and tasks.
 - [Decisions](../decisions/), [amendments](../decisions/amendments/) and
@@ -352,3 +429,16 @@ are deployed (web, cloud, containers, local hosts, or MCP/HTTP faces), monitor t
   Rihmasto follows it.
 - [Security: Rihmasto checks what it builds](guides/security.md): its own static scan, dynamic
   probes and agentic red team, the scope a person authorises, and what they do not catch.
+
+## Release notes
+
+- **The daily playbook** is published from [playbook.md](playbook.md) as a private page for the owner.
+  Published page: not yet published from this revision (the integrator records its slug here).
+- **Results reports** are written by `python tools/results_report.py` to [results/](results/README.md); the
+  newest one is linked from the README's Status.
+
+<!-- >>> smc -->
+- [Model versions](guides/model-versions.md): register a trained model's versions with their data cards, run record
+  and evaluation, promote one step at a time through the eval gate, roll back in one step, and drift as a retrain
+  proposal a person decides. Stage 8, maintain and evolve: [project status](guides/project-status.md#maintain-and-evolve-stage-8).
+<!-- <<< smc -->

@@ -15,9 +15,7 @@ from kernel.data_sources import _last, _mtime, _n
 
 def conventions(project: Any, ctx: dict[str, Any]) -> dict[str, Any]:
     """The AI tool conventions row: the main folder's recorded agent context and its parts' files."""
-    mp = project.read("material.json", None) or {}
-    doc = mp.get("agent_context") if isinstance(mp.get("agent_context"), dict) else \
-        project.read("agent_context.json", None)
+    doc = _recorded(project, ctx)
     parts = _part_rules(project)
     if not isinstance(doc, dict) and not parts:
         return {"present": False, "file": "agent_context.json", "detail": "no instructions for AI tools were found"}
@@ -32,6 +30,18 @@ def conventions(project: Any, ctx: dict[str, Any]) -> dict[str, Any]:
             "at": at or _mtime(project.path("agent_context.json")), "seq": seq, "taken_once": True,
             "detail": said + ("; in its parts: " + ", ".join(f"{s['label']} {_n(k, 'file')}" for s, k in parts)
                               if parts else "")}
+
+
+def _recorded(project: Any, ctx: dict[str, Any]) -> Any:
+    """The agent context last recorded: agent_context.json when its rules were recorded (``agent_context_read``) after
+    the folder map was scanned, else the folder map's own (FR-DAT2-AC-1: a re-record changes the counts shown)."""
+    mp = project.read("material.json", None) or {}
+    own = project.read("agent_context.json", None)
+    recorded = ctx["idx"].get("agent_context_read", (-1, None))[0]
+    scanned = ctx["idx"].get("material_scanned", (-1, None))[0]
+    if isinstance(own, dict) and recorded > scanned:
+        return own
+    return mp.get("agent_context") if isinstance(mp.get("agent_context"), dict) else own
 
 
 def _own_counts(doc: dict[str, Any]) -> dict[str, int]:

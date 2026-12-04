@@ -253,7 +253,7 @@ class OwnersWordsTest(Base):
                   "are the tasks highlighted about enforcing rihmasto's own structure?"):
             out = self.ask(q)
             self.assertEqual((out["by"], out["matches"]), ("rule", ["structure_policy"]), q)
-            self.assertIn("Of 39 items found", out["answer"], q)
+            self.assertIn("Of 45 items found", out["answer"], q)      # with its 6 context items (FR-CAP1)
             self.assertIn("5 tasks", out["answer"], q)
             self.assertIn("the project's own", out["answer"], q)
             self.assertIn("not Rihmasto's structure", out["answer"], q)

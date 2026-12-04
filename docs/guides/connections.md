@@ -35,6 +35,19 @@ with its ledger record (press the record's id to open it and its trail), its las
 
 Press a connection's name to see all of it in the side drawer.
 
+**Feedback sources (the Square).** What a person connected on the Square to hear a project's users is a connection
+too ([kernel/connect_signals.py](../../kernel/connect_signals.py)): one card per source, collected or stopped, named by
+its family and project ("Issue trackers: GitHub issues · Bike shop"), with who connected it and when (its
+`signal_source_connected` record), where it is kept (`signal_sources.json SS-<n>`, its collect automation and any
+variable a reader needs, by name only), its health from its last read, **Test** (reads it now, as its morning collect
+does, recorded with `via: test`) and **Disconnect**, said **Stop collecting**: its automation is paused and what it
+collected stays. **Open on the Square** goes to where it was set. A place Rihma found that needs IT first (a Telegram
+group, a website form) or has no reader yet is listed as **waiting**, with why and the steps. The webhook sources IT
+keeps have their own card, **Webhook sources**, on the platform view: add, bind and remove, signed by IT (the
+Square's guide, [Webhook sources](square-and-signals.md#webhook-sources)). Ask Rihma: "which feedback sources are
+connected?", "what does the Square collect from?": each on or stopped, who connected it, its last read, Test
+proposed for those on.
+
 ## What each project needs
 
 The matrix has one row per project and one column per thing it needs:
@@ -89,3 +102,19 @@ reached, with Test and Remove, and what your projects need from them.
 - "Register the machine" (in a project whose code comes from one), "only audit the connections"
 
 Rihma answers from the same records and proposes the same signed writes as the buttons.
+
+<!-- >>> conn -->
+**Also typed for this project.** Under a project's needs, Integrations and data lists what is typed for it that the
+inventory above does not test (a non-GitHub upstream, where it runs, its checks' addresses and endpoints, the folders
+it is made of), each with its last test and its own Test, and **Test all**, four at a time. Ask Rihma: "test this
+project's connections". See [Test connection wherever a connection is
+typed](machines-and-asks.md#test-connection-wherever-a-connection-is-typed).
+<!-- <<< conn -->
+
+## Your first notification channel
+
+Where alerts go is IT's relay subscription. IT adds the first one from Automations (Set up a notification channel)
+or Ask Rihma ("send failure alerts to Slack"), not only with `rihmasto relay subscribe`: Teams, Slack, a webhook or
+email, for every project or one, the address only by the name of the environment variable that holds it. Test now
+says whether a notice gets through. See [Your first notification
+channel](automations.md#your-first-notification-channel).

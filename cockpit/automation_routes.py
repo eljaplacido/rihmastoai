@@ -19,6 +19,7 @@ from typing import Any
 from kernel import access_isolation as kisolation
 from kernel import automation_map as kau_map
 from kernel import automation_mode as kau_mode
+from kernel import automation_origin as kau_origin
 from kernel import automation_runs as kau_runs
 from kernel import automation_trace as kau_trace
 from kernel import automations as kau
@@ -29,6 +30,7 @@ from kernel import automations_text as kau_words
 from kernel import checks as kchecks
 from kernel import gnomon_evals as kge
 from kernel import hooks as khooks
+from kernel import itops_assess as kassess
 from kernel import relay as krelay
 from kernel.learn import FACTORY_PID
 
@@ -179,6 +181,7 @@ class AutomationRoutes:
                 # what run_eval and run_check name: the builder chooses one, its sentence says which
                 "evals": [{"id": e.id, "label": e.label} for e in kge.CATALOGUE],
                 "checks": [{"id": c["kind"], "label": c["label"]} for c in kchecks.public()],
+                "assess_targets": kassess.offered(self.factory),    # what run_assessment names (M-091, M-092)
                 "subscriptions": [{"id": s["id"], "sink": s["sink"], "projects": s.get("projects") or []}
                                   for s in krelay.subscriptions(self.factory)],
                 "sources": [{"id": s["id"], "scheme": s["scheme"], "projects": s.get("projects") or []}
@@ -255,7 +258,11 @@ class AutomationRoutes:
     def post_automation(self, body: dict[str, Any], **_: object) -> Reply:
         spec = self._draft(body)
         person, persona = self._auto_signer(body, spec)
-        return 201, {"automation": self._view(kau.add(self.factory, spec, person=person, persona=persona))}
+        origin = body.get("origin") or "builder"    # the builder, a template, Setup's description, Ask Rihma (M-157)
+        if (origin.get("via") if isinstance(origin, dict) else origin) not in kau_origin.VIA:
+            raise _error(400, f"origin is one of {', '.join(kau_origin.VIA)}")
+        return 201, {"automation": self._view(kau.add(self.factory, spec, person=person, persona=persona,
+                                                      origin=origin))}
 
     def post_automation_preview(self, body: dict[str, Any], **_: object) -> Reply:
         """The plain-language summary of a draft, and the projects it would reach now; records nothing."""

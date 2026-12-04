@@ -1,6 +1,8 @@
 """`rihma doctor`: can this machine run the factory, and on which Gnomon (FR-N2-AC-2).
 
-Rihma needs Gnomon 0.6.5 or later; 0.6.7 recommended, the latest (Rihmasto tracks Gnomon's latest release).
+Rihma needs Gnomon 0.6.5 or later; the latest release recommended, at least 0.6.7: the newest tag of Gnomon's release
+repository as kernel/gnomon_latest.py last read it, never below the shipped floor RECOMMENDED_GNOMON; the report names
+the source and when it was read (FR-TM3-AC-9).
 0.6.6 is the first release that reads
 every `[verify]` key the factory's own surface declares (`protects`, `exit_on_fail`,
 `record_detail`, `timeout_seconds`, `exit_map`); the source build `0.6.5+fb458ea5` pinned for
@@ -27,11 +29,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from kernel.version import is_prerelease, rihmasto_version
 
 MIN_GNOMON = "0.6.5"
-RECOMMENDED_GNOMON = "0.6.7"
+RECOMMENDED_GNOMON = "0.6.7"       # the floor: the latest release read (kernel/gnomon_latest.py) wins when newer
 MIN_PYTHON = (3, 11)
 SCHEMA = "rihma.doctor/1"
 
@@ -111,6 +114,34 @@ def _writable(root: Path) -> dict:
             **({} if exists else {"created_under": str(probe)})}
 
 
+def _gnomon_part(gnomon: Any, home: Any, problems: list[str], warnings: list[str]) -> dict[str, Any]:
+    """Which Gnomon is here, whether it is supported and whether it is the recommended one: the latest release read
+    (kernel/gnomon_latest.py), never below the shipped floor."""
+    from kernel.gnomon_latest import recommended as latest_recommended
+
+    best, reading = latest_recommended(home, RECOMMENDED_GNOMON)   # the latest release read, the shipped floor under it
+    g = gnomon_version(gnomon)
+    g.update(min=MIN_GNOMON, recommended=best, latest=reading, supported=False, is_recommended=False)
+    if not g["found"]:
+        problems.append(f"Gnomon was not found ({' '.join(g['command'])}): install it, or set GNOMON_CMD")
+    elif not g["version"]:
+        problems.append(f"Gnomon's version could not be read from {g['raw']!r}; Rihma needs {MIN_GNOMON} or later")
+    else:
+        key = version_key(g["version"])
+        g["supported"] = key >= version_key(MIN_GNOMON)
+        g["is_recommended"] = key >= version_key(best)
+        if not g["supported"]:
+            problems.append(f"Gnomon {g['version']} is older than {MIN_GNOMON}: Rihma needs {MIN_GNOMON} or later, "
+                            f"{best} recommended")
+        elif not g["is_recommended"]:
+            latest = reading["measured"] and best != RECOMMENDED_GNOMON
+            seen = f" (the latest release, read {reading['read_at']} from {reading['source']})" if latest else ""
+            warnings.append(f"Gnomon {g['version']} works; {best} is recommended{seen}: "
+                            "`gnomon update` upgrades it (docs/gnomon-0.6.6-audit.md, 'Upgrade steps', "
+                            "has the pinned and source-build ways)")
+    return g
+
+
 def doctor(home, *, gnomon=None, routing: dict | None = None, lanes_root=None, environ=None,
            harnesses: list | None = None) -> dict:
     """The report. ``gnomon`` (a command list), ``routing``, ``lanes_root``, ``environ`` and ``harnesses`` (the
@@ -120,7 +151,8 @@ def doctor(home, *, gnomon=None, routing: dict | None = None, lanes_root=None, e
     from kernel.store import REPO_ROOT
 
     env = os.environ if environ is None else environ
-    problems, warnings = [], []
+    problems: list[str] = []
+    warnings: list[str] = []
 
     py = sys.version_info
     python = {"version": platform.python_version(), "executable": sys.executable,
@@ -128,23 +160,7 @@ def doctor(home, *, gnomon=None, routing: dict | None = None, lanes_root=None, e
     if not python["ok"]:
         warnings.append(f"Python {python['version']} is older than {python['min']}")
 
-    g = gnomon_version(gnomon)
-    g.update(min=MIN_GNOMON, recommended=RECOMMENDED_GNOMON, supported=False, is_recommended=False)
-    if not g["found"]:
-        problems.append(f"Gnomon was not found ({' '.join(g['command'])}): install it, or set GNOMON_CMD")
-    elif not g["version"]:
-        problems.append(f"Gnomon's version could not be read from {g['raw']!r}; Rihma needs {MIN_GNOMON} or later")
-    else:
-        key = version_key(g["version"])
-        g["supported"] = key >= version_key(MIN_GNOMON)
-        g["is_recommended"] = key >= version_key(RECOMMENDED_GNOMON)
-        if not g["supported"]:
-            problems.append(f"Gnomon {g['version']} is older than {MIN_GNOMON}: Rihma needs {MIN_GNOMON} or later, "
-                            f"{RECOMMENDED_GNOMON} recommended")
-        elif not g["is_recommended"]:
-            warnings.append(f"Gnomon {g['version']} works; {RECOMMENDED_GNOMON} is recommended: "
-                            "`gnomon update` upgrades it (docs/gnomon-0.6.6-audit.md, 'Upgrade steps', "
-                            "has the pinned and source-build ways)")
+    g = _gnomon_part(gnomon, home, problems, warnings)
 
     git = _tool("git")
     if not git["found"]:

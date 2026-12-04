@@ -45,6 +45,17 @@ TARGET_WORDS: tuple[tuple[str, str], ...] = (
     (r"\bagents?\b", "family:agent"), (r"\bapp\b|health endpoint", "family:app"),
     (r"security", "gnomon:security"), (r"compliance", "gnomon:compliance"), (r"chaos", "gnomon:chaos"),
     (r"infra|\bit checks?\b", "infra"))
+# "What is the uptime?", "error rate?", "is replication lagging?": the figure from its check's last result (FR-ITO1).
+FIGURES = re.compile(r"\b(uptime|availability|error[ -]?rate|5xx|replica(?:tion|s)?|replication lag)\b", re.IGNORECASE)
+FIGURE_ACT = re.compile(r"\b(?:pause|resume|unpause|disable|turn off|switch off|remove|delete|configure|edit|change|"
+                        r"update|enable|turn on|switch on|run|re-?run|start)\b", re.IGNORECASE)
+AGENT_FIGURE = re.compile(r"\b(?:agents?'?\b[^?.!]{0,25}\b(?:error[ -]?rate|tools?)|tools?\s+error[ -]?rate|"
+                          r"(?:agent|tool)\s+errors?)\b", re.IGNORECASE)
+FIGURE_KIND = (("uptime", "uptime"), ("availab", "uptime"), ("error", "error_rate"), ("5xx", "error_rate"),
+               ("replica", "replication"))
+FIGURE_NEEDS = {"uptime": "an app, probe or destinations check with runs to count (it counts no other source)",
+                "error_rate": "metrics_url: the address where the service serves its request and error counts",
+                "replication": "replicas (host:port) and a status_url that serves the replication lag"}
 VIEW = "itops_set"
 # Ask Rihma's operations (kernel/assistant_ops.py): op -> (label, method, path, needs, sends, the map's control).
 OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
@@ -164,14 +175,31 @@ def evalsets_answer(factory: Any, project: Any, persona: str, question: str) -> 
     return _out(f"{view['line']}: {rows}.", project, "itops_evalset")
 
 
+def _figure_word(question: str) -> str | None:
+    """The operational figure word asked for, or None when it is an action request or agent/tool error question."""
+    if RUN_FAMILY.search(question) or FIGURE_ACT.search(question) or AGENT_FIGURE.search(question):
+        return None
+    m = FIGURES.search(question)
+    return m.group(1).lower() if m else None
+
+
+def _on_project(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
+    """Running the check set, a figure (uptime, error rate, replication) and running one family, on a project."""
+    if RUN_SET.search(question):
+        return _run_set(factory, project, persona)
+    if (word := _figure_word(question)) is not None:
+        return figure_answer(factory, project, persona, word)
+    if RUN_FAMILY.search(question) and _target(question):
+        return assess_answer(factory, project, persona, str(_target(question)))
+    return None
+
+
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
     """The answer by rule, or None when the question is about something else."""
     if project is not None and str(project.pid).startswith("_"):
         project = None
-    if RUN_SET.search(question) and project is not None:
-        return _run_set(factory, project, persona)
-    if RUN_FAMILY.search(question) and project is not None and _target(question):
-        return assess_answer(factory, project, persona, str(_target(question)))
+    if project is not None and (own := _on_project(factory, question, project, persona)) is not None:
+        return own
     if EVALSETS.search(question) or ENABLE_SET.search(question):
         return evalsets_answer(factory, project, persona, question)
     if ASK_SET.search(question):
@@ -211,3 +239,54 @@ def assess_answer(factory: Any, project: Any, persona: str, target: str) -> dict
     return _out(f"I can run that assessment ({target}) on this project now, with your rights; its result is "
                 "recorded where it belongs. You confirm it.", project, "itops_assess",
                 _act(factory, "run_assessment_now", args, persona, project, f"Run an assessment: {target}"))
+
+
+def figures_first(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
+    """Uptime, error rate or replication asked of a project, answered before the general state answers."""
+    from kernel.data_chat import _here
+
+    word = _figure_word(question)
+    if word is None:
+        return None
+    here = _here(factory, project, question)
+    if here is None:
+        return None
+    return figure_answer(factory, here, persona, word)
+
+
+def figure_answer(factory: Any, project: Any, persona: str, word: str) -> dict[str, Any]:
+    """Uptime, error rate or replication from its check's last result; not measured with how, never a zero; the next
+    step a proposal: enable the check (its option named), or run it again."""
+    from kernel.checks import catalogue
+    from kernel.checks import store as cstore
+
+    kind = next(k for w, k in FIGURE_KIND if w in word)
+    label = catalogue()[kind].label
+    keys = [k for k, e in cstore.enabled(project).items() if e.get("kind") == kind]
+    if not keys:
+        return _out(f"{label} is not measured on {project.pid}: its check is not enabled. It needs "
+                    f"{FIGURE_NEEDS[kind]}. I can enable it; then set that on Health (Configure) and run it.", project,
+                    "health_enable", _check_op(factory, project, persona, "enable_check",
+                                               {"check": kind, "every": catalogue()[kind].every or "1d"},
+                                               f"Enable the {label} check"))
+    got = cstore.results(project, keys[0], 1)
+    last = got[-1] if got else None
+    if last is None:
+        return _out(f"{label} is enabled on {project.pid} but has not run yet: not measured. Run it now.", project,
+                    "health_run", _check_op(factory, project, persona, "run_check", {"check": keys[0]},
+                                            f"Run the {label} check now"))
+    how = f" It needs {FIGURE_NEEDS[kind]}." if last["verdict"] == "not measured" else ""
+    return _out(f"{label} on {project.pid}, at {last.get('at')}: {last['verdict']}, {last['summary']}.{how}", project,
+                "health_run", _check_op(factory, project, persona, "run_check", {"check": keys[0]},
+                                        f"Run the {label} check again"))
+
+
+def _check_op(factory: Any, project: Any, persona: str, op: str, args: dict[str, Any], summary: str) -> list:
+    from kernel import assistant_ops
+    from kernel.checks import ENABLERS
+
+    if persona not in ENABLERS:
+        return []
+    found = assistant_ops.proposal(factory, op, {**args, "project": project.pid}, persona=persona, project=project,
+                                   summary=summary)
+    return [found | {"why": summary}] if found else []

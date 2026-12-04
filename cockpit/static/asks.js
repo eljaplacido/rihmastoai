@@ -7,6 +7,11 @@
 
 import { h, icon, api, enc, button, act, fill, card, chip, say, signed, needPerson, PROPOSALS } from "./core.js";
 import { datum, scopeWord, emptyState, pick } from "./words.js";
+// >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+import { testControl, lastTestId, stateChip } from "./conntest.js";
+// <<< conn
+import { inboxBlock, deliveredLine } from "./ask_inbox.js";   // asks fetched by the agent itself (FR-XAG2)
+import { remoteCard } from "./swarm_remote.js";   // nudges pulled by a machine's remote hook (FR-RMN1)
 
 const labelsWord = () => pick("Build labels", "CI runner labels");
 
@@ -67,7 +72,7 @@ function askRow(pid, a, again) {
       " ", h("span", { class: "small" }, "to ", h("strong", { "data-ud": "" }, a.to), a.machine ? [" on ", h("strong", { "data-ud": "" }, a.machine)] : null),
       h("span", { class: "small muted" }, " · " + (a.by || "") + ", " + String(a.at || "").slice(0, 16).replace("T", " "))),
     h("p", { class: "ak-q" }, datum(a.text)),
-    a.why ? h("p", { class: "small muted" }, "Why: ", datum(a.why)) : null,
+    a.why ? h("p", { class: "small muted" }, "Why: ", datum(a.why)) : null, deliveredLine(a),
     a.answer ? h("blockquote", { class: "ak-a" }, h("span", { class: "small muted" }, "Answer (" + a.answer.via + "): "), datum(a.answer.text)) : null,
     tools, pasteBox, out);
 }
@@ -97,12 +102,13 @@ function newAskForm(pid, machines, again) {
 
 export function asksPanel(pid) {
   const holder = h("section", { class: "card ak-card", "aria-labelledby": "ak-h", "data-control": "asks_list" });
+  const inbox = inboxBlock(pid);   // read once, kept across refills (FR-XAG2)
   const again = () => api("GET", "/api/projects/" + enc(pid) + "/asks").then((d) => fill(holder,
     h("header", { class: "card-head" }, h("span", { class: "card-ic" }, icon("bot")), h("h3", { class: "card-t", id: "ak-h" }, "Asks to agents"),
       h("span", { class: "small muted" }, " to agents here or on your other machines; each answer comes back into this channel")),
     d.asks.length ? h("ul", { class: "plain ak-list" }, d.asks.map((a) => askRow(pid, a, again)))
       : emptyState("asks", null, { icon: "bot" }),
-    newAskForm(pid, d.machines || [], again))).catch((e) => fill(holder, h("p", { class: "small muted" }, "Asks could not be read: " + e.message)));
+    newAskForm(pid, d.machines || [], again), inbox)).catch((e) => fill(holder, h("p", { class: "small muted" }, "Asks could not be read: " + e.message)));
   again();
   return holder;
 }
@@ -123,8 +129,8 @@ export function homeAsksCard(el) {
 
 // -- the doctor's result ---------------------------------------------------------------------------------------------
 
-export function reachResult(r, projects, box) {
-  const draft = r.draft;
+// >>> conn: the drafted ask, shared with Test connection (conntest.js), and the three-state chip (FR-RCH2)
+export function draftBlock(draft, projects, box) {
   const pick = draft && projects && projects.length ? h("select", { id: "rc-project", "aria-label": "The project the ask is about" },
     projects.map((p) => h("option", { value: p.id }, p.title || p.id))) : null;
   const canSend = !!(pick || (draft && draft.project));
@@ -136,12 +142,18 @@ export function reachResult(r, projects, box) {
         why: draft.why, expects: draft.expects, source: draft.source }, signed()));
       say(out.said, "good");
     }) }) : h("p", { class: "small muted" }, "Create or adopt a project first to send this ask, or copy the steps above for the agent there.")) : null;
-  return h("div", { class: "rc-result", "data-key": "reach:" + r.target },
-    h("p", null, chip(r.ok ? "good" : "warning", r.ok ? "check" : "alert", r.ok ? "reachable" : "not reachable"), " ", datum(r.said)),
-    r.fix && r.fix.length ? h("ol", { class: "rc-fix small" }, r.fix.map((s) => h("li", { "data-ud": "" }, s))) : null,
-    draft ? h("div", { class: "rc-draft" }, h("p", { class: "small" }, "Ask the agent on " + draft.machine + " to do it:"),
-      h("pre", { class: "ak-text", "data-ud": "" }, draft.text), pick ? field("rc-project", "About the project", pick) : null, send) : null);
+  return draft ? h("div", { class: "rc-draft" }, h("p", { class: "small" }, "Ask the agent on " + draft.machine + " to do it:"),
+    h("pre", { class: "ak-text", "data-ud": "" }, draft.text), pick ? field("rc-project", "About the project", pick) : null, send) : null;
 }
+
+export function reachResult(r, projects, box) {
+  const state = r.ok ? "works" : r.verdict === "hand" ? "not_measured" : "fix";   // by hand is not measured, never "not reachable"
+  return h("div", { class: "rc-result", "data-key": "reach:" + r.target },
+    h("p", null, stateChip(state, r.ok ? "reachable" : state === "fix" ? "not reachable" : "not measured"), " ", datum(r.said)),
+    r.fix && r.fix.length ? h("ol", { class: "rc-fix small" }, r.fix.map((s) => h("li", { "data-ud": "" }, s))) : null,
+    draftBlock(r.draft, projects, box));
+}
+// <<< conn
 
 export function reachButton(target, projects, label) {
   const box = h("div", { class: "rc-box" });
@@ -163,6 +175,11 @@ function machineRow(m, projects, again) {
       " ", h("span", { class: "small muted" }, (m.os || "unknown") + (m.agents && m.agents.length ? " · agents " + m.agents.join(", ") : "")
         + (m.aliases && m.aliases.length ? " · also known as " + m.aliases.join(", ") : "")
         + (m.labels && m.labels.length ? " · " + labelsWord() + " " + m.labels.join(", ") : ""))),
+    // What other areas say of the machine (kernel/machine_parts.py, C7): each part a chip, a link when it has a route.
+    (m.parts || []).length ? h("div", { class: "mc-head mc-parts" }, ...m.parts.map((p) => {
+      const c = chip(p.tone || "neutral", null, p.label + (p.value ? ": " + p.value : ""), { "data-key": "part:" + m.name + ":" + p.key });
+      return p.href && String(p.href).startsWith("#/") ? h("a", { href: p.href, class: "mc-part" }, c) : c;
+    })) : null,
     h("div", { class: "btns" }, reachButton(m.name, projects),
       button("Remove", { icon: "x", kind: "small quiet", key: "mc-remove:" + m.name, "data-control": "machine_remove",
         onclick: (e) => act(e.currentTarget.parentElement, async () => {
@@ -173,7 +190,9 @@ function machineRow(m, projects, again) {
         }) })));
 }
 
-function addForm(again) {
+// >>> conn: the projects, for the ask a test of the address drafts (FR-RCH2)
+function addForm(again, projects) {
+// <<< conn
   const name = h("input", { id: "mc-name", maxlength: "41", autocomplete: "off", placeholder: "laptop", "aria-label": "Machine name" });
   const reach = h("select", { id: "mc-reach", "aria-label": "How it is reached" }, ["ssh", "https", "hand"].map((r) => h("option", { value: r }, r === "hand" ? "by hand" : r)));
   const address = h("input", { id: "mc-address", maxlength: "200", autocomplete: "off", placeholder: "an ssh alias, user@host or https://…", "aria-label": "Address" });
@@ -185,21 +204,28 @@ function addForm(again) {
     h("div", { class: "ak-fields" }, field("mc-name", "Name", name), field("mc-reach", "Reached by", reach), field("mc-address", "Address", address),
       field("mc-os", "System", os), field("mc-agents", "Agents there", agents), field("mc-aliases", "Also known as", aliases),
       field("mc-labels", labelsWord(), labels)),
+    // >>> conn: test the address before Add; Add keeps that test as the machine's last (FR-RCH2)
+    testControl("machine.address", () => address.value, { kind: () => reach.value, kindInput: reach, input: address, projects,
+        draft: () => ({ name: name.value.trim(), agents: agents.value, os: os.value }) }),
     button("Add the machine", { icon: "plus", kind: "small primary", key: "mc-add", "data-control": "machine_add",
       onclick: () => act(form, async () => {
         if (!name.value.trim() || !needPerson()) return;
         const r = await api("POST", "/api/machines", Object.assign({ name: name.value.trim(), reach: reach.value, address: address.value.trim(),
-          os: os.value, agents: agents.value, aliases: aliases.value, labels: labels.value }, signed()));
-        say(r.said, "good");
+          os: os.value, agents: agents.value, aliases: aliases.value, labels: labels.value,
+          test_id: lastTestId("machine.address", address.value) }, signed()));   // the test just shown, if any
+        say(r.said + (r.kept ? " Kept as " + name.value.trim() + "'s last test." : ""), "good");
         name.value = ""; address.value = ""; agents.value = ""; aliases.value = ""; labels.value = "";
         again();
       }) }));
+    // <<< conn
   return form;
 }
 
 export function machinesSettingsCard(projects) {
   const list = (projects || []).filter((p) => !p.factory).map((p) => ({ id: p.id, title: p.title }));
   const holder = h("div", { class: "mc-holder", "data-control": "machines_page" });
+  const inbox = inboxBlock(null);          // every project's inbox tokens (FR-XAG2)
+  const remote = remoteCard("_factory");   // every project's pull tokens (FR-RMN1)
   const again = () => api("GET", "/api/machines").then((d) => fill(holder, card({ title: "Machines", icon: "server", id: "set-machines",
     tools: [chip("neutral", "globe", scopeWord(d.scope))],
     info: "The computers your agents and working copies are on, and how each is reached. Test connection says why one is not reachable and how to fix it, "
@@ -207,7 +233,9 @@ export function machinesSettingsCard(projects) {
   h("p", { class: "small" }, datum(d.said)),
   d.machines.length ? h("ul", { class: "plain mc-list" }, d.machines.map((m) => machineRow(m, list, again))) : null,
   h("div", { class: "btns" }, reachButton("github", list, "Test GitHub")),
-  addForm(again)))).catch((e) => fill(holder, h("p", { class: "small muted" }, "Machines could not be read: " + e.message)));
+  // >>> conn
+  addForm(again, list), inbox), remote)).catch((e) => fill(holder, h("p", { class: "small muted" }, "Machines could not be read: " + e.message)));
+  // <<< conn
   again();
   return holder;
 }

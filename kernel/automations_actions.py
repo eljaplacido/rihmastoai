@@ -84,7 +84,9 @@ def run(factory: Factory, a: dict[str, Any], f: dict[str, Any], tools: Any) -> d
             return {"outcome": "refused", "detail": f"the {modules.MODULES[off]['label']} module is not enabled"}
         with kaccess.signing(idents[0]), kisolation.serving(factory):
             held = at_automation(factory, a, f)      # the owner's enforcement level there (FR-ENF1)
-            return held if held is not None else HANDLERS[kind](factory, a, f, tools)
+            result = held if held is not None else HANDLERS[kind](factory, a, f, tools)
+        __import__("kernel.run_output", fromlist=["keep"]).keep(factory, f.get("run"), result.pop("output", None))
+        return result                                # its output kept, masked, beside its run id (FR-AUM1-AC-14)
     except (DecisionRefused, PermissionError) as exc:      # the owner's rights, the cap, access, isolation
         return {"outcome": "refused", "detail": str(exc)[:300]}
     except (ValueError, LookupError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
@@ -142,7 +144,8 @@ def repo_head(project: Project, branch: str | None, *, fetch: bool = True) -> tu
     elif adopt.is_adopted(project):
         name = branch or project.read("adopted.json")["default_branch"]
         bare = project.path("repo.git")
-        if fetch:
+        got = __import__("kernel.machine_fetch", fromlist=["x"]).upstream_fetch(project, timeout=120) if fetch else None
+        if fetch and got is None:      # a copy on a machine is read there, never raising (FR-MCH1)
             adopt._net(bare, "fetch", "-q", "--prune", "upstream", timeout=120)
             adopt_origin.refresh(project, timeout=60)   # its origin elsewhere too, read-only (kernel/adopt_origin.py)
         sha = adopt._upstream_head(bare, name) or ""
@@ -213,7 +216,7 @@ def _built_suite(project: Project, a: dict[str, Any]) -> dict[str, Any]:
 
 
 def _command(factory: Factory, a: dict[str, Any], f: dict[str, Any], tools: Any) -> dict[str, Any]:
-    from kernel import adopt, attach
+    from kernel import adopt, attach, run_output
     from kernel.native_guide import run_own_roots
 
     project = _project(factory, f)
@@ -231,7 +234,7 @@ def _command(factory: Factory, a: dict[str, Any], f: dict[str, Any], tools: Any)
     project.log("automation_suite", {"automation": a["id"], "revision": sha, "verdict": verdict,
                                      "runs": [{k: r.get(k) for k in ("runner", "verdict", "counts")}
                                               for r in result.get("runs", [])], **_who(a)})
-    return {"outcome": "done", "verdict": verdict, "refs": {"head": sha},
+    return {"outcome": "done", "verdict": verdict, "refs": {"head": sha}, "output": run_output.of_suite(result),
             "detail": f"the project's own tests at {sha[:12]}: {verdict}; {str(result.get('reason'))[:160]}"}
 
 
@@ -270,12 +273,21 @@ def _change(factory: Factory, a: dict[str, Any], f: dict[str, Any], tools: Any) 
             "refs": {"card": card["id"], "project": target.pid}}
 
 
+def _live_pid(factory: Factory, pid: Any) -> str | None:
+    from kernel.signal_record import check
+
+    try:
+        return check(factory, pid, None, None)
+    except ValueError:
+        return None
+
+
 def _signal(factory: Factory, a: dict[str, Any], f: dict[str, Any], tools: Any) -> dict[str, Any]:
     from kernel import signals
 
     text = words.fill(a["action"]["text"], _values(a, f))
     sig = signals.receive(factory, text, channel="feed", source=f"automation {a['id']}", **_who(a),
-                          ref=f"automation:{a['id']}")
+                          ref=f"automation:{a['id']}", project=_live_pid(factory, f.get("project")))   # SIG1-AC-10
     return {"outcome": "done", "detail": f"logged signal {sig['id']}", "refs": {"signal": sig["id"]}}
 
 
@@ -438,3 +450,7 @@ with contextlib.suppress(ImportError):   # agent observability's snapshot (kerne
     from kernel.agentobs.automation_hook import register_handler
 
     register_handler(HANDLERS, MODULE)
+# cld: following the cloud agents' outputs (kernel/cloud_hook.py, FR-CLD2)
+__import__("kernel.cloud_hook", fromlist=["register_handler"]).register_handler(HANDLERS)
+# smc: the model drift check (kernel/model_drift_hook.py, FR-MLO3)
+HANDLERS.setdefault("model_drift_check", __import__("kernel.model_drift_hook", fromlist=["run"]).run)

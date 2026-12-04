@@ -772,14 +772,19 @@ function readLayoutFile(data) {
 
 // -- previews: the assistant's layout and theme proposals are shown before anything is kept ---------
 
+// An added widget keeps the filter its op carries, and later ops on that type act on the widget just added,
+// never on an older one of the same type already on Home.
 function applyOps(layout, ops) {
   const lib = Object.keys((S.meta && S.meta.widgets) || {});
   const out = clone(layout);
+  const added = {};
   for (const o of ops || []) {
-    let idx = out.widgets.findIndex((w) => w.type === o.widget);
+    let idx = added[o.widget] ? out.widgets.indexOf(added[o.widget]) : out.widgets.findIndex((w) => w.type === o.widget);
     if (o.op === "add" && lib.includes(o.widget)) {
-      out.widgets.push({ id: o.widget + "-" + Math.random().toString(36).slice(2, 7), type: o.widget, size: o.size || "M",
-        view: o.view || WIDGET_DEFS[o.widget].views[0], filter: {} });
+      const filter = o.filter && typeof o.filter === "object" && !Array.isArray(o.filter) ? clone(o.filter) : {};
+      added[o.widget] = { id: o.widget + "-" + Math.random().toString(36).slice(2, 7), type: o.widget, size: o.size || "M",
+        view: o.view || WIDGET_DEFS[o.widget].views[0], filter };
+      out.widgets.push(added[o.widget]);
       continue;
     }
     if (idx < 0) continue;

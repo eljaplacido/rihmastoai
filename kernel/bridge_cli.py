@@ -3,6 +3,7 @@
     rihmasto goal <pid> "hook this to Google Drive" [--json]        a plan for a goal (kernel/copilot.py)
     rihmasto handoff <pid> [--change C-0004] [--to claude-code|codex|opencode|cursor|generic] [--json]
                                                                     the hand-off brief and how the agent takes it
+    rihmasto handoff <pid> --check secrets                          ... with a failing Health check's own section
     rihmasto channel <pid> [--thread T] [--since M-0007] [--follow] [--json]
                                                                     the agent channel, in a terminal
     rihmasto channel <pid> post --as NAME --text "..." [--kind progress] [--thread T] [--harness H]
@@ -40,6 +41,7 @@ def add_parsers(sub: Any) -> None:
     h = sub.add_parser("handoff", help="the hand-off brief for a coding agent")
     h.add_argument("pid")
     h.add_argument("--change", help="a change card, such as C-0004")
+    h.add_argument("--check", help="a failing Health check, such as secrets: its cause, files, fix, how to verify")
     h.add_argument("--to", choices=list(bridge.AGENTS), default="generic")
     h.add_argument("--json", action="store_true")
     c = sub.add_parser("channel", help="the project's agent channel: read it, follow it, or post as an agent")
@@ -91,11 +93,16 @@ def _goal(f: Factory, a: Args, emit: Callable[[Any], None], say: Callable[[str],
 def _handoff(f: Factory, a: Args, emit: Callable[[Any], None], say: Callable[[str], None]) -> None:
     project = f.project(a.pid)
     b = bridge.brief(project, change=a.change)
+    text = bridge.render(b)
+    if getattr(a, "check", None):       # a failing Health check's own section (FR-HLT2)
+        from kernel import health_handoff
+
+        b, text = health_handoff.with_check(project, b, health_handoff.valid(a.check))
     use = bridge.for_agent(f, project, b, to=a.to)
     if a.json:
-        emit({"brief": b, "use": use})
+        emit({"brief": b, "markdown": text, "use": use})
         return
-    say(bridge.render(b))
+    say(text)
     say(f"--- For {use['label']} ---\nSave the brief above as {use['prompt_file']}, then: {use['run']}")
     say(f"MCP configuration ({use['mcp']['file']}):\n"
         + (use["mcp"].get("toml") or json.dumps(use["mcp"].get("json"), indent=2)))

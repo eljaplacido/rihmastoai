@@ -52,6 +52,25 @@ function sessionsList(b) {
       /^M-\d+$/.test(s.ref || "") ? h("a", { class: "small", href: "#/p/" + enc(b.project) + "/agents/" + enc(s.ref) }, " Open " + s.ref) : null))));
 }
 
+// Commits no hooked session recorded since the look (kernel/devbrief_commits.py, FR-DEV1-AC-8): read from the
+// repository itself, so work done with no hook installed is still seen; not measured says why, never "none".
+function outsideList(b) {
+  const c = b.commits_outside;
+  if (!c) return null;
+  const head = h("h4", { class: "dv-sub" }, pick("Changes to the code made outside a recorded session", "Commits outside a session"));
+  if (!c.measured) return h("div", { "data-control": "dev_commits_outside", "data-key": "dev:outside" }, head,
+    h("p", { class: "small" }, chip("nm", "dashed", "Not measured"), " ", ud(c.why + "."), " ", ud(c.how + ".")));
+  if (!c.count) return h("div", { "data-control": "dev_commits_outside", "data-key": "dev:outside" }, head,
+    emptyState("dev_commits_outside", null, { icon: "check-circle" }));
+  return h("div", { "data-control": "dev_commits_outside", "data-key": "dev:outside" }, head,
+    h("p", { class: "small" }, chip("warning", "code", plural(c.count, pick("code change", "commit")) + " " + pick("no session recorded", "outside a hooked session")),
+      " ", h("a", { href: "#/p/" + enc(b.project) + "/trace", "data-key": "dev:outside-hooks" }, pick("Record them next time: the Trace has the hooks", "Install the session hooks (Trace)"))),
+    h("ul", { class: "plain dv-sess dv-outside" }, c.items.map((x) => h("li", { "data-commit": x.short },
+      h("span", { class: "dv-at" }, localDateTime(x.at)), " ", h("code", null, x.short), " ", ud(x.subject),
+      x.tasks.length ? h("span", { class: "muted" }, " · " + x.tasks.join(", ")) : null,
+      h("span", { class: "muted small" }, " · " + x.author + (x.branch ? " · " + x.branch : "") + (x.on_main ? "" : pick(" · not finished yet", " · not on main")))))));
+}
+
 function changedLine(c) {
   const parts = [];
   if (c.gates.passed || c.gates.failed) parts.push(chip(c.gates.failed ? "warning" : "good", "check-circle",
@@ -119,6 +138,7 @@ export function briefingCard(pid, b, again) {
       h("span", { class: "card-tools" }, h("span", { class: "muted small" }, "since " + b.since_basis), seen)),
     nextBlock(b), briefingLine(b), blockingList(b),
     h("h4", { class: "dv-sub" }, pick("Latest work by AI helpers", "Latest sessions in any harness")), sessionsList(b),
+    outsideList(b),
     h("h4", { class: "dv-sub" }, "What changed"), changedLine(b.changed));
 }
 

@@ -55,15 +55,16 @@ def _urgent_first(project: Any, step: dict[str, Any], persona: str | None) -> di
 
 
 def _health_first(project: Any, step: dict[str, Any], persona: str | None) -> dict[str, Any]:
-    """Health's setup fix first, for whoever sets the project up: never ahead of a business owner's own decision."""
-    from kernel.start_here_facts import health_step
+    """Health's setup fix first, for whoever sets the project up: never ahead of a business owner's own decision,
+    and another area's P2 never ahead of the board's own step (it waits in Start here and Rihma suggests)."""
+    from kernel.start_here_facts import health_step, leads
 
     if persona not in SETS_UP:
         return step
     s = health_step(project, lambda sid, label, why, route, control, **more: {"label": label, "why": why,
                                                                               "route": route, "control": control,
                                                                               "fix": more.get("fix")})
-    if s is None:
+    if s is None or not leads(s):
         return step
     return {"title": s["label"], "why": f"{s['why']} (before {step['title']})", "task": None,
             "action": _action(s), "from": "start_here", "board": step["title"]}

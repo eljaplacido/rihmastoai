@@ -9,10 +9,12 @@ import {
   personaLabel, nav,
 } from "./core.js";
 import { asksPanel } from "./asks.js";   // asks to agents on this and other machines (FR-XAG1)
+import { channelTracker } from "./handoff_here.js";   // a hand-off's tracker under its message (FR-HOF1)
 import { emptyState, pick, datum, word } from "./words.js";
 import { inPlace } from "./expand.js";
 import { runsCard } from "./runlog.js";   // the runs to open the whole log of (FR-LND1)
 import { reachMatrix } from "./swarm.js";   // can each project's agents hear you (FR-SWM1)
+import { cloudAcross, homeIdentitiesCard } from "./cloud_agents.js";   // cloud agents' outputs (FR-CLD1, FR-CLD2)
 
 const POLL_MS = 3000;
 const KIND_TONE = { question: "accent", answer: "good", progress: "info", feedback: "warning", plan: "neutral",
@@ -121,7 +123,7 @@ function messageEl(pid, m, refresh, opened) {
   return h("article", { class: "ch-msg ch-" + m.author.kind + (m.held ? " held" : ""), "data-id": m.id },
     h("div", { class: "ch-top" }, authorBadge(m.author), kindChip(m), m.held ? chip("warning", "pause", "waiting: paused") : null,
       h("span", { class: "muted small ch-at" }, m.id + " · " + fmtAt(m.at))),
-    h("p", { class: "ch-text", "data-ud": "" }, m.text), refChips(m.refs), actionButtons(pid, m), settleButtons(pid, m, refresh),
+    h("p", { class: "ch-text", "data-ud": "" }, m.text), refChips(m.refs), channelTracker(pid, m), actionButtons(pid, m), settleButtons(pid, m, refresh),
     h("div", { class: "ch-foot" }, tr), drawer);
 }
 
@@ -296,6 +298,7 @@ export async function renderAgentActivity(seq) {
   fill(main, pageHead("Agent activity", "Every project's agent channel: who is talking, the last message, and any proposal waiting on a person.",
     { icon: "bot", actions: [button("Refresh", { icon: "refresh", kind: "quiet", key: "aa-refresh", onclick: () => renderAgentActivity(S.seq) })] }),
   reachMatrix(),   // can each project's agents hear you, with Connect all (swarm.js, FR-SWM1)
+  cloudAcross(), homeIdentitiesCard(),   // what waits on you from cloud agents; who counts as one (FR-CLD1)
   card({ title: "Live channels", icon: "message-square", id: "aa-list" },
     rows.length ? h("ul", { class: "plain aa-list", "data-control": "agent_activity" }, rows)
       : h("div", { "data-control": "agent_activity" }, empty("bot", "No agent has posted in any project yet. Hand a project off to a coding agent to start."))),

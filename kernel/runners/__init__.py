@@ -76,7 +76,7 @@ def evidence_line(rows: list[dict[str, Any]]) -> str:
     """The evidence pack's line on who ran the rounds and what assurance applied."""
     after = [r for r in rows if r["assurance"] == AFTER_RUN]
     if not after:
-        return f"- Cell runners: {len(rows)} round(s), every one {ASSURANCE[IN_RUN]}."
+        return f"- Harnesses: {len(rows)} round(s), every one {ASSURANCE[IN_RUN]}."
     names = sorted({f"{label_of(r['runner'])} {r.get('version') or '(version unknown)'}" for r in after})
-    return (f"- Cell runners: {len(rows) - len(after)} round(s) {ASSURANCE[IN_RUN]}; {len(after)} round(s) by "
+    return (f"- Harnesses: {len(rows) - len(after)} round(s) {ASSURANCE[IN_RUN]}; {len(after)} round(s) by "
             f"{', '.join(names)}: {ASSURANCE[AFTER_RUN]} (`cell-runners.json`).")

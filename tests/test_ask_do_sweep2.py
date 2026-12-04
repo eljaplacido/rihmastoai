@@ -187,6 +187,25 @@ class FindingsTest(AskCase):
         self.assertIn("F-10", top)
         self.assertIn("HTML written into the page", top)
 
+    def test_FR_ASK1_AC_17_any_findings_compliance_and_fix_first_say_what_fails_not_what_should_hold(self):
+        p = self.new(title="Desk")
+        rows = [dict(r) for r in self.ROWS] + [{"id": "F-20", "severity": "medium", "perspective": "compliance",
+                                                "title": "A licence file is present",
+                                                "summary": "no licence file found", "verdict": "failed"}]
+        view = {"latest": {"checks": [dict(r, key=f"rule.{r['id']}") for r in rows]}, "filed": {},
+                "perspectives": {"cicd": "CI/CD", "security": "Security", "compliance": "Compliance"}}
+        with mock.patch("kernel.assistant_live._open_rows", return_value=[dict(r) for r in rows]), \
+                mock.patch("kernel.start_here_facts._headline", return_value=({"act_ids": ["F-10"]}, {})), \
+                mock.patch("kernel.assess_cards.view", return_value=view):
+            said = {q: self.ask(q, project=p.pid)["answer"] for q in ("any findings?", "how is compliance?",
+                                                                      "what should I fix first?")}
+        for q, text in said.items():
+            self.assertNotIn("A CI pipeline is defined", text, q)
+            self.assertNotIn("A licence file is present", text, q)
+        self.assertIn("no pipeline definition found", said["any findings?"])
+        self.assertIn("no licence file found", said["how is compliance?"])
+        self.assertIn("no pipeline definition found", said["what should I fix first?"])
+
 
 class MachineAndKindTest(AskCase):
     def test_FR_ASK1_AC_35_test_a_registered_machine_by_its_name_or_as_the_machine(self):
@@ -236,7 +255,7 @@ class MachineAndKindTest(AskCase):
 
 
 class SyncRouteTest(AskCase):
-    def test_FR_ASK1_AC_37_sync_from_upstream_takes_the_person_to_the_context_view_where_its_sync_is(self):
+    def test_FR_ASK1_AC_37_sync_from_upstream_opens_context_with_its_repository_source_where_its_sync_is(self):
         from kernel import ask_do_more
         from kernel.assistant_rules import route_ok
 
@@ -244,8 +263,39 @@ class SyncRouteTest(AskCase):
         with mock.patch("kernel.adopt.is_adopted", return_value=True), \
                 mock.patch("kernel.project_origin.origin", return_value={"kind": "forge", "url": "https://x/y"}):
             out = ask_do_more.sync(self.factory, p, "developer")
-        self.assertEqual(out["navigate"]["route"], f"#/p/{p.pid}/context")
-        self.assertTrue(route_ok(out["navigate"]["route"], self.factory))
+        self.assertEqual(out["navigate"], {"route": f"#/p/{p.pid}/context?source=repository", "control": "data_sync"})
+        self.assertTrue(route_ok(out["navigate"]["route"].partition("?")[0], self.factory))   # the view, its drawer
+
+
+class CiReadTest(AskCase):
+    SAID = ("Read the automatic checks from GitHub", "read the CI checks from GitHub",
+            "read the checks from GitHub Actions", "import the GitHub checks", "pull the CI results from GitHub")
+
+    def checks_of(self, out):
+        return [(x["args"]["op"], x["args"].get("check") or x["args"].get("fixes")) for x in acts(out)]
+
+    def test_FR_ASK1_AC_33_reading_the_checks_from_github_proposes_healths_fix_else_the_ci_check(self):
+        from kernel import ask_do_more, ask_do_verbs
+
+        p = self.shop(title="Shop")
+        with mock.patch("kernel.health_fixes.provide", return_value=[]):
+            for q in self.SAID:
+                out = self.ask(q, project=p.pid)
+                self.assertEqual(self.checks_of(out), [("enable_check", "ci")], (q, out["answer"]))
+                self.assertIn("no GitHub repository", out["answer"], q)
+                self.assertNotIn("no upstream to sync", out["answer"], q)
+            cstore.enable(p, "ci", person=PERSON, persona="developer", every="1h")
+            for q in self.SAID:
+                out = self.ask(q, project=p.pid)
+                self.assertEqual(self.checks_of(out), [("run_check", "ci")], (q, out["answer"]))
+        fix = SimpleNamespace(id="health.ci.read", title="Read the automatic checks from GitHub", projects=[p.pid],
+                              op="enable_check", evidence={"said": "acme/shop is on GitHub"},
+                              args={p.pid: {"check": "ci"}}, args_for=lambda pid: {"check": "ci"})
+        with mock.patch("kernel.health_fixes.provide", return_value=[fix]):
+            out = self.ask(self.SAID[0], project=p.pid)
+        self.assertEqual(self.checks_of(out), [("apply_fixes", ["health.ci.read"])], out["answer"])
+        self.assertIsNotNone(ask_do_verbs.CI_READ.search("pull the CI results from GitHub"))     # not a code sync
+        self.assertIsNotNone(ask_do_more.SYNC.search("pull from github"))
 
 
 class FailureFixTest(AskCase):

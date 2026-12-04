@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from kernel import judgement
-from kernel.canon import Canon, DecisionRefused
+from kernel.canon import CARD_VERDICTS, Canon, DecisionRefused
 from kernel.people import is_person
 
 FILE = "card_endorsements.json"
@@ -30,21 +30,31 @@ def policy(project: Any) -> dict[str, Any]:
         "required_approvals": req,
         "no_self_approval": bool(raw.get("no_self_approval", False)),
         "require_touched_lenses": bool(raw.get("require_touched_lenses", False)),
+        "kinds": list(raw.get("kinds") or ["change", "enforcement", "road", "deploy_gate"]),
     }
 
 
 def set_policy(project: Any, *, required_approvals: int = 1, no_self_approval: bool = False,
-               require_touched_lenses: bool = False, person: str, persona: str) -> dict[str, Any]:
+               require_touched_lenses: bool = False, person: str, persona: str,
+               kinds: list[str] | None = None) -> dict[str, Any]:
     """Configure N-of-M quorum and separation-of-duties rules for a project."""
     if not is_person(person) or persona not in SETTERS:
         raise DecisionRefused(f"only {', '.join(SETTERS)} configure quorum rules")
     req = int(required_approvals)
     if req < 1 or req > 5:
         raise ValueError("required_approvals must be between 1 and 5")
-    saved = {"required_approvals": req, "no_self_approval": bool(no_self_approval),
+    from kernel import decision_holds
+
+    alone = req > 1 and decision_holds.solo(project)   # owner rule: working alone has no approvals (FR-QRM1)
+    saved: dict[str, Any] = {"required_approvals": req, "no_self_approval": bool(no_self_approval),
              "require_touched_lenses": bool(require_touched_lenses)}
+    if kinds:
+        saved["kinds"] = [k for k in kinds if k in CARD_VERDICTS]
     project.update_meta(quorum=saved)
     project.log("quorum_policy_set", {**saved, "person": person, "persona": persona})
+    if alone:       # kept for when a second person joins; until then every decision goes on as it does
+        return saved | {"steps_aside": "working alone, the quorum steps aside: a decision has no second approver "
+                                       "until a second person joins the team (Settings, Teams)"}
     return saved
 
 

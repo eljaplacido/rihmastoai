@@ -35,7 +35,7 @@ LINK = re.compile(r"#/p/(?P<pid>[^/]+)/(?P<view>[a-z_]+)(?:/(?P<focus>[^/]+))?\Z
 def page_views() -> set:
     """The project views the page routes (cockpit/static/core.js PAGE_ROUTES)."""
     js = (ROOT / "cockpit" / "static" / "core.js").read_text(encoding="utf-8")
-    routes = json.loads(re.search(r"PAGE_ROUTES = (\{.*?\});", js, re.S).group(1))
+    routes = __import__("js_tables").page_routes(js)   # with the build areas' blocks in it
     return {k for k, v in routes.items() if "{pid}" in v}
 
 

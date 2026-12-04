@@ -20,8 +20,8 @@ import subprocess
 from typing import Any
 
 UPSTREAM = "upstream sync"        # the name an upstream sync signs its change card with
-NEXT = ("hand the merge to a coding agent where the project's code is (Hand off on the Board), or merge it there "
-        "yourself; the next sync then reads it")
+NEXT = ("hand the merge to a coding agent where the project's code is (Hand off to an agent, in the project's "
+        "header), or merge it there yourself; the next sync then reads it")
 
 
 def is_upstream(card: dict[str, Any]) -> bool:
@@ -150,7 +150,7 @@ def step(project: Any) -> dict[str, Any] | None:
     if stuck:
         return {"id": "upstream_change", "label": f"Take in the upstream change {stuck[0]} by hand",
                 "why": f"{stuck[0]} was accepted but not taken in: {stuck[1]}. Next: {NEXT}",
-                "route": f"#/p/{pid}/board", "control": "dev_handoff", "card": stuck[0]}
+                "route": f"#/p/{pid}/board", "control": "handoff", "card": stuck[0]}   # the header's, on every view
     said = adopt_origin.said(project)
     if said and said["state"] == "unreachable":
         return {"id": "upstream_unreachable", "label": "Its origin did not answer: test the connection",

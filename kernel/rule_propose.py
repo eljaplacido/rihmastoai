@@ -33,6 +33,9 @@ _VERDICT_WORDS = {"approve": "approve", "approved": "approve", "accept": "accept
 SHOW = re.compile(r"^\W*(?:please\s+)?(?:show|list|see|display|view)\b", re.I)
 # Operations that take nothing but the project: proposed as asked. A watch needs its parts chosen beside it.
 _BARE_OPS_SKIP = {"set_watch"}
+# Operations proposed only for the records the words name (review_mark's "Reviewed" on T-001): reading none, they
+# never stand in for the next control ("mark all reviewed" is Mark all as seen).
+_NAMED_ONLY = {"mark_reviewed"}
 
 
 def _said(question: str) -> str:
@@ -236,7 +239,7 @@ def _walk(factory: Any, project: Any, persona: str, question: str, controls: lis
         made, why = for_control(factory, project, persona, question, hit)
         if made or why:
             return made, why, passed
-        passed = passed or kind in ("action", "op")
+        passed = passed or (kind in ("action", "op") and name not in _NAMED_ONLY)
     return [], None, passed
 
 

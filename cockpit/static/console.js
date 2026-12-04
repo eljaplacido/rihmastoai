@@ -7,6 +7,7 @@
 
 import { S, mayAct, h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, empty, ago, personaLabel,
   nav } from "./core.js";
+import { heldStrip, runTask } from "./handoff_here.js";   // who holds each task, a run's task (FR-LND1-AC-10)
 
 const STATE = {
   running: ["info", "refresh", "Running"], done: ["good", "check-circle", "Done"], failed: ["critical", "x-circle", "Failed"],
@@ -67,6 +68,7 @@ async function drawConsole(box, pid) {
       + "policy. Without the box ticked, every gated tool call is refused, as in any run with nobody to ask." }, gnomonForm(pane)),
     card({ title: "Output", icon: "rows", id: "con-o", tools: [stateBox, stop] }, what, out),
     card({ title: "Recent runs", icon: "clock", id: "con-recent" }, pane.runs),
+    card({ title: "Who holds what", icon: "users", id: "con-held" }, heldStrip(pid, (held) => { pane.held = held; drawRuns(pane, pane.last || []); })),
     S.persona === "it" ? settingsCard(pid, data.settings || {}) : null);
   drawRuns(pane, data.runs || []);
   const latest = (data.runs || [])[0];
@@ -196,13 +198,15 @@ async function refreshRuns(pane) {
 }
 
 function drawRuns(pane, runs) {
+  pane.last = runs;
   if (!runs.length) { fill(pane.runs, h("p", { class: "muted" }, "No run yet.")); return; }
   fill(pane.runs, h("ul", { class: "plain small con-list" }, runs.map((j) => {
     const b = h("button", { type: "button", class: "btn quiet small", "data-key": "console-open:" + j.id,
       "aria-label": "Show the output of " + j.id }, icon("eye"), h("span", { class: "lbl" }, "Show"));
     b.addEventListener("click", () => follow(pane, j.id));
     return h("li", { class: "con-li" }, stateChip(j.state), " ", h("span", { class: "mono" }, (j.args || []).join(" ")),
-      h("span", { class: "muted" }, " · " + (j.what === "gnomon" ? "Gnomon · " : "") + ((j.by || {}).person || "") + " · " + ago(j.started)), " ", b,
+      h("span", { class: "muted" }, " · " + (j.what === "gnomon" ? "Gnomon · " : "") + ((j.by || {}).person || "") + " · " + ago(j.started)),
+      runTask(pane.pid, j.task, (pane.held || {})[j.task]), " ", b,
       j.why ? h("div", { class: "small con-why", "data-ud": "" }, h("b", null, "Why: "), j.why) : null);   // never just "Failed"
   })));
 }

@@ -60,8 +60,10 @@ class ReadModelTest(CockpitTestCase):
         self.assertEqual({n["kind"] for n in graph.nodes.values()}, set(load().kinds))    # every kind is here
         model = self.view(limit="2000")
         self.assertEqual(model["outcome"], "answered")
-        self.assertEqual(sorted(n["id"] for n in model["nodes"]), sorted(graph.view("person").nodes))
-        self.assertEqual(len(model["edges"]), len(graph.view("person").edges))
+        ghosts = {n["id"] for n in model["nodes"] if n["kind"] == "gap"}     # placeholders, never records (GRV2)
+        self.assertEqual(sorted(n["id"] for n in model["nodes"] if n["id"] not in ghosts),
+                         sorted(graph.view("person").nodes))
+        self.assertEqual(len([e for e in model["edges"] if e["from"] not in ghosts]), len(graph.view("person").edges))
         self.assertIsNone(model["more"])
         for n in model["nodes"]:
             for key in ("kind", "family", "short", "label", "state", "seq", "at", "record", "href", "issues", "detail"):

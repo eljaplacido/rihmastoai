@@ -35,6 +35,7 @@ PAGES = ["home", "square", "catalogue", "projects", "inbox", "insights", "floor"
 class UiShellTest(unittest.TestCase):
     setUpClass = classmethod(drive.UiDriveTest.setUpClass.__func__)
     tearDownClass = classmethod(drive.UiDriveTest.tearDownClass.__func__)
+    _lanes_back = classmethod(drive.UiDriveTest._lanes_back.__func__)
     setUp = drive.UiDriveTest.setUp
     step = drive.UiDriveTest.step
     check = drive.UiDriveTest.check
@@ -167,15 +168,15 @@ class UiShellTest(unittest.TestCase):
         webhook, loans = self.project("Shipment webhook to the stock system"), self.project("Equipment loans")
         self.sign_in()
         self.step("the square")
-        self.go("#/square", "document.querySelectorAll('.sq-lanes .sq-lane').length === 5")
+        # the five count-only lanes are gone: the signals' flow strip says each step (FR-SIG1-AC-4)
+        self.go("#/square", "!!document.querySelector('#needs-h') && !document.querySelector('.sq-lanes')")
         self.assertIn("How needs move from arriving to production", b.eval("document.querySelector('.page-head .lede').textContent"))
-        b.click('[data-key="lane:needs"]', what="the Needs lane")
-        b.wait("document.activeElement && document.activeElement.id === 'needs-h'", "the needs listed")
         self.step("the square for one project")
         b.eval(f"(() => {{ const s = document.querySelector('#sq-scope'); s.value = {json.dumps(webhook.pid)};"
                " s.dispatchEvent(new Event('change')); return true; })()")
         b.wait("!!document.querySelector('.sq-one')", "one project's square")
-        self.assertIn("Concepts are not a project yet", b.eval("document.querySelector('.sq-lanes').textContent"))
+        self.assertIn("Concepts are not a project yet",
+                      b.eval("document.getElementById('concepts-h').closest('.card').textContent"))
         self.step("ask rihma in a project")
         self.open_project(webhook.pid, "inbox")
         b.click("#assistant-fab", what="Ask Rihma")

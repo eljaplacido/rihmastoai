@@ -98,3 +98,16 @@ a proposal you confirm, signed.
 
 Related: [enforcement levels](enforcement-levels.md), [embeds](embeds.md), [integrations](integrations.md) (the
 relay's subscriptions), [access](access.md).
+
+## Replies in Telegram (FR-ITR1)
+
+With the Telegram bot set up by IT (Channels, environment variable names only) and its token present on this
+machine, a one-use link whose channel is Telegram is sent into the group by the bot, prefixed with its ask ids
+(`[HQ-012]`). Rihmasto keeps the message's Telegram id with the asks and the link, never the text.
+
+A reply to that message, or any group message naming an ask id (`HQ-012`, or an agent ask `AK-0001`), is filed as a
+**proposed answer**: a Telegram user is not signed in, so it answers nothing by itself. The open ask then shows
+**n Telegram replies** with who wrote what, and **Accept as answer** answers it with one signed click, as the
+persona the ask was put to, with "from @name via Telegram" and `via: telegram` in the record. Ask Rihma: "did anyone
+answer HQ-012 in Telegram?" lists the replies and proposes the accept. The webhook still checks its secret in
+constant time.

@@ -319,8 +319,8 @@ def enforcement(factory: Any, project: Any) -> list[dict[str, Any]]:
 
 def _chain(project: Any, c: dict[str, Any]) -> dict[str, Any]:
     head = c["records"] - 1
-    common: dict[str, Any] = {"href": link(project.pid, "ledger"), "ref": f"L-{head}" if head >= 0 else None,
-                              "source": "ledger.jsonl"}
+    common: dict[str, Any] = {"href": link(project.pid, "ledger", seq=str(head) if head >= 0 else ""),
+                              "ref": f"L-{head}" if head >= 0 else None, "source": "ledger.jsonl"}
     should = "every record follows the one before, unchanged"
     if c["chain_intact"]:
         return item("chain", "Chain intact", "ok", f"{plural(c['records'], 'record')}, intact", should,
@@ -329,7 +329,8 @@ def _chain(project: Any, c: dict[str, Any]) -> dict[str, Any]:
 
 
 def _anchored(project: Any, c: dict[str, Any]) -> dict[str, Any]:
-    common: dict[str, Any] = {"href": link(project.pid, "ledger"), "source": "ledger.jsonl.anchors"}
+    common: dict[str, Any] = {"href": link(project.pid, "ledger", kind="ledger_anchored"),
+                              "source": "ledger.jsonl.anchors"}
     young = (c["unanchored_records"] <= ANCHOR_EVERY and not own(project)
              and not project.path("repo.git").is_dir())
     if not c["anchors"] and young:   # no code held and few records: within what an anchor allows, offered later
@@ -349,12 +350,14 @@ def _anchored(project: Any, c: dict[str, Any]) -> dict[str, Any]:
     return item("anchored", "Anchored", state,
                 f"{plural(c['anchors'], 'anchor')}, the last at L-{seq}; {plural(c['unanchored_records'], 'record')} "
                 "since", f"anchored within {ANCHOR_EVERY} records", ref=f"L-{seq}",
-                fix="govern.anchor" if late and not bad else None, why="; ".join(bad[:2]) or c["protects"], **common)
+                fix="govern.anchor" if late and not bad else None, why="; ".join(bad[:2]) or c["protects"],
+                **(common | ({"href": link(project.pid, "ledger", seq=str(seq))} if isinstance(seq, int) else {})))
 
 
 def _witness(project: Any, c: dict[str, Any]) -> dict[str, Any]:
     should = "anchors signed with a key kept off this machine, or copied to a witness"
-    common: dict[str, Any] = {"href": link(project.pid, "ledger"), "ask": "how do I protect the ledger with a witness?"}
+    common: dict[str, Any] = {"href": link(project.pid, "ledger", kind="ledger_anchored"),
+                              "ask": "how do I protect the ledger with a witness?"}
     if c["witnesses"] or c["signed"]:
         return item("witness", "Signed or witnessed", "ok", f"{c['signed']} signed, {len(c['witnesses'])} "
                     "witness(es)", should, why=c["protects"], **common)

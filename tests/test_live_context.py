@@ -222,7 +222,7 @@ class AskRihmaLiveAiTest(FactoryTestCase):
         self.assertNotIn("Decide where it runs", out["answer"])
         self.assertIn("As Developer on Orders", out["answer"])
 
-    def test_what_should_i_do_next_uses_ai_model_with_live_snapshot_when_model_configured(self):
+    def test_FR_JRN1_AC_2_what_next_is_the_rule_guide_and_other_questions_get_the_live_snapshot(self):
         p = self._done_brownfield()
         ch.post(p, author=ch.agent("claude-code", "Elja", "developer", "claude-code"),
                 kind="progress", text="Ford yard delivered; suite running.")
@@ -238,12 +238,17 @@ class AskRihmaLiveAiTest(FactoryTestCase):
 
         fake_local = {"measured": True, "working_copy": "C:/dev/game", "active_count": 1, "harnesses": {},
                       "cannot_see": ["cursor: no Cursor workspace found"],
-                      "sessions": [{"harness_label": "Claude Code", "active": True,
-                                    "last_active_at": "2026-11-28T15:45:00Z", "title": "Ford yard"}]}
+                      "sessions": [{"harness": "claude-code", "id": "s-ford-yard-1", "harness_label": "Claude Code",
+                                    "active": True, "last_active_at": "2026-11-28T15:45:00Z", "title": "Ford yard"}]}
         with mock.patch("kernel.agent_sessions.project_view", return_value=fake_local), \
              mock.patch("kernel.mycelium._repo_files", return_value=[".github/workflows/ci.yml"]):
-            out = assistant.ask(self.factory, "What should I do next?", persona="developer",
+            nxt = assistant.ask(self.factory, "What should I do next?", persona="developer",
                                 project_id=p.pid, model=_CapturingModel({}))
+            self.assertIn(nxt["by"], ("map", "rule"))          # the next steps are the rule's, model or not
+            self.assertIn("As Developer on Orders", nxt["answer"])
+            self.assertFalse(captured)
+            out = assistant.ask(self.factory, "What did Claude Code post about Ford yard?",
+                                persona="developer", project_id=p.pid, model=_CapturingModel({}))
         self.assertEqual(out["by"], "assistant")
         self.assertIn("Ford yard", out["answer"])
         self.assertTrue(captured)

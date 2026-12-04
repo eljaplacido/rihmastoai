@@ -7,14 +7,17 @@
 
 import { pick, emptyState, technical } from "./words.js";
 import { S, $, h, fill, icon, chip, api, act, say, signed, needPerson, enc, button, card, empty, pageHead, skeleton,
-  ago, link, nav, openModal, plural } from "./core.js";
-import { segbar, STATUS_MARK } from "./charts.js";
+  ago, link, nav, openModal, closeModal, plural } from "./core.js";
+import { segbar, STATUS_MARK, impactLine } from "./charts.js";
 import { matrix, strip, table } from "./scorecard.js";      // the Health map and the now-vs-target strip (FR-SCO1)
 import { confirmFix } from "./fixes.js";                     // one confirmation for a fix on every project it fits
 import { openExplain, explainFromRoute } from "./health_explain.js";   // meaning, realness, blast radius, fix
+import { projectSweepBar, runCauseButton, everywhereBar } from "./health_sweep.js";   // checks as one job (FR-HLT2)
+import { timelineCard, mapSparks } from "./health_timeline.js";   // Health over 30 days (FR-HLT2)
 import { openAssistant, send as askRihma } from "./assistant.js";
 import { evalsCard, evalsFactoryCard } from "./evals.js";
 import { itopsCard } from "./itops.js";   // what IT checks here and why (FR-ITO1)
+import { governPanel } from "./govern.js";   // now vs should, audit or enforce here (FR-GVA1)
 
 const VERDICT = {
   passed: ["good", "check-circle", "Passed"], failed: ["critical", "x-circle", "Failed"],
@@ -43,7 +46,7 @@ function trend(rows) {
 
 function settingsLine(c) {
   const parts = Object.entries(c.config || {}).map(([k, v]) => k + ": " + (Array.isArray(v) ? v.join(", ") : String(v)));
-  if (c.every) parts.push("every " + c.every);
+  if (c.every) parts.push("every " + c.every + (c.paused ? " (paused: its schedule waits for Resume)" : ""));
   if ((c.on_fail || []).length) parts.push("on failure: " + c.on_fail.join(" and "));
   return parts.join(" · ");
 }
@@ -94,22 +97,45 @@ function checkRow(pid, c, again) {
       out.result.verdict === "passed" ? "good" : out.result.verdict === "failed" ? "warning" : "info");
     await again();
   }));
-  const off = button("Disable", { icon: "x", kind: "small quiet", key: "health-disable:" + c.check,
-    "data-control": "health_disable", aria: "Disable " + c.label });
-  off.addEventListener("click", () => act(tools, async () => {
+  // Pause keeps the settings, schedule and what a failure does (Resume turns it back on); removing them is its own,
+  // confirmed act (FR-CHK1)
+  const paused = c.paused || null;
+  const ctl = paused ? { "data-control": "checks_resume" } : { "data-control": "checks_pause" };
+  const hold = button(paused ? "Resume" : "Pause", Object.assign({ icon: paused ? "play" : "pause", kind: "small", key: "health-pause:" + c.check,
+    aria: (paused ? "Resume " : "Pause ") + c.label }, ctl));
+  hold.addEventListener("click", () => act(tools, async () => {
     if (!needPerson()) return;
-    await api("POST", keyPath(pid, c.check) + "/disable", signed());
-    say(c.label + " disabled.", "good");
+    await api("POST", keyPath(pid, c.check) + (paused ? "/resume" : "/pause"),
+      Object.assign(paused ? {} : { reason: "paused on Health" }, signed()));
+    say(paused ? c.label + " resumed: it runs on its schedule again." : c.label + " paused: its settings are kept; Resume turns it back on.", "good");
     await again();
   }));
+  const off = button("Remove its settings", { icon: "x", kind: "small quiet", key: "health-disable:" + c.check,
+    "data-control": "health_disable", aria: "Remove " + c.label + " and its settings" });
+  off.addEventListener("click", () => {
+    const sure = button("Remove " + c.label, { icon: "x", kind: "small primary", key: "health-disable-sure:" + c.check,
+      "data-control": "health_disable", onclick: () => act(sure, async () => {
+        if (!needPerson()) return;
+        await api("POST", keyPath(pid, c.check) + "/disable", signed());
+        closeModal();
+        say(c.label + " removed with its settings.", "good");
+        await again();
+      }) });
+    openModal("Remove " + c.label + "?", h("div", null,
+      h("p", null, "This turns the check off and removes its settings, its schedule and what a failure does; turning it on again means entering them again. Its past results stay in the ledger."),
+      h("p", { class: "muted small" }, "To stop it for a while and keep its settings, use Pause instead."),
+      h("div", { class: "btns" }, sure, button("Keep it", { kind: "small", key: "health-disable-keep:" + c.check, onclick: () => closeModal() }))),
+    { icon: "alert" });
+  });
   const explain = button("Explain", { icon: "info", kind: "small primary", key: "health-explain:" + c.check,
-    aria: "What " + c.label + " means, whether it is real and how to fix it", onclick: () => openExplain(pid, c.check, again) });
-  tools.append(explain, detail, run, off);
+    "data-control": "health_explain", aria: "What " + c.label + " means, whether it is real and how to fix it", onclick: () => openExplain(pid, c.check, again) });
+  tools.append(explain, detail, run, hold, off);
   const cause = c.cause || null;
-  return h("li", { class: "mdl-row" + (cause ? " r-" + cause.realness : ""), "data-key": "check:" + c.check },
+  return h("li", { class: "mdl-row" + (cause ? " r-" + cause.realness : "") + (paused ? " paused" : ""), "data-key": "check:" + c.check },
     h("div", { class: "mdl-main", "data-ud": "" },      // each check's name and summary are the catalogue's (kernel)
       h("b", null, c.label), h("span", { class: "mono muted small" }, " " + c.check),
       h("div", { class: "mdl-chips" }, verdictChip(stood(c)), cause ? chip(cause.tone, TONE_ICON[cause.tone] || null, cause.realness_said, { "data-realness": cause.realness }) : null,
+        paused ? chip("warning", "pause", "paused", { "data-paused": "", tip: "Paused by " + paused.person + " " + ago(paused.at) + (paused.why ? ": " + paused.why : "") }) : null,
         last ? h("span", { class: "muted small" }, "ran " + ago(last.at) + (last.via ? " · " + last.via : "")) : null, trend(c.trend || [])),
       cause ? h("p", { class: "hl-cause-line", "data-cause": cause.id }, h("b", null, cause.title + ". "), cause.means + " ",
         h("span", { class: "hl-cause-fix" }, "Fix: " + cause.fix)) : null,
@@ -146,7 +172,7 @@ function readOptions(form, check) {
 const CHECK_PLAIN = { ci: "Automatic checks on each change", dependencies: "Known weaknesses in the parts it uses",
   licences: "Licences of the parts it uses", sbom: "Software parts list (SBOM)", probe: "Is it online?",
   executions: "Did its scheduled jobs run?", secrets: "Passwords or keys left in the code", repo_gate: "Quality check on new code",
-  security_gate: "Security check on new code", tests: "Its own tests", custom: "A check of your own (IT)" };
+  security_gate: "Security check on new code", tests: "Its own tests", custom: "A check of your own (IT)", deployment: "Is each deployment up and current?" };
 export function checkLabel(c) { return technical() ? c.label : CHECK_PLAIN[c.kind] || c.label; }
 export function enableForm(catalogue, onEnable, opts) {
   const o = opts || {};
@@ -171,6 +197,9 @@ export function enableForm(catalogue, onEnable, opts) {
     const c = pick();
     fill(what, c.what + (c.needs.length ? " Needs: " + c.needs.join(", ") + "." : ""));
     fill(opts2, (c.options || []).map(optionInput));
+    // >>> conn: Test connection beside each option that takes an address (FR-RCH3)
+    import("./conntest.js").then((m) => m.decorateOptions(opts2, o.pid || (location.hash.match(/^#\/p\/([^/?]+)/) || [])[1] || "")).catch(() => {});
+    // <<< conn
     if (c.every && !o.keepEvery) every.value = c.every;
   };
   kind.addEventListener("change", show);
@@ -200,7 +229,7 @@ export function viewChecks(p) {
   const pid = p.meta.id;
   const box = h("div", { class: "hl-tab" }, checksHead(), h("p", { class: "muted" }, "Loading…"));
   drawChecks(box, pid).catch((e) => { if (box.isConnected) fill(box, checksHead(), empty("alert", e.message)); });
-  return box;
+  return h("div", { style: { display: "contents" } }, box, governPanel(pid, "health"));
 }
 
 function checksHead() {
@@ -209,59 +238,6 @@ function checksHead() {
       + "it depends on, leaked passwords, licences, whether it answers, and its quality checks, each passed, failed or not measured with why.",
     "Is this project still healthy after it shipped? Its checks: tests, CI/CD, dependencies, secrets, "
       + "licences, probes and gates, each passed, failed or not measured with why.")));
-}
-
-/* The suggested checks that can be enabled as they are (kernel/checks/recommend.py ready); each other one says why it
-   waits (a URL to give, no code yet). A refused enable or run is said with the kernel's words, never swallowed. */
-async function sweepEnable(pid, kinds) {
-  const refused = [];
-  for (const k of kinds) {
-    try { await api("POST", keyPath(pid, k) + "/enable", Object.assign({ config: {}, every: "1d", on_fail: [] }, signed())); }
-    catch (e) { refused.push(k + ": " + e.message); }
-  }
-  const fresh = await api("GET", checksOf(pid));
-  for (const ch of fresh.checks || []) {
-    try { await api("POST", keyPath(pid, ch.check) + "/run", signed()); } catch (e) { refused.push(ch.label + ": " + e.message); }
-  }
-  return { ran: (fresh.checks || []).length, refused };
-}
-
-function projectSweepBar(pid, data, again) {
-  const rec = data.recommended || { kinds: [], missing: [] };
-  const ready = rec.ready || rec.missing || [];
-  const toEnable = ready.length ? ready
-    : (!data.checks.length && !(rec.waiting || []).length ? ["secrets", "ci", "dependencies", "tests"].filter((k) => (data.catalogue || []).some((c) => c.kind === k)) : []);
-  const bar = h("div", { class: "btns", "data-key": "hl-sweep" });
-  if (toEnable.length) {
-    const enableRun = button("Enable & run recommended (360°)", { icon: "sparkles", kind: "primary small", key: "hl-rec-360",
-      onclick: () => act(bar, async () => {
-        if (!needPerson()) return;
-        say("Enabling " + toEnable.length + " recommended checks…", "info");
-        const out = await sweepEnable(pid, toEnable);
-        if (out.refused.length) say("Not everything went through: " + out.refused.join("; "), "warning");
-        else say("360° health sweep finished across " + out.ran + " checks.", "good");
-        await again();
-      }) });
-    bar.append(enableRun);
-  }
-  if ((rec.waiting || []).length) {
-    bar.append(h("p", { class: "small muted hl-waiting", "data-key": "hl-waiting" }, "Suggested, waiting: "
-      + rec.waiting.map((w) => w.label + " (" + w.why + ")").join("; ") + "."));
-  }
-  if ((data.checks || []).length) {
-    const runAll = button("Run all checks now (" + data.checks.length + ")", { icon: "play", kind: toEnable.length ? "small" : "primary small",
-      key: "hl-run-all", onclick: () => act(bar, async () => {
-        if (!needPerson()) return;
-        say("Running all " + data.checks.length + " checks…", "info");
-        for (const ch of data.checks) {
-          await api("POST", keyPath(pid, ch.check) + "/run", signed()).catch(() => null);
-        }
-        say("Finished running all " + data.checks.length + " checks.", "good");
-        await again();
-      }) });
-    bar.append(runAll);
-  }
-  return bar.childNodes.length ? bar : null;
 }
 
 const GOAL_PRESETS = [
@@ -322,10 +298,13 @@ async function drawChecks(box, pid) {
     h("div", { class: "mdl-chips hl-counts" }, verdictChip("passed"), h("span", null, String(c.passed || 0)), verdictChip("failed"),
       h("span", null, String(c.failed || 0)), c["needs a look"] ? verdictChip("needs a look") : null,
       c["needs a look"] ? h("span", null, String(c["needs a look"])) : null, verdictChip("not measured"), h("span", null, String(c["not measured"] || 0))),
-    card({ title: "Checks", icon: "pulse", id: "hl-list-card" }, h("ul", { class: "emb-list", id: "hl-list" },
+    data.impact ? impactLine(data.impact, "health") : null,
+    card({ title: "Checks", icon: "pulse", id: "hl-list-card" }, h("ul", { class: "emb-list", id: "hl-list",
+      "data-control": data.checks.length ? null : "health_run" },
       data.checks.length ? data.checks.map((x) => checkRow(pid, x, again))
         : h("li", null, emptyState("checks", null, { icon: "pulse", what: "No check enabled yet.",
           how: pick("Turn one on below; its result appears here after its first run.", "Enable one below; its result and last run appear here.") })))),
+    timelineCard(pid, again),                        // Health over 30 days (health_timeline.js, FR-HLT2)
     card({ title: "Enable a check", icon: "plus", id: "hl-new", info: "A check that runs the project's own code (tests, "
       + "a custom command, the repo gate) is enabled by a persona the console allows here." }, recLine(data), goalPresets(data.catalogue || [], form), h("div", { "data-control": "health_enable" }, form)),
     evalsCard(pid),                                  // Gnomon's audits and evals (evals.js, FR-EVL1)
@@ -375,7 +354,8 @@ function headlineCard(data) {
     h("p", { class: "hl-line", id: "hl-failing" }, icon(hd.real ? "alert" : "pulse"), h("span", { "data-ud": "" }, cap(data.line) + ".")),
     h("div", { class: "kpi-strip hl-kpis" }, tiles),
     segbar({ parts: REALNESS.map(([k, tone, ic, label]) => ({ label: label + " (project checks)", value: parts[k] || 0,
-      color: STATUS_MARK[tone === "nm" ? "neutral" : tone], icon: ic, hatch: tone === "nm" })), none: "Nothing is red or grey." }));
+      color: STATUS_MARK[tone === "nm" ? "neutral" : tone], icon: ic, hatch: tone === "nm" })), none: "Nothing is red or grey.",
+    impact: data.impact, impactKey: "health" }));
 }
 
 function realFailures(data) {
@@ -405,12 +385,14 @@ function causeRow(g, max, fixes, again) {
   const bar = h("span", { class: "hl-bar-track" }, h("span", { class: "hl-bar st-fill st-" + (g.tone || "neutral"),
     style: { width: Math.max(4, g.count / max * 100) + "%" } }));
   const hits = g.hits && (g.hits.look || g.hits.noise || g.hits.real)
-    ? " · " + [g.hits.real ? g.hits.real + " real" : "", g.hits.look ? g.hits.look + " to look at" : "", g.hits.noise ? g.hits.noise + " judged not secret" : ""].filter(Boolean).join(", ") : "";
+    ? " · " + [g.hits.real ? g.hits.real + " real" : "", g.hits.look ? plural(g.hits.look, "value") + " to look at" : "",
+      g.hits.repeats ? "repeated in " + plural(g.hits.repeats, "more copy", "more copies") : "",       // one value, its copies
+      g.hits.noise ? g.hits.noise + " judged not secret" : ""].filter(Boolean).join(", ") : "";
   const shared = Object.keys(g.shared || {}).length ? " · " + Object.entries(g.shared).map(([r, ps]) => ps.length + " projects share one copy of the code").join("; ") : "";
   const list = h("ul", { class: "plain hl-cause-projects" }, g.projects.map((m) => h("li", { "data-key": "hl-cm:" + g.id + ":" + m.project },
     h("a", { href: m.href, "data-ud": "" }, m.title), " ", h("span", { class: "muted small", "data-ud": "" }, m.said),
     button("Explain", { icon: "eye", kind: "small quiet", key: "hl-explain:" + m.project + ":" + m.check,
-      onclick: () => openExplain(m.project, m.check, again) }))));
+      "data-control": "health_explain", onclick: () => openExplain(m.project, m.check, again) }))));
   return h("li", { class: "hl-cause r-" + g.realness, "data-key": "hl-cause:" + g.id, "data-realness": g.realness, tabindex: "-1" },
     h("div", { class: "hl-cause-top" }, chip(tone, TONE_ICON[g.tone] || "info", g.realness_said),
       h("b", { "data-ud": "" }, g.title), h("span", { class: "hl-cause-n" }, plural(g.count, "project")), bar),
@@ -419,6 +401,7 @@ function causeRow(g, max, fixes, again) {
     h("div", { class: "btns" },
       mine.map((f) => kernelWords(button((f.projects.length > 1 ? "Apply to " + f.projects.length + ": " : "") + f.title, { icon: "check", kind: "small primary",
         key: "hl-cause-fix:" + f.id, control: "fixes_apply", onclick: () => confirmFix(f, f.projects, again) }))),
+      runCauseButton(g, again),                      // the cause's checks again, as one job (FR-HLT2)
       button("Ask Rihma", { icon: "message-square", kind: "small", key: "hl-cause-ask:" + g.id, onclick: () => {
         openAssistant();
         askRihma("Why are my projects showing \"" + g.title + "\"? Is it real, and what should I do?");
@@ -451,7 +434,8 @@ function mapCard(grid, again) {
     + "Press a cell to see what it means, whether it is real and how to fix it." },
   h("div", { id: "hl-map-grid" }, matrix(shown, { title: "Project", control: null,
     onCell: (c, r, col) => openExplain(r.project, explainKey(c, col), again) })),
-  h("details", { class: "hl-map-table" }, h("summary", null, "The same as a table"), table(shown)));
+  h("details", { class: "hl-map-table" }, h("summary", null, "The same as a table"), table(shown)),
+  mapSparks());                                      // each project's real problems over 30 days (FR-HLT2)
 }
 
 export async function renderHealth(seq) {
@@ -477,6 +461,7 @@ export async function renderHealth(seq) {
   enableAll.length ? button("Rihma: turn on the suggested checks", { icon: "sparkles", kind: "small primary", key: "hl-enable-target", control: "fixes_apply",
     onclick: () => confirmFix(enableAll[0], enableAll[0].projects, again) }) : null) : null,
   headlineCard(data),
+  everywhereBar(data, again),                        // every failing check, every project's, as one job (FR-HLT2)
   realFailures(data),
   card({ title: pick("Why things are red or grey", "Causes, worst first"), icon: "alert", id: "hl-causes" }, causeBoard(data, healthFixes, again)),
   mapCard(grid, again),

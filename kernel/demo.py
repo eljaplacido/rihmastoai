@@ -691,12 +691,19 @@ def _write(path: Path, text: str) -> None:
 
 def _prepare_home(home: Path) -> None:
     """An empty or missing folder is used; an earlier demo home is replaced; anything else is refused,
-    so a real factory home is never touched."""
+    so a real factory home is never touched. A demo home is one by kernel/demo_home.py's one rule: a home with
+    the marker that holds projects of its own (an archived one too: this deletes) is a real home, and refused."""
+    from kernel import demo_home
+
     if home.exists() and not home.is_dir():
         raise DemoError(f"{home} is a file, not a folder")
     if home.is_dir() and any(home.iterdir()):
         if not (home / DEMO_MARKER).is_file():
             raise DemoError(f"{home} is not empty and is not a demo home: choose another folder with --home")
+        folders = home / "projects"     # every folder counts here, archived or unreadable: this deletes
+        if not demo_home.is_demo(home, [p.name for p in folders.iterdir()] if folders.is_dir() else []):
+            raise DemoError(f"{home} is not a demo home: {demo_home.stray_note(home)} Choose another folder with "
+                            "--home")
         from kernel.roads import rmtree, stop_all
 
         old = Factory(home)

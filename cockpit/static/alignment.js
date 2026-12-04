@@ -11,15 +11,16 @@ import { S, h, icon, chip, api, say, signed, needPerson, enc, plural, cap, short
   personBadge } from "./core.js";
 import { originChip, originLine, impactLine, rowTags, bulkAccept, deferButton, groupOrigins, triageHead, startFilter,
   suggestionImpact } from "./alignment_triage.js";   // where each item comes from, its impact, the triage (FR-ORG1)
+import { ownReqsCard } from "./own_reqs.js";   // its own requirements against the contract (FR-SRC1-AC-10)
 
 const STATUS = { open: ["info", "dashed", "To decide"], accepted: ["good", "check-circle", "Accepted"],
   rejected: ["neutral", "x-circle", "Rejected"], changed: ["warning", "alert", "Changed since accepted"],
   closed: ["neutral", "check", "Closed"], deferred: ["neutral", "clock", "Deferred"] };   // closed, deferred: FR-ORG2
 const EDITABLE = { requirements: [["id", "Rihmasto id"], ["statement", "Statement"]],
   criteria: [["given", "Given"], ["when", "When"], ["then", "Then"]], tasks: [["title", "Title"]],
-  decisions: [["title", "Title"], ["status", "Status"]], trace: [], contracts: [], gaps: [] };
+  decisions: [["title", "Title"], ["status", "Status"]], trace: [], contracts: [], gaps: [], context: [] };
 const GROUP_ICON = { requirements: "file-check", criteria: "check-circle", trace: "link", tasks: "list",
-  decisions: "flag", contracts: "plug", gaps: "alert" };
+  decisions: "flag", contracts: "plug", gaps: "alert", context: "layers" };   // context: CI, infra, IDE (FR-CAP1)
 const SHOWN = 40;
 let stalePlans = {};     // item id -> "this plan is from <date>; the code moved on since" (kernel/assess_measure.py)
 
@@ -290,7 +291,7 @@ export function viewAlign(p, ctx, kit) {
       "Not applicable: " + a.why), how: pick("This view applies when a project brings in existing code (adopt or attach, from New project).",
       "Alignment applies to an adopted or attached repository (New project, adopt or attach).") }));
   }
-  const out = h("div", { class: "align" }, head, scanCard(pid, a, kit));
+  const out = h("div", { class: "align" }, head, ownReqsCard(pid, () => kit.settle(['[data-key="al-scan"]'])), scanCard(pid, a, kit));
   if (!a.scanned) { out.append(teach()); return out; }
   if (!a.groups.some((g) => g.items.length)) { out.append(nothingYet(pid, a)); return out; }
   stalePlans = a.stale_plans || {};

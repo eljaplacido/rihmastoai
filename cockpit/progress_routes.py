@@ -3,8 +3,9 @@
 An assessment runs in the background and reports its plan and each step: GET .../assessment/progress answers
 with what changed since a cursor (``?since=<seq>``), so the Assessment view, its Overview card and Ask Rihma
 read a few events a second, not the whole job. Cancel is a signed write: the assessment stops between two
-steps and records nothing; who cancelled is noted in the project's ledger. An adoption's progress is mapped
-from the step lines its job prints (kernel/progress_jobs.py), on the job's own view.
+steps and records nothing; who cancelled is noted in the project's ledger. Every other long job's progress is
+mapped from the step lines its job prints (kernel/progress_jobs.py), on the job's own view: ``ADAPTERS`` maps a
+job's kind to the prefix of its lines and its adapter (an adoption, a run's gate rounds, a delivery, a Gnomon audit).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from kernel import progress as kprogress
 from kernel import progress_jobs
 from kernel.assess_progress import KIND
 from kernel.learn import FACTORY_PID
-from kernel.walkthrough_flows import progress_in_log
+from kernel.walkthrough_flows import PROGRESS_READ
 
 PID = r"(?P<pid>" + re.escape(FACTORY_PID) + r"|[a-z0-9][a-z0-9-]{0,80})"   # as cockpit/server.py PID
 ROUTES = [
@@ -41,9 +42,40 @@ def history_path(home: Path, scope: str) -> Path:
     return Path(home) / "_cockpit" / "progress" / f"{scope}.json"
 
 
+# A job's kind: the prefix of the step lines it prints, and the adapter that maps them onto its plan.
+ADAPTERS = {
+    "adopt": ("adopt", progress_jobs.adoption),       # kernel/material_cli.py
+    "run": ("gate", progress_jobs.gate),               # kernel/gate.py, each task's gate round
+    "autopilot": ("gate", progress_jobs.gate),         # `autopilot run` judges its tasks through the same gate
+    "deliver": ("deliver", progress_jobs.delivery),    # kernel/deliver.py
+    "eval": ("audit", progress_jobs.audit),            # kernel/gnomon_evals_run.py
+}
+
+
+def lines_in_log(log: Path, prefix: str) -> list[str]:
+    """The ``<prefix>:`` lines of a job's whole log, from its start (a result printed at its end is longer than
+    the log's tail, so a tail alone loses every step once a quick job ended)."""
+    try:
+        with open(log, "rb") as fh:
+            data = fh.read(PROGRESS_READ)
+    except OSError:
+        return []
+    return [x for x in data.decode("utf-8", errors="replace").splitlines() if x.startswith(f"{prefix}: ")]
+
+
+def live_progress(kind: str, state: str, log: Path) -> dict[str, Any] | None:
+    """A job's progress from the step lines of its log, by its kind; None for a kind that prints no steps."""
+    adapter = ADAPTERS.get(kind)
+    if adapter is None:
+        return None
+    prefix, view = adapter
+    out: dict[str, Any] = view(lines_in_log(log, prefix), state)
+    return out
+
+
 def adoption_progress(state: str, log: Path) -> dict[str, Any]:
     """An adoption job's progress, from the ``adopt:`` lines of its whole log (kernel/material_cli.py)."""
-    return progress_jobs.adoption(progress_in_log(log), state)
+    return progress_jobs.adoption(lines_in_log(log, "adopt"), state)
 
 
 def _cursor(query: dict[str, Any]) -> int:
@@ -95,4 +127,5 @@ class ProgressRoutes:
         return 202, {"cancelled": True, "progress": rep.since(0)}
 
 
-__all__ = ["ASSESS_WAIT_S", "ROUTES", "UNLOCKED", "ProgressRoutes", "adoption_progress", "history_path"]
+__all__ = ["ADAPTERS", "ASSESS_WAIT_S", "ROUTES", "UNLOCKED", "ProgressRoutes", "adoption_progress", "history_path",
+           "lines_in_log", "live_progress"]

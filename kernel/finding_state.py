@@ -8,6 +8,10 @@ log's ``supported`` records counted as open findings in one view and as done in 
 - a record that says no status at all (``NO_STATUS``, e.g. a change log mapped as findings) is not open work: it is
   never counted as open nor made a Backlog card, and the view says how many records of which source said none, so
   the person can map a status field instead.
+
+Every view asks here: the Board, Health, the scan, the live map, the Square (its signal records, themes and the
+records files it finds), the tester lens of Insights and the assessment's reading of a team's issue log (M-251).
+``word_open`` judges a status word as a record says it; ``is_open`` a record.
 """
 
 from __future__ import annotations
@@ -23,10 +27,21 @@ def word(f: dict[str, Any]) -> str:
     return str(f.get("status") or NO_STATUS).strip().lower()
 
 
+def word_open(status: Any) -> bool:
+    """A status word that says open work: some word, and not one the Board puts in Done. No status is not open
+    (``NO_STATUS``: counted and said apart, never as open)."""
+    w = str(status or "").strip().lower()
+    return bool(w) and w != NO_STATUS and work_structures.column(w) != "done"
+
+
 def is_open(f: dict[str, Any]) -> bool:
     """A finding still open: it says a status, and not one the Board puts in Done."""
-    w = word(f)
-    return w != NO_STATUS and work_structures.column(w) != "done"
+    return word_open(word(f))
+
+
+def said_none(f: dict[str, Any]) -> bool:
+    """A record that says no status at all."""
+    return word(f) == NO_STATUS
 
 
 def open_of(findings: list[dict[str, Any]] | None) -> list[dict[str, Any]]:

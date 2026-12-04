@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from typing import Any
 
 from kernel.checks import Check, Ctx, not_measured, result
@@ -25,10 +26,12 @@ def _number(ctx: Ctx, key: str, default: int) -> int:
     return int(value)
 
 
-def tls_days_left(host: str, port: int, timeout: float = 10) -> float:
-    """Days until the certificate ``host:port`` presents expires (its chain verified as a browser would)."""
+def tls_days_left(host: str, port: int, timeout: float = 10,
+                  connect: Callable[..., socket.socket] = socket.create_connection) -> float:
+    """Days until the certificate ``host:port`` presents expires (its chain verified as a browser would). ``connect``
+    makes the socket: a guarded one judges every address the name answers with and connects to a judged one."""
     ctx = ssl.create_default_context()
-    with socket.create_connection((host, port), timeout=timeout) as sock, \
+    with connect((host, port), timeout=timeout) as sock, \
             ctx.wrap_socket(sock, server_hostname=host) as tls:
         cert = tls.getpeercert() or {}
     not_after = str(cert.get("notAfter") or "")

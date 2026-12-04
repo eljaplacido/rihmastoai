@@ -1,0 +1,53 @@
+/* Development now (FR-DEV3, devlive.js, devlive_setup.js): the sentence, the figures, the machines strip, the sessions,
+   what is not committed, branches, IDE windows, not attributed, relay tokens and Report from any tool. Rows are a
+   grid at 720 px and wider and stacked cards below; paths wrap, nothing scrolls sideways. Every colour comes from
+   tokens.css, so dark and light follow the theme. Classes only (the CSP). */
+
+.dl-view { display: grid; gap: var(--s3); min-width: 0; }
+.dl-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); justify-content: space-between; }
+.dl-title { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.dl-said { margin: 0; overflow-wrap: anywhere; }
+.dl-body { display: grid; gap: var(--s3); min-width: 0; }
+
+.dl-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--s2); }
+.dl-fig { display: grid; gap: 2px; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface); min-width: 0; }
+.dl-fig-v { font-size: var(--fs-lg, 1.25rem); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+
+.dl-machine-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.dl-machine { display: grid; gap: 4px; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface); min-width: 0; }
+.dl-machine-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dl-machine p { margin: 0; overflow-wrap: anywhere; }
+.dl-facets { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; color: var(--text-2); }
+.dl-fix { margin: 0; padding-left: 1.2rem; }
+
+.dl-rows, .dl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 0; }
+.dl-row { display: grid; gap: 4px; padding: 6px var(--s2); border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.dl-row.on { border-left: 3px solid var(--accent-text); }
+.dl-row > div { min-width: 0; overflow-wrap: anywhere; }
+.dl-row .btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.dl-group { display: grid; gap: 4px; }
+.dl-group h4 { margin: var(--s2) 0 0; }
+
+@media (min-width: 720px) {
+  .dl-row { grid-template-columns: minmax(8rem, 1.1fr) minmax(8rem, 1.2fr) minmax(10rem, 2fr) minmax(8rem, 1.2fr) minmax(6rem, 0.8fr) auto auto;
+    align-items: center; }
+}
+
+.dl-unattr-row, .dl-token-row { display: grid; gap: 4px; padding: 6px var(--s2); border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--surface); min-width: 0; overflow-wrap: anywhere; }
+.dl-unattr-row .btns, .dl-token-row .btn { justify-self: start; }
+.dl-unattr-row select { max-width: 100%; }
+
+.dl-intake summary { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.dl-way { display: grid; gap: 4px; margin-top: var(--s2); min-width: 0; }
+.dl-way pre, .dl-once pre, .dl-how pre { margin: 0; padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface-2, var(--surface)); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.dl-token { font-size: var(--fs-sm); }
+.dl-field { display: grid; gap: 2px; margin: var(--s2) 0; }
+.dl-field input, .dl-field select { max-width: 100%; }
+.dl-wip-one { min-width: 0; }
+.dl-read-all { display: inline-flex; }

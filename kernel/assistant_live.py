@@ -212,28 +212,56 @@ def open_findings(project: Any) -> list[dict[str, Any]]:
     return [_finding_item(c) for c in rows]
 
 
-def _blocked_row(t: dict[str, Any], esc: dict[str, Any]) -> dict[str, Any]:
+def _gate_reason(last: dict[str, Any], gate: dict[str, Any]) -> str:
+    """Why the last round failed: the gate's objections, else its signals that did not pass, else the round's reason."""
+    objections = [str(o) for o in (gate.get("objections") or []) if str(o).strip()]
+    if objections:
+        return "; ".join(objections)
+    bad = [s for s in (gate.get("signals") or []) if isinstance(s, dict) and s.get("verdict") not in (None, "passed")]
+    if bad:
+        return "; ".join(f"{s.get('name')}: {s.get('detail') or s.get('verdict')}" for s in bad)
+    return str(last.get("reason") or "")
+
+
+def _blocked_row(tid: str, t: dict[str, Any], title: str, esc: dict[str, Any]) -> dict[str, Any]:
     rounds = t.get("rounds") or []
     last: dict[str, Any] = rounds[-1] if rounds and isinstance(rounds[-1], dict) else {}
     raw_gate = last.get("gate")
     gate: dict[str, Any] = raw_gate if isinstance(raw_gate, dict) else {}
     return {
-        "task": str(t.get("id") or ""), "title": str(t.get("title") or "")[:90], "status": t.get("status"),
+        "task": tid, "title": title[:90], "status": t.get("status"),
         "rounds": len(rounds), "last_gate": gate.get("verdict"),
-        "reason": str(gate.get("summary") or last.get("reason") or "")[:160],
-        "card": esc.get("id"), "verdicts": list(esc.get("verdicts") or [])[:5],
+        "reason": _gate_reason(last, gate)[:160],
+        "card": t.get("card") or esc.get("id"), "verdicts": list(esc.get("verdicts") or [])[:5],
     }
 
 
-def _blocked_tasks_part(project: Any) -> list[dict[str, Any]]:
-    """Escalated or failing tasks with their failure reason and open escalation card details."""
+def _task_titles(project: Any) -> dict[str, str]:
+    """Each task's title by its id, from the contract (which keeps no task's state)."""
+    tasks = (project.read("contract.json", None) or {}).get("tasks") or []
+    return {str(t.get("id") or ""): str(t.get("title") or "") for t in tasks if isinstance(t, dict)}
+
+
+def _escalations(project: Any) -> dict[str, dict[str, Any]]:
     from kernel.canon import Canon
 
-    tasks = (project.read("contract.json", None) or {}).get("tasks") or []
-    by_task = {str((c.get("refs") or {}).get("task") or ""): c
-               for c in Canon(project).cards(state="open") if c.get("kind") == "escalation"}
-    blocked = [t for t in tasks if isinstance(t, dict) and t.get("status") in ("escalated", "stopped", "failed")]
-    return [_blocked_row(t, by_task.get(str(t.get("id") or "")) or {}) for t in blocked[:5]]
+    return {str((c.get("refs") or {}).get("task") or ""): c
+            for c in Canon(project).cards(state="open") if c.get("kind") == "escalation"}
+
+
+def _blocked_tasks_part(project: Any) -> list[dict[str, Any]]:
+    """Escalated or failing tasks with their failure reason and open escalation card details (M-022). A task's
+    state lives in tasks.json keyed by its id (kernel/dispatch.py); the contract gives its title only."""
+    state = project.read("tasks.json", {}) or {}
+    if not isinstance(state, dict):
+        return []
+    blocked = [(str(tid), t) for tid, t in state.items()
+               if isinstance(t, dict) and t.get("status") in ("escalated", "stopped", "failed")]
+    if not blocked:
+        return []
+    titles, by_task = _task_titles(project), _escalations(project)
+    blocked.reverse()  # tasks.json keeps the order the tasks were first built in: the latest first
+    return [_blocked_row(tid, t, titles.get(tid, ""), by_task.get(tid) or {}) for tid, t in blocked[:5]]
 
 
 def gather(project: Any) -> dict[str, Any]:

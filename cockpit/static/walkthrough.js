@@ -12,16 +12,18 @@ import { openAssistant, rerenderAssistant, takeThere, highlight } from "./assist
 import { scanStep } from "./scan.js";
 import { strip } from "./progress.js";
 import { browseButtons } from "./picker.js";
+import { AREA_CONTROL, AREA_ICON } from "./walkthrough_areas.js";   // the area tours (FR-WLK2)
 
 const W = { open: false, picker: false, view: null, list: null, timer: 0, polling: false, seen: 0, focus: null, note: null };
 const POLL_MS = 1200;
 const KEY = "gf.walk.id";
 const HOME_KEY = "gf.walk.home";
-const ICON = { plug_in: "plug", documents: "file-check", new_idea: "lightbulb", model: "cpu", tour: "flag" };
+const ICON = Object.assign({ plug_in: "plug", documents: "file-check", new_idea: "lightbulb", model: "cpu", tour: "flag" }, AREA_ICON);
 // Each walkthrough's button in the panel, by its control in the cockpit's map (cockpit/ui_map.json).
 const CONTROL = {
   plug_in: { "data-control": "walk_plug_in" }, new_idea: { "data-control": "walk_new_idea" },
   documents: { "data-control": "walk_documents" }, model: { "data-control": "walk_model" }, tour: { "data-control": "walk_tour" },
+  ...AREA_CONTROL,
 };
 const n = (x) => Number(x || 0).toLocaleString("en");
 

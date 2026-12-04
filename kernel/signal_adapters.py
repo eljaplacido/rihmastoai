@@ -14,6 +14,7 @@ none), ``fixed_commit``, ``url``, ``path`` and ``line`` (where it is kept) and `
 - ``github_issues``: the repository's issues through the GitHub command line (``gh issue list``), with its own
   sign-in; nothing is read when it is not signed in, and that is said;
 - ``rihmasto_feedback``: Rihmasto's own feedback loop (kernel/feedback_loop.py);
+- ``inbox``: what a project's Telegram feedback chat and its doorbells pushed (kernel/signal_inbox.py);
 - ``incidents``: Rihmasto's incidents on the project that are real, not set-up gaps (kernel/health_causes.py
   ``SETUP``): a check that failed for a real cause, a product that stopped answering; on Rihmasto's own project,
   its own errors too (a server error, a broken view, a failed job).
@@ -30,6 +31,7 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
+from kernel import finding_state, work_structures
 from kernel import signal_detect as sd
 from kernel.incidents import mask_text
 
@@ -46,7 +48,7 @@ OWN_KINDS = ("server_error", "view_broken", "view_empty", "job_failed", "job_los
 PRODUCT_KINDS = ("product_not_running", "check_failed")
 MAX_RECORDS = 5000
 _CELL = re.compile(r"^\s*\|(.+)\|\s*$")
-_PREFIX = re.compile(r"^\s*\[(?:embed|signal) [^\]]{1,60}\]\s*")
+_PREFIX = re.compile(r"^\s*\[(?:embed|signal|insight) [^\]]{1,60}\]\s*")
 _SEP = re.compile(r"^\s*\|?\s*:?-{3,}")
 
 
@@ -55,14 +57,19 @@ class SourceUnread(Exception):
 
 
 def status_of(value: Any) -> str | None:
+    """A source's status word as the Square keeps it: fixed, closed, wontfix or open, None when it says none. Any
+    word the Board puts in Done (supported, accepted, superseded...) is closed, so the Square and every other view
+    count the same records open (kernel/finding_state.py, M-251)."""
     low = str(value or "").strip().lower()
     if not low:
         return None
-    if low in DONE:
-        return "fixed" if low in ("fixed", "resolved", "done", "learned", "shipped", "live", "verified") else "closed"
     if low in WONT:
         return "wontfix"
-    return "open"   # open, new, received, being fixed... and any word a source uses that is not done
+    if low in DONE:
+        return "fixed" if low in ("fixed", "resolved", "done", "learned", "shipped", "live", "verified") else "closed"
+    if work_structures.column(low) == "done":
+        return "closed"
+    return "open" if finding_state.word_open(low) else "closed"   # open, new, triage, blocked, being fixed...
 
 
 _SHA = re.compile(r"[0-9a-fA-F]{4,40}")
@@ -260,6 +267,8 @@ def rihmasto_feedback(factory: Any, project: Any, src: dict[str, Any]) -> tuple[
                    area=(it.get("where") or {}).get("view"), status=it.get("state"))
         r["fixed_commit"] = commit_id((it.get("fix") or {}).get("commit"))
         r["path"] = "heal/feedback.json"
+        r["live"] = it.get("live") is True   # fixed and running here: said back where they look (FR-SIG1-AC-4)
+        r["fixed_at"] = _when((it.get("fix") or {}).get("at")) if r["status"] == "fixed" else None
         out.append(r)
     return out, 0
 
@@ -302,6 +311,9 @@ def incidents(factory: Any, project: Any, src: dict[str, Any]) -> tuple[list[dic
 ADAPTERS: dict[str, Callable[[Any, Any, dict[str, Any]], tuple[list[dict[str, Any]], int]]] = {
     "records_file": records_file, "playtest_notes": playtest_notes, "github_issues": github_issues,
     "rihmasto_feedback": rihmasto_feedback, "incidents": incidents,
+    # a project's feedback chat and doorbells, pushed to its inbox (kernel/signal_inbox.py, FR-SIG1-AC-15/16)
+    "inbox": lambda factory, project, src: __import__("kernel.signal_inbox", fromlist=["read"]).read(factory, project,
+                                                                                                    src),
 }
 
 
@@ -319,7 +331,8 @@ def tryit(project: Any) -> list[dict[str, Any]]:
         said = _PREFIX.sub("", str(pl.get("text") or c.get("title") or ""))   # "[embed E-001] ..." said plainly
         r = record({"summary": said, "at": c.get("created")}, rid=c["id"],
                    who=pl.get("person"), kind="report", status=st)
-        r.update(path=f"canon/inbox/{c['id']}.json", card=c["id"], voice="person")
+        r.update(path=f"canon/inbox/{c['id']}.json", card=c["id"], voice="person",
+                 fixed_at=_when((c.get("decision") or {}).get("at")) if st == "fixed" else None)
         out.append(r)
     return out
 

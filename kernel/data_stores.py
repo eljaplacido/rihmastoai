@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from kernel import demo_home
 from kernel.canon import DecisionRefused
 from kernel.context_map import ledger_state, size_of
 from kernel.data_sources import plural as _n
@@ -62,6 +63,8 @@ STORE_INFO: dict[str, tuple[str, str]] = {
     "bin": ("The rihmasto command", "the command that knows this home, for hooks and shells"),
     "demo.json": ("Demo marker", "says this home was built as a demo: models show as the demo model and lanes stay "
                                  "inside the home"),
+    "demo.retired.json": ("Retired demo marker", "the demo marker a person retired when this home became a real "
+                                                 "one (rihmasto demo retire): kept as it was, read by nothing"),
     "README.md": ("About this home", "what this folder is"),
 }
 TOP = 10     # a store's largest entries shown in its drawer
@@ -167,16 +170,20 @@ def stores(factory: Any, *, outside: bool = True, only: str | None = None) -> li
 
     home = Path(factory.home)
     rows = []
+    left = leftover_marker(factory)
     for entry in sorted(home.iterdir()) if home.is_dir() else []:
         if only is not None and entry.name != only:
             continue
         b, n, counted = _sized(entry)
         label, keep = STORE_INFO.get(entry.name, (entry.name, "not named yet: kept until a person removes it"))
+        if entry.name == demo_home.MARKER and left:   # a real home: the marker no longer says what STORE_INFO says
+            label = "Leftover demo marker"
+            keep = f"a leftover demo marker: read by nothing; retire it with `{left['retire']}` or on this page"
         rows.append({"store": entry.name, "label": label, "bytes": b, "files": n, "retention": keep,
                      "custody": entry.name == "holdouts", "unnamed": entry.name not in STORE_INFO}
                     | ({"counted_at": counted} if counted else {}))
     lanes = lanes_root()
-    demo = (home / "demo.json").is_file()      # a demo home has no lanes of its own
+    demo = demo_home.of(factory)               # a demo home has no lanes of its own (a stray marker: a real home)
     if outside and only in (None, "lanes") and lanes.is_dir() and not (home / "lanes").is_dir() and not demo:
         b, n, counted = _sized(lanes)
         rows.append({"store": "lanes", "label": "Lanes (outside the home)", "bytes": b, "files": n,
@@ -230,6 +237,9 @@ def explain(d: dict[str, Any]) -> dict[str, dict[str, str]]:
                "do": (f"{_n(len(unnamed), 'place')} not named yet ({', '.join(unnamed[:4])}): open one to see "
                       "what it holds. " if unnamed else "") + "Press a bar to see what is inside and how long it "
                                                               "is kept."}
+    if d.get("demo_marker"):
+        left = d["demo_marker"]
+        stores_["do"] = f"A {left['said']}: retire it with `{left['retire']}`. " + stores_["do"]
     integ, arch = d["integrity"], sum(1 for c in d["ledgers"] if c.get("archived"))
     ledgers_ = {"tells": f"Whether every project's record of events still holds: {integ['intact']} of "
                          f"{integ['ledgers']} intact" + (f", {arch} of them archived projects'" if arch else "")
@@ -248,6 +258,17 @@ def explain(d: dict[str, Any]) -> dict[str, dict[str, str]]:
     return {"stores": stores_, "ledgers": ledgers_, "clean": clean, "incidents": incidents}
 
 
+def leftover_marker(factory: Any) -> dict[str, Any] | None:
+    """A demo marker left over in a home that holds projects of its own: its own reading, with how to retire it
+    (signed, recorded in Rihma's own ledger: kernel/demo_home.py ``retire``). None on a demo or a plain home."""
+    home = Path(factory.home)
+    if not (home / demo_home.MARKER).is_file() or demo_home.of(factory):
+        return None
+    return {"said": "demo marker left over: this home holds projects of its own, so it runs as a real home "
+                    "(its models and lanes are its own)", "retire": demo_home.retire_command(home),
+            "retirers": list(demo_home.RETIRERS)}
+
+
 def view(factory: Any) -> dict[str, Any]:
     """The Data view: stores, ledgers and their integrity, retention, what can be cleaned and the proposals, with
     the sentence each card starts with."""
@@ -259,7 +280,7 @@ def view(factory: Any) -> dict[str, Any]:
                                             "broken": broken},
            "incidents": _incidents(factory), "projects": len(active),
            "archived": sum(1 for c in chains if c.get("archived")),
-           "demo": (Path(factory.home) / "demo.json").is_file(),
+           "demo": demo_home.of(factory), "demo_marker": leftover_marker(factory),
            "retain_days": RETAIN_DAYS, "cleanable": {"items": can, "bytes": sum(c["bytes"] for c in can)},
            "proposals": proposals(factory), "cleaners": list(CLEANERS),
            "never_cleaned": "ledgers, the canon, specs, contracts, releases and the holdout custody"}

@@ -1,7 +1,7 @@
-"""FR-HRN1-AC-10: Settings > Runners and the Project settings runner line in a real browser (headless Chrome over the
-DevTools protocol, as tests/test_ui_drive.py).
+"""FR-HRN1-AC-10: Settings > Harnesses (route #/runners) and the Project settings harness line in a real browser
+(headless Chrome over the DevTools protocol, as tests/test_ui_drive.py).
 
-A developer opens Runners from Settings, checks what is on this machine (a fake Claude Code written by the test: no
+A developer opens Harnesses from Settings, checks what is on this machine (a fake Claude Code written by the test: no
 real harness runs), and chooses it for the builder; it waits on IT. An IT person approves it on the page, and from
 then the factory's builder shows Claude Code with its pinned version and "Checked after the run", never Gnomon's
 in-run assurance. Project settings shows the project's builder and verifier with their assurance and links to the
@@ -108,8 +108,9 @@ class RunnersUiTest(unittest.TestCase):
     def open_runners(self) -> None:
         b = self.browser
         b.eval("location.hash = '#/settings'; true")
-        b.click('[data-key="set:runners"]', what="Open Runners in Settings")
-        b.wait("location.hash === '#/runners' && !!document.querySelector('#rn-applies-factory-h')", "the Runners page")
+        b.click('[data-key="set:runners"]', what="Open Harnesses in Settings")
+        b.wait("location.hash === '#/runners' && !!document.querySelector('#rn-applies-factory-h')",
+               "the Harnesses page")
 
     def text(self, selector: str) -> str:
         return self.browser.eval(f"(document.querySelector({json.dumps(selector)}) || {{}}).textContent || ''")
@@ -128,13 +129,13 @@ class RunnersUiTest(unittest.TestCase):
         self.assertIn("Not found", self.text('[data-key="rn-found:codex"]'))
         self.assertIn("Docker is not on this machine", self.text('[data-key="rn-docker"]'))
         self.step("choose claude code")
-        b.click('[data-key="rn-choose"]', what="Choose a runner")
+        b.click('[data-key="rn-choose"]', what="Choose a harness")
         b.wait("!!document.querySelector('#rn-runner')", "the form")
         b.eval("(() => { const s = document.querySelector('#rn-runner'); s.value = 'claude-code';"
                " s.dispatchEvent(new Event('change')); return true; })()")
         self.assertEqual(b.eval("document.querySelector('#rn-version').placeholder"), "2.1.0")
         b.type("#rn-reason", "the team's standard harness")
-        b.click('[data-key="rn-save"]', what="Choose this runner")
+        b.click('[data-key="rn-save"]', what="Choose this harness")
         b.wait(f"!document.querySelector('#modal').open && {HAS}('[data-key=\"rn-choice:RN-001\"]', 'Waiting on IT')",
                "the choice waiting on IT")
         self.assertIn(IN_RUN, self.text('#main [data-key="rn-applies:builder"]'))        # not yet: Gnomon still
@@ -161,7 +162,7 @@ class RunnersUiTest(unittest.TestCase):
         b.wait(f"{HAS}('[data-key=\"ps-runner:builder\"]', 'Claude Code 2.1.0')", "the project's runner line")
         self.assertIn(AFTER, self.text('[data-key="ps-runner:builder"]'))
         self.assertIn(IN_RUN, self.text('[data-key="ps-runner:verifier"]'))
-        b.click('[data-key="ps-runners"]', what="Change in Settings > Runners")
+        b.click('[data-key="ps-runners"]', what="Change in Settings > Harnesses")
         b.wait(f"location.hash === '#/runners/{self.p.pid}' && !!document.querySelector('#rn-applies-{self.p.pid}-h')",
                "the project's runners")
         self.check()

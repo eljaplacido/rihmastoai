@@ -83,6 +83,7 @@ CHAT: dict[str, tuple[str, str]] = {
     "automations_remove": ("op", "remove_automation"), "automations_tags": ("op", "set_tags"),
     "health_run": ("op", "run_check"), "health_enable": ("op", "enable_check"),
     "health_disable": ("op", "disable_check"), "health_enable_all": ("op", "enable_check"),
+    "checks_pause": ("op", "pause_check"), "checks_resume": ("op", "resume_check"),   # its settings kept (FR-CHK1)
     "align_scan": ("op", "align_scan"), "mark_all_reviewed": ("op", "review_done"),
     "channel_pause": ("op", "pause_channel"), "setup_do": ("op", "setup_step"),
     "automations_suggest_accept": ("op", "accept_suggestion"),
@@ -103,6 +104,7 @@ CHAT: dict[str, tuple[str, str]] = {
     "console_terminal": ("open", LOCAL), "console_settings": ("open", LOCAL),
     # FR-CTX1, FR-GRV1, FR-DST1
     "data_cleanup": ("open", CLEANUP), "data_apply": ("open", CLEANUP), "graph_presets": ("open", PRESETS),
+    "data_demo_retire": ("op", "retire_demo_marker"),   # Ask Rihma proposes it when the marker is a leftover
     "graph_pin": ("action", "layout_edit"), "destinations_check": ("op", "check_destinations"),
     "destinations_deliver": ("open", DELIVERY), "destinations_promote": ("open", DELIVERY),
     "destinations_publish": ("open", DELIVERY),
@@ -156,11 +158,12 @@ CLI_ROUTES: dict[str, str] = {
     "signal log": "post_signal", "tracking look": "post_checkpoint_look", "tracking set": "put_tracking",
     "walkthrough": "post_walkthrough", "workspace open": "post_handoff", "intake": "post_project",
     "baseline": "post_baseline_stated", "data cleanup": "post_data_cleanup", "data apply": "post_data_apply",
+    "demo": "post_demo_retire",     # `demo retire` signs; building a demo signs nothing (FR-AOP3)
     "destinations": "post_destinations_check", "publish": "post_publish",
 }
 CLI_WHY_NOT: dict[str, str] = {
     "autopilot relay": IT_CLI, "connector disable": IT_CLI, "connector enable": IT_CLI, "hooks add": IT_CLI,
-    "hooks bind": IT_CLI, "hooks remove": IT_CLI, "relay cockpit": IT_CLI, "relay subscribe": IT_CLI,
+    "hooks bind": IT_CLI, "hooks remove": IT_CLI, "relay cockpit": IT_CLI,
     "relay unsubscribe": IT_CLI, "tracking digest": IT_CLI, "contract export": FILES, "repo releases": FILES,
     "repo attach": TERMINAL, "repo contract": TERMINAL, "repo holdouts": TERMINAL, "repo scan": TERMINAL,
     "workspace submit": TERMINAL,
@@ -270,6 +273,8 @@ CHAT["ide_connect"] = ("op", "ide_connect")   # connect Claude Code or Cursor in
 CHAT["parts_remove"] = ("op", "remove_part")   # a part taken out by its name in Ask (SW-ask-do-3)
 CHAT["parts"] = ("op", "add_part")   # a repository or folder the project is made of (FR-PRT1)
 CHAT["fb_loop"] = ("op", "report_feedback")   # the feedback loop you can see (FR-FBL1)
+CHAT.update(dict.fromkeys(("fbl_take", "fbl_fixed", "fbl_confirm", "fbl_wont"),
+                       ("op", "update_feedback")))   # a person moves an item on (FR-FBL1)
 CHAT.update({
     "hitl_ask": ("op", "hitl_ask"), "hitl_answer": ("op", "hitl_answer"), "hitl_send": ("op", "hitl_send"),
     "hitl_link": ("op", "hitl_link"), "hitl_link_revoke": ("op", "hitl_revoke"), "hitl_nudge": ("op", "hitl_nudge"),
@@ -351,7 +356,8 @@ CLI_ROUTES.update({"teams create": "post_team", "teams set": "put_team", "teams 
 # Copying an ask and making its reply link stay clicks beside the ask: the clipboard is the person's, a link shown once.
 READS = READS | frozenset({"machines_page", "reach_test", "asks_list", "asks_waiting"})
 CHAT.update({c: ("chat", "kernel.asks_chat:answer") for c in (
-    "machine_add", "machine_remove", "ask_put", "ask_answer", "ask_withdraw")})
+    "machine_add", "machine_remove", "ask_put", "ask_answer", "ask_withdraw",
+    "automations_runner_confirm")})   # "add the runner label build-box to laptop" (FR-AUM1)
 CHAT.update({"ask_copy": ("open", "the message goes to the person's own clipboard, beside the ask: Take me there "
                                   "opens it"),
              "ask_link": ("open", "a reply link is shown once, beside the ask it answers: Take me there opens it")})
@@ -395,7 +401,7 @@ CHAT["set_up_for_me"] = ("op", "apply_fixes")
 # >>> data: Data and context
 # Sources and their freshness, a record's trail and a store's contents only read (FR-DAT1); a source is read again
 # through Rihma's fixes (apply_fixes) or its own button, and an adopted project's code is synced, signed.
-READS = READS | frozenset({"data_sources", "record_trail", "data_store_open"})
+READS = READS | frozenset({"data_sources", "record_trail", "data_store_open", "data_ledgers"})
 CHAT["data_sync"] = ("op", "sync_upstream")
 CHAT["data_cleanup"] = ("chat", "kernel.data_chat:disk_answer")   # what takes the disk, what can go (FR-DAT1)
 # <<< data
@@ -438,8 +444,54 @@ READS = READS | frozenset({"who_did"})
 # Audit or enforce an area, and anchor the ledger: proposed by rule (kernel/govern_chat.py), confirmed and signed
 # (FR-GOV1); the panels, the trace and the ledger's records only read, and a fix is apply_fixes (fixes_apply).
 CHAT.update({"govern_mode": ("op", "set_govern_mode"), "ledger_anchor": ("op", "anchor_ledger")})
+READS = READS | frozenset({"ledger_activity"})   # the ledger's records per day and its kind-of-actor filter: a read
 # Filing a Gnomon setting and a project's levels preset are now also done from the chat, as Rihma's governance fixes
 # (kernel/govern_scorecard.py) or proposed by rule: the same signed routes as these two controls.
 CHAT.update({"gnomon_posture_propose": ("op", "file_posture_suggestion"),
              "enforcement_levels": ("op", "set_enforcement_preset")})
 # <<< govern
+# >>> automations-fixes: dismiss everywhere, related projects, CI history and what runs next (FR-FIX1, FR-AUM1)
+# A suggestion dismissed on every project it fits, signed once (kernel/fixes_dismiss.py); related projects joined
+# under one shared watch or dismissed there (kernel/project_groups_chat.py); the groups themselves only read.
+CHAT.update({"fixes_dismiss": ("op", "dismiss_fixes"), "project_group_join": ("op", "join_project_group"),
+             "project_group_dismiss": ("op", "dismiss_project_group")})
+READS = READS | frozenset({"project_groups"})
+# <<< automations-fixes
+# >>> insights-heal: Insights since last time and by perspective; incidents resolved by cause (wave 3)
+# What changed since the last assessment and now vs should by perspective only read (FR-INS2-AC-7, FR-INS2-AC-2);
+# a cause's incidents are resolved with one signature, proposed by rule (kernel/incident_causes_chat.py, HEAL1-AC-14).
+READS = READS | frozenset({"insights_since", "insights_perspective"})
+CHAT["resolve_cause_incidents"] = ("op", "resolve_cause_incidents")
+# <<< insights-heal
+# >>> context-knowledge: what each agent knows, how fresh, how deep, across projects (FR-CTX2)
+# The reach matrix, the freshness lanes, the reading depth and the coverage grid only read (kernel/knowledge_chat.py
+# answers each); a source behind is read again through Rihma's fixes (apply_fixes), the code synced (data_sync).
+READS = READS | frozenset({"context_reach", "context_lanes", "context_depth", "data_coverage"})
+# <<< context-knowledge
+# >>> epics-roles-devbrief: one linked work hierarchy, role views, commits outside a session
+# An epic accepted or reopened, and a project's own epic linked or brought in, by rule (kernel/epic_acts_chat.py) or
+# by a click, signed (FR-S2-AC-4..6); a suggested link is the epic's own link_epic (FR-ROL1-AC-3). Priorities, Product,
+# an item opened from them and the briefing's commits outside a session only read (FR-ROL1, FR-DEV1-AC-8).
+CHAT.update({"epic_accept": ("op", "accept_epic"), "epic_reopen": ("op", "reopen_epic"),
+             "epic_own_link": ("op", "link_own_epic"), "link_suggest_accept": ("op", "link_epic")})
+READS = READS | frozenset({"matrix_view", "matrix_item", "product_view", "dev_commits_outside"})
+# <<< epics-roles-devbrief
+# >>> teams-remote-access: a team's own settings (FR-TM8), the address others use (FR-RMT1)
+# Reading a team's settings, the walkthrough and the address Test change nothing; a team's settings, their undo and the
+# address others use are proposed by rule (kernel/team_settings_chat.py, kernel/remote_access_chat.py), confirmed and
+# signed.
+READS = READS | frozenset({"team_settings", "reach_address", "reach_address_test"})
+CHAT.update({"team_settings_set": ("chat", "kernel.team_settings_chat:answer"),
+             "team_settings_undo": ("chat", "kernel.team_settings_chat:answer"),
+             "reach_address_set": ("chat", "kernel.remote_access_chat:answer")})
+# <<< teams-remote-access
+__import__("kernel.parity_more").parity_more.extend(globals())   # drawn controls, closed opens, MCP (SET1-AC-10..12)
+__import__("kernel.parity_late").parity_late.extend(globals())   # platform, live map, test runner (wave 3)
+__import__("kernel.parity_acts").parity_acts.extend(globals())   # Board, signals, graph views, alerts (pass 4)
+# The build areas' rows (C18), each area's in its own block of kernel/parity_areas.py.
+_AREAS = __import__("kernel.parity_areas", fromlist=["CHAT"])
+READS = READS | frozenset(_AREAS.READS)
+CHAT.update(_AREAS.CHAT)
+CLI_ROUTES.update(_AREAS.CLI_ROUTES)
+CLI_WHY_NOT = {k: v for k, v in CLI_WHY_NOT.items() if k not in _AREAS.CLI_ROUTES}   # a route now (SIG1-AC-16)
+CLI_WHY_NOT.update(_AREAS.CLI_WHY_NOT)

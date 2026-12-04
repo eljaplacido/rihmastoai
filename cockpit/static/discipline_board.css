@@ -1,0 +1,33 @@
+/* Board variants, the discipline boards and the external board kept in step (FR-STA2, FR-XBD1, FR-STA1-AC-18):
+   discipline_board.js, boardsync.js, extboard.js, external_board.js. Tokens only (tokens.css). */
+
+.dv-ctl { display: inline-flex; align-items: center; gap: var(--s1); }
+.dv-form, .xb-form { display: grid; gap: var(--s2); }
+.dv-form fieldset { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s2); }
+.dv-opt { display: block; }
+.dv-custom textarea, .xb-form textarea, .xb-form input[type=text] { width: 100%; }
+
+.db-board .db-lanes { display: grid; gap: var(--s2); }
+.db-lane { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s1) var(--s2); }
+.db-lane-h { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.db-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
+.db-cell ul { display: grid; gap: var(--s1); }
+.db-colmini { margin: 0; font-size: var(--fs-sm); color: var(--text-3); }
+.db-card, .db-need, .db-book { text-align: left; width: 100%; background: none; border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: var(--s1) var(--s2); cursor: pointer; color: inherit; font: inherit; }
+.db-need.is-mine { border-left: 3px solid var(--accent); }
+.db-card:focus-visible, .db-need:focus-visible, .db-book:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.db-sec { margin-top: var(--s3); }
+.db-sec-h { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.db-needs, .db-books { display: grid; gap: var(--s1); }
+.db-beats { display: flex; flex-wrap: wrap; gap: var(--s1); }
+
+.xb-deltas { display: grid; gap: var(--s1); }
+.xb-delta { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.xb-delta.k-conflict { border-left: 3px solid var(--critical); padding-left: var(--s2); }
+.xb-t { font-weight: 600; }
+.xb-confirm { display: grid; gap: var(--s1); margin-bottom: var(--s2); }
+
+@media (max-width: 720px) {
+  .db-row { grid-template-columns: 1fr; }
+}

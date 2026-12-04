@@ -68,6 +68,15 @@ def _stamp_of(path: Path) -> str:
         return "-"
 
 
+def _machines_stamp(factory: Any) -> str:
+    """When the machines list last changed: a runner label confirmed on a machine moves its band at once."""
+    from kernel import machines
+    from kernel.learn import factory_project
+
+    own = factory_project(factory, create=False)
+    return _stamp_of(own.path(machines.FILE)) if own is not None else "-"
+
+
 # -- health of one thing -------------------------------------------------------------------------------------------
 
 def automation_health(a: dict[str, Any], last: dict[str, Any] | None) -> str:
@@ -148,18 +157,27 @@ def _check_rows(project: Any) -> list[dict[str, Any]]:
         row = hc.check_row(project, key, entry)
         known = catalogue().get(row["kind"])
         last = row.get("last") or None
-        every = entry.get("every")
+        every, paused = entry.get("every"), entry.get("paused") or None    # paused: kept, its schedule stopped
         out.append({"id": f"{project.pid}:{key}", "kind": "check", "name": known.label if known else key,
                     "check": key, "projects": [project.pid],
                     "trigger": {"kind": "schedule" if every else "by_hand",
                                 "words": f"every {every}" if every else "when a person runs it"},
                     "action": f"run the {key} check", "place": "this", "runner": "the checks ticker",
-                    "reads": [], "state": "active", "last": {"at": last.get("at"), "verdict": last.get("verdict"),
-                                                             "summary": str(last.get("summary") or "")[:300]}
-                    if last else None, "health": _check_health(row["state"]), "cause": row.get("cause"),
-                    "next_at": _next_check(last, every), "owner": entry.get("by"),
-                    "href": f"#/p/{project.pid}/checks"})
+                    "reads": [], "state": "paused" if paused else "active", "paused": paused,
+                    "paused_why": _paused_why(paused), "last": {"at": last.get("at"), "verdict": last.get("verdict"),
+                                                                "summary": str(last.get("summary") or "")[:300]}
+                    if last else None, "health": "paused" if paused else _check_health(row["state"]),
+                    "cause": row.get("cause"), "next_at": None if paused else _next_check(last, every),
+                    "owner": entry.get("by"), "href": f"#/p/{project.pid}/checks"})
     return out
+
+
+def _paused_why(paused: dict[str, Any] | None) -> str | None:
+    """Who paused a check, when and why, in words."""
+    if not paused:
+        return None
+    why = f": {paused['why']}" if paused.get("why") else ""
+    return f"paused by {paused.get('person')} ({paused.get('persona')}) on {str(paused.get('at') or '')[:10]}{why}"
 
 
 def _next_check(last: dict[str, Any] | None, every: str | None) -> str | None:
@@ -306,7 +324,7 @@ def _context(project: Any) -> dict[str, Any]:
 def project_items(project: Any) -> dict[str, Any]:
     """One project's checks, CI workflows and git hooks, and where its code comes from (kept for a few seconds)."""
     key = ("p", str(project.factory.home), project.pid, _stamp_of(project.path("checks", "results.json")),
-           _stamp_of(project.path("checks.json")))
+           _stamp_of(project.path("checks.json")), _machines_stamp(project.factory))
 
     def make() -> dict[str, Any]:
         try:
@@ -352,10 +370,10 @@ def bands(factory: Any, got: dict[str, Any], *, scheduler: dict[str, Any] | None
     """The places things run in, each with its items by trigger, what is read from it, and its honest note."""
     from kernel import machines
 
-    rows = got["items"]
+    rows, listed = got["items"], machines.listed(factory)
     out: dict[str, dict[str, Any]] = {"this": {**_this(factory), "items": [], "reads": [], "note": "",
                                                "scheduler": scheduler, "ticker": ticker}}
-    for m in machines.listed(factory):
+    for m in listed:
         if m["name"] != out["this"]["machine"]:
             out.setdefault(f"m:{m['name']}", {"key": f"m:{m['name']}", "label": m["name"], "kind": "machine",
                                               "items": [], "reads": [], "note": ""})
@@ -371,8 +389,17 @@ def bands(factory: Any, got: dict[str, Any], *, scheduler: dict[str, Any] | None
     for b in out.values():
         b["note"] = b.get("note") or _note(b)
         b["tally"] = _tally([it for it in rows if it["id"] in set(b["items"])])
+    _runner_choices(out, listed)
     order = {"this_pc": 0, "machine": 1, "github": 2, "runner": 3, "cloud": 4, "unknown": 5}
     return sorted(out.values(), key=lambda b: (order.get(b["kind"], 9), b["label"]))
+
+
+def _runner_choices(out: dict[str, dict[str, Any]], listed: list[dict[str, Any]]) -> None:
+    """Each runner band with where its label may run, to confirm on the map: the listed machines and this computer."""
+    for b in out.values():
+        if b["kind"] == "runner":
+            b["machines"] = [{"name": m["name"], "labels": m.get("labels") or []} for m in listed]
+            b["this"] = {"host": out["this"]["host"], "machine": out["this"]["machine"]}
 
 
 def _band_for(place: str) -> dict[str, Any]:
@@ -439,8 +466,10 @@ def view(factory: Any, project: Any = None, *, scheduler: dict[str, Any] | None 
          ticker: dict[str, Any] | None = None) -> dict[str, Any]:
     """The map as the cockpit draws it: the items, the bands, the numbers and the trigger columns."""
     got = items(factory, project)
+    placed = bands(factory, got, scheduler=scheduler, ticker=ticker)
     return {"project": project.pid if project is not None else None, "items": got["items"],
-            "bands": bands(factory, got, scheduler=scheduler, ticker=ticker), "kpis": kpis(got),
+            "bands": placed, "kpis": kpis(got),
+            "links": __import__("kernel.automation_links", fromlist=["links"]).links(factory, got, placed),
             "triggers": [{"key": k, "label": v} for k, v in TRIGGERS.items()],
             "kinds": [{"key": k, "label": v} for k, v in KINDS.items()]}
 

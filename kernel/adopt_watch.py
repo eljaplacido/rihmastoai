@@ -84,7 +84,8 @@ def setup(project: Any, *, person: str, persona: str, commits: bool = True, week
     parts, via, why = [], "automations", None
     for label, raw in wanted:
         try:
-            a = au.add(project.factory, raw, person=person, persona=persona)
+            a = au.add(project.factory, raw, person=person, persona=persona,
+                       origin={"via": "watch", "ref": "watch", "project": project.pid})
             parts.append({"label": label, "automation": a["id"]})
         except (au.AutomationRefused, ValueError, LookupError, PermissionError) as exc:
             via, why = "polling", str(exc)[:200]

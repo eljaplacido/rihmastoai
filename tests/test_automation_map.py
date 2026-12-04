@@ -143,7 +143,8 @@ class CoverageTest(World):
         self.assertIn("automations.failing_streak", ids)                            # a real failure that keeps coming
         self.assertFalse(ids & {"automations.ci_fix", "automations.secrets_triage"})   # Health owns those
         streak = next(f for f in fixes if f.id == "automations.failing_streak")
-        self.assertEqual((streak.op, streak.priority, streak.projects), ("accept_suggestion", "P2", [self.loans.pid]))
+        self.assertEqual((streak.op, streak.priority, streak.projects), ("accept_suggestion", "P1", [self.loans.pid]))
+        # P1: it fails for a real reason and no automation tells anyone (FR-AUM1-AC-15)
         told = next(f for f in fixes if f.id == "automations.check_failed")
         self.assertIn("1 check(s) failing for a real reason (Health)", told.evidence["said"])
 
@@ -237,6 +238,24 @@ class RoutesTest(CockpitTestCase):
         self.assertEqual(cell.state, "ok")                                           # now covered, waiting
         self.assertIn("waiting", cell.label)
         self.assertTrue(kfixes.areas())
+
+    def test_FR_AUM1_AC_6_the_cockpit_pauses_and_resumes_a_scheduled_check_signed(self):
+        pid = self.w["loans"].pid
+        status, out, _ = self.call("POST", f"/api/projects/{pid}/checks/secrets/pause", self.body(reason="for now"))
+        self.assertEqual((status, out["paused"]["paused"]["why"]), (200, "for now"), out)
+        row = next(r for r in out["health"]["checks"] if r["check"] == "secrets")
+        self.assertEqual(row["paused"]["person"], PERSON)
+        status, out, _ = self.call("GET", f"/api/projects/{pid}/checks")
+        self.assertTrue(next(r for r in out["checks"] if r["check"] == "secrets")["paused"])
+        status, out, _ = self.call("GET", "/api/automations/map")
+        self.assertEqual({i["id"]: i for i in out["items"]}[f"{pid}:secrets"]["health"], "paused")
+        status, out, _ = self.call("POST", f"/api/projects/{pid}/checks/secrets/pause", self.body())
+        self.assertEqual(status, 400)                                          # already paused
+        status, out, _ = self.call("POST", f"/api/projects/{pid}/checks/secrets/resume", self.body(persona="end_user"))
+        self.assertEqual(status, 403)
+        status, out, _ = self.call("POST", f"/api/projects/{pid}/checks/secrets/resume", self.body())
+        self.assertEqual((status, out["resumed"]["every"]), (200, "1d"), out)
+        self.assertIsNone(next(r for r in out["health"]["checks"] if r["check"] == "secrets")["paused"])
 
 
 class ReviewTest(World):
@@ -347,6 +366,48 @@ class ReviewTest(World):
         self.assertIn("Why it exists", a["answer"])
         a = chat.answer(self.factory, "which automations failed this week?", None, "operations")
         self.assertIn("Loans: Check tests (", a["answer"].split("Failed: ")[1])     # what failed, not "Check ran"
+
+
+class PausedCheckTest(World):
+    """M-160: a scheduled check paused keeps its settings and says paused on the map, never failed or not measured."""
+
+    def test_FR_AUM1_AC_1_a_paused_check_is_said_paused_with_who_and_why_and_counted_paused(self):
+        lp = self.loans.pid
+        cstore.pause(self.loans, "secrets", person=PERSON, persona="developer", reason="moving the repository")
+        v = amap.view(self.factory)                     # no clear_cache: checks.json moved, so it reads again
+        it = {i["id"]: i for i in v["items"]}[f"{lp}:secrets"]
+        self.assertEqual((it["health"], it["state"], it["next_at"]), ("paused", "paused", None))
+        self.assertIn(PERSON, it["paused_why"])
+        self.assertIn("moving the repository", it["paused_why"])
+        self.assertEqual(v["kpis"]["health"].get("paused"), 1)
+        self.assertIn("paused 1", v["kpis"]["said"])
+        self.assertEqual(cstore.enabled(self.loans)["secrets"]["every"], "1d")
+        cstore.resume(self.loans, "secrets", person=PERSON, persona="developer")
+        it = {i["id"]: i for i in amap.view(self.factory)["items"]}[f"{lp}:secrets"]
+        self.assertEqual((it["state"], it["paused"]), ("active", None))
+        self.assertNotEqual(it["health"], "paused")
+
+
+class RunnerBandTest(World):
+    """M-162: the runner band lists where its label may run, and a label confirmed on a machine moves the band."""
+
+    def test_FR_AUM1_AC_1_a_runner_band_lists_the_machines_and_resolves_once_a_machine_carries_its_label(self):
+        from kernel import machines
+
+        machines.remove(self.factory, "build-pc", person=PERSON, persona="developer")
+        amap.clear_cache()
+        bands = {b["key"]: b for b in amap.view(self.factory)["bands"]}
+        band = bands["runner:build-box"]
+        self.assertEqual([m["name"] for m in band["machines"]], ["build-server"])
+        self.assertIn("host", band["this"])
+        nightly = f"{self.loans.pid}:ci:.github/workflows/nightly.yml"
+        self.assertIn(nightly, band["items"])
+        machines.add(self.factory, {"name": "build-server", "labels": [*band["machines"][0]["labels"], "build-box"]},
+                     person=PERSON, persona="developer")                      # what Runs here sends, signed
+        bands = {b["key"]: b for b in amap.view(self.factory)["bands"]}       # read again at once: no stale cache
+        self.assertNotIn("runner:build-box", bands)
+        self.assertIn(nightly, bands["m:build-server"]["items"])
+        self.assertEqual(machines.get(self.factory, "build-server")["address"], "build-server")   # the rest kept
 
 
 if __name__ == "__main__":

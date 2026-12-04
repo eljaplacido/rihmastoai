@@ -76,7 +76,10 @@ class CatalogueTest(ChecksCase):
         self.assertEqual(kinds, ["tests", "custom", "ci", "dependencies", "secrets", "repo_gate", "security_gate",
                                  "licences", "sbom", "probe", "executions",    # executions: a Cloud Run job's
                                  "destinations",                              # every destination (FR-DST1)
-                                 "app", "tls", "dns", "database", "integration", "job", "ml", "agent"])   # FR-ITO1
+                                 "app", "tls", "dns", "database", "integration", "job", "ml", "agent",   # FR-ITO1
+                                 "official_copy",                             # read where it lives (FR-MCH1-AC-6)
+                                 "deployment",                                # a followed deployment (FR-DPL2)
+                                 "uptime", "error_rate", "replication"])      # a service's figures (FR-ITO1-AC-8)
         out = cstore.enable(self.p, "probe:prod", person=PERSON, persona="operations",
                             config={"url": "https://shop.example/health"}, every="15m", on_fail=["signal"])
         self.assertEqual((out["kind"], out["every"], out["by"]["person"]), ("probe", "15m", PERSON))
@@ -146,7 +149,7 @@ class CiTest(ChecksCase):
         self.assertEqual((row["verdict"], row["source"]), ("passed", "GitHub API"), row)
         self.assertIn("on trunk", row["summary"])
         paths = [p for p, _ in stub.seen]
-        self.assertIn("/repos/acme/shop/actions/runs?branch=trunk&per_page=10", paths)
+        self.assertIn("/repos/acme/shop/actions/runs?branch=trunk&per_page=30", paths)
         self.assertEqual(stub.seen[-1][1]["Authorization"], f"Bearer {TOKEN}")
         stub.routes["/repos/acme/shop/actions/runs"] = (200, self.runs("failure"))
         with mock.patch.dict(os.environ, {"SHOP_CI_TOKEN": TOKEN}):
@@ -375,6 +378,95 @@ class HealthTest(ChecksCase):
         self.assertEqual(f["failing"], [f"{self.p.pid}: Custom check (smoke)"])
         self.assertTrue(f["line"].startswith("1 real failure"), f["line"])   # split by realness (FR-HLT1)
         self.assertEqual(f["headline"]["real"], 1)
+
+
+class PauseTest(ChecksCase):
+    """M-160: a scheduled check is paused and resumed with its settings kept; Disable is what removes them."""
+
+    def test_FR_CHK1_AC_1_a_check_is_paused_and_resumed_signed_with_its_settings_kept(self):
+        cstore.enable(self.p, "probe:prod", person=PERSON, persona="operations",
+                      config={"url": "https://shop.example/health"}, every="15m", on_fail=["signal"])
+        out = cstore.pause(self.p, "probe:prod", person=PERSON, persona="operations", reason="the site moves today")
+        self.assertEqual((out["paused"]["person"], out["paused"]["why"]), (PERSON, "the site moves today"))
+        kept = cstore.enabled(self.p)["probe:prod"]
+        self.assertEqual((kept["config"], kept["every"], kept["on_fail"]),
+                         ({"url": "https://shop.example/health"}, "15m", ["signal"]))
+        rec = self.p.ledger().of_kind("check_paused")[-1]["event"]["payload"]
+        self.assertEqual((rec["check"], rec["person"], rec["persona"], rec["reason"]),
+                         ("probe:prod", PERSON, "operations", "the site moves today"))
+        with self.assertRaises(ValueError):                                       # already paused
+            cstore.pause(self.p, "probe:prod", person=PERSON, persona="operations")
+        before = self.p.path("ledger.jsonl").read_text(encoding="utf-8")
+        for persona in ("end_user",):
+            with self.assertRaises(ValueError):
+                cstore.pause(self.p, "probe:prod", person=PERSON, persona=persona)
+        with self.assertRaises(ValueError):
+            cstore.resume(self.p, "probe:prod", person="agent", persona="operations")
+        self.assertEqual(self.p.path("ledger.jsonl").read_text(encoding="utf-8"), before)   # refused: nothing written
+        out = cstore.resume(self.p, "probe:prod", person=PERSON, persona="it")
+        self.assertEqual((out["paused"], out["every"]), (None, "15m"))
+        kept = cstore.enabled(self.p)["probe:prod"]
+        self.assertNotIn("paused", kept)
+        self.assertEqual((kept["config"], kept["every"], kept["on_fail"]),
+                         ({"url": "https://shop.example/health"}, "15m", ["signal"]))
+        self.assertEqual(self.p.ledger().of_kind("check_resumed")[-1]["event"]["payload"]["persona"], "it")
+        with self.assertRaises(ValueError):                                       # not paused
+            cstore.resume(self.p, "probe:prod", person=PERSON, persona="it")
+        with self.assertRaises(ValueError):                                       # not enabled
+            cstore.pause(self.p, "sbom", person=PERSON, persona="developer")
+
+    def test_FR_CHK1_AC_8_a_paused_check_is_never_due_and_runs_on_its_schedule_once_resumed(self):
+        cstore.enable(self.p, "secrets", person=PERSON, persona="developer", every="1h")
+        cstore.pause(self.p, "secrets", person=PERSON, persona="developer")
+        self.assertEqual(cstore.due(self.factory), [])
+        self.assertEqual(cstore.tick(self.factory), [])
+        row = cstore.run(self.p, "secrets", person=PERSON, persona="developer")    # Run now still runs it
+        self.assertEqual((row["via"], len(cstore.results(self.p, "secrets"))), ("person", 1))
+        self.clock.advance(minutes=61)
+        self.assertEqual(cstore.due(self.factory), [])
+        cstore.resume(self.p, "secrets", person=PERSON, persona="developer")
+        self.assertEqual([k for _, k in cstore.due(self.factory)], ["secrets"])
+
+    def test_FR_CHK1_AC_1_ask_rihma_pauses_and_resumes_a_named_check(self):
+        from kernel.assistant import ask
+
+        cstore.enable(self.p, "secrets", person=PERSON, persona="developer", every="1d")
+        out = ask(self.factory, "pause the secrets check", persona="developer", project_id=self.p.pid)
+        made = [x for x in out["propose"] if x["action"] == "act"]
+        self.assertEqual([(x["args"]["op"], x["args"]["check"]) for x in made], [("pause_check", "secrets")], out)
+        call = made[0]["args"]["call"]
+        self.assertEqual((call["method"], call["path"]), ("POST", f"/api/projects/{self.p.pid}/checks/secrets/pause"))
+        self.assertIn("settings", out["answer"])
+        cstore.pause(self.p, "secrets", person=PERSON, persona="developer")
+        out = ask(self.factory, "resume the secret scan", persona="developer", project_id=self.p.pid)
+        made = [x for x in out["propose"] if x["action"] == "act"]
+        self.assertEqual([x["args"]["op"] for x in made], ["resume_check"], out)
+        out = ask(self.factory, "pause the secrets check", persona="developer", project_id=self.p.pid)
+        self.assertIn("already paused", out["answer"])
+        self.assertFalse([x for x in out["propose"] if x["action"] == "act"])
+
+    def test_FR_CHK1_AC_1_pausing_the_pipeline_or_a_view_is_never_taken_for_a_check(self):
+        from kernel.assistant import ask
+
+        def said(q):
+            out = ask(self.factory, q, persona="developer", project_id=self.p.pid)
+            return out, [(x["action"], (x.get("args") or {}).get("op")) for x in out["propose"]]
+
+        cstore.enable(self.p, "secrets", person=PERSON, persona="developer", every="1d")
+        for q in ("pause the pipeline", "pause the project's pipeline"):
+            out, made = said(q)
+            self.assertIn(("pause", None), made, (q, out))                      # the project's own pause
+            self.assertNotIn("No enabled check", out["answer"], q)
+        out, made = said("resume sharing my view on the health page")
+        self.assertIn(("act", "observe_presence"), made, out)                  # observe_chat's, as before
+        self.assertNotIn("No enabled check", said("pause the deploy pipeline")[0]["answer"])
+        cstore.enable(self.p, "ci", person=PERSON, persona="developer", every="1d")
+        out, made = said("pause the pipeline")
+        self.assertNotIn(("act", "pause_check"), made, out)                    # the project, not the ci check
+        self.assertIn(("pause", None), made, out)
+        self.assertIn(("act", "pause_check"), said("pause the ci check")[1])
+        self.assertIn(("act", "pause_check"), said("pause the secret scan")[1])
+        self.assertIn("No enabled check", said("pause the probe check")[0]["answer"])   # about a check: said so
 
 
 if __name__ == "__main__":

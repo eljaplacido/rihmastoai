@@ -62,6 +62,24 @@ class PartsTest(FactoryTestCase):
         self.assertEqual(kinds.count("part_added"), 2)
         self.assertEqual(project_parts.remove(self.project, str(self.run), person="Aino", persona="developer")["parts"], 1)
 
+    def test_FR_PRT1_AC_1_a_folder_untracked_inside_another_repository_is_read_as_a_folder(self):
+        holder = self.main / "x-test-runner" / "build-run"      # kept under a repository that never tracked it
+        (holder / ".cursor" / "rules").mkdir(parents=True)
+        (holder / "AGENTS.md").write_text("Run the tests: `pytest`\n", encoding="utf-8")
+        added = project_parts.add(self.project, str(holder), person="Aino", persona="developer")
+        self.assertEqual(added["kind"], "folder", "nothing of it is in the holder's commits: its files are read")
+        from kernel import agent_rules
+
+        agent_rules.clear_cache()
+        part = next(s for s in agent_rules.part_sources(self.project) if s["label"] == "build-run")
+        self.assertEqual(sum(part["counts"].values()), 1)
+        tracked = self.main / "src"
+        tracked.mkdir()
+        (tracked / "AGENTS.md").write_text("Run `make`\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A", "src"], cwd=self.main, check=True)
+        subprocess.run(["git", *GIT_ID, "commit", "-q", "-m", "src"], cwd=self.main, check=True)
+        self.assertEqual(project_parts._kind(tracked), "git", "a tracked folder of a repository is read from git")
+
     def test_FR_PRT1_AC_2_refused_a_non_person_a_missing_folder_the_main_source_and_a_part_twice(self):
         with self.assertRaises(DecisionRefused):
             project_parts.add(self.project, str(self.deploy), person="factory", persona="developer")

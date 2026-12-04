@@ -42,6 +42,28 @@ The same failure is counted on its open incident, not opened again. An incident 
 3. **fixed**
 4. **learned**, once what fixed it is approved as a remedy
 
+### By cause
+
+One cause often opens many incidents: the automatic checks on GitHub failing on six projects, each run counted on
+its project's incident. **Open incidents by cause**, at the top of the Incidents page and a project's Incidents tab,
+groups the open incidents of the live projects by the cause of the run that opened them (Health's causes), else by
+their class, the real failures first, then the most incidents. Each group says how many incidents and on which
+projects, how old the oldest is, and the cause's fix; it opens to its incidents, each linked. An archived project's
+incidents are left out.
+
+**Resolve N incidents** resolves them all with one signature: each gets its own `incident_resolved` record (what
+fixed it is proposed as a remedy, counted once for the same failure), and one `incidents_resolved_by_cause` record in
+the factory's ledger says the cause, the incidents resolved, the ones left and who signed. While an incident's check
+still fails on its last run, the button is held with why: **Run its checks again** runs each failing check, signed,
+and **Close anyway, saying why** closes them with your note. The same is on `GET /api/incidents/causes[?project=]`
+and `POST /api/incidents/causes/<group>/resolve` (`{note, anyway, ids, project}`; 409 with why when nothing could
+be resolved). On a project's Incidents tab the resolve names that project, so it closes that project's incidents
+of the cause only, as the button counted them, never another project's. Ask Rihma answers "which incidents share a cause?" with the groups and the ones still failing, and
+"resolve the CI incidents" or "close the incidents of <cause> now that it passes" with the resolve proposed, signed
+once when you confirm, only when the group can be resolved; otherwise it proposes running the failing check first.
+Inside a project, or naming one ("close all the incidents of <project>"), the proposal is of that project's
+incidents only; with no cause named ("close the open incidents"), it takes the worst cause's step.
+
 ## Never a dead end
 
 When a view cannot load or draw, the cockpit shows a panel instead of a bare error. The panel says what happened

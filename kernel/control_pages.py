@@ -34,7 +34,8 @@ CONTROL_PAGES: dict[str, tuple[str | None, str | None]] = {
     "assessment_changes": ("assessment", None), "capability_faces": ("releases", None), "access": (None, None),
     "ai_tools": ("overview", None), "ide_setup": ("overview", None), "ide_section": ("overview", None),
     "ide_connect": ("overview", None), "parts": ("overview", None), "parts_remove": ("overview", None),
-    "fb_loop": (None, "feedback"),
+    "fb_loop": (None, "feedback"), "fbl_take": (None, "feedback"), "fbl_fixed": (None, "feedback"),
+    "fbl_confirm": (None, "feedback"), "fbl_wont": (None, "feedback"),
     "integrations": ("plan", None), "runners_open": (None, "settings"), "runners_check": (None, "runners"),
     "runners_set": (None, "runners"), "runners_decide": (None, "runners"), "project_runner": ("overview", None),
     "automations_open": (None, "home"),
@@ -57,7 +58,10 @@ CONTROL_PAGES.update({
     "console_run": ("console", None), "console_gnomon": ("console", None), "console_stop": ("console", None),
     "console_terminal": ("console", None), "console_settings": ("console", None),
     "health_run": ("checks", None), "health_enable": ("checks", None), "health_disable": ("checks", None),
-    "health_enable_all": (None, "health_all")})
+    "health_enable_all": (None, "health_all"),
+    # Pause and Resume keep a check's settings (FR-CHK1): on Health, and on what runs where; a runner label's machine
+    "checks_pause": ("checks", "automations_all"), "checks_resume": ("checks", "automations_all"),
+    "automations_runner_confirm": ("automations", "automations_all")})
 # Alignment with a repository's own specs and tests (cockpit/static/alignment.js, FR-ALN1).
 CONTROL_PAGES.update({"align_scan": ("align", None), "align_decide": ("align", None), "align_bulk": ("align", None),
                       "align_suggestions": ("align", None)})
@@ -85,6 +89,7 @@ CONTROL_PAGES.update({
 # The data and context layer (cockpit/static/context.js; FR-CTX1): the project's Context view and the Data page.
 CONTROL_PAGES.update({"context_pack": ("context", None), "context_audit": ("context", None),
                       "context_health": (None, "data_all"), "data_cleanup": (None, "data_all"),
+                      "data_demo_retire": (None, "data_all"),
                       "data_apply": (None, "data_all")})
 # Where the capability goes (cockpit/static/destinations.js, FR-DST1): the Destinations tab and the overview's card.
 CONTROL_PAGES.update({
@@ -281,7 +286,8 @@ CONTROL_PAGES.update({"insights_lens": (None, "insights_all"), "insights_cell": 
 # <<< insights
 # >>> data: Data and context
 CONTROL_PAGES.update({"data_sources": ("context", "data_all"), "record_trail": ("context", "data_all"),
-                      "data_store_open": (None, "data_all"), "data_sync": ("context", "data_all")})
+                      "data_store_open": (None, "data_all"), "data_sync": ("context", "data_all"),
+                      "data_ledgers": (None, "data_all")})    # the ledgers card, every project's (FR-DAT1-AC-10)
 # <<< data
 # >>> graph: the Knowledge graph
 CONTROL_PAGES.update({"graph_cluster": ("graph", "graph_all"), "graph_formalize": ("graph", None),
@@ -307,5 +313,129 @@ CONTROL_PAGES.update({c: ("itdata", "connections") for c in (
 CONTROL_PAGES.update({"agent_rules_record": ("aitools", "agentops_all"), "who_did": ("who", None)})   # FR-AGR1
 # <<< context
 # >>> govern: governance and delivery (FR-GOV1)
-CONTROL_PAGES.update({"govern_mode": ("enforcement", "govern_all"), "ledger_anchor": ("ledger", None)})   # govern.js
+CONTROL_PAGES.update({"govern_mode": ("enforcement", "govern_all"), "ledger_anchor": ("ledger", None),
+                      "ledger_activity": ("ledger", None)})   # govern.js
 # <<< govern
+# >>> automations-fixes: dismiss everywhere, related projects (FR-FIX1, FR-AUM1)
+CONTROL_PAGES.update({"fixes_dismiss": ("overview", "projects"), "project_groups": ("automations", "automations_all"),
+                      "project_group_join": ("automations", "automations_all"),
+                      "project_group_dismiss": ("automations", "automations_all")})   # fixes.js
+# <<< automations-fixes
+# >>> insights-heal: since last time, now vs should by perspective, incidents by cause (FR-INS2-AC-2/7, FR-HEAL1-AC-14)
+CONTROL_PAGES.update({"insights_since": ("insights", "insights_all"),
+                      "insights_perspective": ("insights", "insights_all"),
+                      "resolve_cause_incidents": ("incidents", "incidents_all")})   # insights_lens.js, heal_causes.js
+# <<< insights-heal
+# >>> context-knowledge: what each agent knows, how fresh, how deep, across projects (FR-CTX2)
+CONTROL_PAGES.update({"context_reach": ("context", None), "context_lanes": ("context", None),
+                      "context_depth": ("context", None), "data_coverage": (None, "data_all")})   # context_reach.js
+# <<< context-knowledge
+# >>> roles: one linked work hierarchy, role views, commits outside a session (FR-S2-AC-4..6, FR-ROL1, FR-DEV1-AC-8)
+CONTROL_PAGES.update({"epic_accept": ("board", None), "epic_reopen": ("board", None), "epic_own_link": ("board", None),
+                      "dev_commits_outside": ("board", None), "matrix_view": ("priorities", None),
+                      "matrix_item": ("priorities", None), "product_view": ("product", None),
+                      "link_suggest_accept": ("product", None)})   # epics_own.js, devboard.js, matrix.js, product
+# <<< roles
+# >>> teams-remote-access: a team's own settings (FR-TM8), the address others use (FR-RMT1)
+CONTROL_PAGES.update({c: (None, "settings") for c in (
+    "team_settings", "team_settings_set", "team_settings_undo",                 # cockpit/static/team_settings.js
+    "reach_address", "reach_address_set", "reach_address_test")})             # cockpit/static/remote_access.js
+# <<< teams-remote-access
+# >>> drawn: the controls the cockpit draws that only read, or stay beside the folder or the command (FR-SET1-AC-10)
+CONTROL_PAGES.update({
+    "align_nothing": ("align", None), "assistant_cancel": (None, None),
+    "allow_folder_add": (None, "settings"), "allow_folder_remove": (None, "settings"),
+    "allow_root_yes": (None, "projects"), "scan_again": (None, "projects"), "scan_as_material": (None, "projects"),
+    "open_adopted": (None, "projects"), "np_start": (None, "projects"), "propose_profile": (None, "projects"),
+    "nav_projects": (None, "projects"), "open_unreadable": (None, "projects"),
+    "baseline_how": ("overview", None), "baseline_stated_yes": ("overview", None),
+    # the folder picker opens from Feed in a project (and from Settings' folders and a part's folder)
+    **{c: (None, "projects") for c in ("pick_allow", "pick_choose", "pick_hidden", "pick_list", "pick_up")},
+})
+# <<< drawn
+# >>> platform-models-folders-integrations: Gnomon's latest, a change's reach (FR-TM3), a failing model fixed
+# (FR-MDL1), folders no project claims (FR-PRT1), what the code connects to that is not declared (FR-ITD1)
+CONTROL_PAGES.update({"gnomon_latest_check": (None, "settings"), "scope_reach": (None, "settings"),
+                      "models_fix": (None, "models"), "unclaimed_folder": (None, "projects"),
+                      "unclaimed_dismiss": (None, "projects"), "integrations_detected_declare": ("itdata", None),
+                      "integrations_detected_dismiss": ("itdata", None)})
+# <<< platform-models-folders-integrations
+# >>> live map: what needs you on the Live map (FR-LMP1)
+CONTROL_PAGES["map_attention"] = ("map", None)   # the "things need you" list, cockpit/static/mycelium.js
+# <<< live map
+# >>> test runner: the one test-runner record (FR-TRN1)
+CONTROL_PAGES.update({"test_runner_record": ("assessment", None)})   # testrunner.js, the tests card
+# <<< test runner
+# >>> board: the organic board's own work (FR-OBD1)
+CONTROL_PAGES.update({c: ("board", None) for c in (
+    "ob_card_open", "ob_proposal_apply", "board_move", "board_unmove", "board_hooks_start", "board_hooks_end",
+    "board_prefs", "board_part", "scan_proposals", "scan_proposals_dismiss", "scan_proposals_restore",
+    "scan_proposals_source", "scan_proposals_auto")})
+CONTROL_PAGES.update({"scan_delivery_docs": ("overview", "projects")})   # deliverydocs.js on the status card
+# <<< board
+# >>> square-signals-feedback: acting on the Square's signals and themes (FR-SGA1, FR-FBX1)
+CONTROL_PAGES.update({c: (None, "square") for c in (
+    "square_volume", "signal_told", "signal_reopen", "signal_unmark", "signal_theme_rename", "signal_theme_merge",
+    "signal_theme_noise", "signal_theme_unnoise", "signal_themes_all")})   # the Square (square_signals.js, signal_acts.js, square_theme_edit.js)
+CONTROL_PAGES.update({"try_confirm": ("try", None), "try_reopen": ("try", None)})   # Try it (try_verdict.js)
+CONTROL_PAGES["fbl_reopen"] = (None, "feedback")   # Not fixed on Your feedback (feedback_loop.js)
+# <<< square-signals-feedback
+# >>> graph-views: bubbles, layers, pinned nodes (FR-GRV3)
+CONTROL_PAGES.update({"graph_expand": ("graph", "graph_all"), "graph_layers": ("graph", "graph_all"),
+                      "graph_node_pin": ("graph", "graph_all")})   # graph_map.js, graph_panel.js, graph.js
+# <<< graph-views
+# >>> alerts-sources-portfolio: live sync alerts, what a scan read, the portfolio (w4)
+CONTROL_PAGES.update({"sync_alerts": (None, None), "sync_alerts_filter": (None, None),   # the top bar's bell
+                      "sync_alerts_investigate": (None, None), "health_scan_coverage": ("checks", "health_all"),
+                      "portfolio_widget": (None, "home"), "portfolio_scan": (None, "home")})   # FR-SAL1, SCV1, PFL1
+# <<< alerts-sources-portfolio
+# >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+CONTROL_PAGES.update({c: ("overview", None) for c in (
+    "copy_card", "copy_read", "copy_set", "copy_check", "copy_history")})   # cockpit/static/machine_copy.js
+CONTROL_PAGES.update({"adopt_machine": (None, "projects")})   # the New project dialog, Another machine
+# <<< mch
+
+# >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+CONTROL_PAGES.update({c: ("devlive", "devlive_all") for c in (
+    "devlive_window", "devlive_pull", "devlive_reading", "devlive_import", "devlive_forget", "devlive_folder")})
+CONTROL_PAGES.update({c: (None, "devlive_all") for c in (
+    "devlive_token_new", "devlive_token_revoke", "devlive_intake_help", "devlive_token_copy",
+    "devlive_probe_download")})   # cockpit/static/devlive.js, devlive_setup.js
+# <<< dev
+
+# >>> run: following existing deployments (FR-DPL1..3)
+CONTROL_PAGES.update({c: ("destinations", None) for c in ("deploy_list", "deploy_follow", "deploy_unfollow",
+                                                         "deploy_check", "deploy_changes", "deploy_suggest")})
+# <<< run
+
+# >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+CONTROL_PAGES.update({c: ("cloud", None) for c in (                 # cockpit/static/cloud_agents.js
+    "cloud_outputs", "cloud_window", "cloud_output", "cloud_open_github", "cloud_why", "cloud_follow",
+    "cloud_schedule", "cloud_reply", "cloud_waiting")})
+CONTROL_PAGES.update({c: ("cloud", "agents_all") for c in (
+    "cloud_identities", "cloud_identity_add", "cloud_identity_remove", "cloud_identity_ignore")})
+CONTROL_PAGES["cloud_across"] = (None, "agents_all")                # Agent activity: waiting on you
+# <<< cld
+
+# >>> ins: insights from elsewhere (FR-INS3, FR-INS4)
+CONTROL_PAGES.update({c: ("insights", "insights_all") for c in (   # cockpit/static/insights_in.js (FR-INS3)
+    "insights_in", "insights_in_feed_add", "insights_in_feed_read", "insights_in_feed_stop", "insights_in_token",
+    "insights_in_token_revoke", "insights_in_accept", "insights_in_dismiss", "insights_in_paste")})
+CONTROL_PAGES["insights_in_route"] = (None, "insights_all")      # unrouted items wait on the page across projects
+# <<< ins
+
+# >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+CONTROL_PAGES.update({c: ("agent_reviews", None) for c in (   # agentreviews.js (FR-ARV1, FR-ARV2)
+    "agent_reviews_list", "agent_review_start", "agent_review_from_change", "agent_review_handoff",
+    "agent_review_report", "agent_review_findings", "agent_review_accept", "agent_review_dismiss",
+    "agent_review_withdraw")})
+# <<< rev
+
+# >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+CONTROL_PAGES.update({"conn_test": ("overview", "settings"),          # beside every typed connection (conntest.js)
+                      "conn_test_all": ("itdata", "connections")})   # a project's typed connections, Test all
+# <<< conn
+
+from kernel.control_pages_w5 import W5 as _W5  # noqa: E402
+
+CONTROL_PAGES.update(_W5)

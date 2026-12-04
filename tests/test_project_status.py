@@ -45,6 +45,17 @@ from kernel.store import FixedClock  # noqa: E402
 DANA = {"person": "Dana Example", "persona": "developer"}
 
 
+def console_handoff(project, task, to="claude-code"):
+    """A brief launched live in the Console, as kernel/agent_bridge.py records one (via "console")."""
+    from kernel import agent_channel as ch
+
+    msg = ch.post(project, author=ch.person("Dana Example", "developer"), kind="handoff",
+                  text=f"Handed off to {to} (launched live in Console)", refs={"tasks": [task]})
+    project.log("agent_handoff", {"to": to, "via": "console", "person": "Dana Example", "persona": "developer",
+                                  "change": task, "sha256": "0" * 64, "message": msg["id"]})
+    return msg
+
+
 class StatusCase(FactoryTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -166,7 +177,7 @@ class BoardTest(StatusCase):
         self.assertEqual(cards["T-002"]["part"], "run 2")                       # the part's own manifest
         self.assertEqual(cards["T-002"]["column"], "in_progress")
         self.assertEqual(cards["S1-2"]["confidence"], "high")
-        kinds = {c["source"]["kind"] for c in b["cards"]}
+        kinds = {c["source"]["kind"] for c in b["cards"]} - {"commit", "rihma_proposal"}   # beside the scan's (OBD1)
         self.assertEqual(kinds, {"own", "session_todo", "agent_memory"})
         groups = {g["key"]: g for g in b["groups"]}
         self.assertEqual(groups["run 2"]["counts"], {"backlog": 1, "in_progress": 1, "review": 0, "done": 1})
@@ -265,6 +276,25 @@ class HandoffTest(StatusCase):
         cell = scorecard.grid(self.factory, area="status", project=self.p.pid)["rows"][0]["cells"]["handoffs"]
         self.assertEqual(cell["state"], "ok")
 
+    def test_FR_STA1_AC_4_a_brief_launched_live_in_the_console_is_said_launched_never_copied(self):
+        console_handoff(self.p, "T-002")
+        h = handoff_state.states(self.p)[0]
+        self.assertEqual((h["via"], h["current"]), ("console", "copied"))     # the first step's id keeps its order
+        self.assertEqual(h["steps"][0]["word"], "Launched live")
+        self.assertEqual(h["via_word"], "Launched live")
+        self.assertEqual(h["said"], "Handed T-002 to Claude Code: launched live.")
+        self.clock.advance(minutes=31)
+        h = handoff_state.states(self.p)[0]
+        self.assertTrue(h["stale"])
+        self.assertIn("nothing came back yet since launched live", h["said"])
+        labels = [a["label"] for a in h["next"]]
+        self.assertNotIn("Copy the brief again", labels)
+        self.assertNotIn("Launch it in the Console", labels)
+        self.assertEqual([a["id"] for a in h["next"]], ["open_console", "ask_agent"])
+        self.assertEqual(h["next"][0]["href"], f"#/p/{self.p.pid}/console")
+        sf.handoff(self.p, "T-003", self.clock.stamp())                       # a copied brief is still "Copied"
+        self.assertEqual(handoff_state.states(self.p)[0]["steps"][0]["word"], "Copied")
+
 
 class StubModels(http.server.BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
@@ -360,6 +390,45 @@ class ChatTest(StatusCase):
         ho = self.ask("did my hand-off work?", self.p)
         self.assertIn("Copied", ho["answer"])
         self.assertIsNone(self.ask("how many tests failed?", self.p))
+
+    def test_FR_STA1_AC_6_hand_off_questions_in_other_words_get_the_hand_off_answer_for_the_task_named(self):
+        from kernel import assistant
+
+        self.assertIsNone(self.ask("is T-002 done?", self.p))       # no hand-off yet: not the hand-off answer's
+        console_handoff(self.p, "T-002")
+        self.clock.advance(minutes=2)
+        sf.handoff(self.p, "T-003", self.clock.stamp(), to="codex")
+        for q in ("did Claude Code pick up T-002?", "has Claude Code answered?", "is the agent working on T-002?",
+                  "what happened to my hand-off?", "status of the handoff", "did the brief reach the agent?",
+                  "what did Claude Code do with T-002?", "is T-002 done?"):
+            out = assistant.ask(self.factory, q, persona="developer", project_id=self.p.pid)
+            self.assertEqual(out["by"], "rule", q)
+            self.assertIn("Handed T-002 to Claude Code: launched live", out["answer"], q)
+            if "T-002" in q or "Claude Code" in q:          # narrowed to the task or agent named
+                self.assertNotIn("T-003", out["answer"], q)
+        both = assistant.ask(self.factory, "what happened to my hand-off?", persona="developer",
+                             project_id=self.p.pid)
+        self.assertIn("Handed T-003 to", both["answer"])
+
+    def test_FR_STA1_AC_6_questions_of_an_agent_or_a_task_never_handed_off_are_not_the_hand_off_answer(self):
+        from kernel import assistant
+
+        sf.handoff(self.p, "T-003", self.clock.stamp())                       # one hand-off: T-003 to Claude Code
+        for q in ("is codex working?", "is cursor working?", "is Claude Code working?", "has claude code started?",
+                  "is t-002 done?", "has the agent got access to the repo?", "what did Claude Code do with my files?"):
+            self.assertIsNone(self.ask(q, self.p), q)                         # M-275: not the hand-off's question
+            out = assistant.ask(self.factory, q, persona="developer", project_id=self.p.pid)
+            self.assertNotIn("Handed T-003", out["answer"], q)
+        for q in ("is t-003 done?", "did claude code pick up T-003?", "has Claude Code answered?",
+                  "is the agent working on t-003?", "what did Claude Code do with it?"):
+            self.assertIn("Handed T-003 to Claude Code", self.ask(q, self.p)["answer"], q)
+
+    def test_FR_ASK1_AC_13_whats_on_the_board_without_an_apostrophe_proposes_the_scan(self):
+        from kernel import assistant
+
+        for q in ("what's on the board", "whats on the board", "Whats on the board?"):
+            out = assistant.ask(self.factory, q, persona="developer", project_id=self.p.pid, view="board")
+            self.assertIn("scan_project", [p["args"]["op"] for p in out["propose"]], q)
 
     def test_FR_STA1_AC_6_ask_rihma_proposes_a_model_preset_for_every_role(self):
         out = self.ask("use OpenRouter for every role")

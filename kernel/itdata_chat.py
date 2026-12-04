@@ -171,6 +171,9 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
     """The answer by rule, or None when the question is about something else."""
     if project is not None and str(project.pid).startswith("_"):
         project = None
+    from kernel import integration_detect_chat as detected_q  # what the code connects to, not declared (AC-9)
+    if (found := detected_q.answer(factory, question, project, persona)) is not None:
+        return found
     doing = _doing(factory, question, project, persona)
     if doing is not None:
         return doing

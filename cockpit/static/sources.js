@@ -9,6 +9,9 @@
 
 import { S, h, fill, icon, chip, api, act, say, signed, needPerson, button, ago, enc, plural } from "./core.js";
 import { datum, emptyState, pick } from "./words.js";
+// >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+import { testControl } from "./conntest.js";
+// <<< conn
 import { openAssistant, send as askRihma } from "./assistant.js";
 
 const FIELDS = ["id", "title", "statement", "criteria", "test", "status", "severity", "where"];
@@ -69,7 +72,11 @@ function draw(box, pid, v, o) {
         mapped.length ? button("Read again", { icon: "refresh", kind: "small", key: "src-read", "data-control": "sources_read",
           onclick: () => write(box, pid, o, "/read", {}, readSaid) }) : null,
         button("Ask Rihma", { icon: "sparkles", kind: "small", key: "src-ask",
-          onclick: () => ask("Where does this project keep its requirements?") }))),
+          onclick: () => ask("Where does this project keep its requirements?") }),
+        // >>> conn: Read again fetches the upstream; Test the upstream says first whether it can (FR-RCH2)
+        mapped.length ? testControl("sources.upstream", () => "upstream", { pid, kind: "origin", label: "Test the upstream" }) : null,
+        // <<< conn
+      )),
     nextSteps(box, pid, v, o),
     section("Mapped", "check", mapped.length ? h("ul", { class: "src-list" }, mapped.map((s) => mappedRow(box, pid, v, o, s)))
       : emptyState("sources", null, { what: "No source is mapped.", how: "Map one that was found below, or tell Rihma which files hold them." })),
@@ -289,11 +296,13 @@ function runsPart(box, pid, v, o) {
     e.stopPropagation();   // inside Project settings, its own form never submits the settings
     if (!text.value.trim()) { say("Paste the results or choose the file first.", "warning"); text.focus(); return; }
     write(box, pid, o, "/import-results", { text: text.value, produced_at: when.value.trim(), machine: where.value.trim(),
-      name: file.files[0] ? file.files[0].name : "" }, (out) => "Imported: " + out.run.verdict + ".");
+      name: file.files[0] ? file.files[0].name : "" }, (out) => "Imported: " + out.run.verdict + "."
+      + (out.run.health && out.run.health.said ? " " + out.run.health.said + "." : ""));
   });
   const runs = v.runs.length ? h("ul", { class: "src-runs" }, v.runs.map((r) => h("li", { "data-run": r.id },
     chip(r.verdict === "passed" ? "good" : r.verdict === "failed" ? "critical" : "nm", r.from === "imported" ? "download" : "play", r.verdict),
-    " ", h("span", { "data-ud": "" }, r.line))))
+    " ", h("span", { "data-ud": "" }, r.line),
+    r.from === "imported" ? [" · ", h("a", { href: "#/p/" + enc(pid) + "/checks" }, "Health")] : null)))
     : emptyState("sources", null, { what: "No run of its own tests is kept yet.",
       how: v.roots.length ? "Run a test root here after your yes, or import the results of a run elsewhere."
         : "Import the results of a run elsewhere, or map the tests' roots first." });

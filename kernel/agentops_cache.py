@@ -9,8 +9,9 @@ moved changes the fingerprint and the next read builds the packs again; a kept a
 ``MAX_AGE`` seconds either. Nothing is written.
 
 Right after a restart a project's packs are not built yet: its audit is the sizes the snapshot kept, said as
-refreshing (kernel/context_packs.py ``restored``). An audit recorded or a proposal filed (kernel/agentops_actions.py)
-is a signed write and reads the packs ``whole()``: built, with every proposal they make.
+refreshing (kernel/context_packs.py ``restored``); after a write the packs kept are served, said as refreshing,
+while they are built again in the background (``served``). An audit recorded or a proposal filed
+(kernel/agentops_actions.py) is a signed write and reads the packs ``whole()``: built, with every proposal they make.
 """
 
 from __future__ import annotations
@@ -85,7 +86,10 @@ def project_audit(factory: Any, project: Any) -> dict[str, Any]:
     slim = None if _WHOLE.get() else restored(factory, project)   # after a restart: the sizes kept, built meanwhile
     if slim is not None:
         return copy.deepcopy(slim.value) | {"measured_at": slim.measured_at, "refreshing": True}
-    got = ca.project_audit(factory, project, commands=False)
+    # never built while the page waits once any packs are kept: served, and built again in the background (FR-PRF1)
+    got = ca.project_audit(factory, project, commands=False, serve=not _WHOLE.get())
+    if got.get("refreshing"):
+        return got                             # not kept here: the next read takes the packs once built
     mark = fingerprint(factory, project)       # after: building may keep its own caches beside the records
     with _lock:
         _kept[key] = (mark, now, copy.deepcopy(got))

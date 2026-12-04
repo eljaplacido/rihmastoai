@@ -85,6 +85,9 @@ def inventory(factory: Any, project: Any = None, base: list[dict[str, Any]] | No
     items += ci.github(_github_projects(factory, project))
     if project is not None:
         items += [m for m in ci.machines_of(factory) if m["machine"] in _project_machines(project)]
+    from kernel import connect_signals  # the Square's sources, Test and Stop collecting (FR-CNX1-AC-8)
+
+    items += connect_signals.of(factory, project) if project is not None else connect_signals.every(factory)
     return ci.describe(factory, items)      # each with how it is tested and disconnected, in the same words
 
 
@@ -231,6 +234,11 @@ def test(factory: Any, item_id: str, *, person: str, persona: str, project: Any 
     item_id = x["id"]
     if x["kind"] == "model":
         _model_tester(factory, persona)
+    if (x.get("test") or {}).get("how") == "signal":   # a Square source: read it now (FR-CNX1-AC-8)
+        from kernel import connect_signals
+
+        r = connect_signals.test(factory, x, person=person, persona=persona)
+        return {"id": item_id, "label": x["label"], **r, "said": f"{x['label']}: {r['why']}"}
     key = itdata.health_key(x)
     before = itdata.kept(factory, "health.json").get(key) or {}
     if reuse and before.get("by") == "check" and _recent(factory, before.get("at")):
@@ -293,6 +301,17 @@ def _remove_cursor(user_home: Path | None) -> int:
     return 1
 
 
+def _remove_cursor_hooks(factory: Any) -> int:
+    """Rihmasto's Cursor hooks out of every folder a project has on this computer; how many folders had them."""
+    from kernel import cursor_hooks
+
+    n = 0
+    for p in factory.projects():
+        for folder in ci.agent_folders(p) if not p.pid.startswith("_") else []:
+            n += 1 if cursor_hooks.remove(folder, p.pid) else 0
+    return n
+
+
 def disconnect(factory: Any, item_id: str, *, person: str, persona: str, project: Any = None, reason: str = "",
                run: Runner = subprocess.run, user_home: Path | None = None) -> dict[str, Any]:
     """Disconnect one connection Rihmasto made: only its own entries go; everything else stays as it was."""
@@ -305,6 +324,11 @@ def disconnect(factory: Any, item_id: str, *, person: str, persona: str, project
         return {**out, "said": f"{out['label']} is off."}
     if not how:
         raise NotHere(f"{x['label']} is not disconnected here: {(x.get('disconnect') or {}).get('why_not')}")
+    if how == "signal":   # a Square source: stop collecting it, its signals kept (FR-CNX1-AC-8)
+        from kernel import connect_signals
+
+        said = connect_signals.stop(factory, x, person=person, persona=persona, reason=reason)
+        return {"disconnected": item_id, "label": x["label"], "said": said}
     if how == "machine":
         out = machines.remove(factory, x["machine"], person=person, persona=persona)
         said = out["said"]
@@ -315,10 +339,15 @@ def disconnect(factory: Any, item_id: str, *, person: str, persona: str, project
             out = ide_connect.disconnect(owner, person=person, persona=persona, folder=x["folder"])
             mcp = _remove_claude_mcp(x["folder"], run)
             said = f"Disconnected Claude Code in {x['folder']}: {out['removed']} of Rihmasto's hooks removed; {mcp}."
+        elif how == "cursor_hooks":     # one folder's Cursor hooks (FR-SWM2-AC-3)
+            n = __import__("kernel.cursor_hooks", fromlist=["x"]).remove(x["folder"], x["projects"][0])
+            said = f"Disconnected Cursor in {x['folder']}: {n} of Rihmasto's hooks removed; its other hooks stay."
         else:
             removed = _remove_cursor(user_home)
+            hooks = _remove_cursor_hooks(factory)
             said = ("Disconnected Cursor: Rihmasto's server removed from your Cursor settings." if removed else
-                    "Cursor had no Rihmasto server: nothing to remove.")
+                    "Cursor had no Rihmasto server: nothing to remove.") + (
+                f" Its hooks went from {hooks} folder{'s' if hooks != 1 else ''} too." if hooks else "")
     _ledger(factory, project).log("connection_disconnected", {"id": item_id, "label": x["label"], "reason": reason,
                                                               "person": person, "persona": persona,
                                                               "project": project.pid if project is not None else None})

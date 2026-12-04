@@ -6,6 +6,10 @@ granted on the project; the factory's for a draft that reaches every project). "
 reads the words into a draft, with its summary and a dry run, and the person saves it through the automations'
 own signed route. An archived project is read-only here: every other write on it is refused (``refuse_archived``)
 until a person restores it.
+
+Related projects (FR-AUM1, kernel/project_groups.py): GET /api/project-groups reads the groups Rihma finds by rule;
+POST .../groups/join ``{group}`` tags the project and sets the group's one shared watch, POST .../groups/dismiss
+``{group}`` stops suggesting it there; both signed.
 """
 
 from __future__ import annotations
@@ -32,6 +36,9 @@ ROUTES = [
     ("POST", rf"/api/projects/{PID}/archive", "post_project_archive"),
     ("POST", rf"/api/projects/{PID}/restore", "post_project_restore"),
     ("POST", rf"/api/projects/{PID}/remove", "post_project_remove"),
+    ("GET", r"/api/project-groups", "get_project_groups"),
+    ("POST", rf"/api/projects/{PID}/groups/join", "post_project_group_join"),
+    ("POST", rf"/api/projects/{PID}/groups/dismiss", "post_project_group_dismiss"),
 ]
 # "Describe it" records nothing (a draft, its summary and its dry run); a model call never holds the write lock.
 UNLOCKED = {"post_automation_compose"}
@@ -149,3 +156,37 @@ class SetupRoutes:
         person, persona = self._signed_on(body, pid)
         confirm = _server()._text(body, "confirm", limit=100)
         return 200, karchive.remove(self.factory, pid, person=person, persona=persona, confirm=confirm)
+
+    # related projects under one automation (FR-AUM1)
+
+    def get_project_groups(self, **_: object) -> Reply:
+        from kernel import project_groups as kgroups
+
+        groups = kgroups.related(self.factory)
+        return 200, {"groups": [kgroups.public(g) | {"state": kgroups.state(self.factory, g)} for g in groups],
+                     "fixes": [f.as_dict() for f in kgroups.fixes(self.factory)]}
+
+    def _group(self, body: dict[str, Any]) -> str:
+        key = _server()._text(body, "group", required=True, limit=60)
+        from kernel.project_groups import KEY
+
+        if not KEY.match(key):
+            raise _error(400, "group is a group's key, as GET /api/project-groups names it")
+        return key
+
+    def post_project_group_join(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        from kernel import project_groups as kgroups
+
+        person, persona = self._signed_on(body, pid)
+        try:
+            return 200, kgroups.join(self.factory, self._project(pid), self._group(body), person=person,
+                                     persona=persona)
+        except KeyError as exc:
+            raise _error(404, str(exc.args[0] if exc.args else exc)) from None
+
+    def post_project_group_dismiss(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        from kernel import project_groups as kgroups
+
+        person, persona = self._signed_on(body, pid)
+        return 200, kgroups.dismiss(self.factory, self._project(pid), self._group(body), person=person,
+                                    persona=persona)

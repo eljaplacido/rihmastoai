@@ -32,7 +32,7 @@ STATUSES = ("open", "accepted", "rejected", "changed")
 KINDS = ("adopted", "attached")
 EDITABLE = {"requirements": ("id", "statement", "priority"), "criteria": ("given", "when", "then"),
             "tasks": ("title", "done"), "decisions": ("title", "status"), "trace": ("criterion",),
-            "contracts": (), "gaps": ()}
+            "contracts": (), "gaps": (), "context": ()}   # context: accepted or rejected as found (FR-CAP1)
 
 
 class AlignRefused(AttachRefused):
@@ -60,7 +60,7 @@ def _taken(project: Project, kept: dict[str, str]) -> set[str]:
 
 def scan(project: Project, *, person: str, persona: str) -> dict[str, Any]:
     """Read the repository, propose, and keep the scan: signed, recorded, nothing written to the repository."""
-    from kernel import native_apply, repo_structure  # native_apply: the project's own sources (FR-SRC1)
+    from kernel import capture_context, native_apply, repo_structure  # native_apply: own sources (FR-SRC1)
 
     check_signer(person, persona)
     if not applies(project):
@@ -74,6 +74,7 @@ def scan(project: Project, *, person: str, persona: str) -> dict[str, Any]:
     decided = decisions(project)
     kept = _kept(decided)
     proposal = native_apply.mark(al.propose(structure, kept=kept, taken=_taken(project, kept)))
+    proposal = capture_context.add(project, structure, proposal)   # CI, infra, IDE, channels (FR-CAP1)
     old = project.read(SCAN)
     n = (old or {}).get("n", 0) + 1
     if old:

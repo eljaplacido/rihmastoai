@@ -241,8 +241,13 @@ def briefing(project: Any, *, person: str | None = None, persona: str | None = N
     acts = bool(line and line["assessed"] and (line["act_ids"] or line.get("gaps")))
     step = (archived_step(project)     # archived: read-only, its one step is restoring it (FR-SWO1)
             or _next(project, next_step(b, persona), persona, line, acts))
+    from kernel.devbrief_commits import outside  # commits no hooked session recorded (FR-DEV1-AC-8)
+
+    commits_outside = outside(project, since)
+    if commits_outside["count"]:
+        by["outside a session"] = commits_outside["count"]
     return {"assessment": line, "project": project.pid, "title": b["title"], "person": person, "since": since,
-            "since_basis": basis,
+            "since_basis": basis, "commits_outside": commits_outside,
             "sessions": shown, "by_harness": by, "changed": _changed(project, items), "next": step,
             "blocking": blocking(b, step), "counts": b["counts"], "events": len(items),
             "at": project.factory.clock.stamp()}

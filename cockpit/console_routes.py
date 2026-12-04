@@ -65,7 +65,8 @@ class ConsoleRoutes:
     def _console_runs(self, pid: str) -> list[dict[str, Any]]:
         with self.server._jobs_lock:
             jobs = [j for j in self.server.jobs if j["project"] == pid and j["kind"] == "console"]
-        return [self.server.job_view(j) | {"what": j.get("what"), "why": _why(j)} for j in jobs[-RECENT:]][::-1]
+        return [self.server.job_view(j) | {"what": j.get("what"), "why": _why(j), "task": j.get("task")}
+                for j in jobs[-RECENT:]][::-1]
 
     def _terminal(self) -> dict[str, Any]:
         if self.request_origin and self.request_origin != self.server.origin:
@@ -111,7 +112,7 @@ class ConsoleRoutes:
                 return 200, {"job": None, "text": "", "offset": 0, "ended": True}
             jid = latest[-1]
         job = self._job(pid, jid)
-        view = self.server.job_view(job)
+        view = self.server.job_view(job) | {"task": job.get("task")}
         ended = view["state"] in crun.ENDED
         offset = int(query["offset"]) if str(query.get("offset") or "").isdigit() else 0
         text, nxt = crun.read_log(Path(job["log"]), offset, ended=ended)
@@ -139,13 +140,14 @@ class ConsoleRoutes:
             raise _error(409, str(exc)) from None
         job = {"id": started["id"], "kind": "console", "project": pid, "args": [started["display"]],
                "log": str(started["log"]), "started": self.factory.clock.stamp(),
-               "by": {"person": person, "persona": persona}, "runner": self._console_jobs(), "what": started["kind"]}
+               "by": {"person": person, "persona": persona}, "runner": self._console_jobs(), "what": started["kind"],
+               "task": task_of(started["display"], body.get("gnomon"))}     # the task it works on (FR-LND1-AC-10)
         with self.server._jobs_lock:
             self.server.jobs.append(job)
         project.log("cockpit_write", {"action": "console_run", "target": started["display"], "person": person,
                                       "persona": persona, "job": started["id"], "workspace": started["workspace"]})
-        return 201, {"job": self.server.job_view(job) | {"what": started["kind"]}, "timeout": started["timeout"],
-                     "isolated": started["isolated"]}
+        return 201, {"job": self.server.job_view(job) | {"what": started["kind"], "task": job["task"]},
+                     "timeout": started["timeout"], "isolated": started["isolated"]}
 
     def post_console_stop(self, pid: str, jid: str, body: dict[str, Any], **_: object) -> Reply:
         """Stop a run and every process it started; answers once it has ended (up to 10 s)."""
@@ -187,6 +189,18 @@ class ConsoleRoutes:
         out = kconsole.set_settings(project, person=person, persona=persona, personas=personas,
                                     commands=body.get("commands"))
         return 200, {"settings": out}
+
+
+TASK_IN = re.compile(r"(?<![A-Za-z0-9])T-\d{3,4}(?![0-9])", re.I)
+
+
+def task_of(*texts: Any) -> str | None:
+    """The task a console run is for: the first task id in its command line or its words to Gnomon."""
+    for text in texts:
+        m = TASK_IN.search(str(text or ""))
+        if m:
+            return m.group(0).upper()
+    return None
 
 
 def _why(job: dict[str, Any]) -> str | None:

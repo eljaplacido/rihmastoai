@@ -80,9 +80,10 @@ def _names(rows: list[dict[str, Any]]) -> str:
     return ", ".join(str(r.get("label") or r.get("check")) for r in rows[:4])
 
 
-def beside(project: Any, named: set[str] | None = None) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+def beside(project: Any, named: set[str] | None = None,
+           c: dict[str, Any] | None = None) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """What the cards, Health and the incidents hold against the project (reasons), and its notices."""
-    c = checks(project)
+    c = c if c is not None else checks(project)
     risk, policy = incidents(project)
     reasons = _cards(project, named or set())
     if c["failing"]:
@@ -109,11 +110,16 @@ def judge(project: Any, figures: dict[str, Any], cps: dict[str, Any],
     if project.meta.get("archived"):     # read-only: no card of it waits on anyone, so it is not tracked (SW-health-2)
         return "not_measured", [], []
     named = {c["card"] for c in figures["blocking"]["cards"] if c["kind"] in FAILING_KINDS}
-    mine, notices = beside(project, named)
+    c = checks(project)
+    mine, notices = beside(project, named, c)
     reasons = work_reasons(figures) + watch_reasons(figures, cps, held) + mine
     levels = {r["level"] for r in reasons}
+    unmeasured = not c["enabled"] or not c["measured"]     # no check enabled, or none measured: never on track
+    if unmeasured and not levels and figures["baseline"]["measured"]:
+        notices.append(reason("notice", "checks", "no check is enabled (the Health tab turns the suggested ones on)"
+                              if not c["enabled"] else f"no enabled check could measure anything yet ({c['line']})"))
     state = "off_track" if "off_track" in levels else "at_risk" if levels else \
-        "on_track" if figures["baseline"]["measured"] else "not_measured"
+        "on_track" if figures["baseline"]["measured"] and not unmeasured else "not_measured"
     return state, reasons, notices
 
 
@@ -127,8 +133,8 @@ def state(project: Any) -> dict[str, Any]:
 
 
 def health_status(st: dict[str, Any]) -> str:
-    """The state as the project's health says it: no approved plan yet is on track, never failed (not measured)."""
-    return "on_track" if st["state"] == "not_measured" else str(st["state"])
+    """The state as the project's health says it: not measured stays not measured, never on track (FR-PST1-AC-7)."""
+    return str(st["state"])
 
 
 def _kept(project: Any, row: dict[str, Any], at: str | None) -> dict[str, Any]:

@@ -99,7 +99,7 @@ class UiTeamFixTest(unittest.TestCase):
         b.eval("location.hash = '#/home'; true")
         b.wait("!!document.querySelector('#grid')", "home")
         b.eval(f"location.hash = {json.dumps(route)}; true")
-        b.wait(ready, what)
+        b.wait(f"!document.querySelector('#grid') && ({ready})", what)
 
     def size(self, scheme: str, width: int) -> None:
         b = self.browser

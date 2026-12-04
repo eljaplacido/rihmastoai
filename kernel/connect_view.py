@@ -19,10 +19,11 @@ from typing import Any
 
 from kernel import connect_items as ci
 from kernel import connect_needs, itdata, scorecard
+from kernel import connect_signals as cs
 from kernel import itdata_project as ip
 
-KINDS = {**ci.KIND_LABEL, **itdata.KIND_LABEL}
-ORDER = ("agent", "machine", "code_host", *ip.ORDER)
+KINDS = {**ci.KIND_LABEL, **itdata.KIND_LABEL, **cs.KIND_LABEL}   # the Square's sources too (FR-CNX1-AC-8)
+ORDER = ("agent", "machine", "code_host", *ip.ORDER, cs.KIND)
 RANK = {kind: n for n, kind in enumerate(ORDER)}
 SWARM_COLUMNS = (("claude", "Claude Code"), ("cursor", "Cursor"))
 UNTESTED = "never tested"

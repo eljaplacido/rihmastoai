@@ -1,38 +1,54 @@
 # Agent observability: what the IDE agents did, per project
 
-Your developers work in their IDE and terminal with coding agents: Claude Code, Cursor, OpenCode. An
-agent observability hub that your team runs itself records the metadata of
-each of those sessions: what ran, where, how long, what failed and what it touched. **Agent
-observability** brings that into Rihmasto, per project, for developers and IT: the **Agent sessions**
-view.
+Your developers work in their IDE and terminal with coding agents: Claude Code, Cursor, Codex, OpenCode
+and others. **Agent observability** shows, per project and for developers and IT, what those agents did
+in the project's repository: the **Agent sessions** view.
 
 The owner (2026-11-24): "this should be a per-project view for the developer and maybe the IT persona;
 maybe not on by default but a module to plug in, but still something embedded inside the platform."
 
 Rihmasto stays the system of record for decisions and evidence, not for telemetry
 ([D-0017](../../decisions/D-0017-governance-everywhere.md),
-[D-0023](../../decisions/D-0023-what-rihmasto-is-and-is-not.md)): it reads the hub when you open the
-view and keeps nothing, unless a person records a snapshot. It installs nothing either: putting the
-hub's hooks into a repository is the hub's own command, run by you in your shell.
+[D-0023](../../decisions/D-0023-what-rihmasto-is-and-is-not.md)): it reads when you open the view and
+keeps nothing in a ledger, unless a person records a snapshot. It writes nothing into your repository.
+
+## Where the sessions come from
+
+**Rihmasto's own intake, by default.** Every agent that reports development events reports into one
+place: OpenTelemetry logs posted to `/i/v1/logs`, dev-event/1 posted by the relay to `/i/v1/events`, or
+an agent connected to Rihma's MCP server reporting each step with `rihma_dev_report` (see
+[Development as it happens](development-as-it-happens.md)). With no external service set, Agent sessions
+reads that intake, **attributed by folder**: each session belongs to the project whose folder it worked
+in, or whose relay token it used. No mapping is needed.
+
+**An external service, when IT sets one.** A team that runs its own agent observability service sets its
+address in **Settings, Agent observability**; the view then reads that service's read API for the
+project mapped to it (below).
 
 ## What the view shows
 
-| Section | What it says | Where it comes from |
+| Section | What it says | From the intake |
 |---|---|---|
-| Sessions by harness | the sessions per day, by Claude Code, Cursor and OpenCode, and each session with its steps, failures and whether it read the contract first | the hub's sessions |
-| Rework hotspots | the files the agents edited most, and how many are at or above the hub's rework threshold (reads are not rework) | the hub's insight |
-| Failures and recovery | recovered, not recovered and cannot be told (a shell command has no file), and the sessions that left a failure stuck | the hub's intelligence, and each session's steps |
-| Contract read before edit | governance coherence: of the sessions that touched code, the share that read the contract (AGENTS.md, CLAUDE.md, a contract file) before the first edit | the hub's intelligence, and each session's steps |
-| Session trajectories | productive, exploratory, execution and corrective steps, the loops, and each session as a strip of read, edit, run, fail and prompt | the hub's intelligence, and each session's steps |
-| The hub's hash chain | intact or broken, how many events were checked, and what the verdict attests: `persisted` (a database the hub cannot rewrite: tamper evidence) or `derived-on-load` (a file ledger rebuilt at start: only self-consistent) | the hub's chain check and its health |
+| Sessions by harness | the sessions per day, by harness, and each session | any reading |
+| Rework hotspots | files touched by three or more sessions | any reading (a session counts once per file) |
+| Failures and recovery | recovered, not recovered and cannot be told (a shell command has no file) | step-level readings only |
+| Contract read before edit | of the sessions that touched code, the share that read the contract (AGENTS.md, CLAUDE.md, a contract file) before the first edit | step-level readings only |
+| Session trajectories | productive, exploratory, execution and corrective steps, each session as a strip | step-level readings only |
+| Hash chain | intact or broken, and what the verdict attests | not measured: the intake is a working buffer, not a hash-chained record |
 
-Every section links into the hub's own page for the detail. A section the hub has nothing for says
-**not measured**, why, and how to get it measured; it is never shown as a zero.
+**Step-level or a summary.** OpenTelemetry, `rihma_dev_report` and a tool posting each step report
+**each step**. The probe (`devprobe.py`, read over ssh or run as the relay) reports **a summary per
+session**: which session, where, which files. Failures, contract-first and trajectories need each step:
+for a machine read only by the probe, those sections say *not measured: <machine>'s reading is a summary
+per session (the probe), not each step*, with the next step. A section with nothing says **not
+measured**, why, and how; it is never a zero.
 
-**Privacy: metadata only.** The hub records event types, times, harness, session ids, tool names, file
-paths, status and durations; never a prompt, a response, a diff, a command line or a line of source. It
-enforces that twice, before an event leaves the machine and at ingest. Rihmasto reads only what the hub
-serves, and its snapshot keeps counts and ids (session ids, file paths and edit counts), never a step.
+A harness this computer reads from its own transcripts (Claude Code, Cursor, Codex) that also reports
+over OpenTelemetry or `rihma_dev_report` here is kept as **steps only**: its session is the local
+reader's lane, never a second one, and its steps feed the step-level sections.
+
+**Privacy: metadata only.** Event types, times, harness, session ids, tool names, file paths, status;
+never a prompt, a response, a diff or a line of source. The snapshot keeps counts and ids, never a step.
 
 ## Turn it on
 
@@ -43,110 +59,87 @@ or compliance turns it on for one project (or the factory) in **Settings, Module
 rihmasto modules set --project <pid> --enable agentobs --person "Dana Example" --persona developer
 ```
 
-On a project with the module on, developers and IT see the **Agent sessions** tab. Other personas do
-not; opened by its address, the view says who it is for.
+On a project with the module on, developers and IT see the **Agent sessions** tab.
 
-## Run the hub
+## Make a repository report
 
-In your checkout of the hub (it is a separate project; follow its own README):
+The view's **Report from this repository** card says whether the repository reports and lists
+Rihmasto's own steps, with the folder filled in:
+
+1. **Connect it**: Rihmasto's live hooks and MCP server in the folder's own settings
+   (`rihmasto ide connect <pid> --folder <folder>`, or the Connect it button).
+2. **Report from any tool**: issue a relay token in **Development now**, then set OpenTelemetry to the
+   intake (`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=<front>/i/v1/logs`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`,
+   the token as a bearer header).
+3. Or run **the relay** on the machine where the agent works
+   (`python devprobe.py --post <front>/i/v1/events --token-env RIHMA_RELAY_TOKEN`).
+
+When an external service is set and IT wrote a setup note, the note is shown with these steps.
+
+**Markers.** Whether a repository reports is read from generic markers, by file name or one settings
+file's keys only (nothing else is opened, nothing is run):
+
+- `rihmasto-hooks`: Rihmasto's own live hooks in `.claude/settings.local.json`;
+- `otel-claude-code`: an `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` key in
+  `.claude/settings.json`'s `env` (the key only; its value is never read into the result);
+- `otel-codex`: an `[otel]` section in `.codex/config.toml`;
+- `it:<name>`: each marker file name IT lists.
+
+What it finds is on the project's **AI tools in this project** card and in the ledger
+(`agentobs_instrumentation_seen`).
+
+## IT's platform-wide settings
+
+In **Settings, Agent observability** (platform-wide: every project), IT alone sets, each signed and
+recorded (`agentobs_settings_set`):
+
+- **Marker file names**: at most 20 names relative to a repository, no `..`, no absolute path;
+- **The catalog annotation key** that names a repository's project for an external service
+  (`rihmasto.dev/project` by default);
+- **A setup note** for the external service (300 characters), shown with the setup steps;
+- **The external service's address**, optional. A loopback or private address is read at once; one on
+  your own network under a public-looking name: tick *It is on our own network* (`--private`); a hosted
+  one only with IT's explicit consent (`--hosted`) and over https. A token is named by its environment
+  variable (`--token-env AGENTOBS_TOKEN`), never kept, recorded or shown.
 
 ```bash
-npm install
-npm run build
-npm run hub:dev          # the hub on http://127.0.0.1:8787
-```
-
-Then IT sets the hub's address in **Settings, Agent observability** (shown once the module is on
-somewhere), or:
-
-```bash
-rihmasto agentobs settings --url http://127.0.0.1:8787 --person "Ilkka Example" --persona it
+rihmasto agentobs settings --markers tools/telemetry.yml --annotation example.org/service \
+  --note "Ask IT for access" --person "Ilkka Example" --persona it
+rihmasto agentobs settings --url https://observability.example.internal --private --person "Ilkka Example" --persona it
 rihmasto agentobs status
 ```
 
-- **Loopback or a private address** (or a private name such as `.lan` or `.internal`) is read at once.
-- **One on your own network under a public-looking name** (a tailnet name, say): tick *It is on our own
-  network* (`--private`).
-- **A hosted hub** is refused unless IT consents explicitly (`--hosted`, *I consent to a hosted hub*),
-  and then only over https: its records (file paths, session shapes) would cross the internet.
-- **A token.** The hub's reads need none by default; its token guards writes, which Rihmasto never
-  makes. If your hub sits behind something that wants one, name the environment variable that holds
-  it (`--token-env COCKPIT_HUB_TOKEN`). The value is read when a request is made and never kept,
-  recorded or shown.
+## Map a project to an external service
 
-## Map the project to the hub's project
-
-The hub names a project by its repository: a `cockpit.io/project-id` annotation in `catalog-info.yaml`,
-else `owner/repo` from the git remote `origin`, else `local/<folder name>`. For an adopted or attached
-project Rihmasto works out the same ids and suggests the one the hub knows. A developer or IT confirms
-it (or chooses another) on the view; it is recorded in the project's ledger (`agentobs_mapped`).
+Only with an external service set. A repository's id is found from the catalog annotation IT names in
+`catalog-info.yaml`, else `owner/repo` from the git remote `origin`, else `local/<folder name>`; Rihmasto
+suggests the one the service knows, and a developer or IT confirms it (`agentobs_mapped`).
 
 ```bash
 rihmasto agentobs map <pid> --suggested --person "Dana Example" --persona developer
-rihmasto agentobs map <pid> --hub-project acme/checkout --person "Dana Example" --persona developer
 rihmasto agentobs show <pid>
 ```
 
-## Instrument a repository
+## Record what it shows
 
-When the hub has no session for the project, the view shows the hub's own commands, with your
-repository's folder filled in, to run in the hub's checkout:
-
-```bash
-npm run cockpit -- install --project /path/to/your-repo --dry-run   # preview first
-npm run cockpit -- install --project /path/to/your-repo
-npm run cockpit -- doctor --project /path/to/your-repo              # after restarting the IDE or agent
-```
-
-When a repository is adopted or attached, Rihmasto looks for the hub's hooks **by file name only**
-(`.claude/hooks/cockpit-hook.*`, `.cursor/hooks/cockpit-hook.*`, `.opencode/plugins/cockpit.js`): it
-opens and runs none of them. What it finds is on the project's **AI tools in this project** card, which
-offers to turn the module on for a project worked on in IDEs, and in the ledger
-(`agentobs_instrumentation_seen`).
-
-## Record what the hub shows
-
-**Record what the hub shows** on the view (or `rihmasto agentobs snapshot <pid>`) puts the figures that
-matter for decisions into the project's ledger (`agent_sessions_observed`): sessions per harness, the
-sessions that left a failure unrecovered, the files at or above the rework threshold, the share that
-read the contract first, and the chain's verdict. When something new appears since the last record,
-`agent_failure_unrecovered` or `agent_rework_heavy` follows, so an automation can react.
-
-Automations (see [Automations](automations.md)) add the action **record what the agent observability hub
-shows** (`agent_snapshot`) and three templates: *Record what the IDE agents did, every morning*,
-*Notify on heavy rework by IDE agents* and *Notify on unrecovered agent failures*.
+**Record what it shows** (or `rihmasto agentobs snapshot <pid>`) puts the figures that matter into the
+project's ledger (`agent_sessions_observed`, with its source: `intake` or `external`). When something new
+appears since the last record, `agent_failure_unrecovered` or `agent_rework_heavy` follows, so an
+automation can react. Automations add the action `agent_snapshot` and three templates.
 
 ## Ask Rihma
 
-"Show me the agent sessions", "Which rework hotspots do the IDE agents have?" or "How are the agent
-sessions going?" is answered from the hub, with Take me there to the view. With the module off, Ask
-Rihma proposes turning it on for the project; with the project not mapped, it proposes the hub project
-that matches. Each proposal runs only when you confirm it, signed with your name.
+"How are the agent sessions going?" is answered from the project's source, with Take me there to the
+view, and for each section not measured the next step (a relay token and OpenTelemetry, or
+`rihma_dev_report`). With the module off, Ask Rihma proposes turning it on. IT asking "set the marker
+files to tools/telemetry.yml" or "set the annotation key example.org/service" gets a proposal with
+those values, confirmed and signed by IT; anyone else is told IT sets them.
 
 ## Where else it shows
 
-`kernel/agentobs/feeds.py` holds the hooks the other views call when they are in the build:
-
-- **Insights**: QA (files the IDE agents reworked, unrecovered failures), Governance (contract read
-  before edit), Usage (sessions by harness), as insight tiles;
-- **Review**: "From your IDE agents", the sessions that left a failure unrecovered and the files
-  reworked heavily since you last looked;
-- **The agent channel**: a coding agent's post whose trace names a session id the hub observed is linked
-  to that session;
-- **The copilot's catalogue**: the view, and a suggestion to turn it on for a project worked on in IDEs;
-- **The checks**: *Unrecovered agent failures*, passed, failed or not measured.
-
-## Know before you rely on it
-
-- The hub's figures are its own: Rihmasto shows them with the hub's denominators and does not recount
-  them. Per-session figures come from each session's most recent 200 steps; a session cut before its
-  first edit reads "not measured" for contract-first.
-- A failure with no file (a shell command) cannot be told recovered or not; the recovery rate leaves it
-  out, as the hub does.
-- An intact chain from a hub on its file ledger (`derived-on-load`) is not tamper evidence; set the
-  hub's database for that.
-- Nothing is read until someone opens the view, asks Ask Rihma, or an automation records a snapshot;
-  Rihmasto does not poll the hub.
+Insights (QA, Governance, Usage tiles), Review ("From your IDE agents"), the agent channel, the
+copilot's catalogue and the check *Unrecovered agent failures* read the intake when no external service
+is set, and the mapped service otherwise (`kernel/agentobs/feeds.py`).
 
 See also [Your IDE and Rihmasto](ide-and-rihmasto.md) and
 [Use only what you need](use-only-what-you-need.md).

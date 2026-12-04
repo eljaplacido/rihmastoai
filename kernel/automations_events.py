@@ -48,7 +48,8 @@ LIFECYCLE = ("concept_validated", "plan_approved", "first_build_passed", "releas
 COMMON_EVENTS = (*LIFECYCLE, "release_done", "release_failed", "gate_failed", "gate_passed", "question_added",
                  "card_waiting", "change_submitted", "adopted", "material_added", "upstream_synced", "hook_received",
                  "incident_opened", "probe_failed", "decision", "signal_received", "project_created",
-                 "delivered", "published", "destination_failing", "destination_recovered")   # FR-DST1
+                 "delivered", "published", "destination_failing", "destination_recovered",   # FR-DST1
+                 "deployment_seen")   # a new deploy seen where a followed deployment runs (FR-DPL2)
 
 
 def records_of(name: str) -> tuple[tuple[str, str | None], ...]:

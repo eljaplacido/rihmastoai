@@ -36,6 +36,10 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import lanes_isolation  # noqa: E402
+
+lanes_isolation.process_default()   # every in-process cockpit of a browser test keeps its lanes apart (CO-1)
+
 from cockpit.server import make_server  # noqa: E402
 from kernel import roads  # noqa: E402
 from kernel.canon import Canon  # noqa: E402
@@ -337,9 +341,14 @@ class Browser:
 
     def key(self, key: str, code: int) -> None:
         """Press and release a key (by its name and Windows key code) on whatever has the focus."""
-        for kind in ("rawKeyDown", "keyUp"):
-            self.cmd("Input.dispatchKeyEvent", {"type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code,
+        self.cmd("Input.dispatchKeyEvent", {"type": "rawKeyDown", "key": key, "code": key,
+                                            "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code})
+        if key == "Enter":
+            self.cmd("Input.dispatchKeyEvent", {"type": "char", "key": key, "code": key, "text": "\r",
+                                                "unmodifiedText": "\r", "windowsVirtualKeyCode": code,
                                                 "nativeVirtualKeyCode": code})
+        self.cmd("Input.dispatchKeyEvent", {"type": "keyUp", "key": key, "code": key,
+                                            "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code})
 
     def active(self) -> str:
         """What has the focus: its id, else its lens, else its tag."""
@@ -398,10 +407,14 @@ class UiDriveTest(unittest.TestCase):
         from kernel.demo import build_demo
 
         cls.tmp = Path(tempfile.mkdtemp(prefix="rihma-ui-drive-")).resolve()
+        cls._lanes_before = os.environ.get(lanes_isolation.ENV)
+        if not lanes_isolation.real_wanted():   # this class's own lanes, restored at its tearDownClass (CO-1)
+            os.environ[lanes_isolation.ENV] = str(cls.tmp / "lanes")
         try:
             build_demo(cls.tmp / "demo", echo=lambda line: None)
         except Exception:
             roads.stop_started()
+            cls._lanes_back()
             roads.rmtree(cls.tmp)
             raise
         cls.factory = Factory(cls.tmp / "demo")
@@ -417,8 +430,19 @@ class UiDriveTest(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(5)
         roads.stop_started()
+        cls._lanes_back()
         with contextlib.suppress(OSError):  # a file Chrome still holds: the OS clears the temp folder later
             roads.rmtree(cls.tmp)
+
+    @classmethod
+    def _lanes_back(cls):
+        """GF_LANES as it was before this class (the process's own temporary lanes, CO-1)."""
+        if lanes_isolation.real_wanted():
+            return
+        if cls._lanes_before is None:
+            os.environ.pop(lanes_isolation.ENV, None)
+        else:
+            os.environ[lanes_isolation.ENV] = cls._lanes_before
 
     def setUp(self):
         self.browser = Browser(self.chrome, self.tmp / f"chrome-{self.id().rsplit('.', 1)[-1][:12]}")

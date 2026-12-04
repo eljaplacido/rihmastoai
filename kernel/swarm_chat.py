@@ -13,7 +13,9 @@ By rule, from the swarm's own read model (kernel/swarm.py), no model needed:
   signed. "withdraw my nudge N-0003" proposes ``withdraw_nudge``.
 
 "ask Claude Code ..." stays the agent channel's (kernel/channel_consult_chat.py); since FR-SWM1 that question is a
-nudge too, so it shows in the same tracker.
+nudge too, so it shows in the same tracker. Why an agent is stuck, Connect all and hold or re-run are
+kernel/swarm_chat_more.py's (asked first); one named session is kernel/swarm_session_chat.py's. On an archived project
+every swarm answer says so first and points at Restore, and nothing is proposed (FR-SWM1-AC-20).
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ OPS = {
     "withdraw_nudge": ("Withdraw a nudge not yet delivered", "POST", "/api/projects/{pid}/swarm/withdraw", ("nudge",),
                        ("nudge",), "swarm_withdraw"),
 }
+OPS.update(__import__("kernel.swarm_rules_chat", fromlist=["OPS"]).OPS)   # swarm rules, snoozes, batches (SWV1-AC-5)
 _TOOL = r"(?P<tool>claude(?:[ -]?code)?|cursor|codex|open ?code|the (?:coding )?agent|(?:the |my )?(?:\w+ )?session)"
 NUDGE = re.compile(r"\b(?:nudge|tell|instruct|ping|message|pyydä|käske)\b\s+" + _TOOL +
                    r"(?:\s+session)?(?:\s+(?P<sess>[0-9a-f]{6,8}))?\s*(?:[:,-]|to\b|that\b)?\s*(?P<text>.{3,})", re.I)
@@ -58,40 +61,52 @@ def _tool(word: str) -> str:
     return next((v for k, v in TOOLS.items() if low.startswith(k)), "coding-agent")
 
 
-def _lane_line(r: dict[str, Any]) -> str:
+def _lane_line(r: dict[str, Any], now_at: str = "") -> str:
+    from kernel.swarm_session_chat import last_did
+
     doing = r.get("now_doing") or {}
-    now = f"now {doing.get('tool')} {doing.get('target') or ''}".rstrip() if doing and r.get("active") else (
-        f"last active {str(r.get('last_active_at') or '')[:16].replace('T', ' ')}")
-    title = f" on \"{r['title'][:80]}\"" if r.get("title") else ""
-    return f"{r['label']}{title}: {now}; {r['reach']['word'].lower()}."
+    beat = "; " + (r.get("heartbeat") or {}).get("said", "no heartbeat: not connected").replace(
+        "no hook heard", "no heartbeat")      # the hook's last heartbeat (FR-SWV1-AC-2)
+    if r.get("active"):
+        now = f"now {doing.get('tool')} {doing.get('target') or ''}".rstrip() if doing else "active now"
+        title = f" on \"{r['title'][:80]}\"" if r.get("title") else ""
+        return f"{r['label']}{title}: {now}; {r['reach']['word'].lower()}{beat}."
+    return f"{r['label']}: {last_did(r, None, now_at)}; {r['reach']['word'].lower()}{beat}."   # idle: what it last did
 
 
 def status(factory: Any, project: Any, persona: str, question: str = "") -> dict[str, Any]:
-    from kernel import swarm
+    from kernel import swarm_plus
 
-    v = swarm.view(project, "24h")
+    v = swarm_plus.view(project, "24h")
     coding = [r for r in v["lanes"] if r["band"] == "coding" and r.get("session")]
-    lines = [v["said"], *filter(None, [_others(project, v)])] + [f"- {_lane_line(r)}" for r in coding[:6]]
+    lines = [v["said"], *filter(None, [_others(project, v)])] + [f"- {_lane_line(r, v['now'])}" for r in coding[:6]]
     if len(coding) > 6:
         lines.append(f"- and {len(coding) - 6} more on the Swarm.")
     for s in v["stuck"][:3]:
         lines.append(f"Needs you: {s['said']}")
-    if not coding:
-        ghost = next((r for r in v["lanes"] if r["band"] == "coding"), None)
-        if ghost and ghost.get("off"):
-            lines.append(ghost["off"]["note"] + ".")
+    for ghost in [r for r in v["lanes"] if r["band"] == "coding" and not r.get("session") and r.get("off")][:3]:
+        lines.append(f"{ghost['label']}: {ghost['off']['note']}.")      # last seen, or waiting for its first heartbeat
     props, said = _offer(factory, project, persona, question)
     lines += [said] if said else []
+    from kernel.swarm_session_chat import idle_lines
+
+    lines += [] if project.meta.get("archived") else idle_lines(v)   # how to wake an idle one: words only (AC-19)
     return _out("\n".join(lines), project, props, "fixes_apply" if props else None)
 
 
-def connect(factory: Any, project: Any, persona: str) -> dict[str, Any]:
-    """"Connect my agents": the swarm's Connect it, proposed; an archived project is restored first."""
-    from kernel.project_archive import is_archived
+def archived(st: dict[str, Any], got: dict[str, Any], write: bool = False) -> dict[str, Any]:
+    """A swarm answer on an archived project (FR-SWM1-AC-20): its archive line first, a reading answer's text after
+    it, a write refused; Take me there opens Projects, Archived, where Restore is, and nothing is proposed."""
+    said = ("Nothing is sent to its agents or written in its folder while it is archived: restore it first."
+            if write else got["answer"])
+    again = "To work with its agents again, say \"restore it\" or press Restore."
+    return got | {"answer": f"{st['line']}\n{said}\n{again}",
+                  "navigate": dict(st["restore"]), "propose": [],
+                  "matches": [*got.get("matches", []), "restore_project"]}
 
-    if is_archived(project):
-        return _out(f"{project.meta.get('title') or project.pid} is archived, so nothing is written in its folder: "
-                    "restore it first, then connect its agents.", project, [], None)
+
+def connect(factory: Any, project: Any, persona: str) -> dict[str, Any]:
+    """"Connect my agents": the swarm's Connect it, proposed (an archived project is answered by ``archived``)."""
     props = _connect(factory, project, persona)
     if not props:
         return _out("Nothing needs connecting here: every coding agent session Rihma sees on this project hears a "
@@ -219,15 +234,39 @@ def nudge_proposal(factory: Any, project: Any, persona: str, m: re.Match[str]) -
     reach = swarm.reach_for(project, to, args.get("session"))
     p = assistant_ops.proposal(factory, "nudge_agent", args, persona=persona, project=project,
                                summary=f"Nudge {reach['target']}")
+    from kernel.swarm_seen import delivery_word  # queued, or can't deliver until connected (FR-SWV1-AC-7)
+
     said = (f"I will send this to {reach['target']}, signed by you: \"{text}\". {reach['word']}: {reach['said']} "
-            "You will see it go from sent to delivered to answered on the Swarm.")
+            f"Delivery: {delivery_word(reach)}. You will see it go from sent to delivered to answered on the Swarm.")
     return _out(said + " Confirm below.", project, [p] if p else [], "swarm_nudge")
 
 
+def _writes(q: str) -> bool:
+    """Whether a question asks the swarm to write (an archived project then takes none)."""
+    from kernel import swarm_chat_more, swarm_more_chat
+
+    return bool(WITHDRAW.search(q) or NUDGE.search(q) or CONNECT.search(q) or swarm_chat_more.writes(q)
+                or swarm_more_chat.writes(q))
+
+
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
-    if project is None or not question:
-        return None
-    q = question.strip()
+    from kernel import archived_state
+    from kernel import swarm_chat_more as more
+    from kernel import swarm_more_chat as view_more  # the swarm seen whole (FR-SWV1, FR-SWM2)
+
+    q = (question or "").strip()
+    got = (more.across(factory, q, project, persona) or view_more.across(factory, q, project, persona)) if q else None
+    if got is not None or project is None or not q:
+        return got
+    st = archived_state.state(project)
+    if st is not None and _writes(q):
+        return archived(st, _out("", project), write=True)
+    got = (view_more.answer(factory, q, project, persona) or more.answer(factory, q, project, persona)
+           or _answer(factory, q, project, persona))
+    return archived(st, got) if got is not None and st is not None else got
+
+
+def _answer(factory: Any, q: str, project: Any, persona: str) -> dict[str, Any] | None:
     w = WITHDRAW.search(q)
     if w:
         from kernel import assistant_ops, nudge
@@ -246,9 +285,14 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
         return connect(factory, project, persona)
     if DELIVERY.search(q):
         return delivery(factory, project, persona, q)
+    from kernel import swarm_session_chat
+
+    one = swarm_session_chat.answer(factory, project, persona, q)   # one named session, or the idle ones (AC-19)
+    if one is not None:
+        return one
     if STATUS.search(q):
         return status(factory, project, persona, q)
     return None
 
 
-__all__ = ["OPS", "answer", "delivery", "status"]
+__all__ = ["OPS", "answer", "archived", "delivery", "status"]

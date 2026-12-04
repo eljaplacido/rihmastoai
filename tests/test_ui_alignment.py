@@ -135,7 +135,8 @@ class UiAlignmentTest(unittest.TestCase):
                                   "2 decisions, 1 API contract. Tests tracing to criteria: Advise here (5 of 6 tests "
                                   "trace to a criterion).")
         groups = b.eval("[...document.querySelectorAll('.al-group .card-t')].map((x) => x.textContent)")
-        self.assertEqual(groups, ["Requirements", "Criteria", "Tests trace", "Tasks", "Decisions", "API contracts", "Gaps"])
+        self.assertEqual(groups, ["Requirements", "Criteria", "Tests trace", "Tasks", "Decisions", "API contracts",
+                                  "Gaps", "Context (CI, infrastructure, IDE, channels)"])
         self.assertEqual(self.p.ledger().of_kind("alignment_scanned")[-1]["event"]["payload"]["person"], PERSON)
         self.step("accept a requirement")
         us1 = self.row("User Story 1")

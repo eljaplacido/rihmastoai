@@ -157,6 +157,9 @@ their identity, so IT can copy it into the file.
 
 ## The access file
 
+To try the whole sign-in on one machine first, with a disposable Keycloak and oauth2-proxy on 127.0.0.1 and a
+throwaway home, use the live acid test's harness: [docs/live/README.md](../live/README.md) (`tools/live_acid.py`).
+
 It lives in a folder of its own in the factory home: `projects/_factory/access/access.json`, with the
 identity provider's public keys beside it (`jwks.json`). Rihmasto only reads that folder; it never
 writes in it, not even a lock file. So give write permission on that folder to IT alone, and read
@@ -332,7 +335,7 @@ account, carries out that request and no other, once, before the project has a r
 
 Every command of `rihmasto` is in exactly one of these lists; a test keeps them complete.
 
-**Signed (146):** `access agent`, `access agent-decide`, `access group`, `access idp`, `access keys-fetch`,
+**Signed (150):** `access agent`, `access agent-decide`, `access group`, `access idp`, `access keys-fetch`,
 `access link`, `access role`, `access solo`, `access team`, `access user-add`, `access user-set`, `adopt`,
 `agentobs map`, `agentobs settings`, `agentobs snapshot`, `align`, `align-triage`, `answer`, `asks answer`,
 `asks copy`, `asks link`, `asks put`, `asks withdraw`, `assess`, `assessment change`, `assessment runner`,
@@ -341,8 +344,8 @@ Every command of `rihmasto` is in exactly one of these lists; a test keeps them 
 `automations run-now`, `automations tag`, `autonomy set`, `autopilot relay`, `autopilot start`, `autopilot stop`,
 `baseline`, `change`, `channel post`, `checks disable`, `checks enable`, `checks run`, `concept edit`,
 `connector disable`, `connector enable`, `console`, `contract export`, `data apply`, `data cleanup`, `decide`,
-`delegation grant`, `delegation revoke`, `destinations`, `dev seen`, `dev session`, `embed create`, `embed revoke`,
-`epics add`, `epics link`, `evals change`, `evals roles`, `evals run`, `evidence`, `gnomon-posture propose`,
+`delegation grant`, `delegation revoke`, `demo`, `destinations`, `dev seen`, `dev session`, `embed create`, `embed revoke`,
+`epics accept`, `epics add`, `epics link`, `epics own-link`, `epics reopen`, `evals change`, `evals roles`, `evals run`, `evidence`, `gnomon-posture propose`,
 `hooks add`, `hooks bind`, `hooks remove`, `inputs refine`, `intake`, `integration declare`, `integration withdraw`,
 `itops apply`, `itops assess`, `machines add`, `machines remove`, `material add`, `models remove`, `models set`,
 `models use`, `modules set`, `new`, `output`, `pack`, `posture confirm`, `posture set`, `project archive`,
@@ -355,18 +358,21 @@ Every command of `rihmasto` is in exactly one of these lists; a test keeps them 
 `teams move`, `teams set`, `teams undo`, `tracking digest`, `tracking look`, `tracking set`, `vocab set`,
 `vocab undo`, `walkthrough`, `workspace open`, `workspace submit`
 
-**Unsigned (136):** `access check`, `access keys`, `access mode`, `access test-token`, `access who`,
+`demo` is signed only as `demo retire` (retiring a stray demo marker from a real home); building a demo takes no
+person.
+
+**Unsigned (134):** `access check`, `access keys`, `access mode`, `access test-token`, `access who`,
 `agentobs show`, `agentobs status`, `apply`, `asks list`, `assessment compare`, `assessment list`,
 `assessment show`, `automations dry-run`, `automations history`, `automations install-help`, `automations list`,
 `automations show`, `automations suggest`, `automations templates`, `automations tick`, `autonomy show`,
 `autopilot run`, `autopilot status`, `build`, `capability check`, `capability serve`, `catalogue`, `channel`,
 `checks history`, `checks list`, `checks tick`, `compile`, `concept apply`, `connector check`, `connector status`,
 `connector validate`, `context audit`, `context map`, `context pack`, `context packs`, `data`, `delegation list`,
-`delegation rules`, `deliver`, `demo`, `dev board`, `dev brief`, `dev hooks`, `dev trace`, `doctor`, `embed list`,
+`delegation rules`, `deliver`, `dev board`, `dev brief`, `dev hooks`, `dev trace`, `doctor`, `embed list`,
 `epics list`, `evals carry`, `evals findings`, `evals history`, `evals list`, `gnomon-posture show`, `goal`,
 `graph answers`, `graph approvals`, `graph check`, `graph eval`, `graph impact`, `graph parity`, `graph path`,
 `graph refuted`, `graph show`, `graph trace`, `graph view`, `handoff`, `hooks list`, `ide`, `inputs read`,
-`inputs summary`, `insights`, `integration check`, `integration kinds`, `integration list`, `itops show`, `journey`,
+`inputs summary`, `integration check`, `integration kinds`, `integration list`, `itops show`, `journey`,
 `lanes`, `learn`, `ledger anchor`, `ledger check`, `ledger keygen`, `machines list`, `models list`, `models presets`, `models test`, `modules presets`,
 `modules show`, `next`, `observe`, `operate`, `posture list`, `posture preview`, `posture show`, `project archived`,
 `project duplicates`, `reach`, `relay list`, `relay log`, `relay run`, `repo list`, `resurface`, `road executions`,
@@ -390,6 +396,14 @@ the two lists above, so each area adds to its own lists only and areas built sid
 **Unsigned, health (1):** `assessment test-runner`
 
 <!-- <<< health -->
+
+<!-- >>> board -->
+
+**Signed, board (2):** `board move`, `board unmove`
+
+**Unsigned, board (1):** `board show`
+
+<!-- <<< board -->
 
 <!-- >>> automations -->
 
@@ -425,6 +439,17 @@ concept evaluator granted on the project, kept in the project's ledger (playtest
 Its reads (a lens, a now-vs-should cell, the play-test map, what a project runs) sign nothing. -->
 
 <!-- <<< insights -->
+
+<!-- >>> insights-capacity -->
+
+<!-- "Report an issue" from a play-test (POST /api/projects/<pid>/playtest/issue, FR-INS2-AC-10) is signed by the same
+personas as Record a play-test and files a defect card (change_submitted, playtest_issue_reported), never in the
+project's folder. "Ask a viewpoint" endorses a card through POST /api/projects/<pid>/cards/<cid>/endorse (FR-JDG1).
+The capacity mode and the shared quota (POST /api/capacity/mode, POST /api/capacity/quota; FR-F1, FR-QTA1) are IT's,
+or one person's in a solo home. `rihmasto insights causes-resolve` signs as Resolve all on Self-healing does. The fix
+queue, Needs attention first, the producer/judges/decider line and the Capacity panel are reads and sign nothing. -->
+
+<!-- <<< insights-capacity -->
 
 <!-- >>> data -->
 
@@ -488,6 +513,121 @@ area (POST /api/govern/mode), signed by a business owner, IT, compliance or a de
 Its fixes go through apply_fixes, each project's own route checking its own rights; its reads sign nothing. -->
 
 <!-- <<< govern -->
+
+<!-- >>> platform-models-folders-integrations -->
+
+**Unsigned, platform (4):** `folders unclaimed`, `integration detected`, `scope gnomon`, `scope reach`
+
+<!-- What the code connects to, Gnomon's latest, a change's reach and folders no project claims only read (FR-ITD1-AC-9,
+FR-TM3-AC-9/10, FR-PRT1-AC-4); `scope gnomon --check` keeps the release it read in the home, never a record. Declaring
+a detected integration, dismissing one and saying a folder is not a project are the cockpit's signed writes. -->
+
+<!-- <<< platform-models-folders-integrations -->
+<!-- >>> mch -->
+<!-- Projects on several machines (FR-MCH1, FR-MCH2): signed commands `rihmasto official-copy set` (a developer
+or IT, POST /api/projects/<pid>/copy) and `rihmasto official-copy read` (any persona held, POST
+/api/projects/<pid>/copy/read); read-only `rihmasto official-copy show` and `rihmasto official-copy probe`.
+Checking a folder on a machine in the cockpit (POST /api/machines/<name>/probe) needs a persona that may have a
+folder read, as adopting does. -->
+
+**Signed, mch (2):** `official-copy read`, `official-copy set`
+
+**Unsigned, mch (2):** `official-copy probe`, `official-copy show`
+
+<!-- <<< mch -->
+
+<!-- >>> dev -->
+### Development now (FR-DEV3, FR-DEV4)
+
+Reading development (the views, Read now, the background read) is open to every persona that sees the view and
+records nothing. Turning reading on, relay tokens, imports and Forget are the developer's or IT's working alone and
+IT's in a team; mapping a folder to a project is the developer's or IT's. A relay token is shown once and kept as its
+sha256; it is bound to one machine, one person and chosen projects, and refused once revoked or expired. See
+[Development as it happens](development-as-it-happens.md).
+
+**Signed, dev (6):** `devlive forget`, `devlive import`, `devlive map`, `devlive reading`, `devlive token-new`,
+`devlive token-revoke`
+
+**Unsigned, dev (5):** `devlive machines`, `devlive now`, `devlive probe`, `devlive pull`, `devlive token-list`
+
+<!-- <<< dev -->
+
+<!-- >>> run -->
+### Following deployments
+
+Following and stopping following a deployment: developer, IT, operations or product owner. Adding an SSH reader
+(a command on another machine): developer or IT. Reading one now: whoever may run checks. Reading needs no
+approval. See [Following deployments](following-deployments.md).
+
+**Signed, run (3):** `deployments check`, `deployments follow`, `deployments unfollow`
+
+**Unsigned, run (4):** `deployments changes`, `deployments list`, `deployments show`, `deployments suggest`
+
+<!-- <<< run -->
+
+<!-- >>> cld -->
+
+**Signed, cld (5):** `cloud declare`, `cloud follow`, `cloud forget`, `cloud ignore`, `cloud reply`
+
+**Unsigned, cld (4):** `cloud identities`, `cloud list`, `cloud show`, `cloud waiting`
+
+<!-- <<< cld -->
+
+<!-- >>> ins -->
+<!-- Insights from elsewhere (FR-INS3, FR-INS4): `rihmasto insights-in add|read|stop|import|accept|dismiss|route`
+are signed by a person granted the persona on the project (or on Rihmasto's own records for a feed for all
+projects); `token` and `revoke` by the machines list's editors (IT in a team, a developer too when alone); a feed
+on a listed machine or a git feed over ssh by a developer or IT. The cockpit's routes check the same; their reads
+sign nothing. -->
+
+**Signed, ins (9):** `insights-in accept`, `insights-in add`, `insights-in dismiss`, `insights-in import`,
+`insights-in read`, `insights-in revoke`, `insights-in route`, `insights-in stop`, `insights-in token`
+
+**Unsigned, ins (2):** `insights-in feeds`, `insights-in list`
+
+<!-- <<< ins -->
+
+<!-- >>> rev -->
+<!-- Agent reviews (FR-ARV1, FR-ARV2): every `rihmasto agent-review` write (start, from-change, copy, report,
+accept, dismiss, withdraw) and every POST under /api/projects/<pid>/agent-reviews is signed by a person granted on
+the project. Refiling a card is its submitter's, a business owner's or a product owner's; withdrawing is the
+starter's or a change decider's; dismissing a critical or high finding is a business owner's, product owner's,
+developer's, IT's or compliance's. Reads sign nothing. -->
+
+**Signed, rev (7):** `agent-review accept`, `agent-review copy`, `agent-review dismiss`, `agent-review from-change`,
+`agent-review report`, `agent-review start`, `agent-review withdraw`
+
+**Unsigned, rev (4):** `agent-review brief`, `agent-review list`, `agent-review show`, `agent-review tests`
+
+<!-- <<< rev -->
+
+<!-- >>> conn -->
+**Test connection (FR-RCH2, FR-RCH3).** A test of a typed connection is a read: any persona you hold may run it, no
+named person is needed, and nothing is recorded. The persona narrows what it may test: a private or loopback address
+only at a place where that persona may save it, and an ssh or git-over-ssh test (which uses this computer's keys)
+only by who may save there. A cloud metadata address is never tested: not the known ones, not anything in the IPv4
+link-local range 169.254.0.0/16, and not an IPv6 address that carries one (mapped, 6to4, NAT64). A network share
+(`//host/share` or its Windows form with backslashes) is not tested as a folder: opening it would contact that host
+and offer this computer's Windows sign-in. The test then connects to the very address that was judged, never to a
+second answer of the name (a name cannot point at a metadata or private address a moment later), and through no
+proxy from the environment. Each person has 12 typed tests a minute; Test
+all of a project's saved connections does not count toward them. Add the machine with a test of the same address
+keeps it as the machine's last test, signed with your name and persona.
+<!-- <<< conn -->
+
+**Signed, wave_five (27):** `address set`, `agent-delivery handoff`, `agent-delivery inbox-issue`,
+`agent-delivery inbox-revoke`, `agent-delivery pull-token-issue`, `agent-delivery pull-token-revoke`,
+`agent-delivery reply`, `agent-delivery resend`, `cynefin confirm`, `data budget`, `data reread`, `insights`,
+`maintain enter`, `maintain retire`, `model-version drift`, `model-version measure`, `model-version promote`,
+`model-version register`, `model-version rollback`, `readiness expect`, `readiness undo`, `swarm pause`,
+`swarm rerun`, `swarm resume`, `swarm unpause`, `teams settings-set`, `teams settings-undo`
+
+**Unsigned, wave_five (30):** `address show`, `address test`, `agent-delivery holders`, `agent-delivery inbox-list`,
+`agent-delivery poller`, `agent-delivery pull-tokens`, `agent-delivery remote-hook`, `agent-delivery sessions`,
+`claim-check`, `context coverage`, `context depth`, `context lanes`, `context reach`, `cynefin show`, `data budgets`,
+`decisions held`, `deo keygen`, `deo state`, `maintain effect`, `maintain show`, `model-version list`,
+`readiness all`, `readiness compare`, `readiness show`, `swarm connect-all`, `swarm setup`, `teams settings`,
+`teams settings-preview`, `where show`, `where which`
 
 ## Isolation
 

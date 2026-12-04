@@ -1,0 +1,55 @@
+/* Readiness: now vs should (readiness.js), and the small cards of this build that sit beside it: the Cynefin line
+   (cynefin.js), Where it lives (wherelives.js), What Rihmasto understood per project (understood_all.js), a tab's
+   own now vs should (tabcompare.js), the detected line (itdata_detected.js), a control's proof (evidence_drill.js)
+   and Start here's also line (starthere.js). Tokens only, light and dark from tokens.css; holds at 390px. */
+
+.rdy-tbl table { width: 100%; }
+.rdy-tbl td, .rdy-tbl th { vertical-align: top; }
+.rdy-row.s-gap th { border-left: 3px solid var(--critical-border); }
+.rdy-row.s-look th { border-left: 3px solid var(--warning-border); }
+.rdy-row.s-not_measured th { border-left: 3px dashed var(--border-strong); }
+.rdy-why, .rdy-ev { display: block; }
+.rdy-nm { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: baseline; }
+.rdy-change { margin-top: 10px; }
+.rdy-change summary { cursor: pointer; }
+.rdy-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 8px 0; }
+.rdy-form .inp { min-width: 0; }
+.rdy-f { display: flex; flex-direction: column; gap: 2px; }
+.rdy-preview:empty { display: none; }
+.rdy-preview { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.rdy-moves { margin: 4px 0 8px; padding-left: 18px; }
+
+.cyn-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.cyn-line .cyn-posture { flex-basis: 100%; }
+.cyn-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+
+.wl-rows { margin: 0; padding: 0; list-style: none; }
+.wl-row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.wl-row:last-child { border-bottom: 0; }
+.wl-path { overflow-wrap: anywhere; }
+.wl-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.ua-list { margin: 0; padding: 0; list-style: none; }
+.ua-row { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.ua-row:last-child { border-bottom: 0; }
+.ua-gap { flex: 1 1 220px; }
+
+.tc-box { margin: 0 0 12px; }
+.tc-box .nvs-strip { margin: 6px 0; }
+.tc-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+
+.itd-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+
+.ev-control { text-align: left; }
+.evd-list { margin: 0; padding-left: 18px; }
+
+.sh-also-list { margin: 6px 0; }
+.sh-also { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+
+.rv-wrap { margin: 8px 0 12px; }
+.rv-wrap .viz-twin { margin-top: 6px; }
+
+@media (max-width: 640px) {
+  .rdy-form { flex-direction: column; align-items: stretch; }
+  .tc-head { flex-direction: column; }
+}

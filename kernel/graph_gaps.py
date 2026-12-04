@@ -15,7 +15,13 @@ trace or an impact, never counted as a node's issue) and the **fix** that fills 
   files) that moved in the last 30 days with nothing placed in it (no requirement, rule, finding or check): one change per project naming every such area, filed for the deciders (``file_change``);
   one card, never one per area (approval fatigue);
 - ``no_assessment``: an adopted project never assessed: Assess the project (``run_assessment``);
-- ``sources_unread``: a project's own sources mapped and never read: Read them (``read_sources``).
+- ``sources_unread``: a project's own sources mapped and never read: Read them (``read_sources``);
+- ``untested``: open requirements with no test: one request to a coding agent in the project's channel naming them
+  all (``ask_agent``; recorded even when no agent is connected yet, for the next one that reads the channel), and a
+  placeholder "Missing: a test for R-4" beside each of the first twelve (kernel/graph_gaps_more.py). While that
+  request waits, the rule has no operation (``op`` None): it is said, with when it was asked, but never offered;
+- ``sources_unmapped``: an adopted project whose own plans, findings, tasks or test results are found in its
+  repository and none is mapped: Map the first one found (``map_source``); detection is kept per project mark.
 
 ``facts(project)`` measures what the rules need; ``ghosts`` gives the placeholders for one project's view;
 ``fixes(factory, project=None)`` is the area's provider of fixes. Reading only.
@@ -25,6 +31,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from kernel import graph_gaps_more as more
 from kernel.fixes import Fix
 
 AREA = "graph"
@@ -79,11 +86,13 @@ def facts(project: Any, found: dict[str, Any]) -> dict[str, Any]:
     areas, active = _active(found)
     live = [n for n in governed if n["kind"] == "requirement" and n["state"] == "open"]
     rules = [n for n in nodes.values() if n["kind"] == "native_rule"]
+    mapped = _mapped(project)
     return {"adopted": _adopted(project), "governed": len(governed), "areas_read": bool(found.get("areas")),
             "areas": areas, "active_uncaptured": active,
             "requirements": len(live), "untested": sum(1 for n in live if "untested" in n["issues"]),
+            **more.untested_facts(project, found),     # FR-GRV2-AC-10: untested_ids, untested_asked
             "rules": len(rules), "rules_tested": sum(1 for n in rules if n["detail"].get("tests")),
-            "sources_mapped": _mapped(project),
+            "sources_mapped": mapped, "sources_detected": more.sources_detected(project, mapped),
             "sources_read": isinstance(project.read("native_read.json", None), dict),
             "assessed": _assessed(project, nodes), "starter_only": len(governed) <= STARTER and areas >= 3}
 
@@ -129,6 +138,28 @@ def rules(project: Any, f: dict[str, Any]) -> list[dict[str, Any]]:
                     "title": "Read the project's own sources",
                     "said": f"{f['sources_mapped']} of its own sources are mapped and were never read",
                     "ghost": "Missing: the project's own sources read", "writes": ["native_read.json"]})
+    return out + _more_rules(f)
+
+
+def _more_rules(f: dict[str, Any]) -> list[dict[str, Any]]:
+    """Open requirements with no test, and a project's own sources found but none mapped (FR-GRV2-AC-10)."""
+    out: list[dict[str, Any]] = []
+    ids = f.get("untested_ids") or []
+    if ids:
+        n, on = len(ids), str(f.get("untested_asked") or "")[:10]
+        said = (f"{n} open requirement{'s have' if n != 1 else ' has'} no test ({', '.join(ids[:3])}"
+                f"{', ...' if n > 3 else ''})")
+        out.append({"kind": "untested", "op": None if on else "ask_agent",       # asked: waits, never asked twice
+                    "args": {} if on else {"text": more.ask_text(ids)}, "priority": "P3",
+                    "title": "Ask a coding agent for the missing tests",
+                    "said": said + (f"; asked a coding agent on {on}, waiting" if on else ""),
+                    "ghost": None, "writes": [] if on else ["agent_channel.json (one request)"]})
+    found = f.get("sources_detected") or []
+    if found and not f["sources_mapped"]:
+        out.append({"kind": "sources_unmapped", "op": "map_source", "args": {"key": found[0]["key"]},
+                    "priority": "P3", "title": "Map the project's own sources",
+                    "said": f"its own plans or test results were found ({more.labels(found)}) and none is mapped",
+                    "ghost": "Missing: the project's own sources mapped", "writes": ["native_sources.json"]})
     return out
 
 
@@ -151,8 +182,8 @@ def ghosts(project: Any, found: dict[str, Any], *, prefix: bool) -> dict[str, An
         i = vid(nid)
         nodes[i] = {"id": i, "node": nid, "kind": "gap", "family": "gap", "short": label[:60], "label": label,
                     "state": None, "seq": None, "at": None, "record": "", "href": href, "issues": [],
-                    "detail": {"fix": fix_id(rule["kind"]), "op": rule["op"], "why": rule["said"],
-                               "title": rule["title"]},
+                    "detail": {"fix": fix_id(rule["kind"]) if rule["op"] else None, "op": rule["op"],
+                               "why": rule["said"], "title": rule["title"], "rule": rule["kind"]},
                     "pid": project.pid, "project": title, "context": True, "_text": f"missing {label}".lower()}
         if near and near in found["nodes"]:
             edges.append({"from": i, "to": near, "rel": "lives_in", "origin": "convention", "by": "rule",
@@ -163,6 +194,12 @@ def ghosts(project: Any, found: dict[str, Any], *, prefix: bool) -> dict[str, An
             for area, n in f["active_uncaptured"][:12]:
                 ghost(f"gap:area:{area}", f"Missing: what {area} must do ({n} changes in 30 days, nothing traced)",
                       rule, vid(f"area:{area}"))
+        elif rule["kind"] == "untested":       # beside each requirement, the rest in one (FR-GRV2-AC-10)
+            reqs = more.untested(found)
+            for short, nid in reqs[:more.MAX_GHOSTS]:
+                ghost(f"gap:test:{short}", f"Missing: a test for {short}", rule, vid(nid))
+            if len(reqs) > more.MAX_GHOSTS:
+                ghost("gap:test:more", f"Missing: tests for {len(reqs) - more.MAX_GHOSTS} more requirements", rule)
         elif rule["ghost"]:
             ghost(f"gap:{rule['kind']}", rule["ghost"], rule)
     return {"nodes": nodes, "edges": edges, "facts": f}
@@ -181,6 +218,8 @@ def provide(factory: Any, project: Any = None) -> list[Fix]:
         if found is None:
             continue
         for rule in rules(p, facts(p, found)):
+            if not rule["op"]:          # nothing to apply: it waits (the tests asked of a coding agent)
+                continue
             row = by_kind.setdefault(rule["kind"], {"rule": rule, "projects": [], "args": {}, "writes": {},
                                                     "said": []})
             row["projects"].append(p.pid)

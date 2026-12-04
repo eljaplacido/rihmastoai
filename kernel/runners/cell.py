@@ -104,7 +104,7 @@ def require_local(project: Any, *, builder: bool = True, verifier: bool = True) 
     project.log("confidential_refused", {"where": "build", "hosted": far, "guide": GUIDE})
     raise ConfidentialRefused(
         f"refused: this project is confidential (keep on local models), and {named}. Nothing was sent. Choose "
-        "Gnomon on a local model for that role in Settings > Runners, or run the harness in the docker sandbox "
+        "Gnomon on a local model for that role in Settings > Harnesses, or run the harness in the docker sandbox "
         f"with only a local endpoint (--endpoint HOST:PORT) ({GUIDE}), then run it again.")
 
 

@@ -41,7 +41,8 @@ CONTEXT = ("check", "checks", "deploy", "deploys", "deployment", "deployments", 
            "reviews", "gate", "changes", "level", "levels")
 PRESET_WORDS = {"split": ("the split", "use split", "usual split"), "strict": ("strict",),
                 "advise": ("advise everywhere", "advise in every")}
-PLATFORM_WORDS = ("platform", "every project", "all projects", "all my projects", "for all of them")
+PLATFORM_WORDS = ("platform", "every project", "all projects", "all my projects", "for all of them", "all teams",
+                  "all the teams", "every team", "each team")   # all teams share the platform's levels (FR-TM8)
 ASKING = ("how ", "what ", "is ", "are ", "where ", "why ", "does ", "do ", "which ", "who ")   # asks how things stand
 SETTING = re.compile(r"\b(set|make|turn|change|use|switch|require|enforce|advise|block|hold|treat|place|count|send"
                      r"|go|goes|enter|enters)\b")

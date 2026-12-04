@@ -32,7 +32,7 @@ from kernel.store import read_json, updating_json
 
 SETTERS = ("it", "operations", "developer")        # a project's override, apply and run
 DEFAULTERS = ("it",)                               # the platform's defaults, for every project of a type
-INFRA = ("app", "tls", "dns", "database", "integration", "job", "ml", "agent")
+INFRA = ("app", "tls", "dns", "database", "integration", "job", "ml", "agent", "uptime", "error_rate", "replication")
 FILE = "itops.json"
 
 
@@ -46,6 +46,8 @@ TYPES: dict[str, dict[str, Any]] = {
         _c("tls", "an expired certificate takes a web service down for every browser"),
         _c("dns", "its names must resolve and its port answer"),
         _c("destinations", "every environment where it runs, probed"),
+        _c("uptime", "its health checks' runs over a month say how often it was up, and where the gaps are"),
+        _c("error_rate", "a service can answer its health endpoint and still fail its users: its own error counts"),
         _c("dependencies", "a web service is exposed: known vulnerabilities in what it depends on matter")]},
     "job": {"label": "Scheduled job or pipeline", "checks": [
         _c("job", "a job fails quietly: its last run, failures in a row, duration and output freshness say so"),
@@ -58,6 +60,7 @@ TYPES: dict[str, dict[str, Any]] = {
         _c("tls", "an expired certificate on either side stops the messages")]},
     "database": {"label": "Database-backed", "checks": [
         _c("database", "its database answers within budget, its backup is recent and its storage growth is sane"),
+        _c("replication", "a replica that stops answering or falls behind loses data on the next failover"),
         _c("dns", "the database host must resolve and answer")]},
     "ml": {"label": "ML pipeline", "checks": [
         _c("ml", "results drift with the data even when the code does not: the latest eval and its drift"),
@@ -71,6 +74,8 @@ TYPES: dict[str, dict[str, Any]] = {
         _c("dependencies", "engines and packages move underneath it")]},
     "mobile": {"label": "Mobile app", "checks": [
         _c("app", "the app is only as up as the API behind it"),
+        _c("uptime", "its API's health checks' runs over a month say how often the app could work"),
+        _c("error_rate", "the API's own error counts show failures the users see"),
         _c("tls", "an app refuses an expired certificate"),
         _c("dependencies", "store reviews and users find vulnerable packages")]},
     "library": {"label": "Library or command-line tool", "checks": [

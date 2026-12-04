@@ -247,6 +247,76 @@ class PacksTest(Kept):
             self.assertEqual(sorted(built), sorted(context_packs.PERSONA_PACKS))    # only what a persona changes
             self.assertEqual([p["id"] for p in developer], list(context_packs.PACKS))
 
+    def test_FR_PRF1_AC_11_the_context_map_never_builds_packs_while_the_page_waits_once_any_are_kept(self):
+        import threading
+
+        from kernel import kept_answers
+
+        built: list[tuple[str, str | None, bool]] = []
+        real = context_packs.build
+        here = threading.get_ident()
+
+        def watched(factory, project, pack_id, **kw):
+            built.append((pack_id, kw.get("persona"), threading.get_ident() == here))
+            return real(factory, project, pack_id, **kw)
+
+        with mock.patch.object(context_packs, "build", watched):
+            base, _, refreshing = context_packs.rows(self.factory, self.a)     # nothing kept yet: built now
+            self.assertFalse(refreshing)
+            self.assertTrue(all(in_request for _, _, in_request in built))
+            del built[:]
+            # a persona's first look: the persona-less rows at once, its two packs built behind
+            rows, measured_at, refreshing = context_packs.rows(self.factory, self.a, persona="business_owner")
+            self.assertTrue(refreshing and measured_at)
+            self.assertEqual([r["id"] for r in rows], [r["id"] for r in base])
+            self.assertTrue(kept_answers.idle(30))
+            self.assertEqual(sorted(b[0] for b in built), sorted(context_packs.PERSONA_PACKS))
+            self.assertFalse(any(in_request for _, _, in_request in built), built)
+            self.assertFalse(context_packs.rows(self.factory, self.a, persona="business_owner")[2])   # its own now
+            del built[:]
+            # a write to the project: the rows kept are served, marked refreshing, and built again behind
+            self.a.log("project_changed", {"why": "a test write"})
+            rows, measured_at, refreshing = context_packs.rows(self.factory, self.a)
+            self.assertTrue(refreshing and measured_at)
+            self.assertEqual([r["id"] for r in rows], [r["id"] for r in base])
+            self.assertEqual([b for b in built if b[2]], [])
+            self.assertTrue(kept_answers.idle(30))
+            self.assertEqual(len(built), len(context_packs.PACKS))
+            self.assertFalse(any(in_request for _, _, in_request in built), built)
+            self.assertFalse(context_packs.rows(self.factory, self.a)[2])
+
+    def test_FR_PRF1_AC_11_agent_operations_never_builds_packs_while_the_page_waits_after_a_write(self):
+        import threading
+
+        from kernel import agentops_cache, kept_answers
+
+        agentops_cache.forget()
+        self.addCleanup(agentops_cache.forget)
+        built: list[bool] = []
+        real = context_packs.build
+        here = threading.get_ident()
+
+        def watched(factory, project, pack_id, **kw):
+            built.append(threading.get_ident() == here)
+            return real(factory, project, pack_id, **kw)
+
+        with mock.patch.object(context_packs, "build", watched):
+            first = agentops_cache.project_audit(self.factory, self.a)      # nothing kept yet: built now
+            self.assertTrue(built and all(built))
+            self.assertFalse(first.get("refreshing"))
+            del built[:]
+            self.a.log("project_changed", {"why": "a test write"})       # the project's mark changes
+            served = agentops_cache.project_audit(self.factory, self.a)
+            self.assertEqual([b for b in built if b], [])                   # nothing built in the caller's thread
+            self.assertTrue(served["refreshing"] and served["measured_at"])
+            self.assertEqual([p["id"] for p in served["packs"]], [p["id"] for p in first["packs"]])
+            self.assertTrue(kept_answers.idle(30))                          # built again in the background
+            self.assertEqual(len(built), len(context_packs.PACKS))
+            again = agentops_cache.project_audit(self.factory, self.a)
+            self.assertFalse(again.get("refreshing"))
+            with agentops_cache.whole():                                    # a signed write reads them built
+                self.assertFalse(agentops_cache.project_audit(self.factory, self.a).get("refreshing"))
+
     def test_FR_PRF1_AC_4_the_agent_context_of_a_commit_is_read_with_one_git_process_for_its_files(self):
         repo = git_repo(self.tmp / "agents", {"CLAUDE.md": "Run `make test`.\n", "AGENTS.md": "Use ruff.\n",
                                               ".cursor/rules/style.mdc": "be brief\n", "app.py": "x = 1\n",

@@ -70,6 +70,10 @@ def check_signer(person: str, persona: str) -> None:
 
 def _repository(path: str | Path) -> Path:
     text = str(path)
+    if text.startswith("machine:"):      # FR-MCH3 later: an attached repository is read as the person's own tree
+        raise AttachRefused("adopt it from the machine instead (New project, An existing project, Another machine): "
+                            "its commits, checks and watch are read there; attaching a machine's repository comes "
+                            "later")
     if "://" in text or text.startswith("git@"):
         raise AttachRefused("attach a repository on this machine: clone it yourself first, then attach its folder")
     folder = Path(text).expanduser().resolve()

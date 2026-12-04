@@ -78,6 +78,34 @@ project only, and one found in more than one project is named as a candidate to 
 for Rihmasto's own catalogue. Nothing found is run (`kernel/agent_skills.py`). Ask Rihma answers the same: "which
 agent skills can I use across all projects?" or, in a project, "show me the skills and AI tools in this project".
 
+## Capacity: the yield scheduler and shared quotas (FR-F1, FR-QTA1)
+
+The **Capacity** panel reads each **lane** (project, role, model and work class) over the last 30 days from the
+ledgers: the runs whose work passed its gate, what they cost when priced, and so the **verified progress per unit
+spent** (per run for a local model that costs nothing). Each role and model has a **reliability** from its gate
+verdicts, a Beta-Binomial belief with a 90% band; under five gated runs it says not measured, never 0. From these the
+scheduler **proposes** each lane's cells: one more for a reliable lane yielding at least the median, half (at least
+one) for an unreliable or low-yield one, else the same, with why.
+
+It runs in **shadow** by default: it only proposes, and records the proposal beside the size used
+(`capacity_proposed` in Rihmasto's own ledger) when it is set. **Shadow or applied** is IT's setting, signed and
+recorded, **platform-wide or for one project**; the panel says which is in force and where it comes from. Where
+applied is in force, the lanes a build may take follow the pool's proposal: from the pool in use, one more lane when
+more measured lanes would grow than shrink, halved (at least one) when more would shrink, else the same, one step each
+time new verified progress comes in (recorded under IT's setting), never more than `GF_LANES_MAX` (default twice
+`GF_LANES_SIZE`). Applied for one project sizes only that project's builds; the others keep the fixed size. A build
+still runs one cell at a time.
+
+**Shared quota** lets two Rihmasto homes on one machine share a resource such as a GPU box: a folder both can
+write (`RIHMA_SHARED_QUOTA`, or IT's platform setting here), the slots per resource, and each lane lease takes a
+slot while it runs, its heartbeat keeping it however long the build takes. When both ask, the slots are split by each
+home's yield (equally when not measured), at least one each so no home starves; a lease with no heartbeat for ten
+minutes (its home stopped) is freed. With no folder nothing changes. The
+panel shows who holds what, and since when. Setting the quota is IT's, signed and recorded.
+
+Ask Rihma: "how is capacity shared?", "which model is most reliable?", "who holds the GPU box?", "switch capacity to
+applied" and "share the gpu-box with 2 slots" (the last two proposed to IT, signed on confirmation).
+
 ## Ask Rihma
 
 "How much do my agents cost?", "Where can I cut tokens?", "Which tool is slow?", "Is there context drift?" are
@@ -99,5 +127,8 @@ activity across projects).
 - `POST /api/agent-ops/audit` (`project`, `window`, signed)
 - `POST /api/projects/<pid>/agent-ops/proposals/<id>/change` (signed; `_factory` for a platform-wide proposal)
 - `POST /api/agent-ops/prices` (`model`, `input`, `output`, optional `cached`, or `local`; signed)
+- `GET /api/capacity` (lanes, reliability, the mode in force and the shared quota; reading writes nothing)
+- `POST /api/capacity/mode` (`mode` shadow or applied, optional `project`; IT, signed)
+- `POST /api/capacity/quota` (`resource`, `slots`, optional `shared` folder; IT, signed)
 
 Who records, files and prices: AI architect, developer, IT, operations, compliance, product owner or business owner.

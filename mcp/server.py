@@ -16,7 +16,9 @@ to them, each proposal needs the persona granted on its project, and its records
 What the server keeps:
 - **Proposals only.** Its writes are a change card (``kernel.change.submit``), a comment
   (``Canon.comment``) and a signal (``kernel.signals.receive``). Each is signed with the
-  server's person and persona and noted in the ledger as ``mcp_write``. No tool decides a card,
+  server's person and persona and noted in the ledger as ``mcp_write``. ``rihma_act`` (mcp/act_tools.py) carries
+  out an Ask Rihma operation of its allow-list (kernel/parity_more.py ``MCP_OPS``: reads, runs, builds and filed
+  proposals) through the cockpit's own route, checked as its Confirm is. No tool decides a card,
   answers a question, approves, pauses, resumes or deploys: people do that in the cockpit.
 - **No holdouts.** The holdout custody (``project.holdouts_dir``) is never served. Its content
   is read only to recognise it, and any output that carries it is redacted, as are the holdout
@@ -158,7 +160,7 @@ def _p(description: str, *, required: bool = True, limit: int = 200, enum: Itera
     return param
 
 
-PID_ARG = _p("The project id, as rihma_projects lists it.", limit=81)
+PID_ARG = _p("Project id (from rihma_projects).", limit=81)
 COMMENT_TARGETS = Canon.COMMENT_TARGETS
 # A write tool is the cockpit's write by another door: refused, as that route is, where its module is not
 # enabled (kernel/modules.py, FR-MOD5). Every tool that writes names its route here.
@@ -193,24 +195,19 @@ TOOLS: dict[str, Tool] = {
     "rihma_assessment": {
         "title": "Assessment", "read": True,
         "params": {"pid": PID_ARG,
-                   "version": _p("Optional: which assessment, such as AS-2 (default: the latest).", required=False,
-                                 limit=16)},
-        "description": "An adopted system's assessment (the latest, or the one named): its findings from five "
-                       "perspectives (CI/CD governance, maintenance, security, compliance, architecture and "
-                       "operations), each with its evidence, severity and suggested change; the panel's "
-                       "model_proposed findings, kept apart and never facts; what was not measured and why; and "
-                       "what changed since the version before. A person files findings as changes in the cockpit."},
+                   "version": _p("Assessment id, e.g. AS-2 (default: latest).", required=False, limit=16)},
+        "description": "Adopted system assessment across five perspectives (CI/CD, maintenance, security, compliance, "
+                       "architecture/ops): findings with evidence and severity, model_proposed findings kept apart, "
+                       "not-measured causes, and diff from previous. File findings in the cockpit."},
     "rihma_square": {
         "title": "Delivery square", "read": True, "params": {},
         "description": "The delivery square at a glance: signals waiting, concepts to validate, projects per "
                        "stage band, end-user feedback waiting for triage and what runs in production."},
     "rihma_track": {
         "title": "Staying on track", "read": True,
-        "params": {"pid": _p("Optional project id; without it, every project's line.", required=False, limit=81)},
-        "description": "How a project is doing against its approved plan: on track, at risk, off track or not "
-                       "measured, with each reason and every figure's basis (tasks, gate first round, assumption "
-                       "debt, scope changes, blocking cards, time and cost against a budget, posture), and the "
-                       "human checkpoints due."},
+        "params": {"pid": _p("Optional project id; omit for all projects.", required=False, limit=81)},
+        "description": "Project status against approved plan (on/at/off track or not measured), reasons and figures "
+                       "(tasks, gate rate, assumptions, scope, blocking cards, budget, posture), and checkpoints due."},
     "rihma_autopilot": {
         "title": "Autopilot and delegations", "read": True, "params": {"pid": PID_ARG},
         "description": "A project's autopilot run (running, expired or stopped), the sandbox it is bound to, its "
@@ -238,7 +235,8 @@ TOOLS: dict[str, Tool] = {
     "rihma_signal": {
         "title": "Raise a signal", "read": False,
         "params": {"text": _p("The need, in plain words.", limit=8000),
-                   "source": _p("Where it came from, for example 'team chat' or 'code review'.", limit=200)},
+                   "source": _p("Where it came from, for example 'team chat' or 'code review'.", limit=200),
+                   "project": _p("Optional project id.", required=False, limit=81)},
         "description": "Raise a business need as a signal in the delivery square (channel 'manual'), signed with "
                        "this server's person and persona. A person triages it into a change or a concept."},
 }
@@ -358,8 +356,10 @@ class RihmaMCP:
     def instructions(self) -> str:
         verified = f", verified as {self.identity.id}" if self.identity is not None else ""
         return (f"Rihma is a governed AI factory. This server gives you its reads and lets you make proposals, "
-                f"signed as {self.person} ({self.persona}{verified}). Every write is a proposal: a change card, a "
-                f"comment or a signal. No tool here decides a card, answers a question, approves, pauses, resumes or "
+                f"signed as {self.person} ({self.persona}{verified}). Every write is a proposal (a change card, a "
+                f"comment or a signal) or an Ask Rihma operation of rihma_act's allow-list (a read, a run, a build or "
+                f"a filed proposal) through the cockpit's own route. No "
+                f"tool here decides a card, answers a question, approves, pauses, resumes or "
                 f"deploys; people make those decisions in the Rihma cockpit. Holdout scenarios are never shown. "
                 f"Resources: rihma://projects/<pid>/spec, /contract and /ledger, and {MAP_URI}.")
 
@@ -678,18 +678,21 @@ class RihmaMCP:
                 "signed": self._signed(project, "comment", c["id"]),
                 "note": "A comment decides nothing; a product or business owner may promote it into a change."}
 
-    def tool_signal(self, text: str, source: str) -> dict:
+    def tool_signal(self, text: str, source: str, project: str | None = None) -> dict:
         from kernel.learn import FACTORY_PID, factory_project
         from kernel.signals import receive
 
-        self._module_on("rihma_signal", None)
-        self._granted(FACTORY_PID)
+        if project is not None:
+            self._project(project)
+        self._module_on("rihma_signal", project)
+        self._granted(project or FACTORY_PID)
         try:
             s = receive(self.factory, text, channel="manual", source=source, person=self.person,
-                        persona=self.persona)
+                        persona=self.persona, project=project)
         except ValueError as exc:
             raise ToolError(str(exc)) from None
         return {"signal": s["id"], "channel": s["channel"], "source": Echo(s["source"]), "state": s["state"],
+                "project": s.get("project"),
                 "signed": self._signed(factory_project(self.factory), "signal", s["id"]),  # type: ignore[call-overload]
                 "note": "A proposal: a person triages the signal into a change or a concept in the cockpit."}
 
@@ -781,6 +784,9 @@ def _error(mid, code: int, message: str, data=None) -> dict:
 
 
 __import__("mcp.bridge_tools").bridge_tools.register(globals())   # the agent bridge's tools (FR-BRG1, FR-CHN1)
+__import__("mcp.graph_tools").graph_tools.register(globals())   # the Knowledge graph, read-only (FR-N3-AC-4)
+__import__("mcp.act_tools").act_tools.register(globals())   # rihma_act: an Ask Rihma operation, signed (FR-SET1-AC-12)
+__import__("mcp.area_tools").area_tools.register(globals())   # the build areas' tools, each in its block there (C18)
 
 
 # -- the stdio transport ----------------------------------------------------------------------------

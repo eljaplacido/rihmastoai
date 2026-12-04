@@ -49,7 +49,8 @@ def _digest_template() -> dict[str, Any]:
     owner's review to a receiver, held back when nothing happened. The relay's own digest round stays too."""
     from kernel.review_digest import TEMPLATE
 
-    at = str((TEMPLATE.get("trigger") or {}).get("at") or "07:30")
+    trigger: Any = TEMPLATE.get("trigger") or {}
+    at = str(trigger.get("at") or "07:30")
     return {"id": "morning_review_digest", "label": TEMPLATE["label"], "needs": ["subscription"],
             "about": "Every morning, send your Review (what shipped, what went wrong, what waits on you since you last "
                      "looked) to a channel; nothing is sent when nothing happened.",
@@ -122,6 +123,12 @@ def register() -> None:
     from kernel import signal_sources  # collect: a connected source of what users say (FR-SIG1)
 
     signal_sources.register(automations, automations_actions if loaded else types.SimpleNamespace(HANDLERS={}))
+    from kernel.insight_import import feeds  # collect_insights: a feed of insights from elsewhere (FR-INS3)
+
+    feeds.register(automations, automations_actions if loaded else types.SimpleNamespace(HANDLERS={}))
+    from kernel import research_auto  # run_research: external research on a schedule (FR-RSH1)
+
+    research_auto.register(automations, automations_actions if loaded else types.SimpleNamespace(HANDLERS={}))
     automations.ACTIONS.update(ALIGN)
     automations.ACTIONS.update(DIGEST)       # the Review's morning digest (FR-REV1)
     automations._ACTION_FIELDS["review_digest"] = lambda factory, a: {
@@ -140,15 +147,18 @@ def handlers() -> dict[str, Any]:
 
     return {"run_check": automation_hook.handle, "align_scan": align_scan, "review_digest": review_digest,
             "run_eval": gnomon_evals_auto.handle, "run_assessment": itops_assess.handle,
-            "collect": signal_sources.handle}
+            "collect": signal_sources.handle,
+            "collect_insights": __import__("kernel.insight_import.feeds", fromlist=["handle"]).handle,
+            "run_research": __import__("kernel.research_auto", fromlist=["handle"]).handle}
 
 
 def templates() -> list[dict[str, Any]]:
     """The templates this module adds to kernel/automations_text.py's."""
     from kernel.gnomon_evals_auto import TEMPLATE
     from kernel.itops_suggest import TEMPLATES as ITOPS  # the IT checks' templates (FR-ITO1)
+    from kernel.research_auto import TEMPLATE as RESEARCH  # weekly external research (FR-RSH1)
 
-    return [*TEMPLATES, _digest_template(), TEMPLATE, *ITOPS]
+    return [*TEMPLATES, _digest_template(), TEMPLATE, *ITOPS, RESEARCH]
 
 
 register()

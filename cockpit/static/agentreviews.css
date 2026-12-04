@@ -1,0 +1,15 @@
+/* Agent reviews and audits (agentreviews.js, agentreview_findings.js, FR-ARV1, FR-ARV2). */
+.arv-view { display: grid; gap: var(--s3); min-width: 0; }
+.arv-row { display: grid; gap: var(--s2); }
+.arv-report { display: grid; gap: var(--s2); min-width: 0; }
+.arv-report textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
+.arv-findings { display: grid; gap: var(--s2); min-width: 0; margin-top: var(--s2); }
+.arv-f { overflow-wrap: anywhere; }
+.arv-f[data-severity="critical"] { border-left: 4px solid var(--critical, #b42318); }
+.arv-f[data-severity="high"] { border-left: 4px solid var(--warning, #b54708); }
+.arv-ev { margin: var(--s1) 0; display: grid; gap: 2px; }
+.arv-ev code { overflow-wrap: anywhere; }
+.arv-bar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; position: sticky; bottom: 0;
+  background: var(--bg, #fff); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.arv-bar .ak-fields { flex: 1 1 280px; align-items: center; }
+.arv-bar input { flex: 1 1 200px; min-width: 0; }

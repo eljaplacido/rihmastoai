@@ -56,7 +56,7 @@ function body(w) {
       h("div", { style: { minWidth: "0" } }, datum(w.warning), w.suggestions.length ? h("ul", { class: "plain wb-next" }, w.suggestions.map((s, n) =>
         h("li", { style: { margin: "6px 0" } }, h("a", { href: s.route, class: "btn small" + (n ? "" : " primary"), "data-key": "wb-go:" + n, style: WRAP },
           icon("arrow-right"), h("span", { class: "lbl", style: { whiteSpace: "normal" } }, datum(s.text)))))) : null)) : null,
-    bars({ unit: "items", rows: [
+    bars({ unit: "items", impact: w.impact, impactKey: "work", rows: [
       { label: pick("Moved the work on", "Moved development"), value: dev.n, color: SERIES(1), sub: dev.said || null,
         tip: pick("Code changed, tests added or passing, features and fixes", "Merges, passing checks, commits, applied changes, releases") },
       { label: pick("Followed Rihmasto's way", "Conformed to Rihmasto's structure"), value: con.n, color: SERIES(3), sub: con.said || null,

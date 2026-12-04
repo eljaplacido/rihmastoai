@@ -96,5 +96,69 @@ class ConnectTest(FactoryTestCase):
         self.assertIsNone(ide_chat.answer(self.factory, "hand off T-002 to Claude Code", self.project, "developer"))
 
 
+class ChatWordingTest(FactoryTestCase):
+    """The words people use to ask for the connection reach the connect-for-you proposal, in a project and from
+    anywhere (a project named in the words), never the copy-paste bundle or another area's setup."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.folder = Path(tempfile.mkdtemp(dir=self.tmp))
+        self.project = self.new(title="Lakeside Village")
+        self.project.update_meta(upstream=str(self.folder))
+
+    def ask(self, question: str, pid: str | None) -> dict:
+        from kernel import assistant
+
+        return assistant.ask(self.factory, question, persona="developer", project_id=pid, person="Aino")
+
+    def proposed(self, out: dict) -> list:
+        return [(p["args"].get("op"), p["args"].get("tool"), p.get("project")) for p in out.get("propose", [])
+                if p.get("action") == "act"]
+
+    def test_FR_IDE2_AC_3_claude_code_does_not_see_rihmasto_set_up_mcp_for_me_in_a_project_and_globally(self):
+        for question in ("Claude Code in Lakeside Village does not see Rihmasto: set up MCP for me",
+                         "Claude Code does not see Rihmasto: set up MCP for me",
+                         "Claude Code doesn't see Rihmasto"):
+            out = self.ask(question, self.project.pid)
+            self.assertEqual(self.proposed(out), [("ide_connect", "claude", self.project.pid)], question)
+        named = self.ask("Claude Code in Lakeside Village does not see Rihmasto: set up MCP for me", None)
+        self.assertEqual(self.proposed(named), [("ide_connect", "claude", self.project.pid)])
+        unnamed = self.ask("Claude Code does not see Rihmasto: set up MCP for me", None)
+        self.assertEqual(self.proposed(unnamed), [])
+        self.assertIn("Lakeside Village", unnamed["answer"])           # which project: it names them, never a fix
+        self.assertNotIn("Nothing to set up", unnamed["answer"])
+
+    def test_FR_IDE2_AC_4_natural_words_ask_rihma_to_connect_it_and_the_journey_says_connect_it_for_me(self):
+        for question in ("connect Claude Code to this project", "connect my Claude Code", "hook up Claude Code",
+                         "set up Cursor for this project", "how do I connect Claude Code", "link cursor here",
+                         "kytke Claude Code", "yhdistä claude code tähän projektiin"):
+            out = self.ask(question, self.project.pid)
+            tool = "cursor" if "cursor" in question.lower() else "claude"
+            self.assertEqual(self.proposed(out), [("ide_connect", tool, self.project.pid)], question)
+            self.assertNotIn("Ready-to-paste", out["answer"], question)
+        for question in ("what is MCP and why connect claude?", "hand off T-002 to Claude Code",
+                         "use Claude Code as the model", "set up a nightly Claude review",
+                         "configure claude to use opus", "set up an automation that runs Claude every night",
+                         "link the Claude Code run to T-003", "set up claude review agent for PRs",
+                         "the deployed agent cannot reach Rihmasto", "my cloud agent does not see Rihmasto asks",
+                         "the Telegram agent never finds Rihmasto", "the production agent can't reach Rihmasto",
+                         "my remote session does not see Rihmasto", "the Slack agent doesn't see Rihmasto"):
+            self.assertFalse(ide_chat.asks(question), question)
+            for project in (self.project, None):
+                self.assertIsNone(ide_chat.answer(self.factory, question, project, "developer"), question)
+                out = self.ask(question, project.pid if project else None)
+                self.assertNotIn("ide_connect", [p[0] for p in self.proposed(out)], question)
+                self.assertNotEqual((out.get("navigate") or {}).get("control"), "ide_connect", question)
+        for question in ("my Cursor session doesn't see Rihmasto", "the coding agent cannot reach Rihmasto",
+                         "my IDE does not see Rihmasto", "my Claude session can't find Rihmasto"):
+            self.assertTrue(ide_chat.asks(question), question)                # the IDE's own agents still are
+        from kernel import journeys
+
+        step = next(s for s in journeys.IDE.steps if s.id == "config")
+        self.assertEqual(step.control, "ide_connect")
+        self.assertIn("Connect it for me", step.title + " " + step.why)
+        self.assertNotIn("never writes into your folder", " ".join(s.why for s in journeys.IDE.steps))
+
+
 if __name__ == "__main__":
     unittest.main()

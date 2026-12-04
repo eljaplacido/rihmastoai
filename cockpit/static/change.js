@@ -68,7 +68,7 @@ export function openSettings(p) {
   const impact = h("div", { class: "chg-impact", id: "ps-impact", "aria-live": "polite" },
     h("p", { class: "muted small" }, "Change a value, then preview what it means for the work already done. Nothing is saved until you save."));
   const redo = h("input", { type: "checkbox", id: "ps-redo", "data-key": "ps-redo" });
-  const runnerBox = h("div", { "data-slot": "runners", "aria-live": "polite" }, h("span", { class: "muted small" }, "Reading the runners…"));
+  const runnerBox = h("div", { "data-slot": "runners", "aria-live": "polite" }, h("span", { class: "muted small" }, "Reading the harnesses…"));
   const redoRow = h("div", { class: "chg-redo", hidden: true }, redo, h("label", { for: "ps-redo" }, ""));
   const preview = h("button", { type: "button", class: "btn", "data-key": "ps-preview" }, icon("eye"), h("span", { class: "lbl" }, "Preview the impact"));
   // Save previews first when the values are not previewed yet, then saves: one press (the impact stays shown)
@@ -83,7 +83,7 @@ export function openSettings(p) {
     const asked = values();
     const out = await act(form, () => api("POST", base(pid) + "/settings/preview", Object.assign({}, asked, signed())));
     if (!out) return null;
-    shown = JSON.stringify(asked);
+    shown = Object.keys(out.changes || {}).length ? JSON.stringify(asked) : null;
     drawImpact(impact, redoRow, out);
     return out;
   };
@@ -105,8 +105,8 @@ export function openSettings(p) {
         h("span", { class: "muted small" }, (p.meta.posture ? "Change it" : "Choose one")
           + " in its own dialog: it previews what changes now and later before anyone saves, and a change that loosens it needs a "
           + orList(((S.meta && S.meta.postures) || {}).looseners || []) + "."))),
-    // What runs this project's builder and verifier, and its assurance (D-0019): chosen in Settings > Runners, approved by IT.
-    h("div", { class: "field chg-runner" }, h("span", { class: "label-h" }, "Cell runners"), runnerBox),
+    // What runs this project's builder and verifier, and its assurance (D-0019): chosen in Settings > Harnesses, approved by IT.
+    h("div", { class: "field chg-runner" }, h("span", { class: "label-h" }, "Harnesses"), runnerBox),
     // The team this project is in: a person working alone has a team made for them (one line); a move to another team
     // is previewed, signed and undone in place, apart from Save (teams.js, FR-TM1).
     h("div", { class: "field chg-team", "data-slot": "team" }, h("span", { class: "label-h" }, "Team"), teamField(pid)),

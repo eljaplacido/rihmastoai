@@ -477,7 +477,8 @@ def _depth(project: Any, found: dict[str, Any]) -> dict[str, Any]:
     return {"project": project.pid, "title": project.meta.get("title") or project.pid,
             "layers": {k: layers.get(k, 0) for k, _ in DEPTH}, "starter_only": bool(f.get("starter_only")),
             "facts": {k: v for k, v in f.items() if k != "active_uncaptured"},
-            "fixes": [{"id": graph_gaps.fix_id(r["kind"]), "title": r["title"], "said": r["said"]} for r in fixes]}
+            "fixes": [{"id": graph_gaps.fix_id(r["kind"]), "title": r["title"], "said": r["said"]} for r in fixes
+                      if r["op"]]}
 
 
 def with_focus(f: Filters, node: str, hops: int = 1) -> Filters:

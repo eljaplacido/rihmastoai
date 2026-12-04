@@ -133,12 +133,29 @@ def no_local_routing():
     return mock.patch.object(lanes, "ROUTING_LOCAL_FILE", path)
 
 
+def no_own_commit_names():
+    """A test never reads feedback ids from the commit messages of the checkout it runs in: a commit naming FB-0001
+    would make every test's FB-0001 read fixed by whose branch is checked out. A test that wants commits patches
+    ``kernel.feedback_commits.named`` itself, or points it at a repository of its own (any other root is read)."""
+    from kernel import feedback_commits
+
+    real = feedback_commits.named
+    own = REPO_ROOT.resolve()
+
+    def named(root):
+        return {} if Path(root).resolve() == own else real(root)
+
+    return mock.patch.object(feedback_commits, "named", named)
+
+
 class FactoryTestCase(unittest.TestCase):
     def setUp(self):
-        patcher = no_local_routing()
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (no_local_routing(), no_own_commit_names()):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.tmp = Path(tempfile.mkdtemp(prefix="gf-test-"))
+        # its lanes, workspaces and console copies in its own folder, never ~/gf-lanes (CO-1, tests/lanes_isolation.py)
+        __import__("lanes_isolation").isolate(self)
         self.clock = FixedClock()
         self.factory = Factory(self.tmp / "home", clock=self.clock)
 

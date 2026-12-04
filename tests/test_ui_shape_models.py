@@ -89,7 +89,7 @@ class ShapeModelsUiTest(unittest.TestCase):
 
     def sign_in(self, persona: str) -> None:
         b = self.browser
-        b.cmd("Page.navigate", {"url": f"{self.server.origin}/#k={self.bootstrap}"})
+        b.cmd("Page.navigate", {"url": f"{self.server.origin}/#k={self.server.issue_link(600)}"})
         b.wait("!document.documentElement.classList.contains('signed-out') && !!document.querySelector('#grid')",
                "the signed-in page")
         b.click("#person-chip", what="the person chip")

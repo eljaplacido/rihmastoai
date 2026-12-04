@@ -333,7 +333,7 @@ def submit_workspace(project, workspace_path, *, person: str, persona: str, task
     author = {"type": "person", "name": person, "persona": persona}
     label = task or f"workspace:{branch}"
     round_no = len([r for r in project.ledger().of_kind("gate") if r["event"]["payload"].get("task") == label])
-    lanes = lanes or Lanes()
+    lanes = lanes or Lanes(project=project.pid)
     with lanes.lease(f"{project.pid}:{label}", wait=lane_wait) as lane:
         main, head = _judged_head(project, lane, branch, submitted, refuse)
         _refuse_protected(lane.path, main, head, refuse)

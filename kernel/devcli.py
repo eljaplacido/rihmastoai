@@ -13,6 +13,7 @@
                          [--questions Q-001] --person ... --persona business_owner|product_owner
     rihmasto epics link <pid> E-1 [--requirements R-1,R-3] [--questions Q-001] [--owner NAME] [--criterion WORDS]
                          --person ... --persona business_owner|product_owner   (FR-S2, kernel/epics.py)
+    rihmasto epics accept|reopen <pid> E-1 [--reason R] / epics own-link <pid> <code> [--epic E-1]   (FR-S2-AC-7)
 
 `dev session` is what a coding agent's session hook records (metadata only); the hooks themselves call the kernel
 the same way. Nothing here writes into a repository.
@@ -25,7 +26,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from kernel import devboard, devbrief, devsessions, devtrace, epics
+from kernel import devboard, devbrief, devsessions, devtrace, epics, epics_cli_more
 from kernel.people import PERSONAS
 
 Args = argparse.Namespace
@@ -54,6 +55,7 @@ def add_parsers(sub: Any) -> None:
             p.add_argument(opt)
         p.add_argument("--person", required=True)
         p.add_argument("--persona", required=True, choices=PERSONAS)
+    epics_cli_more.add(ep)   # accept, reopen, own-link (FR-S2-AC-7)
 
 
 def _more(name: str, p: argparse.ArgumentParser) -> None:
@@ -125,6 +127,11 @@ def _run(show: Callable[[Any], Any], name: str, run: Run) -> Callable[[Any, Args
     return go
 
 
+def runners(show: Callable[[Any], Any], commands: dict[str, Run]) -> dict[str, Callable[[Any, Args], int]]:
+    """An area's commands (``rihmasto devlive``, ``rihmasto cloud``) run as `dev`'s: a refusal is one line, exit 2."""
+    return {name: _run(show, name, run) for name, run in commands.items()}
+
+
 def handlers(show: Callable[[Any], Any], say: Any = None) -> dict[str, Callable[[Any, Args], int]]:
     """The `dev` commands, each printing its answer with ``show`` (``say``, the plain printer, is not needed)."""
-    return {name: _run(show, name, run) for name, run in COMMANDS.items()}
+    return {name: _run(show, name, run) for name, run in {**COMMANDS, **epics_cli_more.HANDLERS}.items()}

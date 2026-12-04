@@ -141,7 +141,7 @@ class DemoTest(unittest.TestCase):
                          {"Equipment loans": "web_service", WEBHOOK: "integration", ACCESS: "ops_agent",
                           STOCK: "web_service"})
         self.assertEqual({t: p.meta["stage"] for t, p in projects.items()},
-                         {"Equipment loans": 2, WEBHOOK: 6, ACCESS: 5, STOCK: 5})
+                         {"Equipment loans": 2, WEBHOOK: 6, ACCESS: 5, STOCK: 8})
         self.assertEqual(dashboard.pipeline(self.factory)["total"], 4)
         queue = dashboard.queue(self.factory)
         self.assertEqual(queue["by_kind"], {"question": 2, "escalation": 1, "change": 2})
@@ -284,7 +284,7 @@ class DemoTest(unittest.TestCase):
                          {"R-1": "observed"})
         self.assertEqual({t["status"] for t in stock.read("tasks.json").values()}, {"merged"})
         self.assertEqual(Canon(stock).cards(), [])                          # nothing to build until a change
-        self.assertEqual((stock.meta["maturity"], stock.meta["stage"]), ("production", 5))
+        self.assertEqual((stock.meta["maturity"], stock.meta["stage"]), ("production", 8))   # maintain: stage 8 (FR-STG8)
         from kernel import asks, machines, wip
         from kernel.gnomon_posture import view as gnomon_posture
 

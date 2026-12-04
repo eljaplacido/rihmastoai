@@ -74,8 +74,9 @@ factory never guesses.
 All factory code is Python 3.11+, standard library only (D-0002).
 
 **Where it runs:**
-- **The GPU box:** the kernel, Gnomon, the lanes, Docker, and the cockpit server on loopback.
-  You reach the cockpit from the workstation with `ssh -L 8787:127.0.0.1:8787 gpu-box`.
+- **The machine that runs the kernel** (your laptop, a server or any box; a GPU only if you want local
+  models): the kernel, Gnomon, the lanes, Docker, and the cockpit server on loopback. You reach the
+  cockpit from the workstation with `ssh -L 8787:127.0.0.1:8787 devbox`.
 - **The workstation:** tests and development.
 
 **Lanes (FR-C2, FR-F5):**

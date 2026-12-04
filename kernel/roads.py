@@ -482,9 +482,14 @@ class PavedRoads:
         return cls(raw or {}, source=str(path) if raw is not None else None)
 
     def name_for(self, project, env: str) -> str | None:
-        """The road for ``env``: the project's own `paved_road`, else the maturity's road."""
+        """The road for ``env``: the project's own `paved_road`, else its team's default road for ``env``
+        (kernel/team_settings.py, FR-TM8), else the maturity's road."""
         meta = project.meta
-        chosen = meta.get("paved_road") or self.maturity.get(meta.get("maturity"))
+        chosen = meta.get("paved_road")
+        if not chosen:
+            from kernel.team_settings import road_for
+
+            chosen = road_for(project, env) or self.maturity.get(meta.get("maturity"))
         if isinstance(chosen, dict):
             chosen = chosen.get(env)
         return chosen or None

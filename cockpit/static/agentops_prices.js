@@ -34,6 +34,11 @@ function form(d, redraw) {
   const save = button("Price the model", { icon: "check", kind: "small primary", key: "aop-pr:save", "data-control": "agent_ops_price", disabled: !may || null,
     onclick: () => act(save.parentNode, async () => {
       if (!needPerson()) return;
+      if (!model.value.trim() || (!localBox.checked && (val(inp) === "" || val(out) === ""))) {
+        say("Name the model and enter its input and output prices (or mark it local) first.", "warning");
+        model.focus();
+        return;
+      }
       const body = localBox.checked ? { model: model.value.trim(), local: true }
         : { model: model.value.trim(), input: val(inp), output: val(out), cached: val(cached) || null };
       const got = await api("POST", "/api/agent-ops/prices", Object.assign(body, signed()));

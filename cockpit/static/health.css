@@ -57,3 +57,28 @@
 .hl-cause .btns { flex-wrap: wrap; }
 .hl-cause .btns .btn { white-space: normal; text-align: left; max-width: 100%; height: auto; }
 .hl-cause, .hl-cause-top, .hl-cause p { min-width: 0; overflow-wrap: anywhere; }
+
+/* Health's acts (FR-HLT2): checks run as one job, the 30-day timeline, the map's sparklines, and Explain's
+   rotations, paths left out, the CI repository, imported results and Open in IDE */
+.hl-sweep { display: grid; gap: var(--s2); }
+.hl-batch:empty { display: none; }
+.hl-batch-jobs { margin: 0; }
+.hl-tl { display: grid; gap: var(--s2); min-width: 0; }
+.hl-tl .col.hl-tl-press { cursor: pointer; }
+.hl-tl-target { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin: 0; }
+.hl-tl-target .meter { flex: 0 0 8rem; }
+.hl-tl-events { display: grid; gap: var(--s1); margin: 0; padding: 0; }
+.hl-tl-events li, .hl-tl-empty { overflow-wrap: anywhere; }
+.hl-tl-table summary, .hl-sparks h4 { cursor: pointer; font-size: var(--fs-sm); color: var(--text-2); }
+.hl-sparks { margin-top: var(--s2); }
+.hl-spark-list { display: grid; gap: var(--s1); margin: 0; padding: 0; }
+.hl-spark-list li { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; min-width: 0; }
+.hl-spark-list .spark { flex: 0 0 6rem; height: 1.25rem; }
+.hl-spark-bad { color: var(--critical); font-weight: 600; }
+.hx-ide { display: inline-flex; gap: var(--s1); align-items: center; margin-left: var(--s2); }
+.hx-ide-row { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
+.hx-rot, .hx-excl { display: grid; gap: var(--s1); margin: 0; padding: 0; }
+.hx-rot li, .hx-excl li { overflow-wrap: anywhere; }
+.hx-excl-add, .hx-ci-match { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.hx-excl-path, .hx-excl-why, .hx-ci-repo, .hx-cov-why { min-width: 0; flex: 1 1 12rem; }
+.hx-cov-leave { display: inline-flex; flex-wrap: wrap; gap: var(--s1); margin-left: var(--s2); }

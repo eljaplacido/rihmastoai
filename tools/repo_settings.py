@@ -3,11 +3,14 @@
     python tools/repo_settings.py check                         # the public repository
     python tools/repo_settings.py check --repo owner/name
     python tools/repo_settings.py check --write-fix rs.json     # also writes the corrected ruleset body
+    python tools/repo_settings.py check --settings-only         # without the release audit's sections
 
 It reads the settings with the GitHub CLI (`gh api`, GET only) and lists every one that differs from
 the documented one, with the command that sets it. It changes nothing on GitHub: the settings are the
 owner's to set, so the owner runs the commands it prints. ``--write-fix`` writes the ruleset as it
-should be to a local file, for ``gh api -X PUT repos/<repo>/rulesets/<id> --input <file>``.
+should be to a local file, for ``gh api -X PUT repos/<repo>/rulesets/<id> --input <file>``. ``check`` also
+runs tools/release_audit.py's sections: every version's tag and GitHub Release, and a README current
+with the changelog.
 
 Exit 0 when every setting matches, 1 when one differs, 2 when the settings cannot be read.
 """
@@ -16,12 +19,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import release_audit  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
 REPO = "eljaplacido/rihmastoai"
 REQUIRED_CHECKS = ("ubuntu-latest, Python 3.11", "ubuntu-latest, Python 3.12", "windows-latest, Python 3.11",
                    "windows-latest, Python 3.12", "DCO sign-off")
@@ -35,25 +41,8 @@ SECURITY = ("secret_scanning", "secret_scanning_push_protection", "dependabot_se
 READ_ONLY = ("id", "node_id", "source", "source_type", "created_at", "updated_at", "_links", "current_user_can_bypass")
 
 Fetch = Callable[[str], tuple[int, Any]]
-
-
-def gh_fetch(path: str) -> tuple[int, Any]:
-    """GET ``path`` with the GitHub CLI: (HTTP status, JSON body or None)."""
-    proc = subprocess.run(["gh", "api", "--include", path], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace")
-    head, _, body = (proc.stdout or "").replace("\r\n", "\n").partition("\n\n")
-    first = head.split("\n", 1)[0].split()
-    if len(first) < 2 or not first[1].isdigit():
-        raise RuntimeError(f"gh api {path}: {(proc.stderr or proc.stdout).strip() or 'no answer'}")
-    try:
-        data = json.loads(body) if body.strip() else None
-    except ValueError:
-        data = None
-    return int(first[1]), data
-
-
-def _gap(setting: str, found: Any, wanted: Any, fix: str) -> dict[str, Any]:
-    return {"setting": setting, "found": found, "wanted": wanted, "fix": fix}
+gh_fetch = release_audit.gh_fetch      # GET ``path`` with the GitHub CLI: (HTTP status, JSON body or None)
+_gap = release_audit.gap               # one setting that differs: what was found, what is wanted, the owner's fix
 
 
 def main_ruleset(fetch: Fetch, repo: str) -> dict[str, Any] | None:
@@ -173,35 +162,43 @@ def _endpoint_section(fetch: Fetch, repo: str) -> list[dict[str, Any]]:
     return out
 
 
-def check(fetch: Fetch, repo: str = REPO, fix_file: str = "rs.json") -> dict[str, Any]:
-    """Every documented setting that differs, with its fix, and the corrected ruleset body when it needs one."""
+def check(fetch: Fetch, repo: str = REPO, fix_file: str = "rs.json", release_root: Path | None = None
+          ) -> dict[str, Any]:
+    """Every documented setting that differs, with its fix, and the corrected ruleset body when it needs one. With
+    ``release_root`` (a checkout), the release audit's tags, releases and README too, under ``release``."""
     gaps, fixed = _ruleset_section(fetch, repo, fix_file)
     gaps += _repo_section(fetch, repo) + _endpoint_section(fetch, repo)
-    return {"repo": repo, "ok": not gaps, "gaps": gaps, "fixed_ruleset": fixed}
+    result = {"repo": repo, "ok": not gaps, "gaps": gaps, "fixed_ruleset": fixed}
+    if release_root is not None:
+        result["release"] = release_audit.audit(fetch, repo, release_root)
+        result["ok"] = result["ok"] and result["release"]["ok"]
+    return result
 
 
 def report(result: dict[str, Any]) -> str:
-    if result["ok"]:
-        return f"{result['repo']}: every documented setting matches.\n"
+    release = release_audit.report(result["release"]) if "release" in result else ""
+    if not result["gaps"]:
+        return f"{result['repo']}: every documented setting matches.\n" + release
     lines = [f"{result['repo']}: {len(result['gaps'])} setting(s) differ from docs/maintainers.md. The owner sets "
              "them; run each command below (nothing here changed GitHub):"]
     for g in result["gaps"]:
         lines.append(f"- {g['setting']}: found {json.dumps(g['found'])}, wanted {json.dumps(g['wanted'])}")
     for fix in dict.fromkeys(g["fix"] for g in result["gaps"]):
         lines.append(f"    {fix}")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n" + release
 
 
-def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch) -> int:
+def main(argv: list[str] | None = None, fetch: Fetch = gh_fetch, root: Path = ROOT) -> int:
     ap = argparse.ArgumentParser(prog="repo_settings", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check", help="compare the live settings with the documented ones (read only)")
     c.add_argument("--repo", default=REPO)
     c.add_argument("--write-fix", metavar="FILE", help="write the corrected ruleset body to this local file")
     c.add_argument("--json", action="store_true", help="print the result as JSON")
+    c.add_argument("--settings-only", action="store_true", help="skip the release audit (tags, releases, README)")
     args = ap.parse_args(argv)
     try:
-        result = check(fetch, args.repo, args.write_fix or "rs.json")
+        result = check(fetch, args.repo, args.write_fix or "rs.json", None if args.settings_only else root)
     except (RuntimeError, OSError) as exc:
         print(f"repo_settings: {exc}", file=sys.stderr)
         return 2

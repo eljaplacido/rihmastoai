@@ -39,6 +39,7 @@ BOX = re.compile(r"^\s*[-*]\s+\[ \]\s+(.+?)\s*$")
 BULLET = re.compile(r"^\s*(?:[-*]|\d+\.)\s+(.+?)\s*$")
 ORIGIN = re.compile(r"(?m)^\s*originSessionId:\s*['\"]?([\w-]+)")
 TODO_TOOLS = ('"TodoWrite"', '"TaskCreate"', '"TaskUpdate"')
+TOOL_WORDS = {"claude-code": "Claude Code", "cursor": "Cursor"}
 
 
 def _iso(ts: float) -> str:
@@ -174,7 +175,8 @@ def _todos(s: Path, folder: Any) -> list[dict[str, Any]]:
         at = _iso(s.stat().st_mtime)
     except OSError:
         at = None
-    return [t | {"session": s.stem, "path": str(s), "at": at, "folder": folder} for t in todos_of(s)]
+    return [t | {"session": s.stem, "path": str(s), "at": at, "folder": folder, "tool": "claude-code"}
+            for t in todos_of(s)]
 
 
 def _why(row: dict[str, Any], picked: list[Path], todos: int, steps: int) -> str:
@@ -187,9 +189,17 @@ def _why(row: dict[str, Any], picked: list[Path], todos: int, steps: int) -> str
             "notes (a line under a Next or Pending heading, or one that starts with Next:, Pending: or Remaining:)")
 
 
-def read(found: list[dict[str, Any]], keep: set[str] | None = None) -> dict[str, Any]:
+def said(todo: dict[str, Any]) -> str:
+    """Where a to-do came from, naming its tool: "a Cursor session's to-do list"."""
+    return f"a {TOOL_WORDS.get(str(todo.get('tool')), 'coding agent')} session's to-do list"
+
+
+def read(found: list[dict[str, Any]], keep: set[str] | None = None,
+         cursor: dict[str, Any] | None = None) -> dict[str, Any]:
     """The to-dos and next steps of every session folder found for the project (origin_sessions rows), with what
-    was read per folder and why nothing was taken. ``keep``: the transcripts the swarm keeps for the project."""
+    was read per folder and why nothing was taken. ``keep``: the transcripts the swarm keeps for the project.
+    ``cursor``: origin_sessions' Cursor transcript folders, whose sessions' to-dos are read the same way
+    (kernel/cursor_work.py, FR-STA1-AC-14); each to-do and each folder row names its tool."""
     todos, steps, read_sessions, said = [], [], 0, []
     for row in found:
         d = Path(str(row.get("dir") or ""))
@@ -203,8 +213,16 @@ def read(found: list[dict[str, Any]], keep: set[str] | None = None) -> dict[str,
         todos.extend(got)
         steps.extend(mine)
         said.append({"cwd": row.get("cwd"), "match": row.get("match"), "sessions": len(picked),
-                     "todos": len(got), "steps": len(mine), "why": _why(row, picked, len(got), len(mine))})
+                     "todos": len(got), "steps": len(mine), "why": _why(row, picked, len(got), len(mine)),
+                     "tool": "claude-code"})
+    if cursor:
+        from kernel import cursor_work
+
+        more = cursor_work.read(cursor)
+        todos.extend(more["todos"])
+        said.extend(more["read"])
+        read_sessions += more["sessions_read"]
     return {"todos": todos, "steps": steps, "sessions_read": read_sessions, "folders": len(found), "read": said}
 
 
-__all__ = ["next_steps", "read", "todos_of"]
+__all__ = ["TOOL_WORDS", "next_steps", "read", "said", "todos_of"]

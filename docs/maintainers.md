@@ -152,7 +152,15 @@ When the deletions are meant (files removed here since the last snapshot), expor
    lists them, and fix anything in the development repository.
 4. **Update [CHANGELOG.md](../CHANGELOG.md).** Add what changed under *Unreleased*. For a release
    with a version, move those entries under a new heading with the version and the date, and change
-   the version in `pyproject.toml` and the table in [SECURITY.md](../SECURITY.md).
+   the version in `pyproject.toml` and the table in [SECURITY.md](../SECURITY.md). One command does
+   all of it, and the README's Status, in this checkout only; review the diff, then commit it:
+
+   ```bash
+   python tools/release_audit.py prepare 1.2.0 --date 2026-12-03
+   ```
+
+   It leaves *Unreleased* with its empty Added, Changed and Fixed headings, adds the version's row to
+   the changelog's table with its tag, and refuses a version that already has a section.
 5. **Check the snapshot.**
 
    ```bash
@@ -193,6 +201,14 @@ When the deletions are meant (files removed here since the last snapshot), expor
    sha256sum --check --ignore-missing SHA256SUMS
    gh attestation verify rihmasto-1.2.0.tar.gz -R eljaplacido/rihmastoai
    ```
+
+   **Check every version at once.** `python tools/release_audit.py check` (also part of
+   `python tools/repo_settings.py check`) reads, with GET only, whether each version the changelog's
+   table gives a tag has that tag and a GitHub Release. For a missing tag it finds the public commit
+   whose `pyproject.toml` first declares the version and prints the two commands to tag it and push
+   the tag; for a tag with no release, how to see and re-run the release workflow. It also checks
+   that the README's Status names the declared version and that its Capabilities table links every
+   guide the newest Added entries link. It changes nothing on GitHub.
 
    The tag starts [.github/workflows/release.yml](../.github/workflows/release.yml). It runs the
    suite and the contract again, then [tools/release_build.py](../tools/release_build.py) builds

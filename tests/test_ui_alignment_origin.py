@@ -55,7 +55,7 @@ class UiAlignmentOriginTest(base.UiAlignmentTest):
         said = b.wait("(document.querySelector('.al-triage-said') || {}).textContent", "the triage head", timeout=60)
         # what the current tests check is not an old plan; 2 conventions may be real risks (FR-ORG2)
         # an adopted project's conventions are Advise by default (FR-STR1): most are folded away, never counted
-        self.assertEqual(said, "27 to decide: 21 taken from your project (6 may be from an old plan), 6 by "
+        self.assertEqual(said, "33 to decide: 27 taken from your project (6 may be from an old plan), 6 by "
                                "Rihmasto's convention (1 may be a real risk).")
         self.assertEqual(b.eval("document.querySelector('.al-triage-said').hasAttribute('data-ud')"), True)
         advice = b.eval("document.querySelector('.al-advice [data-about=\"defer_convention\"]').textContent")

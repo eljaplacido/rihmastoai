@@ -9,7 +9,7 @@ a reviewer an evidence pack, a team the source on a branch. Each is an output ta
 | `login_web_app` | the people who use it | the product with the paved road's sign-in (kernel/scaffold_auth.py) |
 | `container` | a developer | the source at the release, its Dockerfile, compose.yaml, a README |
 | `api` | an integrator | an OpenAPI 3.1 document from the product's routes and criteria |
-| `mcp_server` | an integrator's agents | planned: from the small-capability faces (kernel/output_builders.py hook) |
+| `mcp_server` | an integrator's agents | a delivered capability's MCP package (kernel/faces_output.py) |
 | `report` | a business owner | the delivery report, HTML and Markdown (kernel/report.py) |
 | `evidence_pack` | a reviewer | the evidence pack (kernel/evidence_pack.py) |
 | `source` | a team | the product's git history as a bundle, with how to put it on a branch |

@@ -14,6 +14,8 @@ import {
 } from "./core.js";
 import { technical, kernelWord, kindWord, tw, pick, dayWord, cardTitle, titleOf, localDateTime } from "./words.js";
 import { VERDICT_LABEL } from "./core.js";
+import { scorecardMoves } from "./review_scorecard.js";   // now vs when you last looked (FR-REV2-AC-1)
+import { notifyAction } from "./notify_setup.js";
 
 // The kernel's headline in the reader's words: what was "decided for you" are assumptions to confirm or overturn.
 const cap1 = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
@@ -225,7 +227,7 @@ function head(d, pid) {
 }
 function draw(root) {
   const d = R.data;
-  fill(root, head(d, R.pid), d.groups.map(group), costBlock(d.cost), h("aside", { class: "rv-drawer", id: "rv-drawer", hidden: true, "aria-labelledby": "rv-dh" }));
+  fill(root, head(d, R.pid), scorecardMoves(d.scorecard_moves), d.groups.map(group), costBlock(d.cost), h("aside", { class: "rv-drawer", id: "rv-drawer", hidden: true, "aria-labelledby": "rv-dh" }));
   const list = items();
   R.sel = Math.min(R.sel, Math.max(0, list.length - 1));
   if (list.length) mark(list[R.sel].id, false);
@@ -325,7 +327,7 @@ async function openDrawer(it) {
   fill(dr, h("div", { class: "rv-dhead" }, h("h2", { id: "rv-dh" }, it.title),
     h("button", { type: "button", class: "icon-btn", "aria-label": "Close the preview", "data-key": "rv-close", onclick: closeDrawer }, icon("x"))),
   h("div", { class: "rv-meta" }, chips(it)), h("p", null, byBadge(it.by)),
-  h("ul", { class: "rv-links" }, (it.links || []).filter((l) => l.href).map((l) => h("li", null, h("a", { href: l.href }, l.label, icon("arrow-right"))))),
+  h("ul", { class: "rv-links" }, (it.links || []).filter((l) => l.href).map((l) => h("li", null, h("a", l.external ? { href: l.href, target: "_blank", rel: "noopener noreferrer" } : { href: l.href }, l.label, icon("arrow-right"))))),
   actButtons(it), body);
   dr.hidden = false;
   document.documentElement.classList.add("rv-drawer-open");
@@ -394,7 +396,9 @@ async function openDigest() {
   };
   const form = h("form", { class: "rv-form", novalidate: true },
     h("p", { class: "small" }, "The same review as a message, at the time you set, with a link back here. Held back when nothing happened."),
-    d.receivers.length ? null : h("p", { class: "w-warn" }, icon("alert"), "IT has set no Teams, Slack or mail receiver for the " + personaLabel(S.persona) + " persona yet."),
+    d.receivers.length ? null : h("div", { class: "w-warn" },
+      h("p", null, icon("alert"), " No Teams, Slack or mail receiver is set for the " + personaLabel(S.persona) + " persona yet."),
+      h("div", { class: "btns" }, notifyAction(null, () => openDigest(), { kind: "small", key: "rv-ntf", beforeOpen: () => closeModal() }))),
     h("div", { class: "field" }, h("label", { for: "rv-recv" }, "Receiver"), recv),
     h("div", { class: "rv-row2" }, h("div", { class: "field" }, h("label", { for: "rv-at" }, "Time"), at),
       h("div", { class: "field" }, h("label", { for: "rv-days" }, "Days"), days),

@@ -46,18 +46,34 @@ def _out(text: str, pid: str, *, propose: list[dict[str, Any]] | None = None) ->
 
 def tree_text(t: dict[str, Any]) -> str:
     """The tree in sentences: epic, qualification, requirements with their tasks and lanes."""
-    if not t["epics"]:
+    if not [x for x in t["epics"] if x.get("source") != "own"]:
         return ("This project has no epic yet. An epic is a customer's wish with a named owner and a criterion in the "
                 "owner's words; a business owner or product owner creates it and puts requirements under it "
-                f"({len(t['unlinked'])} requirement(s) are under no epic now).")
+                f"({len(t['unlinked'])} requirement(s) are under no epic now)." + own_text(t))
     parts = []
-    for e in t["epics"]:
+    for e in [x for x in t["epics"] if x.get("source") != "own"]:
         reqs = "; ".join(f"{r['id']}: " + (", ".join(f"{x['id']} {x['lane'].replace('_', ' ')}" for x in r["tasks"])
                                            or "no task yet") for r in e["requirements"]) or "no requirement yet"
         q = "qualifies" if e["qualified"] else "does not qualify yet (missing " + "; ".join(e["missing"]) + ")"
         parts.append(f"{e['id']} {e['title']} {q}: {reqs}")
     loose = [r["id"] for r in t["unlinked"]]
-    return ("Epics: " + ". ".join(parts) + "." + (f" Under no epic: {', '.join(loose)}." if loose else ""))
+    return ("Epics: " + ". ".join(parts) + "." + (f" Under no epic: {', '.join(loose)}." if loose else "")
+            + own_text(t))
+
+
+def _where(e: dict[str, Any]) -> str:
+    return f"{e['file']}:{e['line']}" if e.get("file") and e.get("line") else str(e.get("file") or "named by its items")
+
+
+def own_text(t: dict[str, Any]) -> str:
+    """The project's own epics in a sentence: each with its file, items, and the canon epic it is linked to."""
+    mine = [e for e in t["epics"] if e.get("source") == "own"]
+    if not mine:
+        return ""
+    said = "; ".join(f"{e['code']} ({_where(e)}, {e['counts']['items']} items, {e['counts']['done']} done, linked to "
+                     f"{e.get('linked_to') or 'no epic'})" for e in mine[:8])
+    return (f" The project's own files hold {len(mine)} epic(s): {said}. Say \"link the own epic <code> to E-1\" or "
+            "\"bring in the own epic <code>\".")
 
 
 def _create(factory: Any, project: Any, question: str, persona: str) -> dict[str, Any]:
@@ -101,6 +117,11 @@ def answer(factory: Any, project: Any, question: str, persona: str) -> dict[str,
     """The answer, or None when the question is not about epics or no project is open."""
     if project is None or project.pid.startswith("_"):
         return None
+    from kernel import epic_acts_chat  # accept, reopen, own epics, the epic_links level (FR-S2-AC-4..6)
+
+    acts = epic_acts_chat.answer(factory, project, question, persona)
+    if acts is not None:
+        return acts
     link = LINK.search(question)
     if link is None and not SHOW.search(question.lower()):
         return None

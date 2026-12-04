@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-INFRA = ("app", "tls", "dns", "database", "integration", "job", "ml", "agent")
+INFRA = ("app", "tls", "dns", "database", "integration", "job", "ml", "agent", "uptime", "error_rate", "replication")
 
 REMEDY: dict[str, str] = {
     "app": "Open where it runs (Destinations) and check the release: restart it on its road, or roll back to the "
@@ -41,6 +41,12 @@ REMEDY: dict[str, str] = {
     "ml": "Open the eval set's latest run on Health: compare its findings with the run before and retrain or roll "
           "back the model",
     "agent": "Open Agent operations: the Optimise audit names the tools that fail and the runs that cost most",
+    "uptime": "Read which runs failed in the evidence: open where it runs (Destinations), find what took it down in "
+              "those hours, and fix or roll back the release",
+    "error_rate": "Open the service's own logs for the failing requests: roll back the last release or fix what "
+                  "fails, then run the check again",
+    "replication": "Check that each replica runs and still follows its primary (the database's own replication "
+                   "status), then run the check again",
 }
 LINKS: dict[str, tuple[str, str]] = {
     "app": ("Open Destinations", "#/p/{pid}/destinations"), "tls": ("Open the IT checks", "#/p/{pid}/itops"),
@@ -48,11 +54,16 @@ LINKS: dict[str, tuple[str, str]] = {
     "integration": ("Open Integrations and data", "#/p/{pid}/itdata"), "job": ("Open Automations",
                                                                               "#/p/{pid}/automations"),
     "ml": ("Open Health", "#/p/{pid}/checks"), "agent": ("Open Agent operations", "#/p/{pid}/agentops"),
+    "uptime": ("Open Destinations", "#/p/{pid}/destinations"), "error_rate": ("Open Destinations",
+                                                                              "#/p/{pid}/destinations"),
+    "replication": ("Open Integrations and data", "#/p/{pid}/itdata"),
 }
 TITLES = {"app": "A health endpoint failed its check", "tls": "A certificate expired, expires soon or is not trusted",
           "dns": "A host does not resolve or answer", "database": "A database check failed",
           "integration": "An integration check failed", "job": "A scheduled job is failing or late",
-          "ml": "A model's evals failed or drifted", "agent": "The agents' runs went over their limits"}
+          "ml": "A model's evals failed or drifted", "agent": "The agents' runs went over their limits",
+          "uptime": "The service's uptime fell under its level", "error_rate": "The service's error rate is over its "
+          "limit", "replication": "A database replica is down or behind"}
 
 
 def swept(payload: dict[str, Any]) -> bool:

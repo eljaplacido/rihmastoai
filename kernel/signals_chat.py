@@ -4,14 +4,19 @@ The owner (FB-0015): signals were added by hand; Rihma should ask where to colle
 do it. The area's natural questions, answered from the same reads the Square draws (kernel/signal_view.py):
 
 - **where do my users talk**: "where do my users tell me things about Lakeside Village?", "set up signals",
-  "collect feedback for X": what Rihma found in each place (its count, a sample), what needs IT (with the steps) and
-  what is kept already, each find to connect proposed as its own signed operation (``connect_signal_source``), and
-  across projects Rihma's fix that connects them all (``apply_fixes``), end-user feedback first;
+  "collect feedback for X", "gather the players' feedback", "get feedback from users": what Rihma found in each place
+  (its count, a sample), what needs IT (with the steps) and what is kept already, each find to connect proposed as its
+  own signed operation (``connect_signal_source``), and across projects Rihma's fix that connects them all
+  (``apply_fixes``), end-user feedback first;
 - **what are people saying**: "what are people saying about X?", "top complaints", "what do testers report?": the
   themes with their open counts and whether a change covers them, a change from the top themes proposed
   (``theme_to_change``);
 - **what happened to a report**: "what happened to FB-0012?", "trace S-003", "follow SS-1:r2b.x": the loop from
-  report to running (kernel/signal_loop.py), with Take me there to its drill drawer.
+  report to running (kernel/signal_loop.py), with Take me there to its drill drawer;
+- **set up, look again, move** (kernel/signals_chat_more.py): a Telegram feedback chat and doorbells, Look again and
+  Not here, a signal moved to its project, which feedback sources are connected;
+- **acting on them** (kernel/signal_acts_chat.py, FR-SGA1): a signal told, reopened or not noise after all, a tester's
+  verdict on a fix, a theme renamed, merged, marked noise or every theme made a change, how much arrives per week.
 
 ``OPS`` are the area's signed operations; the Square's buttons call the same routes.
 """
@@ -34,10 +39,19 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
     "mark_signal": ("Mark a signal as noise, or name the project it is about", "POST", "/api/signals/mark",
                     ("signal", "verdict"), ("signal", "verdict", "project", "to", "reason"), "signal_mark"),
 }
+from kernel.signal_acts_chat import OPS as _ACT_OPS  # noqa: E402  (marks, theme edits, verdicts, FR-SGA1)
+
+OPS.update(_ACT_OPS)
+from kernel.signals_chat_more import OPS as _MORE_OPS  # noqa: E402  (feedback chat, doorbells, FR-SIG1-AC-11..16)
+
+OPS.update(_MORE_OPS)
 WHERE = re.compile(
     r"\b(where (do|does|can|could|should) (my|our|the|its|their)? ?(users?|players?|testers?|customers?|people|"
-    r"clients?) (tell|talk|say|give|send|report|leave|write|complain)|set ?up (the )?signals|collect (the |"
-    r"end-?users?'? |users?'? |customers?'? |players?'? )*(feedback|signals|reports)|"
+    r"clients?) (tell|talk|say|give|send|report|leave|write|complain)|set ?up (the )?signals|(collect|gather) (the |"
+    r"end-?users?'? |users?'? |customers?'? |players?'? |testers?'? )*(feedback|signals|reports)|"
+    r"get (the |more )?(end-?users?'? |users?'? |customers?'? |players?'? |testers?'? )(feedback|signals|reports)|"
+    r"(collect|gather|get) (the |more |some )?(feedback|signals|reports) from (the |my |our |its )?(end-?users?|users|"
+    r"players|testers|customers|people|clients)|"
     r"connect (the )?(feedback|signals|reports|issues|playtest)|(signal|feedback) sources?|"
     r"where (can|could|should) (i|we) (listen|collect|get feedback|hear)|"
     r"how (do|can) (i|we) (start )?hear(ing)? from (the )?(users|players|testers|customers)|who (is|are) listening|"
@@ -153,7 +167,8 @@ def where_answer(factory: Any, project: Any, question: str, persona: str) -> dic
 
 
 def saying_answer(factory: Any, project: Any, question: str, persona: str) -> dict[str, Any]:
-    """The themes of what people said, most open first, a change proposed for the top ones without one."""
+    """The themes of what people said, the most left to act on first (open, or with no status as a play-test note
+    keeps), a change proposed for the top ones without one."""
     from kernel import assistant_ops
     from kernel import signal_view as sv
 
@@ -166,19 +181,19 @@ def saying_answer(factory: Any, project: Any, question: str, persona: str) -> di
         why = (f"{len(sq['proposals'])} places are found and not connected: ask \"where do my users tell me "
                "things?\"" if sq["proposals"] else "no source is connected")
         return _out(f"Nothing collected to group yet: {why}.", route, "signal_collect", [], pid)
-    said = "; ".join(f"{t['label']} ({t['project_title']}): {t['open']} open of {t['total']}"
+    said = "; ".join(f"{t['label']} ({t['project_title']}): {t['left']} of {t['total']}"
                      + (f", change {t['change']['card']} ({t['change']['state']})" if t["change"]
                         else ", no change yet")
                      for t in themes[:SHOWN])
     propose = []
-    for t in [t for t in themes if not t["change"] and t["open"]][:2]:
+    for t in [t for t in themes if not t["change"] and t["undecided"]][:2]:
         p = assistant_ops.proposal(factory, "theme_to_change", {"theme": t["key"], "project": t["project"]},
                                    persona=persona, project=factory.project(t["project"]),
-                                   summary=f"A change from {t['label']} ({t['open']} open)")
+                                   summary=f"A change from {t['label']} ({t['left']})")
         if p:
             propose.append(p)
-    text = (f"What people say, most open first: {said}. {sq['flow']['open']} open in all"
-            + (f", {sq['flow']['no_status']} of them from sources that keep no status" if sq["flow"]["no_status"]
+    text = (f"What people say, the most left to act on first: {said}. {sq['flow']['open']} open in all"
+            + (f", and {sq['flow']['no_status']} with no status (their source keeps none)" if sq["flow"]["no_status"]
                else "") + "." + (" Confirm below to make a change from a theme; it names every report it covers."
                                  if propose else ""))
     return _out(text, route, "signal_theme_change", propose, pid)
@@ -314,6 +329,14 @@ def source_answer(factory: Any, project: Any, question: str, persona: str, op: s
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
     """The area's answer, or None when the question is not one of its own."""
     q = str(question or "")
+    from kernel import signal_acts_chat   # told, reopen, not noise, verdicts, theme edits, weekly volume (FR-SGA1)
+
+    acted = signal_acts_chat.answer(factory, q, project, persona)
+    if acted:
+        return acted
+    more = __import__("kernel.signals_chat_more", fromlist=["answer"]).answer(factory, q, project, persona)
+    if more:   # feedback chat, doorbells, look again, Not here, move, what is connected (FR-SIG1-AC-11..16)
+        return more
     ref = REF.search(q)
     if ref and TRACE.search(q):
         return trace_answer(factory, project, ref.group(1), persona)

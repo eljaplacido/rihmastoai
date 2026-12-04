@@ -9,6 +9,9 @@ from typing import Any
 from kernel import asks
 
 RECORD_NOTHING = {"post_reach"}
+# >>> conn: a typed connection's test, one or all of a project's, records nothing (FR-RCH2, FR-RCH3)
+RECORD_NOTHING |= {"post_conn_test", "post_conn_test_all"}
+# <<< conn
 
 
 def write_rows(case: Any, w: dict[str, Any]) -> list[tuple[Any, ...]]:

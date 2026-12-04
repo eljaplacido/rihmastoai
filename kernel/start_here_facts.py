@@ -9,8 +9,13 @@ had the fix ready. So, by rule:
 - **findings** are the assessment headline's own ``act_ids`` (kernel/assess_headline.py), in its priority order and
   in its words (what fails, not what should hold); none when it says nothing needs acting on; its gaps when only those
   are left;
-- **health** is the first P1 or P2 fix Health has ready for the project (kernel/health_fixes.py), such as running the
-  tests the way the project itself does: the step opens its one confirmation (``fixes_apply``).
+- **health** is the first P1 or P2 fix of the suggestion hub for the project, from any area (kernel/fixes_hub.py,
+  the same ranked list Rihma suggests and Ask Rihma's "what should I fix first?" lead with), such as running the
+  tests the way the project itself does: the step says the area and the impact and opens its one confirmation
+  (``fixes_apply``). Tests that cannot run here with no fix of Rihma's (kernel/test_gap.py) go before another area's
+  P2, never before a real failure; Health's own P2 goes before another area's P2. Another area's P2 follows the
+  project's first own steps and still takes the last step shown (kernel/start_here.py), never pushed out by them.
+  Asked for one check (``health_fix(project, "tests")``), it is Health's own fix for that check.
 
 Reading only.
 """
@@ -62,9 +67,8 @@ def findings_step(project: Any, step: Any, n: Any) -> dict[str, Any] | None:
                 route, None, findings=top)
 
 
-def health_fix(project: Any, check: str | None = None) -> dict[str, Any] | None:
-    """The first fix Health has ready for the project that keeps a check (``check``, or any) from measuring it
-    (P1 or P2), or None."""
+def _health_fix(project: Any, check: str | None) -> dict[str, Any] | None:
+    """The first fix Health has ready for the project that keeps a check (``check``, or any) from measuring it."""
     from kernel import health_fixes
 
     try:
@@ -73,27 +77,79 @@ def health_fix(project: Any, check: str | None = None) -> dict[str, Any] | None:
         return None
     ready = sorted((f for f in fixes if f.priority in PRESSING
                     and (check is None or health_fixes.fits(f, project.pid, check))), key=lambda f: f.priority)
-    return ready[0].only([project.pid]).as_dict() if ready else None
+    if not ready:
+        return None
+    from kernel.fixes_hub import impact
+
+    fix = ready[0].only([project.pid])
+    return fix.as_dict() | {"impact": impact(fix)}
+
+
+def _hub_fixes(project: Any) -> list[dict[str, Any]]:
+    """The hub's pressing fixes for the project, from any area, most important first (kept by the hub)."""
+    from kernel import fixes_hub
+
+    try:
+        rows = fixes_hub.suggest(project.factory, project)
+    except (OSError, ValueError, KeyError):
+        return []
+    return [r for r in rows if r.get("priority") in PRESSING]
+
+
+def health_fix(project: Any, check: str | None = None) -> dict[str, Any] | None:
+    """The fix Start here leads with (P1 or P2), or None: for one ``check``, Health's own fix for it; else the
+    hub's first P1 for the project from any area, then Health's own P2 (what keeps its checks from measuring it,
+    listed by the hub or measured since), then the hub's first. Within one priority the hub orders by id, so
+    Health's own P2 is chosen here, never left behind another area's."""
+    own = _health_fix(project, check)
+    if check is not None:
+        return own
+    hub = _hub_fixes(project)
+    first = next((r for r in hub if r["priority"] == "P1"), None)
+    if first is not None:
+        return first
+    if own is not None:
+        return next((r for r in hub if r["id"] == own["id"]), own)
+    return hub[0] if hub else None
+
+
+def leads(step: dict[str, Any]) -> bool:
+    """Whether a fix step goes before the project's own work: a real failure (P1), Health's own fix, or tests that
+    cannot run here (a step with no fix of Rihma's); another area's P2 does not."""
+    fix = step.get("fix") or {}
+    return not fix or fix.get("priority") == "P1" or str(fix.get("area") or "health") == "health"
+
+
+def _area_said(fix: dict[str, Any]) -> str:
+    """Who suggests the fix, in the step's words: Health says, else the area suggests."""
+    area = str(fix.get("area") or "health")
+    if area == "health":
+        return "Health says"
+    return area.replace("_", " ").replace("-", " ").capitalize() + " suggests"
 
 
 def health_step(project: Any, step: Any) -> dict[str, Any] | None:
-    """Health's ready fix as a step: its confirmation opens right here; elsewhere it leads to Rihma suggests on the
-    Overview, where the same fix is listed."""
+    """The hub's first pressing fix as a step, with the area that suggests it and its impact: its confirmation
+    opens right here; elsewhere it leads to Rihma suggests on the Overview, where the same fix is listed."""
     from kernel.health_causes import of
 
     fix = health_fix(project)
-    if fix is None:              # tests that cannot run here and no fix of Rihma's: the person's step (FR-NXT1)
+    if fix is None or (fix["priority"] != "P1" and fix.get("area") != "health"):
+        # tests that cannot run here and no fix of Rihma's covers them: the person's step (FR-NXT1), before another
+        # area's gap, never before a real failure
         from kernel.test_gap import gap
 
         g = gap(project)
-        return None if g is None else step("health_fix", g["title"], g["why"], g["route"], g["control"])
+        if g is not None or fix is None:
+            return None if g is None else step("health_fix", g["title"], g["why"], g["route"], g["control"])
     cause = of(str(fix.get("cause") or "").split(":", 1)[0])
     why = f"{cause.title}: {cause.means}" if cause else (fix.get("evidence") or {}).get("said") or fix["title"]
     from kernel.say_join import clause
 
     said = clause(why[0].lower() + why[1:])
-    return step("health_fix", fix["title"], f"Health says {said}", _route(project.pid, "overview"),
+    impact = f" ({fix['impact']})" if fix.get("impact") else ""
+    return step("health_fix", fix["title"], f"{_area_said(fix)} {said}{impact}", _route(project.pid, "overview"),
                 "fixes_apply", fix=fix)
 
 
-__all__ = ["findings_step", "health_fix", "health_step", "top_findings"]
+__all__ = ["findings_step", "health_fix", "health_step", "leads", "top_findings"]

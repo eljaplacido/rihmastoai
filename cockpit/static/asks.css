@@ -12,3 +12,19 @@
 .rc-box { display: grid; gap: var(--s2); min-width: 0; }
 .rc-fix { margin: var(--s2) 0; padding-left: var(--s4); overflow-wrap: anywhere; }
 .rc-result { min-width: 0; overflow-wrap: anywhere; }
+/* >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3) */
+.ct-box { display: grid; gap: var(--s2); min-width: 0; }
+.ct-box[hidden] { display: none; }
+.ct-out { min-width: 0; overflow-wrap: anywhere; }
+.ct-out:empty { display: none; }
+.ct-result { min-width: 0; overflow-wrap: anywhere; }
+.ct-result > p { margin: var(--s1) 0; }
+.ct-notes { margin: var(--s1) 0; padding-left: var(--s4); }
+.ct-detail, .ct-target { overflow-wrap: anywhere; word-break: break-word; }
+.ct-pair { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-start; min-width: 0; }
+.ct-pair > .ct-box { flex: 1 1 14rem; }
+.ct-list { display: grid; gap: var(--s2); margin-top: var(--s2); }
+.ct-row { display: grid; gap: var(--s1); padding: var(--s2) 0; border-top: 1px solid var(--border); min-width: 0; }
+.ct-head { display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; min-width: 0; }
+@media (max-width: 480px) { .ct-box > .btn { width: 100%; justify-content: center; } }
+/* <<< conn */

@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from kernel import observe, observe_guard
+from kernel import cockpit_address, observe, observe_guard
 from kernel.confidential import confidential
 from kernel.learn import FACTORY_PID
 
@@ -64,8 +64,10 @@ class ObserveRoutes:
         raise NotImplementedError
 
     def _observe_base(self) -> str:
-        """Where the guest's link points: this cockpit as the sharer reaches it (the tunnel's address, too)."""
-        return (getattr(self, "request_origin", "") or self.server.origin).rstrip("/")
+        """Where the guest's link points: the address others use (kernel/cockpit_address.py, FR-RMT1), else this
+        cockpit as the sharer reaches it (the tunnel's address, too)."""
+        return cockpit_address.reachable(self.factory, getattr(self.server, "public_origin", None),
+                                         getattr(self, "request_origin", "") or None, own=self.server.origin)["url"]
 
     def get_observe(self, **_: object) -> Reply:
         shown = observe.links(self.factory)[::-1]
@@ -88,14 +90,17 @@ class ObserveRoutes:
         link = observe.create(self.factory, scope=scope, project=pid, hours=_hours(body),
                               guest=_str(body, "guest", 80), person=person, persona=persona,
                               confidential=body.get("confidential") is True, intake=body.get("intake") is True)
-        url = observe.url(self._observe_base(), link.pop("token"))
+        base = self._observe_base()
+        url = observe.url(base, link.pop("token"))
         shown = observe.public(self.factory, link)
+        reach = cockpit_address.local_note(base)       # a link that opens only here says so, with the way out
         lasts = observe.DURATIONS[link["hours"]]
         said = (f"{link['id']}: {observe.scope_title(self.factory, link)}, read only, for {lasts}. Pass it on "
-                "yourself: Rihmasto sends nothing. It is shown once below to copy.")
+                "yourself: Rihmasto sends nothing. It is shown once below to copy."
+                + (" " + reach["reach"]["says"] if reach else ""))
         return 201, {"link": shown, "url": url, "shown_once": True, "said": said,
                      "once": [{"link": link["id"], "name": link["guest"] or "your guest", "url": url,
-                               "said": said, "reusable": True}]}
+                               "said": said, "reusable": True}], **reach}
 
     def post_observe_revoke(self, body: dict[str, Any], **_: object) -> Reply:
         lid = _str(body, "link", 20)

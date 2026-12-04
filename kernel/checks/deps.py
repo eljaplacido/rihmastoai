@@ -11,6 +11,8 @@ not measured, and says which tool would measure it; so is a run whose output can
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +93,23 @@ def _audit(ctx: Ctx, eco: str, argv: list[str], tool: str, count: Any, cwd: str 
 NOT_PACKAGES = frozenset((".git", "node_modules", ".venv", "venv", "env", "output", "outputs", "archive", "dist",
                           "build", "target", "__pycache__", "site-packages", ".tox", "vendor"))
 DEPTH = 3
+# The file names the audit reads in a package folder (_ecosystems, _python_args), and a root lockfile osv-scanner
+# reads: by name alone, whether the audit can measure a project whose code is not checked out here (recommend.py).
+MANIFESTS = re.compile(r"^(?:requirements[^/]*\.txt|pyproject\.toml|package-lock\.json|Cargo\.lock)$")
+ROOT_LOCK = re.compile(r"^[^/]+\.lock$")
+
+
+def lists_packages(names: Iterable[str]) -> bool:
+    """Whether a repository's file paths hold what the audit reads: a manifest or lockfile in a package folder up to
+    DEPTH levels down (never installed packages or build output), or a lockfile at the root."""
+    for name in names:
+        parts = name.split("/")
+        if ROOT_LOCK.match(name):
+            return True
+        if (len(parts) - 1 <= DEPTH and MANIFESTS.match(parts[-1])
+                and not any(d in NOT_PACKAGES or d.startswith(".") for d in parts[:-1])):
+            return True
+    return False
 
 
 def packages(root: Path, depth: int = DEPTH) -> list[str]:

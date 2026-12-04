@@ -14,7 +14,8 @@ The owner (2026-11-30): "the feedback loop traced seamlessly across dev and depl
 5. **target**: where it deploys: the deploy files its folders declare (kernel/project_origin.py) and the
    environments its delivery plan names (kernel/destinations.py); for Rihmasto's own records, this cockpit;
 6. **running**: whether it runs there: the last probe or delivery of each environment, or for Rihmasto's own
-   records whether the commit is in the code this cockpit runs (kernel/feedback_loop.py ``live_here``).
+   records whether the commit is in the code this cockpit runs (kernel/feedback_loop.py ``live_here``: the commit
+   it started on; a commit made since is on disk, not running until a restart).
 
 Each hop has a scorecard state, a sentence, the record it rests on (``ref``, ``record``) and the ledger steps that
 name it when read in depth; a hop that cannot be known says so, and where Rihma can find it out the hop names the
@@ -233,6 +234,8 @@ def _target_hop(project: Any, origin: dict[str, Any] | None) -> dict[str, Any]:
         return _hop("target", "ok", f"This cockpit on {this_machine()}: Rihmasto runs from the code it was started "
                     "from.", href="#/feedback")
     here = link(project.pid, "destinations")
+    if followed := __import__("kernel.deploy_view", fromlist=["target_hop"]).target_hop(project):   # FR-DPL2
+        return _hop("target", "ok", followed[0], href=here, record=followed[1], source="followed deployments")
     files = sorted({f"{d['label']} ({d.get('folder')})" for d in (origin or {}).get("deploy") or []})
     planned: list[Any] = [d.get("environment") for d in destinations.deployed(project) if d.get("environment")]
     if files:
@@ -248,8 +251,10 @@ def _target_hop(project: Any, origin: dict[str, Any] | None) -> dict[str, Any]:
                 href=here, ask=f"where does {project.meta.get('title') or project.pid} run?")
 
 
-RUNNING_HERE = {True: ("ok", "Running in this cockpit: the commit is in the code it runs."),
-                False: ("look", "Fixed, not running here yet: restart the cockpit on the new code."),
+RUNNING_HERE = {True: ("ok", "Running in this cockpit: the commit is in the code it started on."),
+                False: ("look", "Fixed, not running here yet: the commit is not in the code here."),
+                "on disk": ("look", "On disk, not running yet: the commit came after this cockpit started; restart "
+                                    "the cockpit to run it."),
                 None: ("not_measured", "Whether it runs here cannot be told: the cockpit does not run from a git "
                                        "checkout.")}
 
@@ -268,6 +273,9 @@ def _running_hop(project: Any, sha: str | None) -> dict[str, Any]:
     if project.pid.startswith("_"):
         return _running_here(sha)
     here, name = link(project.pid, "destinations"), project.meta.get("title") or project.pid
+    if live := __import__("kernel.deploy_view", fromlist=["running_hop"]).running_hop(project, sha):   # FR-DPL2
+        return _hop("running", live[0], live[1], href=here, record=live[2], source="followed deployments",
+                    ask="what is not live yet?" if live[0] == "look" else None)
     rows = destinations.deployed(project)
     seen = {d.get("environment"): d.get("state") for d in rows}
     by: dict[str, list[Any]] = {state: [e for e, s in seen.items() if s == state]

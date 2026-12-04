@@ -36,13 +36,17 @@ TELL_FAIL = re.compile(_LEAD + r"(?:(?:tell|notify|alert|ping|warn)\s+(?:me|us)|
                        r"\b(?:when|if|whenever)\b"
                        r"[^?.!]{0,40}\bfail", re.I)
 HAND = re.compile(_LEAD + r"(?:hand|give|pass|send)\s+(?:the\s+|this\s+|that\s+)?(?P<what>[^?.!]{2,60}?)\s+(?:over\s+)?"
-                  r"to\s+(?P<tool>claude(?:[ -]?code)?|cursor|codex|the (?:coding )?agent)\b", re.I)
-TEST_ALL = re.compile(_LEAD + r"(?:test|check)\s+(?:the\s+|all\s+(?:the\s+)?|its\s+|every\s+)?connections\b", re.I)
+                  r"to\s+(?P<tool>claude(?:[ -]?code)?|cursor|codex|(?:the|a|an) (?:coding )?agent)\b", re.I)
+TEST_ALL = re.compile(_LEAD + r"(?:test|check)\s+(?:the\s+|all\s+(?:the\s+)?|its\s+|every\s+|this\s+project'?s\s+)?"
+                      r"connections\b", re.I)   # "this project's" too (FR-RCH3)
 FILE_CHANGE = re.compile(_LEAD + r"(?:file|report|log|raise)\s+(?:a\s+|an\s+)?(?:change|change request|issue|bug)\s*"
                          r"[:—-]\s*(?P<text>.{3,300})$", re.I)
 REMOVE_PART = re.compile(_LEAD + r"(?:remove|drop|detach|take out)\s+(?:the\s+)?(?P<name>[^?.!]{2,80}?)\s+part\b", re.I)
-CI_READ = re.compile(r"\bread\b[^?.!]{0,30}\b(?:automatic checks|ci|pipeline|workflows?|actions)\b[^?.!]{0,20}"
-                     r"\bgithub\b", re.I)
+# "read the CI checks from GitHub", "import the GitHub checks", "pull the CI results from GitHub" (SW-ask-do-3)
+_CI_VERB = r"\b(?:read|import|pull|fetch|get|load|sync)\b"
+_CI_WORDS = r"\b(?:automatic checks|checks|ci|ci results|pipeline|workflows?|actions)\b"
+CI_READ = re.compile(_CI_VERB + r"[^?.!]{0,30}" + _CI_WORDS + r"[^?.!]{0,20}\bgithub\b|" + _CI_VERB + r"[^?.!]{0,20}"
+                     r"\bgithub\b[^?.!]{0,10}?" + _CI_WORDS, re.I)
 EXPORT = re.compile(r"\b(?:export|download)\b[^?.!]{0,20}\bevidence\b", re.I)
 ADVANCE = re.compile(_LEAD + r"(?:advance|continue|go on with)\s+(?:it|this|the project|the work)\s*[.!]?\s*$", re.I)
 KIND_Q = re.compile(r"\bwhat (?:kind|type|sort) (?:of (?:work|project|thing)|is (?:it|this))\b|\bmikä\s+tyyppi\b", re.I)
@@ -126,7 +130,7 @@ def tell_on_failure(factory: Any, project: Any, persona: str) -> dict[str, Any] 
 def _failing(project: Any, keys: list[str]) -> dict[str, Any] | None:
     from kernel import health_causes
 
-    rows = [r for r in health_causes.project_rows(project) if r["state"] != "ok"]
+    rows = [r for r in health_causes.project_rows(project) if r["state"] not in ("ok", "gap")]
     return next((r for r in rows if r["check"] in keys or r.get("kind") in keys), None) if keys else \
         next(iter(rows), None)
 
@@ -142,20 +146,34 @@ def hand_over(factory: Any, project: Any, persona: str, m: re.Match[str]) -> dic
         return None          # "hand T-002 to Claude Code": a task's own hand-off (kernel/start_here_chat.py)
     row = _failing(project, keys)
     if row is None:
-        return _out(f"Nothing named there is failing on {_title(project)} now, so there is nothing to hand over: "
-                    "Health shows each check's state.", f"#/p/{project.pid}/checks", "health_run") if keys else None
+        head = "Nothing named there is failing" if keys else "No check is failing"
+        return _out(f"{head} on {_title(project)} now, so there is nothing to hand over: "
+                    "Health shows each check's state.", f"#/p/{project.pid}/checks", "health_run")
     cause = row.get("cause") or {}
     to = _tool(m.group("tool"))
     text = (f"Fix the failing {row['check']} check on {_title(project)}: {cause.get('title') or 'it failed'}. "
-            f"{cause.get('means') or ''} Its evidence is on Health ({row['check']}, Explain); run the check again once "
-            "it is fixed, and report back in the agent channel.").replace("  ", " ")
+            f"{cause.get('means') or ''} Its evidence is on Health ({row['check']}, Explain); its full brief (cause, "
+            f"files, fix, how to verify): `rihmasto handoff {project.pid} --check {row['check']}`. Run the check again "
+            "once it is fixed, and report back in the agent channel.").replace("  ", " ")
     reach = swarm.reach_for(project, to)
     p = assistant_ops.proposal(factory, "nudge_agent", {"project": project.pid, "to": to, "text": text,
                                                         "kind": "instruct"},
                                persona=persona, project=project, summary=f"Hand the {row['check']} failure to "
                                                                          f"{reach['target']}")
-    return offer(f"{reach['word']}: {reach['said']}", [(p, None if p else "a nudge is not yours to send here")],
-                 f"#/p/{project.pid}/swarm", "swarm_nudge")
+    # Take me there opens the check's Explain, whose Hand to a coding agent gives the check's own brief; the plan's
+    # step opens that hand-off at once, the check chosen (FR-HLT2)
+    why = f"{row['check']} ({cause['title']}). " if cause.get("title") else ""
+    got = offer(f"{why}{reach['word']}: {reach['said']} Or press Hand to a coding agent on its Explain: the brief "
+                "carries the cause, the files, the fix and how to verify.",
+                [(p, None if p else "a nudge is not yours to send here")],
+                f"#/p/{project.pid}/checks?explain={row['check']}", "health_handoff")
+    step = {"id": "S-1", "title": f"Hand the {row['check']} failure to a coding agent", "available": True,
+            "detail": "Opens Hand off to an agent with the check's own section: its cause, files and lines, the fix "
+                      "and how to verify; copy, download or run it live. The hand-off is recorded naming the check.",
+            "action": {"kind": "handoff", "to": to if to in ("claude-code", "codex", "cursor") else "generic",
+                       "check": row["check"]}}
+    return got | {"plan": {"goal": f"hand the {row['check']} failure to a coding agent", "steps": [step], "gaps": [],
+                           "dropped": []}}
 
 
 def test_all(factory: Any, project: Any, persona: str) -> dict[str, Any]:
@@ -165,13 +183,14 @@ def test_all(factory: Any, project: Any, persona: str) -> dict[str, Any]:
 
     items = [x for x in _items(factory, project) if x.get("test")]
     route = f"#/p/{project.pid}/itdata"
+    typed = __import__("kernel.conn_test_chat", fromlist=["typed"]).typed(factory, project, persona)   # FR-RCH3
     if not items:
         return _out(f"{_title(project)} has no connection with a Test of its own yet: Integrations and data lists "
-                    "what it connects to.", route, "itdata_map")
+                    f"what it connects to.{typed}", route, "conn_test_all" if typed else "itdata_map")
     made = [op(factory, "test_connection", {"item": x["id"], "project": project.pid}, persona, project,
                f"Test {x['label']}") for x in items[:4]]
     more = f" {len(items) - 4} more are on Integrations and data." if len(items) > 4 else ""
-    return offer(f"Each test is kept and recorded.{more}", made, route, "connect_test")
+    return offer(f"Each test is kept and recorded.{more}{typed}", made, route, "connect_test")
 
 
 def file_change(factory: Any, project: Any, persona: str, text: str) -> dict[str, Any] | None:
@@ -207,20 +226,28 @@ def remove_part(factory: Any, project: Any, persona: str, name: str) -> dict[str
     return offer("Its folder is untouched; only the project stops counting it as a part.", made, route, "parts")
 
 
-def ci_read(factory: Any, project: Any, persona: str) -> dict[str, Any] | None:
-    """Health's own fix that reads the automatic checks from GitHub, where it fits; else a run of the CI check."""
+def ci_read(factory: Any, project: Any, persona: str) -> dict[str, Any]:
+    """Health's own fix that reads the automatic checks from GitHub, where it fits; else its CI/CD status check: turned
+    on when it is off, run when it is on, with why GitHub cannot be read yet when no GitHub repository is known."""
     from kernel import health_fixes
     from kernel.ask_do import _health, offer, op, run_named
-    from kernel.checks.store import enabled
 
     fix = next((f for f in health_fixes.provide(factory, project) if f.id == "health.ci.read"), None)
     if fix is not None:
         made = [op(factory, "apply_fixes", {"fixes": [fix.id], "projects": [project.pid]}, persona, project,
                    fix.title)]
         return offer(f"{fix.evidence.get('said', '')}.".lstrip("."), made, _health(project.pid), "fixes_apply")
-    if "ci" in enabled(project):
-        return run_named(factory, project, persona, ["ci"])
-    return None
+    got = run_named(factory, project, persona, ["ci"])
+    repo = health_fixes._repo_said(project, "ci") or {}
+    if repo.get("slug"):
+        return got
+    named = __import__("kernel.ci_repo_chat", fromlist=["for_project"]).for_project(factory, project, persona)
+    if named.get("propose"):        # GitHub has a repository with its name: read from it (FR-HLT2)
+        return named
+    why = f" ({repo['why']})" if repo.get("why") else ""
+    return {**got, "answer": f"There is no GitHub repository known for {_title(project)} yet{why}, so its automatic "
+                             "checks cannot be read from GitHub until one is named. " + got["answer"]
+                             + " " + named["answer"]}
 
 
 def export(project: Any) -> dict[str, Any]:
@@ -231,12 +258,20 @@ def export(project: Any) -> dict[str, Any]:
 
 
 def advance(project: Any) -> dict[str, Any]:
+    """Advance when it may; else what holds it (a refused run first) and its first step, with Take me there to that
+    step's own place (Models setup for a refused run), never the Overview with nothing to press (FR-NXT1)."""
     from kernel import next_step
+    from kernel.ask_records_read import lead_route
+    from kernel.run_refusal import standing
 
     nxt = next_step.next_step(project)
     if not any(a.get("id") == "advance" for a in nxt.get("actions") or []):
-        return _out(f"{_title(project)} cannot advance now: it waits for {nxt.get('waits_for')}.",
-                    f"#/p/{project.pid}/overview", None)
+        lead = next((a for a in nxt.get("actions") or [] if a.get("label")), None)
+        refused = standing(project)
+        held = refused["said"] if refused else f"it waits for {nxt.get('waits_for')}"
+        route, control = lead_route(project, lead) if lead else (f"#/p/{project.pid}/overview", None)
+        return _out(f"{_title(project)} cannot advance now: {held}." + (f" Next: {lead['label']}." if lead else ""),
+                    route, control)
     return _out(f"{_title(project)} is ready for {nxt.get('waits_for')}. Advance runs it as model jobs (the agents' "
                 "cells and the gate's tests), so it is pressed on its Overview, where its progress shows live: Take me "
                 "there.", f"#/p/{project.pid}/overview", None)

@@ -22,6 +22,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from kernel import native_readers as nr
+from kernel import native_report as rp   # report verdict tables and JSON or YAML task lists (FR-SRP1)
 from kernel import native_tests as nt
 
 STALE_DAYS = 14
@@ -116,7 +117,8 @@ def _requirement_groups(files: list[str]) -> dict[tuple[str, str], list[str]]:
     """Record files by folder: ``*.json`` (or ``*.yaml``) when the folder holds one kind, ``*`` when both."""
     groups: dict[str, list[str]] = {}
     for rel in files:
-        if rel.lower().endswith(RECORD_EXT) and not _skipped(rel) and not NOT_RECORDS.search(rel):
+        listed = rel.lower().endswith(RECORD_EXT) and not _skipped(rel) and not NOT_RECORDS.search(rel)
+        if listed and not rp.TASK_FILES.search(rel):     # a task list is tasks (FR-SRP1), never requirements
             groups.setdefault(_parent(rel), []).append(rel)
     out = {}
     for parent, rels in groups.items():
@@ -286,13 +288,15 @@ def detect(src: Any, use_anyway: list[str] | None = None, planning: list[str] | 
     )[:MAX_CANDIDATES]
     result_wanted = sorted(f for f in files if RESULT_NAMES.search(f) and "node_modules" not in f)[:MAX_CANDIDATES]
     task_wanted = _task_files(files, dates)[:MAX_CANDIDATES]
-    prefetch(src, req_wanted + finding_wanted + result_wanted + task_wanted)
+    prefetch(src, req_wanted + finding_wanted + result_wanted + task_wanted + rp.wanted(files, MAX_CANDIDATES))
     use = list(use_anyway or [])
     stale = stale_docs(src, list(planning or []) + task_wanted, use)
     stale_paths = {s["path"] for s in stale}
     proposals = (_requirements(src, files, [MAX_CANDIDATES]) + _findings(src, files, [MAX_CANDIDATES])
                  + _tasks(src, files, [MAX_CANDIDATES], stale_paths)
-                 + _results(src, files, [MAX_CANDIDATES]) + _tests(files))
+                 + _results(src, files, [MAX_CANDIDATES]) + _tests(files)
+                 + rp.report_proposals(src, files, [MAX_CANDIDATES])
+                 + rp.task_record_proposals(src, files, [MAX_CANDIDATES]))
     for p in proposals:
         p["key"] = key_of(p)
     return {"proposals": proposals, "stale": stale, "revision": src.revision,

@@ -155,8 +155,10 @@ def _for(n: dict[str, Any], harness: str, session: str) -> bool:
         not n.get("session") or str(session or "").lower().startswith(n["session"]))
 
 
-def claim(project: Any, harness: str, session: str, event: str) -> list[dict[str, Any]]:
-    """The nudges waiting for this session (or any session of its tool), marked delivered now, once."""
+def claim(project: Any, harness: str, session: str, event: str, *, how: str = "hook",
+          machine: str | None = None) -> list[dict[str, Any]]:
+    """The nudges waiting for this session (or any session of its tool), marked delivered now, once: by the hook here,
+    or by the remote hook on another machine (kernel/nudge_pull.py, ``how`` "remote hook" and its ``machine``)."""
     if not project.path(FILE).is_file():
         return []
     now = project.factory.clock.stamp()
@@ -166,13 +168,14 @@ def claim(project: Any, harness: str, session: str, event: str) -> list[dict[str
             if _for(n, harness, session):
                 n["state"] = "delivered"
                 n["delivered"] = {"session": str(session or "")[:36], "harness": harness, "event": event, "at": now,
-                                  "how": "hook"}
+                                  "how": how, **({"machine": machine} if machine else {})}
                 taken.append(dict(n))
         if taken:
             _write_pending(project, doc)
     for n in taken:
         project.log("nudge_delivered", {"id": n["id"], "session": n["delivered"]["session"], "harness": harness,
-                                        "event": event, "message": n["message"]})
+                                        "event": event, "message": n["message"],
+                                        **({"how": how, "machine": machine} if machine else {})})
     return taken
 
 
@@ -205,7 +208,8 @@ def delivered_text(project: Any, n: dict[str, Any], operator: str = "<your name>
              f"(kind answer, reply_to {n['message']}), or run `\"{_shim(project)}\" channel {project.pid} post --as "
              f"{agent} --person \"{operator}\" --persona developer --kind answer --reply-to {n['message']} --text "
              "\"...\"`.")
-    return said + reply
+    brief = __import__("kernel.handoff_live", fromlist=["brief_text"]).brief_text   # a hand-off's whole brief (SWM2)
+    return said + reply + brief(project, n)
 
 
 # -- the tracker ---------------------------------------------------------------------------------------------------
@@ -225,7 +229,8 @@ def steps(n: dict[str, Any], answer: dict[str, Any] | None) -> list[dict[str, An
     d = n.get("delivered") or {}
     return [{"key": "sent", "done": True, "at": n["at"], "said": f"sent by {n['by']}", "ref": n["message"]},
             {"key": "delivered", "done": bool(d), "at": d.get("at"),
-             "said": (f"{d.get('event')} hook, session {str(d.get('session'))[:8]}" if d else
+             "said": (f"{d.get('event')} {d.get('how') or 'hook'}" + (f" on {d['machine']}" if d.get("machine") else "")
+                      + f", session {str(d.get('session'))[:8]}" if d else
                       "withdrawn" if n["state"] == "withdrawn" else "not delivered yet")},
             {"key": "answered", "done": bool(answer), "at": (answer or {}).get("at"),
              "said": f"answered in {answer['id']} by {answer['by']}" if answer else "no answer yet",

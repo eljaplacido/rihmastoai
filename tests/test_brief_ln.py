@@ -10,6 +10,7 @@ signing a ledger head and anchoring it off this machine (FR-L3), state rebuilt f
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -20,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import agentops_fakes  # noqa: E402  (Agent operations, FR-AOP1)
 import enforcement_fakes  # noqa: E402  (enforcement levels per environment, FR-ENF1)
+import epic_fakes  # noqa: E402  (the epic acts: accept, reopen, own epics, FR-S2)
 import gnomon_fakes  # noqa: E402  (Gnomon's audits and the role evals, FR-EVL1)
 import heal_fakes  # noqa: E402  (incidents, remedies, fixes and feedback, FR-HEAL1)
 import neverlost_fakes  # noqa: E402  (decision triage and Gnomon's enforcement, FR-NVL1)
@@ -330,6 +332,19 @@ RECORD_NOTHING |= {"post_job_batch_cancel"}   # with no batch running it only sa
 # <<< context
 # >>> govern
 # <<< govern
+# >>> teams-remote-access
+RECORD_NOTHING |= {"post_team_settings_preview"}   # what a change of a team's settings would do (FR-TM8)
+RECORD_NOTHING |= {"post_reach_address_test"}   # Test fetches the address once and keeps nothing (FR-RMT1)
+# <<< teams-remote-access
+# >>> platform-models-folders-integrations
+RECORD_NOTHING |= {"post_gnomon_latest_check", "post_scope_reach"}   # read the release list, preview a reach (FR-TM3)
+# <<< platform-models-folders-integrations
+# >>> board: the organic board's own work (FR-OBD1)
+RECORD_NOTHING |= {"put_board_prefs"}   # a person's lane choices, kept per person outside every ledger (tests/test_board_prefs.py)
+# <<< board
+# >>> smc: stage 8, model versions and the causal layer (FR-CAU1)
+RECORD_NOTHING |= {"post_claim_check"}   # a text checked against the records: it reads and keeps nothing (FR-CAU1)
+# <<< smc
 # An automation the write routes set (kernel/automations.py): a change proposal when a release is done.
 AUTOMATION = {"name": "When a release is done", "trigger": {"kind": "event", "types": ["release_done"]},
               "action": {"kind": "change", "text": "{project} released: check the docs"}}
@@ -341,6 +356,9 @@ UNSIGNED = {"post_advance"}
 # The one read route that writes: the first build of a release's capability pack records its version.
 # Recorded in contract/deferred/ln.json (FR-N1).
 READ_THAT_WRITES = {"get_pack"}
+# Gnomon's latest release, read again when the kept value is a day old: it keeps the release it read in the home's
+# _gnomon/latest.json (a cache, never a ledger record), tested in tests/test_gnomon_latest.py (FR-TM3-AC-9).
+READ_THAT_WRITES |= {"get_gnomon_latest"}
 LAYOUT = {"v": 1, "lens": "delivery",
           "widgets": [{"id": "gt", "type": "gate_trend", "size": "M", "view": "table", "filter": {}}]}
 
@@ -466,6 +484,84 @@ def evolution_writes(w: dict, case=None) -> list:
         ("post_ledger_anchor", "POST", f"/api/projects/{b}/ledger/anchor",   # anchor its record of events now
          lambda who, got: {"person": who, "persona": "compliance"}),
         # <<< govern
+        # >>> automations-fixes: dismiss everywhere, related projects (FR-FIX1, FR-AUM1)
+        *__import__("automations_fixes_fakes").write_rows(case, w),
+        # <<< automations-fixes
+        # >>> platform-models-folders-integrations: folders no project claims, detected integrations (PRT1, ITD1)
+        *__import__("platform_fakes").write_rows(case, w),
+        # <<< platform-models-folders-integrations
+        # >>> board: the organic board's own work (FR-OBD1)
+        *__import__("board_fakes").write_rows(case, w),   # a card moved and back, a proposal, the hooks
+        # <<< board
+        # >>> square-signals-feedback: acting on the Square's signals and themes, a tester's verdict (FR-SGA1)
+        *__import__("signal_act_fakes").write_rows(case, w),   # told, verdict, reopen, not noise, theme edits, all
+        # <<< square-signals-feedback
+        # The build areas of 2026-12-02 (C17): each area's rows, often *__import__("<key>_fakes").write_rows(case, w).
+        # >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+        *__import__("mch_fakes").write_rows(case, w),   # Read now, a folder checked, the copy moved
+        # <<< mch
+
+        # >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+        *__import__("devlive_fakes").write_rows(case, w),   # reading on, a relay token and its revoke, import, map, forget
+        # <<< dev
+
+        # >>> run: following existing deployments (FR-DPL1..3)
+        *__import__("run_fakes").write_rows(case, w),   # follow, read now, read all, stop (FR-DPL3)
+        # <<< run
+
+        # >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+        *__import__("cld_fakes").write_rows(case, w),
+        # <<< cld
+
+        # >>> ins: insights from elsewhere (FR-INS3, FR-INS4)
+        *__import__("ins_fakes").write_rows(case, w),   # feeds, vetting, push tokens, routing (INS3)
+        # <<< ins
+
+        # >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+        *__import__("agent_review_fakes").write_rows(case, w),   # start, refile, report, accept, dismiss, withdraw
+        # <<< rev
+
+        # >>> w5-aia: the first notification channel (FR-NOT1)
+        *__import__("notify_fakes").write_rows(case, w),   # add a channel by its variable's name, test it, switch
+        # <<< w5-aia
+
+        # >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+        # <<< conn
+
+        # >>> swarmview: the swarm's standing rules and attention batch (FR-SWV1-AC-5)
+        *__import__("swarm_view_fakes").write_rows(case, w),
+        # <<< swarmview
+
+        # >>> agent-connect-hooks: pause, resume, re-run a lane (FR-SWM2)
+        *__import__("agent_connect_fakes").write_rows(case, w),   # pause, carry on, resume headless, re-run
+        # <<< agent-connect-hooks
+        # >>> w5-agent-delivery-asks: work and asks delivered to agents where they are (FR-XAG2, FR-RMN1, FR-SWM2)
+        *__import__("delivery_fakes").write_rows(case, w),   # inbox and pull tokens, into a session, again, reply
+        # <<< w5-agent-delivery-asks
+        # >>> w5-board: board variants, the external board linked, imported, read, pushed (FR-STA2, FR-XBD1)
+        *__import__("board_ext_fakes").write_rows(case, w),
+        # <<< w5-board
+        # >>> pru: readiness, what each project should have, and Cynefin as advice (FR-RDY1-AC-4, FR-CYN1)
+        *__import__("pru_fakes").write_rows(case, w),   # set for all, set for one, undo, confirm the kind of problem
+        # <<< pru
+        # >>> context-knowledge-graph: knowledge given to agents, findings filed, own requirements imported (w5)
+        *__import__("context_graph_fakes").write_rows(case, w),   # give, retire, file a finding, import (CTX1, SRC1)
+        # <<< context-knowledge-graph
+        # >>> data-review-charts-walkthrough: a folder map read again, a store budget set (FR-DAT2)
+        *__import__("w5_fakes").write_rows(case, w),
+        # <<< data-review-charts-walkthrough
+        # >>> square-signals-tools: webhook sources, Not here, a feedback chat, a doorbell (FR-SIG1-AC-11..16)
+        *__import__("signal_tools_fakes").write_rows(case, w),
+        # <<< square-signals-tools
+        # >>> w5-gft: governance, feedback and teams (FR-FBL2, FR-GVA1, FR-RSH1, FR-ITR1)
+        *__import__("gft_fakes").write_rows(case, w),
+        # <<< w5-gft
+        # >>> insights-capacity: a play-test issue, capacity and the shared quota (FR-INS2-AC-10, FR-F1, FR-QTA1)
+        *__import__("insights_capacity_fakes").write_rows(case, w),
+        # <<< insights-capacity
+        # >>> smc: stage 8, model versions and the causal layer (FR-STG8, FR-MLO1..3, FR-CAU1, FR-CAU2, FR-SCH1)
+        *__import__("smc_fakes").write_rows(case, w),   # model register, maintain, retire, a cause as a hypothesis
+        # <<< smc
     ]
 
 
@@ -643,7 +739,7 @@ class FactoryApiTest(CockpitTestCase):
             # The coding agent you already have answers a text role (kernel/harness_setup.py, FR-HMD1)
             ("post_models_use", "POST", "/api/models/use",
              lambda who, got: {"harness": "claude-code", "roles": ["assistant"], "person": who, "persona": "it"}),
-            # Settings > Runners (kernel/runners, D-0019): back to Gnomon applies at once, in the factory's ledger
+            # Settings > Harnesses (kernel/runners, D-0019): back to Gnomon applies at once, in the factory's ledger
             ("put_runner", "PUT", "/api/runners/builder", lambda who, got: {"runner": "gnomon", "person": who, "persona": "it"}),
             # automations (kernel/automations.py, FR-AUT1), in the factory's ledger and the project's
             ("post_automation", "POST", "/api/automations",
@@ -706,6 +802,7 @@ class FactoryApiTest(CockpitTestCase):
             ("post_epic_link", "POST", lambda got: f"/api/projects/{b}/epics/{got['post_epic']['epic']['id']}",
              lambda who, got: {"criterion": "every loan is found the same day", "person": who,
                                "persona": "product_owner"}),
+            *epic_fakes.write_routes(w),     # accept, reopen, link an own epic (FR-S2-AC-4..6)
             # a persona given to an agent by delegation (kernel/agent_personas.py, FR-PPL1)
             ("post_agent_persona", "POST", f"/api/projects/{b}/agent-personas",
              lambda who, got: {"persona": "operations", "agent": "ops-agent", "kinds": ["incident"], "until": "3d",
@@ -895,6 +992,13 @@ class FactoryApiTest(CockpitTestCase):
                 self.assertEqual({k: len(v) for k, v in self.ledgers().items()},
                                  {k: len(v) for k, v in ledgers.items()})
                 continue
+            if name == "post_devlive_report":   # an agent's step: this computer's development buffer, outside every ledger
+                from kernel import devlive_store
+                kept = devlive_store.read(self.factory, out["machine"])
+                self.assertIn(person, [r.get("person") for r in kept])
+                self.assertEqual({k: len(v) for k, v in self.ledgers().items()},
+                                 {k: len(v) for k, v in ledgers.items()})
+                continue
             added = [r["event"] for pid, recs in self.ledgers().items() for r in recs[len(ledgers.get(pid, [])):]]
             self.assertTrue(added, name)
             self.assertTrue(any(person in strings(e["payload"]) for e in added), (name, added))
@@ -980,8 +1084,12 @@ class FactoryApiTest(CockpitTestCase):
                 paths = ["/api/source/scan/S-000000000000"]
             elif name == "get_card_endorse":                    # a card's quorum: the project's own open card
                 paths = [f"/api/projects/{b.pid}/cards/{w['change']}/endorse"]
+            elif name == "get_card_held":                       # whether approving it is held (FR-QRM1)
+                paths = [f"/api/projects/{b.pid}/cards/{w['change']}/held"]
             elif cockpit.PID in template:
                 paths = [template.replace(cockpit.PID, pid) for pid in pids]
+            elif "(?P<tid>" in template:                       # a team's own (FR-TM8): the team made for one person
+                paths = [re.sub(r"\(\?P<tid>[^)]*\)", "team-solo", template)]
             else:
                 paths = [template]
             for path in paths:

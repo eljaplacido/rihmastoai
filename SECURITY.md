@@ -7,7 +7,7 @@ are no backports while it is before 1.0.0.
 
 | Version | Supported |
 |---|---|
-| 1.0.0a1 (latest) | yes |
+| 1.0.0a2 (latest) | yes |
 | 1.0.0.dev0 | no: upgrade to the latest |
 | anything older | no |
 

@@ -12,18 +12,28 @@
    middle: the busiest nodes and the selection; near: every label). Click a node: it and its neighbours stay, the
    rest fades (focus and context), and its details open. Click a cluster's name: its panel opens. The keyboard: one
    tab stop; the arrows move to the nearest node that way; [ and ] go to the previous and next cluster; Enter opens;
-   Escape clears. Positions are attributes, never styles (the CSP). */
+   Escape clears. Shift and drag draws a rectangle that selects the nodes in it, Shift and click or Space toggles one,
+   and the selection bar formalizes them as a cluster (graph_lasso.js, FR-GRV2-AC-9). Positions are attributes,
+   never styles (the CSP).
+
+   FR-GRV3: a collapsed cluster is one bubble (graph_bubbles.js): a click or Enter opens its panel, E or a double click
+   expands it in place (o.onExpand). Dragging a node puts it where it is dropped and pins it there (a pin glyph);
+   pins() gives the pinned places, setPins(obj) puts nodes back where a saved view kept them, and o.pins passes them
+   to the layout so the rest settles around them (o.onPin tells the page). */
 
 import { h, svg, icon, attachTip } from "./core.js";
 import { tipBox } from "./charts.js";
 import { clusterLayout } from "./graph_layout.js";
 import { severity } from "./graph_draw.js";
+import { bubbleMark, bubbleWords } from "./graph_bubbles.js";
+import { lassoOn } from "./graph_lasso.js";   // Shift and drag selects nodes, formalized as a cluster (FR-GRV2-AC-9)
 
 let uid = 0;
 const SHAPE = { asked: "circle", decided: "square", built: "diamond", where: "triangle", gap: "circle" };
 export const mapShape = (family) => SHAPE[family] || "circle";
 
 function mark(n) {
+  if (n.family === "bubble") return bubbleMark(n);
   if (n.family === "gap") return svg("circle", { class: "gv-ghost-mark", r: 9 });
   const s = mapShape(n.family);
   if (s === "square") return svg("rect", { class: "gv-mark", x: -7, y: -7, width: 14, height: 14, rx: 3 });
@@ -31,16 +41,17 @@ function mark(n) {
   if (s === "triangle") return svg("polygon", { class: "gv-mark", points: "0,-9 9,7 -9,7" });
   return svg("circle", { class: "gv-mark", r: 8 });
 }
+const pinGlyph = () => svg("path", { class: "gv-pin", d: "M6 -14 l5 5 l-3 1 l-3 4 l-2 -2 l4 -3 z" });
 function clip(text, n) { const s = String(text || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
 
-/* model: the read model (nodes with .cluster, clusters[]); o: {kindLabel, onSelect(id), onCluster(clusterId), selected}.
-   Returns {el, select, fit, focusCluster, highlight}. */
+/* model: the read model (nodes with .cluster, clusters[]); o: {kindLabel, onSelect(id), onCluster(clusterId), selected,
+   onExpand(clusterId), pins: {id: [x, y]}, onPin(pins)}. Returns {el, select, fit, focusCluster, highlight, pins, setPins}. */
 export function drawMap(model, o) {
   const id = "gm" + (++uid);
   const nodes = model.nodes || [];
   const edges = model.edges || [];
   const info = new Map((model.clusters || []).map((c) => [c.id, c]));
-  const L = clusterLayout(nodes, edges, model.clusters || []);
+  const L = clusterLayout(nodes, edges, model.clusters || [], o.pins);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const scoped = model.scope === "factory";
   const degree = new Map();
@@ -98,22 +109,34 @@ export function drawMap(model, o) {
   });
 
   const nodeEls = new Map();
+  const pins = {};
+  Object.entries(o.pins || {}).forEach(([k, v]) => { if (byId.has(k) && L.pos.get(k)) pins[k] = v; });
   nodes.forEach((n) => {
     const p = L.pos.get(n.id);
     const sev = severity(n);
     const ghost = n.family === "gap";
-    const words = [n.short, ghost ? "placeholder: " + n.label : o.kindLabel(n.kind), n.state || "", scoped ? n.project : "",
-      sev ? (sev === "critical" ? "contradiction" : "needs a look") + ": " + n.issues.join(", ") : ""].filter(Boolean).join(", ");
+    const bubble = n.family === "bubble";
+    const words = bubble ? bubbleWords(n) : [n.short, ghost ? "placeholder: " + n.label : o.kindLabel(n.kind), n.state || "", scoped ? n.project : "",
+      sev ? (sev === "critical" ? "contradiction" : "needs a look") + ": " + n.issues.join(", ") : "", pins[n.id] ? "pinned in place" : ""].filter(Boolean).join(", ");
     const label = scoped ? clip(n.short, 16) + " · " + clip(n.project, 14) : clip(n.short, 24);
-    const g = svg("g", { class: "gv-n fam-" + n.family + (sev ? " iss-" + sev : "") + (ghost ? " gv-ghost" : "") + (busy.has(n.id) ? " busy" : ""),
-      transform: "translate(" + p.x.toFixed(1) + " " + p.y.toFixed(1) + ")", role: "button", tabindex: "-1", "aria-label": words,
-      "data-id": n.id, "data-kind": n.kind, "data-cluster": n.cluster || "" },
+    const g = svg("g", { class: "gv-n fam-" + n.family + (sev ? " iss-" + sev : "") + (ghost ? " gv-ghost" : "") + (busy.has(n.id) ? " busy" : "")
+      + (bubble ? " gv-bub" : "") + (pins[n.id] ? " gv-pinned" : ""),
+    transform: "translate(" + p.x.toFixed(1) + " " + p.y.toFixed(1) + ")", role: "button", tabindex: "-1", "aria-label": words,
+    "data-id": n.id, "data-kind": n.kind, "data-cluster": n.cluster || "" },
     svg("title", null, words),
-    sev ? svg("circle", { class: "gv-ring " + sev, r: 12 }) : null, svg("circle", { class: "gv-hit", r: 12 }), mark(n),
-    svg("text", { class: "gv-t", x: 12, y: 4 }, label));
-    attachTip(g, () => tipBox(n.short, [{ value: ghost ? "Missing" : o.kindLabel(n.kind), label: n.state || "" }]
-      .concat(sev ? [{ icon: "alert", value: sev === "critical" ? "Contradiction" : "Needs a look", label: n.issues.join(", ") }] : []), clip(n.label, 160)));
-    g.addEventListener("click", (e) => { e.stopPropagation(); select(n.id, true); });
+    sev ? svg("circle", { class: "gv-ring " + sev, r: 12 }) : null, svg("circle", { class: "gv-hit", r: bubble ? n.r + 4 : 12 }), mark(n),
+    bubble ? null : svg("text", { class: "gv-t", x: 12, y: 4 }, label), pins[n.id] ? pinGlyph() : null);
+    attachTip(g, () => tipBox(n.short, (bubble ? [{ value: n.size + " records", label: n.testable ? n.tested + " of " + n.testable + " tested" : "nothing to test" }]
+      : [{ value: ghost ? "Missing" : o.kindLabel(n.kind), label: n.state || "" }])
+      .concat(sev ? [{ icon: "alert", value: sev === "critical" ? "Contradiction" : "Needs a look", label: n.issues.join(", ") }] : []), bubble ? "Press E to expand" : clip(n.label, 160)));
+    g.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (dragged) { dragged = false; return; }               // a drag that pinned a node is not a click
+      if (e.shiftKey) return;                                 // Shift and click toggles it in the selection (lasso)
+      if (bubble) { if (o.onCluster) o.onCluster(n.cluster); } else select(n.id, true);
+    });
+    if (bubble) g.addEventListener("dblclick", (e) => { e.stopPropagation(); if (o.onExpand) o.onExpand(n.cluster); });
+    else g.addEventListener("pointerdown", (e) => grab(e, n.id, g));
     nodeEls.set(n.id, g);
   });
   vp.append(hullLayer, svg("g", { class: "gv-bundles" }, bundleEls), svg("g", { class: "gv-edges" }, edgeEls), labelLayer,
@@ -157,8 +180,10 @@ export function drawMap(model, o) {
     const sx = view.x + p.x * view.k; const sy = view.y + p.y * view.k;
     if (sx < 30 || sx > s.w - 120 || sy < 20 || sy > s.h - 20) { view.x = s.w / 2 - p.x * view.k; view.y = s.h / 2 - p.y * view.k; apply(); }
   }
+  const lasso = lassoOn({ root, vp, view, pos: L.pos, nodeEls, model });
   let drag = null;
   root.addEventListener("pointerdown", (e) => {
+    if (e.shiftKey && e.button === 0 && !e.target.closest(".gv-hl")) { const t = e.target.closest(".gv-n"); lasso.start(e, t ? t.dataset.id : null); return; }
     if (e.target.closest(".gv-n") || e.target.closest(".gv-hl")) return;
     drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
     root.setPointerCapture(e.pointerId);
@@ -178,6 +203,48 @@ export function drawMap(model, o) {
     const r = root.getBoundingClientRect();
     zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
   }, { passive: false });
+
+  // -- drag a node to pin it where it is dropped (FR-GRV3) -------------------------------------------------
+  let dragged = false;
+  function place(nid, x, y) {
+    const p = L.pos.get(nid); const g = nodeEls.get(nid);
+    if (!p || !g) return;
+    p.x = x; p.y = y;
+    g.setAttribute("transform", "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ")");
+    edgeEls.forEach((el) => {
+      if (el.dataset.from !== nid && el.dataset.to !== nid) return;
+      const a = L.pos.get(el.dataset.from); const b = L.pos.get(el.dataset.to);
+      el.setAttribute("d", "M" + a.x.toFixed(1) + " " + a.y.toFixed(1) + " L" + b.x.toFixed(1) + " " + b.y.toFixed(1));
+    });
+  }
+  function pin(nid, x, y) {
+    place(nid, x, y);
+    pins[nid] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+    const g = nodeEls.get(nid);
+    if (g && !g.classList.contains("gv-pinned")) { g.classList.add("gv-pinned"); g.append(pinGlyph()); }
+  }
+  function grab(e, nid, g) {
+    if (e.shiftKey || e.button > 0) return;
+    e.stopPropagation();
+    const p = L.pos.get(nid);
+    const d = { x: e.clientX, y: e.clientY, px: p.x, py: p.y, go: false };
+    g.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      if (!d.go && Math.abs(ev.clientX - d.x) + Math.abs(ev.clientY - d.y) <= 4) return;
+      d.go = true;
+      place(nid, d.px + (ev.clientX - d.x) / view.k, d.py + (ev.clientY - d.y) / view.k);
+    };
+    const up = () => {
+      g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up);
+      if (!d.go) return;
+      dragged = true;
+      const q = L.pos.get(nid);
+      pin(nid, q.x, q.y);
+      if (o.onPin) o.onPin(Object.assign({}, pins));
+    };
+    g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+  }
+  function setPins(obj) { Object.entries(obj || {}).forEach(([k, v]) => { if (byId.has(k) && Array.isArray(v)) pin(k, Number(v[0]), Number(v[1])); }); }
 
   // -- focus and context: the selection and its neighbours stay, the rest fades ---------------------------
   let current = null;
@@ -221,8 +288,15 @@ export function drawMap(model, o) {
     if (!g) return;
     const nid = g.dataset.id;
     let to = null;
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(nid, true); return; }
-    if (e.key === "Escape") { select(null, true); g.focus(); return; }
+    const isBubble = g.classList.contains("gv-bub");
+    if (isBubble && (e.key === "e" || e.key === "E")) { e.preventDefault(); if (o.onExpand) o.onExpand(g.dataset.cluster); return; }
+    if (e.key === " " && !isBubble) { e.preventDefault(); lasso.toggle(nid); return; }   // Space: in or out of the selection
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (isBubble) { if (o.onCluster) o.onCluster(g.dataset.cluster); } else select(nid, true);
+      return;
+    }
+    if (e.key === "Escape") { select(null, true); lasso.clear(); g.focus(); return; }
     if (e.key === "[" || e.key === "]") {
       const at = order.indexOf(L.pos.get(nid).c);
       to = firstOf(order[(at + (e.key === "]" ? 1 : order.length - 1)) % order.length]);
@@ -240,12 +314,12 @@ export function drawMap(model, o) {
     h("button", { type: "button", class: "icon-btn tiny", "aria-label": "Zoom in", tip: "Zoom in (+)", onclick: () => zoom(1.25) }, icon("plus")),
     h("button", { type: "button", class: "icon-btn tiny", "aria-label": "Zoom out", tip: "Zoom out (−)", onclick: () => zoom(0.8) }, h("span", { class: "gv-minus", "aria-hidden": "true" }, "−")),
     h("button", { type: "button", class: "icon-btn tiny", "aria-label": "Fit the map", tip: "Fit (0)", onclick: fit }, icon("expand")));
-  const el = h("div", { class: "gv-canvas gv-mapbox" }, tools, root);
+  const el = h("div", { class: "gv-canvas gv-mapbox" }, tools, root, lasso.el);
   requestAnimationFrame(() => { fit(); if (o.selected) select(o.selected, false); });
   if (typeof ResizeObserver === "function") {
     let w = 0;
     new ResizeObserver(() => { const now = Math.round(root.getBoundingClientRect().width); if (now && now !== w) { w = now; if (!touched) fit(); } }).observe(root);
   }
-  return { el, select: (nid) => select(nid, false), fit, focusCluster, highlight,
+  return { el, select: (nid) => select(nid, false), fit, focusCluster, highlight, pins: () => Object.assign({}, pins), setPins,
     focus: () => { const g = root.querySelector('.gv-n[tabindex="0"]'); if (g) g.focus(); } };
 }

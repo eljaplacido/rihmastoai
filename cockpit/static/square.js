@@ -1,13 +1,11 @@
 /* The Delivery square made understandable (FR-UXO1). The owner: "Delivery Square view is unclear: how are you
    even supposed to view it? By project? On the whole platform level?"
 
-   The square says in one line what it is ("How needs move from arriving to production"), switches between all
-   projects and one project, and opens with its five lanes in order: needs arrive, concepts to validate, being
-   built, end users test, in production. Each lane's count is a link to its items below, and an empty lane says
-   what would appear there and how it gets there. */
+   The square says in one line what it is ("How needs move from arriving to production") and switches between all
+   projects and one project. The five count-only lanes it opened with are gone: the signals' flow strip
+   (square_signals.js, FR-SIG1-AC-4) says each step with its count and how it is counted. */
 
 import { S, h, icon, store, enc, plural } from "./core.js";
-import { technical } from "./words.js";
 
 const KEY = "gf.square.scope";
 export function squarePid() { return store.get(KEY) || ""; }
@@ -20,7 +18,8 @@ export function squareScope(sq, pid) {
   const bands = ((sq.pipeline || {}).bands || []).map((b) => Object.assign({}, b, {
     stages: b.stages.map((s) => Object.assign({}, s, { projects: s.projects.filter((p) => p.id === pid) })) }));
   const total = bands.reduce((n, b) => n + b.stages.reduce((m, s) => m + s.projects.length, 0), 0);
-  const signals = (sq.signals_list || []).filter((s) => (s.routed_to || {}).project === pid);
+  // a need held about the project (FR-SIG1-AC-10) or routed to it
+  const signals = (sq.signals_list || []).filter((s) => (s.project || (s.routed_to || {}).project) === pid);
   const feedback = (sq.feedback || []).filter((f) => f.project === pid);
   return { pid, sq: Object.assign({}, sq, {
     signals_list: signals, signals: { new: signals.filter((s) => s.state === "new").length, total: signals.length }, signals_all: true,
@@ -36,43 +35,6 @@ export function scopeSwitch(pid, onChange) {
     products.map((p) => h("option", { value: p.id, selected: p.id === pid }, p.title)));
   sel.addEventListener("change", () => onChange(sel.value));
   return h("label", { class: "sq-scope" }, h("span", null, "Show"), sel);
-}
-
-function inBuild(sq) {
-  return ((sq.pipeline || {}).bands || []).reduce((n, b) => n + b.stages.filter((s) => s.stage < 7)
-    .reduce((m, s) => m + s.projects.length, 0), 0);
-}
-/* The five lanes, in the order a need moves. A count is a link to the lane's items; an empty lane says what
-   would appear there. */
-export function squareLanes(sc) {
-  const sq = sc.sq;
-  const one = !!sc.pid;
-  const tech = technical();
-  const lanes = [
-    ["needs", "signal", "Needs arrive", (sq.signals_list || []).length,
-      one ? "A need about this project that someone logs here is routed to it as a change." : "A need someone logs here, or one a feed or the website chat sends."],
-    ["concepts", "lightbulb", "Concepts to validate", (sq.concepts || []).length,
-      one ? "Concepts are not a project yet: switch to All projects to see them." : "A new need that fits no project becomes a concept for a business or product owner."],
-    ["factory", "factory", tech ? "In the pipeline" : "Being built", inBuild(sq),
-      one ? "This project is in production, or not started." : "A validated concept or a new project, at its stage."],
-    ["testing", "users", "End users test", (sq.feedback || []).filter((f) => f.state === "open").length,
-      "What testers report on a release they try (the Try it checklist or a feedback embed)."],
-    ["production", "server", "In production", (sq.production || []).length, "A release that reached stage 7 runs here."],
-  ];
-  return h("ol", { class: "sq-lanes", "aria-label": "The square's lanes, from a need to production" }, lanes.map(([id, ic, label, n, none]) =>
-    h("li", { class: "sq-lane" + (n ? "" : " zero") },
-      h("a", { href: "#/square", "data-lane": id, "data-key": "lane:" + id, "aria-describedby": n ? null : "lane-" + id + "-none",
-        onclick: (e) => { e.preventDefault(); goLane(id); } },
-      h("span", { class: "sq-lane-n" }, String(n)), h("span", { class: "sq-lane-l" }, icon(ic), label)),
-      n ? null : h("p", { class: "sq-lane-none muted small", id: "lane-" + id + "-none" }, none))));
-}
-function goLane(id) {
-  const target = document.getElementById(id + "-h") || document.querySelector('[data-lane-card="' + id + '"]');
-  if (!target) return;
-  const box = target.closest(".card") || target;
-  box.scrollIntoView({ block: "start" });
-  if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
-  target.focus({ preventScroll: true });
 }
 
 export function scopeLine(sc) {

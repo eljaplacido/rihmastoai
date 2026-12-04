@@ -170,16 +170,39 @@ def agents_of(project: Any) -> list[dict[str, Any]]:
     out = []
     for folder in agent_folders(project):
         try:
-            x = _claude_item(project, folder)
+            got = [_claude_item(project, folder), _cursor_hooks_item(project, folder)]
         except (OSError, ValueError):
             continue
-        if x is not None:
-            out.append(x)
+        out += [x for x in got if x is not None]
     return out
 
 
+def _cursor_hooks_item(project: Any, folder: str) -> dict[str, Any] | None:
+    """Rihmasto's Cursor hooks in one folder's .cursor/hooks.json (FR-SWM2-AC-3), when they are there."""
+    from kernel import cursor_hooks
+
+    events = cursor_hooks.events(folder, project.pid)
+    if not events:
+        return None
+    path = cursor_hooks.path(folder)
+    x = it.item(f"agent:cursor:{folder_key(folder)}", "agent", f"Cursor's hooks in {Path(folder).name}",
+                direction="both", where=it.LOCAL, projects=[project.pid], scope="project", missing=[], folder=folder,
+                tool="cursor", level="live" if cursor_hooks.live(folder, project.pid) else "partial", events=events,
+                note="a nudge reaches a Cursor conversation at its next prompt or stop",
+                open=f"#/p/{project.pid}/swarm",
+                data_classes=["the nudges sent to Cursor, put into its conversation by Rihmasto's hook"])
+    x["kept_in"] = [f"{path} (kept out of git by .git/info/exclude)"]
+    x["written"] = _found("found in the folder's Cursor hooks", str(path))
+    x["test"] = {"how": "agent", "said": "reads the hooks file again"}
+    x["disconnect"] = {"how": "cursor_hooks", "label": "Disconnect",
+                       "said": f"removes only Rihmasto's hooks from {path}; every other hook stays"}
+    return x
+
+
 def cursor_file(user_home: Path | None = None) -> Path:
-    return (user_home or Path.home()) / ".cursor" / "mcp.json"
+    from kernel.agent_sessions import user_home as agents_home
+
+    return (user_home or agents_home()) / ".cursor" / "mcp.json"
 
 
 def cursor(factory: Any, user_home: Path | None = None) -> list[dict[str, Any]]:
@@ -200,15 +223,17 @@ def cursor(factory: Any, user_home: Path | None = None) -> list[dict[str, Any]]:
         return []
     missing = [] if there else [f"Rihmasto's server is no longer in {path}: Connect Cursor again"]
     x = it.item(CURSOR_ID, "agent", "Cursor (your own settings)", direction="both", where=it.LOCAL, missing=missing,
-                tool="cursor", note="Cursor reads the channel through Rihmasto's server; it takes no hook, so a nudge "
-                                    "waits until it reads", open="#/agents",
+                tool="cursor", note="Cursor reads the channel through Rihmasto's server; a folder with Rihmasto's "
+                                    "Cursor hooks hears a nudge live, elsewhere it waits until it reads",
+                open="#/agents",
                 data_classes=["the contract, the channel and the nudges, read through Rihmasto's MCP server"])
     x["kept_in"] = [str(path)]
     x["written"] = written(last[1], last[0], "Connect it, signed") if last else _found("found in Cursor's settings",
                                                                                          str(path))
     x["test"] = {"how": "cursor", "said": "reads Cursor's settings again and checks the server's command is here"}
     x["disconnect"] = {"how": "cursor", "label": "Disconnect",
-                       "said": f"removes only the rihma server from {path}; every other server stays"}
+                       "said": f"removes only the rihma server from {path}, and Rihmasto's Cursor hooks in each "
+                               "connected folder; every other server and hook stays"}
     return [x]
 
 

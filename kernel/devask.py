@@ -64,7 +64,35 @@ def _next_text(b: dict[str, Any]) -> str:
                  f"{latest['what']}.")
     else:
         text += f" No agent session since {b['since_basis']}."
-    return text
+    return text + _outside_text(b.get("commits_outside") or {})
+
+
+def _outside_text(c: dict[str, Any]) -> str:
+    """The commits no hooked session recorded, with the next step: connect the hooks (FR-DEV1-AC-8)."""
+    if not c.get("measured"):
+        return f" Commits outside a session: not measured ({c['why']})." if c.get("why") else ""
+    if not c["count"]:
+        return " Every commit since then is covered by a recorded session."
+    shown = "; ".join(f"{x['short']} {x['subject']}" + (f" ({', '.join(x['tasks'])})" if x["tasks"] else "")
+                      for x in c["items"][:3])
+    return (f" {c['count']} commit(s) were made outside a hooked session: {shown}. Next: connect your coding agent's "
+            "session hooks (Connect Claude Code or Cursor) so the next ones are recorded with their session.")
+
+
+def _hooks(factory: Any, project: Any, b: dict[str, Any], persona: str | None) -> list[dict[str, Any]]:
+    """Connect the session hooks, when commits were made outside a hooked session and there is a folder to do it in:
+    the same signed ide_connect as Work on it from your IDE (FR-DEV1-AC-8)."""
+    if not (b.get("commits_outside") or {}).get("count"):
+        return []
+    from kernel import assistant_ops
+    from kernel.ide_connect import folder_of
+
+    if folder_of(project) is None:
+        return []
+    made = assistant_ops.proposal(factory, "ide_connect", {"project": project.pid, "tool": "claude"},
+                                  persona=persona or "developer", project=project,
+                                  summary="Connect Claude Code's session hooks here")
+    return [made] if made else []
 
 
 def _window(project: Any, question: str, person: str | None) -> tuple[str, str]:
@@ -123,8 +151,9 @@ def answer(factory: Any, project: Any, question: str, *, person: str | None = No
         return None
     pid = project.pid
     if kind == "next":
-        return _out(_next_text(briefing(project, person=person, persona=persona)), f"#/p/{pid}/board", "dev_briefing",
-                    "dev_next")
+        b = briefing(project, person=person, persona=persona)
+        out = _out(_next_text(b), f"#/p/{pid}/board", "dev_briefing", "dev_next")
+        return out | {"propose": _hooks(factory, project, b, persona)}
     window, said = _window(project, question, person)
     return _out(_agents_text(trace(project, window=window), said, project), f"#/p/{pid}/trace", "dev_filters",
                 "dev_agents")

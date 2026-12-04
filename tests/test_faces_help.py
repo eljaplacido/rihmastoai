@@ -63,15 +63,15 @@ class HelpTest(unittest.TestCase):
 
 
 class ReleasedDocsTest(unittest.TestCase):
-    """What merged on the stable line is in the changelog's Unreleased, the README and a guide linked from docs/."""
+    """What released in 1.0.0a2 is in the changelog, the README and a guide linked from docs/."""
 
     def test_the_merges_are_in_unreleased_the_readme_and_a_guide_each(self):
         changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
-        unreleased = changelog.split("## [Unreleased]", 1)[1].split("\n## [", 1)[0]
+        released = changelog.split("## [1.0.0a2]", 1)[1].split("\n## [", 1)[0]
         for ref in ("FR-HITL1", "D-0026", "FR-ITD1", "FR-DEV1", "FR-AOP1"):
-            self.assertIn(ref, unreleased)
+            self.assertIn(ref, released)
         for heading in ("### Added", "### Changed", "### Fixed"):
-            body = unreleased.split(heading, 1)[1].split("###", 1)[0]
+            body = released.split(heading, 1)[1].split("###", 1)[0]
             self.assertRegex(body, r"\n- ", heading)                        # no empty heading
         readme = (REPO / "README.md").read_text(encoding="utf-8")
         for words in ("enforcement levels", "people in the loop", "AI architect", "compliance"):

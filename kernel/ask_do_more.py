@@ -17,6 +17,7 @@ VERDICT = re.compile(r"\b(retry|approve|accept|reject|refuse|defer|decline|stop|
 DECIDE_WORDS = re.compile(r"^\W*(?:please\s+)?(?:approve|accept|reject|decline|refuse|retry|defer|park|validate|"
                           r"acknowledge)\s+(?:the\s+)?"
                           r"(?P<what>.{3,80}?)\s*[.!]?$", re.I)
+OTHER_ID = re.compile(r"\b(?:IN|RW|IF|XI)-\d")   # another area's record (an insight, a review, a feed): its answerer's
 DECISIONS = re.compile(r"\b(?:show|list|see|open)\b[^?.!]{0,20}\b(?:open |pending |waiting )?(?:decisions|cards)\b"
                        r"|\b(?:which|what) (?:cards|decisions)\b[^?.!]{0,20}\bwait"
                        r"|\bnäytä\b[^?.!]{0,20}\bpäätökset\b"
@@ -166,17 +167,35 @@ def sync(factory: Any, project: Any, persona: str) -> dict[str, Any] | None:
     where = (f" Its code comes from {org.get('url')}, on another machine: the sync fetches from there over ssh, "
              "so that machine must be reachable (Connections, Test)." if org.get("kind") == "machine" else "")
     made = [op(factory, "sync_upstream", {}, persona, project, f"Sync {_title(project)}'s code from where it lives")]
-    return _offered(made, f"#/p/{project.pid}/context", "data_sync",
+    # the Sync button is in the repository source's drawer, which Context opens for ?source= (SW-ask-do-9)
+    return _offered(made, f"#/p/{project.pid}/context?source=repository", "data_sync",
                     "A sync fetches the upstream again and records what moved; main is not moved, and new commits "
                     "come to Review as a change." + where)
 
 
-def feedback(factory: Any, project: Any, persona: str) -> dict[str, Any]:
-    made = [_action(factory, project, persona, "create_embed", {"kind": "feedback", "origins": []},
-                    "Make a feedback chat for your website")]
-    return _offered(made, "#/square", "create_embed",
-                    "End users give feedback through a chat on your website; each message lands on the Square, where "
-                    "it becomes a change. Name the website's address (https://...) in the form that opens.")
+def feedback(factory: Any, project: Any, persona: str, q: str = "") -> dict[str, Any]:
+    """Where the project's users already talk first (FR-SIG1, FB-0015): the places Rihma found, each to connect on one
+    signature, and those already heard, with a chat on its website as one more option. Only when Rihma found nothing
+    and nothing is connected is the website chat the answer."""
+    from kernel import signal_view, signals_chat
+
+    sq = signal_view.square(factory, project.pid)
+    heard = [f for d in sq["projects"] for f in d["finds"] if f["state"] in ("connected", "built_in")]
+    has_chat = any(f.get("adapter") == "embed" for f in heard)      # its website chat is there already
+    embed = (None, None) if has_chat else _action(factory, project, persona, "create_embed",
+                                                  {"kind": "feedback", "origins": []},
+                                                  "Make a feedback chat for your website")
+    if not sq["proposals"] and not heard:
+        return _offered([embed], "#/square", "create_embed",
+                        "End users give feedback through a chat on your website; each message lands on the Square, "
+                        "where it becomes a change. Name the website's address (https://...) in the form that opens.")
+    got = signals_chat.where_answer(factory, project, q, persona)
+    made = [p for p in got["propose"] if p.get("action") != "open"]
+    if embed[0] is None:
+        return got
+    return {**got, "propose": [*made, embed[0]],
+            "answer": got["answer"] + " One more way: a feedback chat on your website, each message landing on the "
+                                      "Square (confirm it below and name the website's address in the form)."}
 
 
 def task(factory: Any, project: Any, persona: str, text: str) -> dict[str, Any]:
@@ -265,21 +284,28 @@ def install(project: Any) -> dict[str, Any]:
                 "your own terminal." + said, f"#/p/{project.pid}/console", "console_run")
 
 
+def _decide(q: str) -> re.Match[str] | None:
+    """"accept the ..." about this area's cards; None when the words name another area's record ("accept IN-0003":
+    the insights from elsewhere vet it, FR-INS3)."""
+    return None if OTHER_ID.search(q) else DECIDE_WORDS.match(q)
+
+
 def _in_project(factory: Any, q: str, project: Any, persona: str) -> dict[str, Any] | None:
+    from kernel.ask_do_verbs import CI_READ  # "pull the CI results from GitHub" reads the checks, not the code
     from kernel.ask_state import MODEL
 
     by_rule = not MODEL.get()        # with a model, a decision is the model's to propose, checked as ever
-    m = DECIDE_WORDS.match(q)
+    m = _decide(q)
     rules = ((by_rule and _CID.search(q) and VERDICT.search(q), lambda: decide_ids(factory, q, project, persona)),
              (by_rule and m and not _CID.search(q),
               lambda: decide_words(factory, project, persona, m.group("what") if m else "", q.split()[0])),
              (by_rule and DECISIONS.search(q), lambda: open_decisions(factory, project, persona)),
              (GRAPH.search(q), lambda: _out(f"{_title(project)}'s knowledge graph: what each requirement rests on and "
                                             "what checks it, issues highlighted.", f"#/p/{project.pid}/graph")),
-             (SYNC.search(q), lambda: sync(factory, project, persona)),
+             (SYNC.search(q) and not CI_READ.search(q), lambda: sync(factory, project, persona)),   # not the checks
              (machine_hit := MACHINE.search(q),
               lambda: machine(factory, project, persona, machine_hit["name"] if machine_hit else None)),
-             (FEEDBACK.search(q), lambda: feedback(factory, project, persona)),
+             (FEEDBACK.search(q), lambda: feedback(factory, project, persona, q)),
              (INCIDENTS.search(q), lambda: incidents(factory, project, persona, q)),
              (FINDING.search(q), lambda: finding(project, q)),
              (FINDINGS.search(q), lambda: findings(project)),
@@ -301,7 +327,7 @@ def _decisions(factory: Any, q: str, project: Any, persona: str) -> dict[str, An
     from kernel import ask_do_cards
     from kernel.ask_state import MODEL
 
-    m = DECIDE_WORDS.match(q)
+    m = _decide(q)
     if MODEL.get() or not m or _CID.search(q):
         return decide_ids(factory, q, project, persona) if project is not None and not MODEL.get() and \
             _CID.search(q) and VERDICT.search(q) else None

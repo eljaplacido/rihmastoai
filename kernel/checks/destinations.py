@@ -15,15 +15,21 @@ def _line(d: dict[str, Any]) -> str:
     return f"{d['label']}: {d['state']}" + (f" ({why})" if why else "")
 
 
+def _failing(rows: list[dict[str, Any]]) -> list[str]:
+    """The failing destinations; a followed deployment's failure is its own check's (FR-DPL2), not counted twice."""
+    return [d["label"] for d in rows if d["state"] == "failing" and d["kind"] != "followed"]
+
+
 def run(ctx: Ctx) -> dict[str, Any]:
     from kernel.destinations_feedback import check
 
     out = check(ctx.project, person=ctx.person or None, persona=ctx.persona or None, via="check")
     rows = [d for g in out["view"]["groups"].values() for d in g]
     lines = [_line(d) for d in rows if d["state"] != "planned"]
-    if out["failing"]:
-        return result("failed", f"{len(out['failing'])} destination(s) failing: {', '.join(out['failing'][:3])}",
-                      lines, failing=out["failing"])
+    failing = _failing(rows)
+    if failing:
+        return result("failed", f"{len(failing)} destination(s) failing: {', '.join(failing[:3])}", lines,
+                      failing=failing)
     measured = [d for d in rows if d["state"] in ("healthy", "not measured")]
     if any(d["state"] == "healthy" for d in measured):
         return result("passed", f"{sum(1 for d in measured if d['state'] == 'healthy')} destination(s) healthy",

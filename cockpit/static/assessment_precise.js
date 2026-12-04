@@ -8,6 +8,7 @@
 import { pick, emptyState } from "./words.js";
 import { S, h, icon, chip, api, say, signed, needPerson, enc, plural, cap, card, button, link } from "./core.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
+import { runnerRecordCard } from "./testrunner.js";
 
 const verdictUrl = (pid) => "/api/projects/" + enc(pid) + "/assessment/verdict";
 const kernelText = (tag, cls, text) => h(tag, { class: cls, "data-ud": "" }, text);
@@ -52,7 +53,9 @@ async function sendVerdict(pid, body, btn, kit, where) {
     const kind = out.family ? " (" + out.family + ")" : "";
     say(cap(String(out.findings.join(", "))) + ": " + String(out.verdict).replace("_", " ") + ", signed by " + S.person.trim() + "."
       + (out.verdict !== "not_relevant" ? "" : like.length ? " " + plural(like.length, "finding") + " of the same kind" + kind + ": settle them on their rows."
-        : " No other open finding is of the same kind" + kind + "."), "good");
+        : " No other open finding is of the same kind" + kind + ".")
+      // confirmed real starts its rotation: a change card to replace the key (FR-HLT2)
+      + ((out.rotation || []).length ? " Rotation started: " + out.rotation.map((r) => r.card + (r.new ? "" : " (already open)")).join(", ") + "." : ""), "good");
     await kit.settle(["#asp-head-h"]);
   });
 }
@@ -119,32 +122,6 @@ export function findingExtras(pid, f, kit) {
   return out;
 }
 
-function runnerForm(pid, a, kit) {
-  const r = a.runner || {};
-  const field = (k, label, val, help) => h("p", { class: "small" }, h("label", { for: "asp-run-" + k }, label),
-    h("input", { id: "asp-run-" + k, type: "text", value: val || "", "data-key": "asp-run:" + k, maxlength: 300, "aria-describedby": help ? "asp-run-" + k + "-h" : null }),
-    help ? h("span", { id: "asp-run-" + k + "-h", class: "muted" }, " " + help) : null);
-  const save = button("Map its test runner", { icon: "play", kind: "small primary", key: "asp-run-save", type: "submit", "data-control": "assessment_runner_map" });
-  const form = h("form", { class: "form asp-run", novalidate: true },
-    field("command", pick("The command the team runs its tests with", "The project's own test command"), r.command),
-    field("results", pick("Where the results are saved", "Its results file in the repository"), r.results,
-      pick("for example build/test-results.xml", "JUnit XML or JSON counts, read at the assessed revision")),
-    field("note", "Where it runs", r.note), h("div", { class: "btns" }, save));
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (!needPerson()) return;
-    const v = (k) => form.querySelector("#asp-run-" + k).value.trim();
-    if (v("command").length < 2) { say("Name the command first.", "warn"); return; }
-    kit.run(save, form, async () => {
-      await api("POST", "/api/projects/" + enc(pid) + "/assessment/runner",
-        Object.assign({ command: v("command"), results: v("results"), note: v("note") }, signed()));
-      say("Mapped, signed by " + S.person.trim() + ". Assess again: the next assessment reads its results.", "good");
-      await kit.settle(['[data-key="assess-now"]']);
-    });
-  });
-  return form;
-}
-
 // The landing's word on the assessment (the developer briefing on the Board, FR-ASP2): what is worth acting on now,
 // the gaps to close, and the way there; or that it was never assessed.
 export function briefingLine(b) {
@@ -175,7 +152,7 @@ export function testsCard(pid, a, kit) {
     m && m.verdict !== "not measured" ? h("p", { class: "small" }, chip(m.verdict === "passed" ? "good" : m.verdict === "failed" ? "critical" : "nm",
       m.verdict === "passed" ? "check-circle" : "dashed", cap(m.verdict)), kernelText("span", null, " " + cap(m.reason || m.summary || "") + ".")) : null,
     h("p", { class: "small" }, h("a", { href: link(pid, "align") }, pick("Open the team's own plans and tests", "Open the project's own sources (Alignment)"))),
-    runnerForm(pid, a, kit),
+    runnerRecordCard(pid, a, kit),   // the one test-runner record, and its map (FR-TRN1-AC-5)
     h("h3", { class: "small asp-plans-h" }, pick("Plans taken from the team's documents", "Requirements and tasks imported from documents")),
     plans.length ? h("ul", { class: "plain as-list" }, plans.map((p) => h("li", { class: "as-row" + (p.stale ? " asp-stale" : "") },
       h("div", { class: "as-h" }, h("b", { class: "mono" }, p.id), kernelText("span", null, " " + p.title),

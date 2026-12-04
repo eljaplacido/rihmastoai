@@ -80,7 +80,9 @@ class FiguresTest(TrackCase):
         # compiled at a maturity with no plan approval: the first compiled contract is the baseline
         q = self.compiled()
         t = track.track(q)
-        self.assertEqual(t["state"], "on_track")
+        self.assertEqual(t["state"], "not_measured")                         # no check enabled (FR-PST1-AC-7)
+        self.assertIn("no check is enabled (the Health tab turns the suggested ones on)",
+                      [n["why"] for n in t["notices"]])
         base = t["figures"]["baseline"]
         self.assertEqual(base["value"], q.meta["contract_revision"])
         self.assertIn("first compiled contract", base["basis"])

@@ -93,6 +93,8 @@ def _signs(person: str | None, persona: str | None, via: str) -> None:
 
 def _changed(project: Any, d: dict[str, Any], was: str | None, who: dict[str, Any]) -> dict[str, Any] | None:
     """What one destination's change since the last round brings back, recorded; None when it did not change."""
+    if d["kind"] == "followed":   # a followed deployment's own check records its events (FR-DPL2)
+        return None
     if d["state"] == "failing" and was != "failing":
         inc = _incident(project, d)
         mid = _post(project, d, inc.get("card"))

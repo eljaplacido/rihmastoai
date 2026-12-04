@@ -29,6 +29,7 @@ from typing import Any
 from kernel.people import PERSONAS, is_person
 
 MAX_STEPS = 3
+ASSESS_FIX = "data.assessment.missing"     # the hub's fix the "Assess it" step is (kernel/govern_reads.py)
 HIDDEN, SHOWN = "start_here_hidden", "start_here_shown"
 UPSTREAM = "upstream sync"           # the name an upstream sync signs its change card with (kernel/adopt.py)
 # Where a card came from, as the kernel writes it into a title ("[embed E-001] ..."): the page says it apart.
@@ -204,12 +205,11 @@ def _sources_step(project: Any) -> dict[str, Any] | None:
         return _step("map_sources", f"Review {_n(len(open_items), 'item')} read{where}",
                      f"accept, edit or reject what Alignment read{where} so its plan and tests are its own"
                      + stale + left, _route(project.pid, "align"), "align_decide", unread=unread)
-    if unread:
-        return _step("map_sources", "Its real sources were not read",
-                     f"Alignment read {', '.join(docs[:3]) or 'no spec document'} and did not read "
-                     f"{reach.named(unread)}; it reads {reach.READS}: write what holds its requirements and tasks "
-                     "into one of those (a requirements document or a tasks list) and read it again",
-                     _route(project.pid, "align"), "align_scan", unread=unread)
+    if unread:    # what the scan found is offered to accept, never "write it into a file" (FR-LND1-AC-10)
+        from kernel.start_here_scan import unread_step
+
+        return unread_step(project, _step, f"Alignment read {', '.join(docs[:3]) or 'no spec document'} and did not "
+                           f"read {reach.named(unread)}", unread)
     return None
 
 
@@ -227,7 +227,7 @@ def _findings_step(project: Any) -> dict[str, Any] | None:
 
     if not history(project):
         return _step("assess", "Assess it", "no assessment yet: its risks and gaps are not known",
-                     _route(project.pid, "assessment"), "run_assessment")
+                     _route(project.pid, "assessment"), "run_assessment", covers=ASSESS_FIX)
     from kernel.start_here_facts import findings_step
 
     return findings_step(project, _step, _n)
@@ -262,6 +262,11 @@ def _wip_step(project: Any) -> dict[str, Any] | None:
     from kernel import wip
 
     return wip.step(project)
+
+
+def _devlive_step(project: Any) -> dict[str, Any] | None:
+    """An agent waiting on another machine, reading off where the project lives, work left there (FR-DEV3)."""
+    return __import__("kernel.devlive_view", fromlist=["step"]).step(project)
 
 
 def _route_of(project: Any, a: dict[str, Any]) -> str:
@@ -300,18 +305,50 @@ def _holds(canon: Any, s: dict[str, Any]) -> bool:
         return False
 
 
+def _with_fix(fix: dict[str, Any] | None, mine: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The fix step among the project's own steps (FR-FIX1). A real failure, Health's own fix and tests that cannot
+    run here lead. Another area's P2 follows the project's first own steps (its kind is confirmed before it is
+    assessed) and still takes the last step shown, never pushed out by them; when one of those steps is that very
+    fix ("Assess it" is the missing assessment's), the step stands for it where it is."""
+    from kernel.start_here_facts import leads
+
+    if fix is None:
+        return mine
+    if leads(fix):
+        return [fix, *mine]
+    if any(s.get("covers") == fix["fix"].get("id") for s in mine):
+        return mine
+    at = min(len(mine), MAX_STEPS - 1)
+    return [*mine[:at], fix, *mine[at:]]
+
+
 def steps(project: Any, persona: str | None = None) -> tuple[list[dict[str, Any]], str | None]:
     """At most three things to do now, the most pressing first, and what the project waits for; with ``persona``, only
     the failures, incidents and blocking decisions that persona acts on (kernel/next_order.py)."""
     if project.meta.get("archived"):          # read-only: its one step is restoring it (FR-SWO1)
         return _waits(project)
     canon = _canon(project)
-    own = [s for s in (_health_step(project), _kind_step(project, canon), _upstream_step(project, canon),
-                       _wip_step(project), _sources_step(project), _findings_step(project), _agent_step(project))
-           if s is not None]
+    from kernel.start_here_listen import (
+        listen_step,  # hear from its users, Rihma asks first (FR-SIG1-AC-12)
+    )
+    from kernel.start_here_scan import (  # scan or accept proposals (FR-LND1-AC-10)
+        proposals_step,
+        scan_step,
+    )
+
+    src_step = _sources_step(project)
+    prop_step = None if (src_step or {}).get("control") == "scan_accept" else proposals_step(project)
+    mine_ = [s for s in (_kind_step(project, canon), _upstream_step(project, canon), _wip_step(project),
+                         _devlive_step(project), src_step, _findings_step(project), listen_step(project, _step),
+                         scan_step(project), prop_step, _agent_step(project))
+             if s is not None]
+    own = _with_fix(_health_step(project), mine_)
     waits, waits_for = _waits(project)
     adopted = project.meta.get("source_kind") in ("adopted", "attached")
-    from kernel.next_order import merged, mine  # real failures, incidents and blocking decisions first (FR-NXT1)
+    from kernel.next_order import (  # real failures, incidents and blocking decisions first (FR-NXT1)
+        merged,
+        mine,
+    )
 
     held = [s for s in waits if _holds(canon, s)]       # what blocks work leads, before own setup steps (FR-PST1)
     rest = [s for s in waits if s not in held]

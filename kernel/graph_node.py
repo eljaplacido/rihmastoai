@@ -10,7 +10,9 @@ graph instead (kernel/graph_view.py ``project_found``, the graph's own nodes and
   the context; at most MAX_CHAIN each way, with how many more;
 - **trail**: the ledger record the node began at, and those that name it (its id, its requirement id or its card), each
   with its sequence number, kind, time and who signed it as which persona, at most MAX_TRAIL;
-- **source**: the file and line the record is kept in.
+- **source**: the file and line the record is kept in;
+- **clusters** (FR-GRV3): the cluster it is in for each way the map groups (kernel/graph_node_clusters.py), an
+  empty list when not measured, never a cluster of 0.
 
 A node with no links says so, and its fix where there is one (a placeholder's own). Read for a person: the audience
 filter and ``clean`` apply as for the view; the holdout custody is never read.
@@ -113,6 +115,7 @@ def _resolved(found: dict[str, Any] | None, node: str) -> tuple[dict[str, Any], 
 
 def detail(project: Any, node: str) -> dict[str, Any]:
     """The node in depth, or KeyError when the project's graph has no such node (an alias is read as its node)."""
+    from kernel.graph_node_clusters import memberships
     from kernel.graph_view import project_found
 
     found = project_found(project)
@@ -127,6 +130,7 @@ def detail(project: Any, node: str) -> dict[str, Any]:
             "downstream": [_short(nodes, i) for i in down[:MAX_CHAIN]],
             "downstream_more": max(0, len(down) - MAX_CHAIN), "trail": trail(project, n),
             "source": {"path": d.get("path") or n.get("record") or "", "line": d.get("line")},
+            "clusters": memberships(found, nid),
             "empty": None if links else "Nothing links to this yet."}
 
 

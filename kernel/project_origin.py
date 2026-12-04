@@ -39,7 +39,14 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from kernel import kept_answers, machines, origin_files, origin_sessions, project_parts, wip
+from kernel import (
+    kept_answers,
+    machines,
+    origin_files,
+    origin_sessions,
+    project_parts,
+    wip,
+)
 from kernel.local_agents import _norm
 from kernel.material_git import git as _git_read
 
@@ -146,6 +153,10 @@ def folders(project: Any) -> list[dict[str, Any]]:
             out.append(row)
 
     main = _main_source(project)
+    copy = __import__("kernel.machine_copy", fromlist=["on_machine"]).on_machine(project)   # read over ssh (FR-MCH1)
+    if copy:      # never by a stat: the same path may exist here too
+        add({"path": copy["path"], "label": "main", "role": "main", "here": False, "kind": "git",
+             "machine": copy["machine"], "read_over": "ssh"})
     if main:
         add(_folder(main, "main", "main"))
     wc, _ = wip.working_copy(project)
@@ -163,9 +174,15 @@ def mirror(project: Any) -> dict[str, Any] | None:
     if not bare.is_dir():
         return None
     adopted = project.read("adopted.json", {}) or {}
-    for ref in (f"refs/remotes/upstream/{adopted.get('default_branch')}", adopted.get("baseline"), "HEAD"):
+    refs = ([f"refs/remotes/upstream/{adopted['default_branch']}"] if adopted.get("default_branch") else [])
+    if adopted.get("baseline"):
+        refs.append(adopted["baseline"])
+    refs.append("HEAD")
+    has_up = (bare / "config").is_file() and 'remote "upstream"' in (bare / "config").read_text(encoding="utf-8", errors="ignore")
+    for ref in refs:
         if ref and (rev := _git(bare, "rev-parse", "--verify", "-q", f"{ref}^{{commit}}")):
-            return {"path": str(bare), "rev": rev, "upstream": _git(bare, "config", "--get", "remote.upstream.url")}
+            return {"path": str(bare), "rev": rev,
+                    "upstream": _git(bare, "config", "--get", "remote.upstream.url") if has_up else None}
     return {"path": str(bare), "rev": None, "upstream": None}
 
 
@@ -244,6 +261,8 @@ def _where(found: list[dict[str, Any]], org: dict[str, Any], ci: list[dict[str, 
     for f in found:
         if f["here"]:
             on.setdefault(name, []).append(f"{f['label']} folder")
+        elif f.get("read_over"):
+            on.setdefault(f["machine"], []).append(f"{f['label']} folder, read over {f['read_over']}")
         else:
             cannot.append(f"its {f['label']} folder {f['path']} is not on this computer"
                           + (f" (it is on {f['machine']})" if f.get("machine") else ""))
@@ -327,7 +346,8 @@ def said(r: dict[str, Any]) -> str:
     here = sum(1 for f in r["folders"] if f["here"])
     ci = ", ".join(sorted({c["label"] for c in r["ci"]})) or "no CI files"
     deploy = ", ".join(sorted({d["label"] for d in r["deploy"]})) or "no deploy files"
-    return (f"Origin: {where}. {here} of {len(r['folders'])} folder(s) on this computer. CI: {ci}. "
+    nf = len(r["folders"])
+    return (f"Origin: {where}. {here} of {nf} {'folder' if nf == 1 else 'folders'} on this computer. CI: {ci}. "
             f"Deploy: {deploy}.")
 
 
@@ -353,7 +373,7 @@ def folder_index(factory: Any, *, fresh: bool = False) -> list[dict[str, Any]]:
         for p in factory.projects():
             try:
                 rows.extend({"norm": _norm(f["path"]), "path": f["path"], "pid": p.pid, "role": f["role"],
-                             "label": f["label"]} for f in folders(p))
+                             "label": f["label"]} for f in folders(p) if not f.get("read_over"))
             except (OSError, ValueError, KeyError):
                 continue
         return sorted(rows, key=lambda r: len(r["norm"]), reverse=True)

@@ -39,7 +39,8 @@ from kernel.swarm_tracker import handoffs, moment, stuck
 
 WINDOWS = {"24h": 1, "7d": 7, "30d": 30}
 BANDS = [{"key": "people", "label": "People"}, {"key": "coding", "label": "Coding agents"},
-         {"key": "rihma", "label": "Rihma's agents"}, {"key": "pipelines", "label": "Pipelines and automations"}]
+         {"key": "rihma", "label": "Rihma's agents"}, {"key": "pipelines", "label": "Pipelines and automations"},
+         {"key": "cloud", "label": "Cloud and remote agents"}]    # cld: kernel/cloud_review.py
 ROLE_WORDS = {"assistant": "Rihma, the assistant", "analyst": "Rihma, the analyst", "verifier": "Rihma, the verifier",
               "builder": "The builder cell"}
 OUTCOME_TONE = {"ok": "good", "failed": "critical", "refused": "critical", "escalated": "serious", "look": "warning",
@@ -55,10 +56,16 @@ def _iso(t: dt.datetime) -> str:
 
 # -- the coding agents ----------------------------------------------------------------------------------------------
 
+def _lane_sub(s: dict[str, Any], away: str | None) -> str:
+    return " · ".join(x for x in (s.get("folder"), f"branch {s['branch']}" if s.get("branch") else None,
+                                 f"on {away}" if away else None) if x)
+
+
 def _session_lane(pid: str, s: dict[str, Any], reach: dict[str, Any]) -> dict[str, Any]:
     span_tone = "warning" if s.get("waiting") else "good" if s["active"] else "neutral"
     who = s.get("harness_label") or s["harness"]
-    sub = " · ".join(x for x in (s.get("folder"), f"branch {s['branch']}" if s.get("branch") else None) if x)
+    away = s.get("machine") if not s.get("here") else None      # a session on another machine (FR-DEV3)
+    sub = _lane_sub(s, away)
     mark = {"id": s["lane"], "kind": "span", "at": s.get("started_at") or s.get("last_active_at"),
             "end": s.get("last_active_at"), "ongoing": bool(s["active"]), "tone": span_tone,
             "label": s.get("title") or s.get("last_prompt") or f"{who} session {str(s['id'])[:8]}"}
@@ -68,7 +75,7 @@ def _session_lane(pid: str, s: dict[str, Any], reach: dict[str, Any]) -> dict[st
             "context": s.get("context"), "todos_open": sum(1 for t in s.get("todos") or []
                                                           if t.get("status") in ("pending", "in_progress")),
             "matched_by": s.get("matched_by"), "folder": s.get("folder"), "last_active_at": s.get("last_active_at"),
-            "started_at": s.get("started_at"), "active": s["active"]}
+            "started_at": s.get("started_at"), "active": s["active"], "machine": away}
 
 
 def _state(s: dict[str, Any]) -> str:
@@ -95,10 +102,14 @@ def _ghosts(project: Any, found: dict[str, Any], seen: set[str]) -> list[dict[st
                      "off": {"note": f"{word} is installed; no session of it seen in {main['path']}"}})
     for f in found["folders"]:
         if not f["here"]:
+            note = f"{f['path']} is not on this computer: its agents cannot be seen"
+            if f.get("machine"):     # its machine's reading level says how its agents are seen (FR-DEV3)
+                note = __import__("kernel.devlive", fromlist=["machine_state"]).machine_state(
+                    project.factory, f["machine"])["said"]
             rows.append({"key": f"away:{f['label']}", "band": "coding", "label": f"Agents in {f['label']}",
                          "sub": f["path"], "icon": "server", "harness": None, "session": None, "marks": [],
                          "reach": swarm_reach.of_folder(project, "claude", None), "state": "unreachable",
-                         "off": {"note": f"{f['path']} is not on this computer: its agents cannot be seen"}})
+                         "off": {"note": note}})
     return rows
 
 
@@ -231,6 +242,8 @@ def reach_by_target(project: Any, found: dict[str, Any], coding: list[dict[str, 
         if r.get("harness") and r.get("reach"):
             if r.get("session"):
                 out[f"{r['harness']}:{str(r['session'])[:8]}"] = r["reach"]
+            if r.get("machine"):     # an ask elsewhere is not a nudge here: never the tool's best (FR-DEV3)
+                continue
             prev = out.get(r["harness"])
             out[r["harness"]] = swarm_reach.best([x for x in (prev, r["reach"]) if x]) or r["reach"]
     here = next((f for f in found["folders"] if f["here"]), None)
@@ -307,13 +320,14 @@ def view(project: Any, window: str = "24h", *, home: Path | None = None, now: st
     # an archived project is read-only: nothing on it needs a person but restoring it (SW-swarm-1)
     stuck_now = [] if project.meta.get("archived") else swarm_tracker.stuck(coding, items, pipes)
     summary = _summary(found, coding, items, stuck_now, cost)
-    return {"project": project.pid, "window": window, "windows": list(WINDOWS), "now": now, "since": since,
-            "bands": BANDS, "lanes": [_people_lane(items, since)] + coding + ghosts + rihma + pipes,
-            "links": _links(items, coding, since), "tracker": items, "stuck": stuck_now, "summary": summary,
-            "reach": reach_of, "levels": swarm_reach.LEVELS, "folders": found["folders"],
-            "installed": found["installed"], "cannot_see": found["cannot_see"],
-            "sessions": [_roster(s) for s in found["sessions"][:MAX_SESSION_LANES]],
-            "said": said(project, summary, stuck_now)}
+    out = {"project": project.pid, "window": window, "windows": list(WINDOWS), "now": now, "since": since,
+           "bands": BANDS, "lanes": [_people_lane(items, since)] + coding + ghosts + rihma + pipes,
+           "links": _links(items, coding, since), "tracker": items, "stuck": stuck_now, "summary": summary,
+           "reach": reach_of, "levels": swarm_reach.LEVELS, "folders": found["folders"],
+           "installed": found["installed"], "cannot_see": found["cannot_see"],
+           "sessions": [_roster(s) for s in found["sessions"][:MAX_SESSION_LANES]],
+           "said": said(project, summary, stuck_now)}
+    return __import__("kernel.cloud_review", fromlist=["x"]).into_swarm(project, out)   # cld: the cloud band
 
 
 def _roster(s: dict[str, Any]) -> dict[str, Any]:

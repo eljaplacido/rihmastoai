@@ -18,10 +18,12 @@ The chain, from a need to a running product
     rihmasto operate <pid>              one operations round: probes, incidents
     rihmasto learn                      lessons across projects, proposals, model reliability
     rihmasto lanes                      prepare the analyst lane and show the pool
-    rihmasto doctor                     Python, Gnomon (0.6.5 or later; 0.6.7 recommended), git, docker, the
+    rihmasto doctor                     Python, Gnomon (0.6.5 or later; the latest release recommended, at least
+                                        0.6.7), git, docker, the
                                         lanes root, endpoint keys (set or not); exit 1 when Gnomon is missing
                                         or too old
     rihmasto demo [--home DIR]          a demo factory home with no model keys, no network and no Gnomon (var/demo)
+    rihmasto --home DIR demo retire --person P --persona it   retire a stray demo marker from a real home (signed)
     rihmasto shape | shape start|say|attach|edit|show|create    work out a need with Rihma in a chat
     rihmasto runners list|check|set     which harness runs the cells: Gnomon, or another on an IT card (D-0019)
 
@@ -159,6 +161,7 @@ def _chain_parsers(sub: Any) -> None:
     _add(sub, "demo", about="build a demo factory home: no model keys, no network, no Gnomon").add_argument(
         "--home", dest="demo_home", help="where to build it (default: var/demo in this checkout). An earlier demo "
                                          "home there is replaced; any other folder that is not empty is refused")
+    _kernel("demo_home").add_parsers(sub.choices["demo"])   # `demo retire`: a stray marker on a real home (FR-AOP3)
 
 
 def _brownfield_parsers(sub: Any) -> None:
@@ -218,6 +221,7 @@ def _square_parsers(sub: Any) -> None:
     s.add_argument("--channel", required=True, choices=signals.CHANNELS)
     s.add_argument("--source", required=True, help="where it came from: a chat channel, a feed, a meeting")
     s.add_argument("--ref", help="its reference in the system it came from")
+    s.add_argument("--project", help="the project it is about, when known (FR-SIG1-AC-10)")
     _add(sig, "list", about="the signals, with their state").add_argument("--state", choices=signals.STATES)
     _add(sig, "triage", "id", about="route a signal by rule: a change on its project, or a concept").add_argument(
         "--with-model", action="store_true", help="let the analyst's model summarise the need; the rule still routes")
@@ -254,14 +258,16 @@ def build_parser() -> argparse.ArgumentParser:
                 road_settings.add_parsers, bridge_cli.add_parsers, agentobs_cli.add_parsers,  # GCP1; channel; OBS1
                 task_cli.add_parsers, teams_cli.add_parsers, gnomon_posture_cli.add_parsers,  # LND1; TM1; GNP1
                 *(_kernel(m).add_parsers for m in ("devcli", "itops_cli", "observe_cli", "native_cli", "wip_cli",
-                                                   "asks_cli", "ledger_anchor_cli"))):   # ...; FR-L3
+                                                   "asks_cli", "ledger_anchor_cli", "board_cli"))):   # FR-L3; OBD1
         add(sub)
+    _kernel("integration_detect_cli").add_parsers(sub)   # detected integrations, reach, Gnomon, folders (ITD1, TM3)
     walkthrough_cli.add_parsers(sub)          # walkthroughs in a terminal (FR-WLK1)
     journey_cli.add_parsers(sub)              # guided journeys and the next step (FR-JRN1)
     console_cli.add_parsers(sub)  # the console, a shell, and the checks (FR-CON1, FR-CHK1)
     _kernel("context_cli").add_parsers(sub)   # the data and context layer (FR-CTX1)
     destinations_cli.add_parsers(sub)  # destinations and publish (FR-DST1)
     evals_cli.add_parsers(sub)  # Gnomon's audits and evals, and the role evals (FR-EVL1)
+    _kernel("cli_areas").add_parsers(sub)     # the build areas' commands, each in its block there (C18)
     return integrations.add_parsers(sub, ap)  # relay, hooks and connector (D-0015)
 
 
@@ -308,6 +314,12 @@ def _doctor(factory: Factory, args: Args) -> int:
 
 
 def _demo(factory: Factory, args: Args) -> int | None:
+    if getattr(args, "demo_action", None) == "retire":
+        return _kernel("demo_home").command(factory, args, _print)
+    if hasattr(args, "person") or hasattr(args, "persona"):   # signed words with no `retire`: never a build
+        print(f"{PROG} demo: --person and --persona sign `demo retire`; building a demo takes neither "
+              f"(did you mean `{PROG} --home <home> demo retire`?)", file=sys.stderr)
+        return 2
     demo = _kernel("demo")
     try:
         demo.build_demo(args.demo_home or args.home or demo.default_home())
@@ -320,7 +332,7 @@ def _demo(factory: Factory, args: Args) -> int | None:
 def _sync(factory: Factory, args: Args) -> None:
     adopt = _kernel("adopt")
     p = factory.project(args.pid)
-    out = {"upstream": adopt.sync(p)}
+    out = {"upstream": adopt.sync(p, asked=True)}
     if p.meta.get("intent") == "monitor" and (p.read("adopted.json") or {}).get("base_url"):
         out["probe"] = {k: v for k, v in adopt.probe(p).items() if k != "scenarios"}
     _print(out)
@@ -430,7 +442,8 @@ CAPABILITY: dict[str, Handler] = {
     "autonomy show": _autonomy_show, "autonomy set": _autonomy_set, **outputs.handlers(_print),
     **posture_cli.handlers(_print), **assess_cli.handlers(_print, _model),
     "signal log": lambda f, a: _print(signals.receive(f, a.text, channel=a.channel, source=a.source,
-                                                      person=a.person, persona=a.persona, ref=a.ref)),
+                                                      person=a.person, persona=a.persona, ref=a.ref,
+                                                      project=a.project)),
     "signal list": lambda f, a: _print({"signals": signals.signals(f, a.state)}), **access_cli.handlers(_print),
     "signal triage": lambda f, a: _print(signals.triage(f, a.id, model=_model() if a.with_model else None)),
     "concept edit": _concept_edit, "observe": _observe, **graph_ask.handlers(_print, _model), **faces.handlers(_print),
@@ -454,6 +467,9 @@ for _cli in (journey_cli, evals_cli, insights_cli, review_cli, bridge_cli, desti
 CAPABILITY.update(setup_cli.handlers(_print, lambda: _model()) | _kernel("native_cli").handlers(_print))  # SET1, SRC1
 CAPABILITY.update(_kernel("wip_cli").handlers(_print, print))   # work in progress (FR-WIP1)
 CAPABILITY.update(_kernel("asks_cli").handlers(_print, print))   # machines, asks, reach (FR-XAG1, FR-RCH1)
+CAPABILITY.update(_kernel("integration_detect_cli").handlers(_print, print))   # FR-ITD1-AC-9, FR-TM3, FR-PRT1
+CAPABILITY.update(_kernel("board_cli").handlers(_print, print))   # the organic board: show, move a card (FR-OBD1)
+CAPABILITY.update(_kernel("cli_areas").handlers(_print, print))   # the build areas' commands (C18)
 
 
 def command_of(args: Args) -> str:

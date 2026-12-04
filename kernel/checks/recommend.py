@@ -5,6 +5,9 @@ person enables each one, signed, as any check.
 
 from __future__ import annotations
 
+import os
+import re
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -19,6 +22,13 @@ BY_PROFILE: dict[str, tuple[str, ...]] = {
     "harness_engineering": ("tests", "ci", "secrets", "security_gate"),
     "ops_agent": ("tests", "secrets", "security_gate", "ci"),
     "automation": ("tests", "executions", "secrets", "ci"),
+    # the shapes of real projects (kernel/profiles_shapes.py, FR-HLT2): a game targets the licences of its engine
+    # and asset packages; knowledge and tooling (documents first) only what could leak
+    "game": ("tests", "ci", "dependencies", "licences", "secrets"),
+    "library_cli": ("tests", "ci", "dependencies", "licences"),
+    "ml_experiment": ("tests", "dependencies", "licences", "secrets"),
+    "data_pipeline": ("tests", "executions", "dependencies", "secrets"),
+    "knowledge_tooling": ("secrets",),
 }
 DEFAULT = ("tests", "ci", "dependencies", "secrets")
 # The kinds that read where the project runs, not its code: the only ones a project with no code yet can measure.
@@ -71,21 +81,84 @@ def _no_tests(project: Any, root: Path) -> bool:
     return not found
 
 
+NO_PACKAGES = "no list of the packages it uses (a lockfile or manifest) is in its code: add one first"
+NO_TESTS = "no test command was found in its code: map its own test runner first"
+NOT_HERE = ("its code has no working copy here yet: Health says what it can measure after the first run or once the "
+            "console opens it")
+# By name alone, files that may give the test suite something to run (kernel/adopt.py detect_tests): a test file,
+# a test configuration, or a build file whose own runner finds the tests; a package.json's scripts are not read.
+TEST_NAMES = re.compile(r"(?:^|/)(?:test_[^/]*\.py|[^/]*_test\.(?:py|go)|conftest\.py|pytest\.ini|tox\.ini|"
+                        r"package\.json|Cargo\.toml|pom\.xml|build\.gradle(?:\.kts)?)$")
+_TREE: dict[tuple[str, int], tuple[float, list[str] | None]] = {}
+
+
+def _head_stamp(git_dir: Path) -> int:
+    """When the repository's HEAD last moved: its branch's ref file, else packed-refs, else HEAD itself."""
+    head = git_dir / "HEAD"
+    text = head.read_text(encoding="utf-8", errors="replace").strip() if head.is_file() else ""
+    ref = git_dir / text[5:].strip() if text.startswith("ref: ") else head
+    for path in (ref, git_dir / "packed-refs", head):
+        if path.is_file():
+            return path.stat().st_mtime_ns
+    return 0
+
+
+def _tree(project: Any) -> list[str] | None:
+    """The file paths of the project's own repository (repo.git) at HEAD, read without cloning; None when it cannot
+    be read. Kept by when HEAD last moved, for FOUND_FOR seconds."""
+    from kernel.attach import _GIT_ENV, _GIT_SAFE
+
+    git_dir = project.path("repo.git")
+    try:
+        key = (str(git_dir), _head_stamp(git_dir))
+        now = time.monotonic()
+        kept = _TREE.get(key)
+        if kept is not None and now - kept[0] < FOUND_FOR:
+            return kept[1]
+        argv = ["git", *_GIT_SAFE, "--git-dir", str(git_dir), "ls-tree", "-r", "-z", "--name-only", "HEAD"]
+        out = subprocess.run(argv, capture_output=True, timeout=20, env=dict(os.environ) | _GIT_ENV)  # no prompt
+        names = [n for n in out.stdout.decode("utf-8", "replace").split("\0") if n] if out.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    if len(_TREE) > 256:
+        _TREE.clear()
+    _TREE[key] = (now, names or None)
+    return names or None
+
+
+def _by_names(project: Any, kind: str) -> str | None:
+    """Why a kind cannot measure code that has no working copy here, read by name from its own repository; when even
+    that cannot be read, it waits for the working copy, never offered as ready."""
+    from kernel.checks.deps import lists_packages
+    from kernel.runner_record import chosen
+
+    names = _tree(project)
+    if names is None:
+        return NOT_HERE
+    if kind == "dependencies":
+        return None if lists_packages(names) else NO_PACKAGES
+    if chosen(project, runs="here") or any(TEST_NAMES.search(n) for n in names):
+        return None
+    return NO_TESTS
+
+
 def _cannot_measure(project: Any, kind: str, root: Path | None) -> str | None:
     """Why a kind could never measure this project's code as it is, by the rule its own check uses (SW-health-7):
-    no list of packages for the dependency audit, no test command for the test suite. None when it can, or when
-    the code cannot be read here to say."""
-    if root is None or kind not in ("dependencies", "tests"):
+    no list of packages for the dependency audit, no test command for the test suite. None when it can. Code with
+    no working copy here yet is read by name from the project's own repository (nothing is cloned)."""
+    if kind not in ("dependencies", "tests"):
         return None
+    if root is None:
+        return _by_names(project, kind) if project.path("repo.git").is_dir() else None
     try:
         if kind == "dependencies":
             from kernel.checks.deps import packages
 
             if packages(root) or any(root.glob("*.lock")):
                 return None
-            return "no list of the packages it uses (a lockfile or manifest) is in its code: add one first"
+            return NO_PACKAGES
         found = not _no_tests(project, root)
-        return None if found else "no test command was found in its code: map its own test runner first"
+        return None if found else NO_TESTS
     except (OSError, RuntimeError, ValueError):
         return None
 

@@ -122,8 +122,16 @@ def _conventions(project: Any) -> tuple[bool, str]:
 
 def _alignment(project: Any) -> tuple[bool, str]:
     scan = project.read("alignment/scan.json", None)
-    return (True, f"{len(scan.get('items') or [])} item(s) from the last scan") if isinstance(scan, dict) \
-        else (False, "not scanned")
+    return (True, f"{len(scan.get('items') or [])} item(s) from the last scan" + _captured(project)) \
+        if isinstance(scan, dict) else (False, "not scanned")
+
+
+def _captured(project: Any) -> str:
+    """The context a person accepted from the scan: CI, infrastructure, IDE, channels (FR-CAP1)."""
+    from kernel import alignment_records
+
+    kinds = Counter(str(i.get("kind")) for i in alignment_records.accepted(project, "context"))
+    return ("; context accepted: " + ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))) if kinds else ""
 
 
 # Each source: its id, label, file, how it is read, and the ledger events that update it.

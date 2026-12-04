@@ -121,6 +121,8 @@ export function scanStep(opts) {
     if (out.git && o.adopting) {
       after.push(h("p", { class: "small muted" }, st.take === "working_copy" ? "A git repository: its working copy as it is now is copied into a baseline repository in the factory. Your folder is never changed."
         : "A git repository: its last commit is adopted, and its documents are scanned as context."));
+    } else if (o.adopting && out.ignored) {
+      after.push(h("p", { class: "small muted", "data-key": "scan-ignored" }, "Inside a git repository that ignores it: its files are copied into a baseline repository; your folder is never changed."));
     } else if (o.adopting && out.code) after.push(h("p", { class: "small muted" }, "Not a git repository: the files above that are not skipped are copied into a baseline repository in the factory. Your folder is never changed."));
     fill(body, notes, groups, after);
   }

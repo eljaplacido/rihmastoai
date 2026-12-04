@@ -69,11 +69,12 @@ def _health_lead(project: Any, persona: str | None) -> dict[str, Any] | None:
     criteria the tests check cannot be judged before its tests run."""
     if persona not in (*BUILDERS, "it"):
         return None
-    from kernel.start_here_facts import health_step
+    from kernel.start_here_facts import health_step, leads
 
-    got = health_step(project, lambda sid, label, why, route, control, **_: {
-        "title": label, "why": why, "action": {"route": route, "control": control}})
-    return got
+    got = health_step(project, lambda sid, label, why, route, control, **more: {
+        "title": label, "why": why, "action": {"route": route, "control": control}, "fix": more.get("fix")})
+    # another area's P2 waits in Start here and Rihma suggests: never before the persona's own step
+    return got if got is not None and leads(got) else None
 
 
 def _board(step: dict[str, Any] | None) -> list[dict[str, Any]]:

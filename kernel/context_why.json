@@ -1,0 +1,165 @@
+{
+  "_comment": "Why each card of the Context view and the Data and context page matters, per persona (FR-DAT1-AC-9, kernel/context_explain.py). One plain sentence per card and persona; a persona not named falls back to its lens family (kernel/insights_lens.py LENS_OF). Never quote a record's content here.",
+  "cards": {
+    "cx-sources": {
+      "business_owner": "What Rihma tells you about this project is only as good as these sources: an old one means its status may be out of date.",
+      "product_owner": "Plans and priorities you set rest on these sources; an old or missing one means the plan may miss what the code already does.",
+      "developer": "The agents that build and review your code read from these sources: a stale structure scan or code copy means they work from an older picture of the repository.",
+      "it": "Every source here is a copy kept in this home, with a file you can audit; a missing one is a read that never ran.",
+      "operations": "Old sources mean the hand-offs and checks that run on this project start from an older state of its code.",
+      "compliance": "Each source names the file it is kept in and the ledger record of who read it: the evidence trail for what Rihma knew and when.",
+      "end_user": "What testers are told to try comes from these sources; an old one can point you at behaviour that already changed.",
+      "ai_architect": "These are the inputs every context pack is built from: their freshness bounds the freshness of every agent's knowledge."
+    },
+    "cx-records": {
+      "business_owner": "Decisions and open questions here are what holds work up or settles it: stale decisions may need your word again.",
+      "product_owner": "Open questions and stale decisions are yours to settle first: each one waiting slows the plan.",
+      "developer": "Requirements and tasks here are what your builds are checked against; a stale decision may change what you build next.",
+      "it": "Every count is backed by a record and its ledger trail, so you can verify who decided what without asking anyone.",
+      "operations": "Tasks and decisions show what will change next and when a release can be planned.",
+      "compliance": "Each decision and assumption is recorded with who made it and when: a stale one is a decision taken on facts that changed.",
+      "end_user": "Requirements are what you test against: a changed or stale one means the expected behaviour may differ.",
+      "ai_architect": "These records feed the spec, the builder and Ask Rihma; overdue assumptions flow into every agent's context unchecked."
+    },
+    "cx-fresh": {
+      "business_owner": "A stale brief or spec means the plan Rihma reports on no longer matches what was decided since.",
+      "product_owner": "A stale spec or contract means the work being built may not reflect what you settled: compile or write it again.",
+      "developer": "A stale contract means your next build runs against criteria that changed after they were compiled.",
+      "it": "Freshness is read from the ledger's order, so it holds even if a file's time is changed by a copy or restore.",
+      "operations": "Stale records are the usual cause of a build that passes yet does the wrong thing: refresh them before a release.",
+      "compliance": "A record written before what it rests on changed is flagged: you can show it was refreshed, or why not.",
+      "end_user": "If the spec is stale, the scenarios you test may describe behaviour that was already changed.",
+      "ai_architect": "Stale records go into packs as they are: an agent given a stale spec reasons from a superseded plan."
+    },
+    "cx-kept": {
+      "business_owner": "This is what the project costs in disk on this home; large stores are rarely a concern until the home fills up.",
+      "product_owner": "Storage is shown so nothing about the project is hidden; nothing here needs your decision.",
+      "developer": "The repository copy and the ledger are the largest stores; a very large repository copy makes reads and syncs slower.",
+      "it": "Each store is named with its size and files, and the holdout custody shows its size only: plan backups and retention from these numbers.",
+      "operations": "Growth here is what backups and clean-ups must cover: watch the repository and releases stores.",
+      "compliance": "The ledger and the decisions are kept and never cleaned; the holdout custody's content never leaves it, only its size is shown.",
+      "end_user": "Nothing here changes what you test; it is where the project's records live.",
+      "ai_architect": "Sizes of what is kept, not what is sent: the packs below show what reaches each agent."
+    },
+    "cx-packs": {
+      "business_owner": "Each agent works only from its pack: a pack over budget is cut, and the agent may miss something you expect it to know.",
+      "product_owner": "What each agent is given decides what it can get right: an over-budget pack loses detail from your plan.",
+      "developer": "The builder envelope and the verifier pack are what your builds and reviews see; check their parts when a build misunderstands a task.",
+      "it": "Packs are built from this project's records only, with secrets and the holdout custody left out; their sizes set the model cost per call.",
+      "operations": "Pack sizes drive the time and cost of every agent call; an over-budget pack is cut on every run until it is fixed.",
+      "compliance": "Each pack lists what was left out and why: the holdout scenarios, secret values and other projects never reach an agent.",
+      "end_user": "Ask Rihma's pack is what it knows when you ask about this project; if it lacks something, it will say so.",
+      "ai_architect": "Pack size against budget and the cacheable prefix are your main levers for cost and quality per role."
+    },
+    "cx-findings": {
+      "business_owner": "Findings here are how Rihma keeps agent costs down; none of them needs your decision.",
+      "product_owner": "Compression findings affect how much of your plan each agent sees; over-budget ones may drop detail.",
+      "developer": "A finding names the part that is too large or out of order: fixing it makes your builder's context steadier between runs.",
+      "it": "Over-budget packs and oversized tool answers raise model cost per call; the proposed compression says what to change.",
+      "operations": "Fixing order issues lets a prompt cache reuse more of each call, which shortens runs.",
+      "compliance": "Compression never removes what a pack must not lose: what is cut is named, with why.",
+      "end_user": "These findings do not change what you test; they make Rihma's agents read less to answer the same.",
+      "ai_architect": "Each finding is a concrete prompt-economy fix: over budget, said twice, a changing part before a stable one, or an oversized answer."
+    },
+    "cx-health": {
+      "business_owner": "Roles over budget across projects mean agents are cut short somewhere; ask which project before it shows up as a wrong answer.",
+      "product_owner": "A role over its budget in your projects may miss detail from your requirements.",
+      "developer": "If the builder or verifier role is over budget, builds may miss conventions or criteria: open the project's Context to see what was cut.",
+      "it": "Average and largest pack per role are the basis for model capacity and cost planning on this home.",
+      "operations": "A low cacheable share means each call pays for its whole prompt again; that is where run time and cost go.",
+      "compliance": "Every role's context is measured the same way across projects, so a gap in one is visible, not hidden.",
+      "end_user": "Ask Rihma's role here is the one that answers you; if it is over budget, its answers can miss details.",
+      "ai_architect": "This is the factory-wide view of context per role: budget, worst case and cache reuse are your tuning targets."
+    },
+    "data-sources": {
+      "business_owner": "Projects with old or missing sources are the ones where Rihma's status reports are least reliable.",
+      "product_owner": "Plans for projects with old sources may miss recent changes in their code: read them again before deciding.",
+      "developer": "A project behind its code means agents work from an older repository: sync or read it again before handing work off.",
+      "it": "Each cell is a read that ran or did not, with its file and ledger record: the basis for an audit of what Rihma read.",
+      "operations": "Old sources are usually a sync that stopped running: one signed fix reads them again on every project it fits.",
+      "compliance": "Every source of every project is traced to a file and a ledger record of who read it, and when.",
+      "end_user": "The projects marked old may have changed since their test plans were written.",
+      "ai_architect": "Source freshness is the floor for every agent's context freshness across the factory."
+    },
+    "data-stores": {
+      "business_owner": "This is what the home keeps on disk; it matters only if the machine runs out of space.",
+      "product_owner": "Storage does not change plans; it is shown so nothing is hidden.",
+      "developer": "Repository copies and job logs are usually the largest; a store not named yet is something no rule explains.",
+      "it": "Every place of the home is named with its retention, so backups and disk planning rest on real numbers.",
+      "operations": "Watch the job logs and snapshots: they grow with every run and are what a clean-up frees.",
+      "compliance": "Retention is stated per store; ledgers, decisions and the holdout custody are never cleaned.",
+      "end_user": "Nothing here changes what you test.",
+      "ai_architect": "Kept data is not sent data: the context packs decide what reaches a model."
+    },
+    "data-ledgers": {
+      "business_owner": "An intact record of events means every decision and change can be shown later; a broken one needs IT before you rely on it.",
+      "product_owner": "Your decisions are recorded in these ledgers; intact means they can be shown to anyone who asks.",
+      "developer": "Every merge, build and check result is recorded here; a broken chain means one record was changed after it was written.",
+      "it": "Each chain is verified now; a broken one names the record where it breaks: restore that file from a backup.",
+      "operations": "The records per day show which projects are active; a quiet ledger is a project nobody works on.",
+      "compliance": "The hash chain is the evidence that no record was edited after the fact; a break is reported with its record.",
+      "end_user": "Test results and feedback you give are recorded here and can be traced later.",
+      "ai_architect": "Agent runs and their outcomes are ledgered here: the basis for comparing roles and models over time."
+    },
+    "data-clean": {
+      "business_owner": "Clean-ups free disk only; nothing you decided is ever removed.",
+      "product_owner": "Clean-ups never touch decisions, plans or records of events.",
+      "developer": "Old job logs and unnamed snapshots go; repositories and records stay.",
+      "it": "A clean-up is proposed, then applied by IT or operations, and each item is checked unchanged before it goes.",
+      "operations": "Propose a clean-up when job logs grow: it is signed, recorded and removes only what is safe.",
+      "compliance": "What can go is decided by rule and recorded with who applied it; ledgers and decisions are never cleaned.",
+      "end_user": "Nothing you test against is removed by a clean-up.",
+      "ai_architect": "Clean-ups do not change any agent's context: packs are built from the records, which stay."
+    },
+    "data-incidents": {
+      "business_owner": "Open incidents are things that broke and are not fixed yet; they can delay what you were promised.",
+      "product_owner": "Open incidents may block planned work: check whether one touches your project.",
+      "developer": "Open incidents name what failed and what fixes it; one in your project is likely work for you.",
+      "it": "Incidents are kept in the home's heal records; open ones are what still needs a fix or a decision.",
+      "operations": "Open incidents are your queue: each one says what fixes it.",
+      "compliance": "Each incident is recorded with what happened and how it was closed.",
+      "end_user": "An open incident may explain behaviour you see while testing.",
+      "ai_architect": "Incidents feed Ask Rihma's snapshot; an open one changes what Rihma proposes next."
+    },
+    "cx-reach": {
+      "business_owner": "If an agent is not given something the project holds, it can answer or build as if that did not exist.",
+      "product_owner": "Your own plans and requirements should reach the agents that plan and build; a gap means they work without them.",
+      "developer": "If the builder is not given the project's own plans or rules, it can contradict them: a gap here explains surprising builds.",
+      "it": "Only names, sizes and paths are shown; no content leaves its record, and nothing outside this project is given to an agent.",
+      "operations": "A gap here is a known blind spot of an agent: route that work to a person until it is closed.",
+      "compliance": "This shows which agent may see which kind of knowledge, and that the rest stays in its records.",
+      "end_user": "If Ask Rihma is not given the findings or checks, ask it directly and it will say what it cannot see.",
+      "ai_architect": "Held but not given is the gap between what the project knows and what each role reasons from: close it in the pack, or accept it as a choice."
+    },
+    "cx-lanes": {
+      "business_owner": "When the code moved on after Rihma read it, its reports describe an older version of the project.",
+      "product_owner": "Commits since the last read mean your plans may not reflect the newest code.",
+      "developer": "Commits since a read are changes the agents have not seen yet; read the source again before you hand off work.",
+      "it": "Counts come from Rihma's own copy of the repository by read-only git; nothing is fetched or changed.",
+      "operations": "A folder ahead of Rihma's copy means local work is not synced yet: sync it so checks run on what is real.",
+      "compliance": "Each read is a ledger record: you can show when each source was read and what changed after.",
+      "end_user": "If the code moved on since the last read, the things to test may have changed too.",
+      "ai_architect": "Staleness in commits is a better signal than age: a quiet repository stays fresh, a busy one drifts in hours."
+    },
+    "cx-depth": {
+      "business_owner": "Rihma read only part of the project's folder; what was never looked at is unknown to it.",
+      "product_owner": "Documents that were only listed or never looked at did not shape the plan: raise the budget if they matter.",
+      "developer": "Files cut or listed were not read in full; if a key document is cut, its rules may be missing from the agents' context.",
+      "it": "Files that may hold secrets are never read, only counted; the rest is read within a stated budget.",
+      "operations": "A shallow read is fine for code; documents with run rules should be read in full.",
+      "compliance": "Secrets are counted, never read; every file has a stated reason why it was read, cut or left out.",
+      "end_user": "Test notes that were never read are not known to Rihma: add them as material if they matter.",
+      "ai_architect": "Reading depth bounds what any pack can carry from the folder: raise the budget or move key files up before tuning packs."
+    },
+    "data-coverage": {
+      "business_owner": "The projects with the most gaps are the ones where Rihma's agents know least, and where surprises are most likely.",
+      "product_owner": "Projects with gaps in own plans or decisions are where agents plan without your priorities.",
+      "developer": "A gap in rules or own plans on a project you work on means the builder there works without them.",
+      "it": "Coverage reads each project's records and kept packs only; ledger integrity and staleness are in the same row.",
+      "operations": "Stale sources and gaps together point to the projects to sync and re-read first.",
+      "compliance": "Confidential projects show counts only; every cell links to its project's evidence.",
+      "end_user": "Projects with gaps in checks or findings are where agents know least about what was tested.",
+      "ai_architect": "This is knowledge coverage across the factory: per kind, whether it reaches the roles that need it."
+    }
+  }
+}

@@ -9,6 +9,8 @@ The natural questions of the area, answered from the same reads the page draws (
   played, with their open issues and the build under test (kernel/insights_playtest.py);
 - **record a play-test**: "I played the ford: it failed, the followers got stuck" proposes ``record_playtest``,
   signed by the person when they confirm; nothing is written into the project's folder;
+- **report an issue**: "report an issue in the ford: wolves run away" proposes ``report_playtest_issue``, filed for
+  the developer as a card tied to the part, signed (kernel/playtest_issue_chat.py, FR-INS2-AC-10);
 - **infrastructure**: "what infrastructure does the game run?", "is its multiplayer server checked?": each
   part its files say it runs, whether a check watches it, and the fix proposed (kernel/insights_infra.py);
 - **set it up for me**: "set it up for me", "set up the loans app for me", "fill the gaps": every fix Rihma has for the
@@ -23,18 +25,25 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from kernel import playtest_issue_chat
 from kernel.work_structures import plural
 
 # op -> (label, method, path template, the arguments it needs, the arguments it sends, the map's control)
 OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
     "record_playtest": ("Record a play-test", "POST", "/api/projects/{pid}/playtest", ("subsystem", "verdict"),
                         ("subsystem", "verdict", "notes"), "playtest_record"),
+    # an issue found in play, filed for the developer and tied to its part (kernel/playtest_issue.py, FR-INS2-AC-10)
+    "report_playtest_issue": ("Report a play-test issue", "POST", "/api/projects/{pid}/playtest/issue",
+                              ("subsystem", "text"), ("subsystem", "text"), "playtest_report"),
 }
 PLAY = re.compile(r"\b(what (should|do|can|could) (i|we) (play[- ]?test|test|try)( today| now| first)?\b|play[- ]?test "
                   r"map|what (needs|is there) to (play[- ]?test|try)|which (parts?|subsystems?) (to|should i) "
                   r"(play[- ]?)?test|what should (my|the|our) (testers?|players?) (look at|test|try|play)|"
                   r"mitä (pelitestaan|testaan|kokeilen))", re.I)
 RISK = re.compile(r"\b(which|what) projects? (is|are) (in the worst shape|worst off|in trouble|at risk)\b", re.I)
+# Without a project, "is anything at risk?" asks it of every project: the same card (FR-PST1-AC-7).
+ANY_RISK = re.compile(r"^\W*((is|are) )?(anything|any projects?|something|what) (is |are )?(at risk|off track|in "
+                      r"trouble)( now| right now| today| across (the |my |our )?projects)?\W*$", re.I)
 RECORD = re.compile(r"\bi (?:played|play[- ]?tested|tested|tried) (?:the )?(?P<part>[\w -]{2,40}?)\s*[:,.;-]\s*"
                     r"(?P<rest>.+)", re.I)
 FAILED = re.compile(r"\b(fail\w*|broke\w*|broken|stuck|crash\w*|bug\w*|freez\w*|wrong|not work\w*|doesn'?t work)\b",
@@ -48,8 +57,8 @@ INFRA = re.compile(r"\b(what infrastructure|infrastructure (of|for|in|does)|whic
                    r"mikä infra)", re.I)
 LENS = re.compile(r"\b(now (vs|versus|against) (what it )?should|now vs\.? should|how do (my|our|the) projects stand|"
                   r"what (matters|should i look at|is actionable) (for me|as (an?|the) [\w ]+)|my lens|insights for "
-                  r"(an?|the)? ?[\w ]+|what does (an?|the) [\w ]+ see\b|(tester|developer|it|business owner|ai "
-                  r"architect)'?s? (lens|view|insights))", re.I)
+                  r"(an?|the)? ?[\w ]+|what does (?:(?:an?|the) )?[\w ]+ see\b|(tester|developer|it|business owner|ai "
+                  r"architect|product owner|operations|compliance)'?s? (lens|view|insights))", re.I)
 SETUP = re.compile(r"\b(set (it|this|them|everything|\w+( \w+)?) up for me|set up [\w ]+ for me|fill (the|its|their) "
                    r"gaps|set up what is missing|aseta (se|kaikki) kuntoon)\b", re.I)
 PERSONA_WORDS = ((r"\bai architect", "ai_architect"), (r"\bproduct owner", "product_owner"),
@@ -218,7 +227,21 @@ CARDS = {"which projects are at risk and why": "risk", "which areas need somethi
          "which checks cannot measure and why": "cannot_measure", "are the security findings real": "security",
          "what is still open from earlier tests and players": "open_issues",
          "which build am i testing and is it green": "build",
-         "where do the tokens go and how much runs locally": "tokens", "can every coding agent hear a nudge": "reach"}
+         "where do the tokens go and how much runs locally": "tokens", "can every coding agent hear a nudge": "reach",
+         # the product owner's, operations' and compliance's own lenses, and convergence (FR-INS2-AC-8, AC-9)
+         "do agent runs converge or keep going round": "converge",
+         "how much of what is stated has a test and how much is proven": "trace",
+         "what changed and was it validated since": "changed", "which open decisions miss a viewpoint": "viewpoints",
+         "are the compliance basics in place licence personal data security policy": "basics",
+         "which criteria are proven which only claimed which not measured": "proven",
+         "is the record intact and were the approvals real judgement": "trail",
+         "what runs live and is any of it down": "live",
+         "which incidents are open by cause and how fast are they resolved": "incidents",
+         "which automations failed or did nothing": "automations"}
+# "Do my agent runs converge?", "are the agents stuck retrying?": the AI architect's convergence card (FR-INS2-AC-8).
+CONVERGE = re.compile(r"\b(do (my|our|the) (agent )?runs converge|how many rounds do (the )?(tasks|agents) need|"
+                      r"are (the )?agents (stuck )?retrying|do (the )?agents get it right (the )?first time|"
+                      r"do (agent )?runs converge)\b", re.I)
 SUFFIX = re.compile(r"\s*\(([^()]{1,200})\)\s*$")
 
 
@@ -265,13 +288,25 @@ def card_answer(factory: Any, question: str, project: Any, persona: str, qid: st
     return _out("\n".join(lines), route, propose, pid)
 
 
+def _card(q: str, here: Any) -> str | None:
+    """The lens card a question names: its own words, a risk question, or convergence (FR-INS2-AC-8)."""
+    if card_of(q):
+        return card_of(q)
+    if RISK.search(q) or (here is None and ANY_RISK.search(q)):
+        return "risk"
+    return "converge" if CONVERGE.search(q) else None
+
+
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
     """Insights' answer to the question, or None when it is not this area's."""
     q = str(question or "")
     here = _here(factory, project, q)
-    card = card_of(q) or ("risk" if RISK.search(q) else None)
+    card = _card(q, here)
     if card is not None:
         return card_answer(factory, q, here, persona, card)
+    issue = playtest_issue_chat.answer(factory, q, here, persona)     # "report an issue in the ford: ..."
+    if issue is not None:
+        return issue
     found = RECORD.search(q)
     if found and here is not None:
         got = record_answer(factory, q, here, persona, found)
@@ -281,11 +316,17 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
         return play_answer(factory, q, here, persona)
     if INFRA.search(q):
         return infra_answer(factory, q, here, persona)
-    if SETUP.search(q):
+    if SETUP.search(q) and not _connects_an_agent(q):   # "set up MCP for me" is connecting an agent (FR-IDE2)
         return setup_answer(factory, q, here, persona)
     if LENS.search(q):
         return lens_answer(factory, q, here, persona)
     return None
+
+
+def _connects_an_agent(question: str) -> bool:
+    from kernel import ide_chat
+
+    return ide_chat.asks(question)
 
 
 __all__ = ["CARDS", "OPS", "answer", "card_answer", "card_of", "infra_answer", "lens_answer", "persona_in",

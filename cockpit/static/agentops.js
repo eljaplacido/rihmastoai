@@ -15,13 +15,14 @@
 
 import { S, $, h, fill, icon, chip, api, enc, card, button, say, plural, signed, needPerson, act, num, ago, pageHead,
   segmented, openModal, local, fmtMoney, fmtAt, mayAct, nav, AuthError } from "./core.js";
-import { bars, dataTable, sparkline, SERIES } from "./charts.js";
+import { bars, dataTable, sparkline, SERIES, impactLine } from "./charts.js";
 import { lines, heatmap } from "./agentops_charts.js";
 import { pricesCard } from "./agentops_prices.js";
 import { pick, term, tw, emptyState, datum } from "./words.js";
 import { incidentPanel } from "./heal.js";
 import { evalTrendsCard } from "./itops.js";   // the eval sets over time (FR-ITO1)
 import { contextMatrix, codingAgentsCard } from "./agentrules.js";   // the coding agents' rules, per project (FR-AGR1)
+import { capacityPanel } from "./capacity.js";   // the yield scheduler and shared quotas (FR-F1, FR-QTA1)
 
 const WINDOWS = [["24h", "24 h"], ["7d", "7 days"], ["30d", "30 days"], ["all", "All"]];
 const KEY = "gf.agentops.window";
@@ -138,6 +139,7 @@ function trend(d) {
   const t = d.trend;
   const series = t.roles.slice(0, 6).map((r, i) => ({ key: r, label: roleWord(r), color: SERIES(i + 1) }));
   const body = t.measured ? [lines({ series, points: t.points.map((p) => ({ label: p.label, values: Object.fromEntries(t.roles.map((r) => [r, (p.tokens || {})[r] ?? null])) })), unit: "tokens" }),
+    impactLine((d.impact || {}).tokens, "tokens"),   // what the trend means (FR-VIZ2)
     dataTable([{ label: "When", key: "label" }].concat(series.map((s) => ({ label: s.label, num: true, none: "no run",
       value: (p) => short((p.tokens || {})[s.key] ?? null) }))),
       t.points.filter((p) => Object.keys(p.tokens || {}).length), "Tokens per period by role")]
@@ -202,7 +204,7 @@ function context(d) {
   const kept = c.refreshing ? h("p", { class: "small muted", role: "status" }, "Sizes as measured " + fmtAt(c.measured_at) + "; building them again now. Proposals to cut or reorder a pack follow once it is built.") : null;
   return card({ title: pick("What each AI helper is given", "Context packs against their budgets"), icon: "layers", id: "aop-context",
     info: "Each role's context pack as it would be sent now, with the system prompt, against its budget; the compression audit's findings; and Gnomon's own context cost and metrics evals when they ran." },
-  c.measured ? [read, kept, asData(bars({ rows: packs.slice(0, 10).map((p) => ({ label: p.label + (d.project ? "" : " · " + p.title), value: p.with_system, display: short(p.with_system) + " / " + short(p.budget),
+  c.measured ? [read, kept, asData(bars({ rows: packs.slice(0, 10).map((p) => ({ label: (p.label === "MCP tools" ? pick("AI tool connections", "MCP tools") : p.label) + (d.project ? "" : " · " + p.title), value: p.with_system, display: short(p.with_system) + " / " + short(p.budget),
     color: p.over_budget ? "var(--warning-mark)" : SERIES(1), sub: p.over_budget ? "over budget" : Math.round(p.prefix_ratio * 100) + "% stable prefix",
     href: "#/p/" + enc(p.project) + "/context" })), unit: "tokens" })),
   h("p", { class: "small" }, Object.keys(c.counts || {}).length ? "Audit findings: " + Object.entries(c.counts).map(([k, n]) => k.replace(/_/g, " ") + " " + n).join(" · ") + "." : "The compression audit finds nothing to cut.")]
@@ -301,7 +303,7 @@ function body(d, pid, redraw) {
   if (!d.totals.runs && !d.context.measured) {
     return [emptyState(pid ? "agentops" : "agentops_all", null, { icon: "bot" }), optimise(d, pid, redraw), skillsCard(d), pricesCard(d, redraw)];
   }
-  return [figures(d), h("div", { class: "aop-grid" }, optimise(d, pid, redraw), byRole(d), trend(d), heat(d), tools(d), overhead(d), context(d), drift(d), hubCard(d), skillsCard(d), pricesCard(d, redraw))];
+  return [figures(d), impactLine((d.impact || {}).cost, "cost"), h("div", { class: "aop-grid" }, optimise(d, pid, redraw), byRole(d), trend(d), heat(d), tools(d), overhead(d), context(d), drift(d), hubCard(d), skillsCard(d), pricesCard(d, redraw))];
 }
 function filters(pid, redraw) {
   return h("div", { class: "aop-bar", "data-control": "agent_ops_window" }, h("span", { class: "small muted" }, "Period"),
@@ -327,7 +329,7 @@ const INFO = "Read from the records only: each agent run in the ledgers (Gnomon'
 export async function renderAgentOps(seq) {
   const main = $("#main");
   const holder = h("div", { class: "aop", "aria-live": "polite" });
-  fill(main, pageHead("Agent operations", LEDE(), { icon: "gauge", info: INFO }), holder, contextMatrix());
+  fill(main, pageHead("Agent operations", LEDE(), { icon: "gauge", info: INFO }), holder, capacityPanel(null), contextMatrix());
   document.title = "Agent operations · Rihmasto";
   if (seq !== undefined && seq !== S.seq) return;
   await load(holder, null);
@@ -340,5 +342,5 @@ export function render(p) {
   const head = h("div", { class: "q" }, h("h2", { class: "view-h", tabindex: "-1" }, h("span", { class: "vh-scope", "data-ud": "" }, p.meta.title + " · "), "Agent operations"),
     h("p", null, LEDE()));
   load(holder, p.meta.id);
-  return h("div", null, head, holder, codingAgentsCard(p.meta.id));
+  return h("div", null, head, holder, capacityPanel(p.meta.id), codingAgentsCard(p.meta.id));
 }

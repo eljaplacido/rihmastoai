@@ -101,7 +101,7 @@ class PhaseMachineTest(FactoryTestCase):
     # -- FR-E1: the stages a project moves through ----------------------------------------------
 
     def test_FR_E1_AC_1_a_project_starts_at_stage_1_and_moves_forward_only_as_each_output_exists(self):
-        self.assertEqual(list(STAGES), [1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual(list(STAGES), [1, 2, 3, 4, 5, 6, 7, 8])   # 8: maintain and evolve (FR-STG8)
         p = self.new(mode="mixed", maturity="demo")
         self.assertEqual((p.meta["stage"], STAGES[p.meta["stage"]]), (1, "need and decision"))
         kw = dict(model=small_model(), max_steps=1)

@@ -68,16 +68,16 @@ def _later(stamp: Any, than: Any) -> bool:
 
 def derived(item: dict[str, Any], commits: dict[str, list[dict[str, str]]]) -> dict[str, Any]:
     """The item as its commits say it: fixed in the newest commit naming it, unconfirmed, when nobody closed it and
-    nobody moved it after that commit."""
+    nobody moved it after that commit (a reopened item is not fixed again by its old commit, FR-FBL2)."""
     item = clean(item)
     given = item.get("at")
     # a commit made before the item was given cannot be its fix: it names another home's item of the same id
     got = [c for c in commits.get(str(item.get("id") or "")) or [] if not given or _later(c["at"], given)]
-    if not got or item.get("state") in ("fixed", "won't fix"):
+    if not got or item.get("state") in ("fixed", "won't fix", "closed"):
         return item
     moved = (item.get("history") or [{}])[-1].get("at")
-    if item.get("state") == "being fixed" and _later(moved, got[0]["at"]):
-        return item                     # a person or an agent moved it after the commit: their word stands
+    if _later(moved, got[0]["at"]):
+        return item     # a person or an agent moved it after the commit (taken, reopened): their word stands
     newest = got[0]
     return item | {"state": "fixed", "said_by": "commit",
                    "fix": {"commit": newest["commit"], "summary": newest["subject"], "by": "its commit message",

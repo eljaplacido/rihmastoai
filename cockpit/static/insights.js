@@ -7,16 +7,19 @@
 
 import {
   S, $, h, fill, icon, api, say, button, empty, pageHead, infoButton, enc, local, localJSON, openMenu, needPerson,
-  AuthError, chip, card,
+  AuthError,
 } from "./core.js";
-import { openAssistant, send as askRihma } from "./assistant.js";
 import { agentDriftCard } from "./drift.js";
 import { researchCard } from "./research.js";
+import { clarityCard } from "./view_clarity.js";   // clarity by view, developer and AI architect (FR-CLR1)
 import { columns, bars, stack100, dataTable, SERIES, STATUS_MARK } from "./charts.js";
 import { WIDGET_DEFS, SOURCES } from "./widgets.js";
 import { technical, insightWord, insightTab, leadLine, measureHow, pick } from "./words.js";
 import { workCard } from "./workbalance.js";   // where the work went, across projects (FR-STR1)
+import { judgementCard } from "./judgement_card.js";   // producer, judges and decider (FR-JDG1)
 import { drawLens } from "./insights_lens.js";   // Insights per persona: lenses, play-test, what runs where (FR-INS2)
+import { insightsInCard } from "./insights_in.js";   // insights from elsewhere: feeds, vetting (FR-INS3)
+import { governPanel } from "./govern.js";   // now vs should, audit or enforce here (FR-GVA1)
 
 const STORE = "gf.insights";
 const WINDOW_LABEL = { "24h": "24 h", "7d": "7 days", "30d": "30 days", all: "All" };
@@ -46,16 +49,17 @@ function colored(series) {
 
 function chartBody(c) {
   const series = colored(c.series);
+  const imp = { impact: c.impact || null, impactKey: c.key };
   if (c.kind === "columns") {
-    return columns({ series, rows: c.rows.map((r) => ({ label: r.label, short: r.label, values: r.values })), height: 150 });
+    return columns(Object.assign({ series, rows: c.rows.map((r) => ({ label: r.label, short: r.label, values: r.values })), height: 150 }, imp));
   }
   if (c.kind === "stack100") {
-    return stack100({ series, rows: c.rows,
-      summary: (r, total) => total.toLocaleString("en-US") + " " + (total === 1 ? c.unit.replace(/s$/, "") : c.unit) });
+    return stack100(Object.assign({ series, rows: c.rows,
+      summary: (r, total) => total.toLocaleString("en-US") + " " + (total === 1 ? c.unit.replace(/s$/, "") : c.unit) }, imp));
   }
   const suffix = { "%": "%", hours: " h", days: " d" }[c.unit] || "";
-  return bars({ rows: c.rows.map((r) => Object.assign({}, r, { display: r.value === null || r.value === undefined ? null
-    : Number(r.value).toLocaleString("en-US") + suffix })), unit: c.unit });
+  return bars(Object.assign({ rows: c.rows.map((r) => Object.assign({}, r, { display: r.value === null || r.value === undefined ? null
+    : Number(r.value).toLocaleString("en-US") + suffix })), unit: c.unit }, imp));
 }
 
 function chartTable(c) {
@@ -248,40 +252,6 @@ function modelView(model, opts) {
     gapsList(technical() ? model.gaps : model.gaps.filter((g) => !/cockpit's memory/.test(g.why || ""))));
 }
 
-function judgementQualityCard(pid) {
-  const holder = h("div", { class: "jg-holder", "data-key": "judgement-card" });
-  const url = pid ? "/api/projects/" + enc(pid) + "/judgement" : "/api/judgement";
-  api("GET", url).then((data) => {
-    if (!holder.isConnected) return;
-    const q = data.quality || {};
-    const tone = q.risk === "high" ? "critical" : q.risk === "watch" ? "warning" : q.risk === "healthy" ? "good" : "neutral";
-    const word0 = q.risk === "high" ? "Rubber-stamp risk" : q.risk === "watch" ? "Watch closely" : q.risk === "healthy" ? "Substantive" : "Building history";
-    const openLenses = (data.open_lenses || []).slice(0, 4);
-    fill(holder, card({
-      title: pick("Decision quality & viewpoints", "Judgement quality & missing lenses"),
-      icon: "eye",
-      id: "ins-judgement",
-      tools: [chip(tone, q.risk === "healthy" ? "check-circle" : "alert", word0),
-        button("Ask Rihma to review decisions", { icon: "sparkles", kind: "small", key: "jg-ask", onclick: () => {
-          openAssistant();
-          askRihma("[UI focus · Judgement quality] " + (q.headline || "") + " Review our recent decisions and open viewpoints: are we exercising real judgement or rubber-stamping, and which missing viewpoints should we invite?");
-        } })],
-    },
-    h("p", null, q.headline || "Judgement quality is tracked as decisions are recorded."),
-    q.recommendation ? h("p", { class: "muted small" }, q.recommendation) : null,
-    q.measured ? h("div", { class: "mdl-chips" },
-      chip("neutral", null, q.decided_total + " decided"),
-      chip("neutral", null, q.rejection_rate_pct + "% revised/rejected"),
-      chip(q.fast_rate_pct >= 50 ? "warning" : "neutral", "clock", q.fast_rate_pct + "% approved under 60s without note")) : null,
-    openLenses.length ? h("div", { class: "jg-open" },
-      h("p", { class: "small muted" }, pick("Open decisions touching extra viewpoints:", "Open decisions with viewpoints to check:")),
-      h("ul", { class: "plain" }, openLenses.map((it) => h("li", { class: "small" },
-        h("a", { href: "#/p/" + enc(it.project) + "/inbox", "data-ud": "" }, it.title), " ",
-        (it.missing || []).map((m) => chip("warning", "eye", "Missing: " + m.label)))))) : null));
-  }).catch(() => {});
-  return holder;
-}
-
 // The insights of one scope, drawn into `box`, with the filter row above them. `fixedPid` is a project's own tab.
 async function drawInto(box, fixedPid) {
   const p = prefs();
@@ -299,7 +269,7 @@ async function drawInto(box, fixedPid) {
     box.classList.remove("ins-busy");
     return null;
   }
-  fill(box, h("div", { class: "ins-bar" }, filters(p, fixedPid, redraw), exportButton(p, pid)), judgementQualityCard(pid), pid ? agentDriftCard(pid) : null, researchCard(pid), modelView(model, { pin: true }));
+  fill(box, h("div", { class: "ins-bar" }, filters(p, fixedPid, redraw), exportButton(p, pid)), judgementCard(pid), pid ? agentDriftCard(pid) : null, researchCard(pid), modelView(model, { pin: true }));
   box.classList.remove("ins-busy");
   return model;
 }
@@ -327,7 +297,7 @@ export async function renderInsights(seq) {
     + "and the one action that moves the needle most. Nothing is estimated: what has no record says so, and how to get it.", { icon: "insight",
     info: "Rihmasto is the system of record for decisions and evidence, not for telemetry (D-0017). Export, under All figures, "
       + "saves the figures as JSON, CSV or OpenTelemetry JSON for your own observability tools; nothing is sent anywhere." }),
-  lens, workCard(null), allFigures(null));
+  insightsInCard(null), lens, workCard(null), clarityCard(), allFigures(null));
   await drawLens(lens, null);
 }
 
@@ -335,7 +305,7 @@ export async function renderInsights(seq) {
 export function insightsView(pid) {
   const lens = h("div", { class: "lq-wrap", id: "insights-lens" }, h("p", { class: "muted" }, "Reading the records…"));
   drawLens(lens, pid).catch(() => {});
-  return h("div", null, lens, allFigures(pid));
+  return h("div", null, insightsInCard(pid), lens, allFigures(pid), pid ? governPanel(pid, "insights") : null);   // FR-GVA1
 }
 
 // -- the Insight widget on Home: one tile, pinned from here ------------------------------------------------

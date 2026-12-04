@@ -75,6 +75,9 @@ def runner(factory: Factory, person: str, persona: str, model: Callable[[], Any]
             conv = shape.start(factory, person=person, persona=persona)
             shape.say(factory, conv["id"], a["text"], person=person, persona=persona)
             return {"shape": {"id": conv["id"]}}
+        if prop["action"] == "act":     # an area tour's fix (FR-WLK2-AC-2): its route is the cockpit's own
+            raise wk.WalkRefused(f"confirm {prop['label']} in the cockpit or Ask Rihma: it is carried by its own "
+                                 "route there; nothing was changed")
         raise wk.WalkRefused(f"no such proposal: {prop['action']}")
 
     return run

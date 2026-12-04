@@ -7,8 +7,9 @@ console made a workspace in the same ~/gf-lanes the owner's real homes use, besi
 ``settle`` runs when the cockpit starts:
 
 - ``$GF_LANES`` set: it is used, as always;
-- a demo home (kernel/demo.py writes ``demo.json``) or a home with a ``.lanes-here`` file keeps its lanes inside
-  itself, in ``<home>/lanes``, and the cockpit's environment says so to everything it starts;
+- a demo home (kernel/demo.py writes ``demo.json``; kernel/demo_home.py ``is_demo`` says which home is one) or a
+  home with a ``.lanes-here`` file keeps its lanes inside itself, in ``<home>/lanes``, and the cockpit's
+  environment says so to everything it starts;
 - otherwise the shared root is used, and the home is written down there (``.homes.json``): a cockpit on a home
   that shares the root with another home that still exists is warned, with how to keep them apart.
 
@@ -31,8 +32,11 @@ DEMO = "demo.json"
 
 
 def keeps_own(home: Path) -> bool:
-    """A demo home, or one marked to keep its lanes inside itself."""
-    return (home / DEMO).is_file() or (home / HERE).is_file()
+    """A demo home (kernel/demo_home.py ``is_demo``: a home with a stray demo marker is a real one), or one marked
+    to keep its lanes inside itself."""
+    from kernel.demo_home import is_demo
+
+    return is_demo(home) or (home / HERE).is_file()
 
 
 def settle(home: str | Path, environ: MutableMapping[str, str] | None = None) -> str:

@@ -44,6 +44,31 @@ def git(cwd: Path | str, *args: str, timeout: int = 120) -> str | None:
     return proc.stdout.decode("utf-8", "replace") if proc.returncode == 0 else None
 
 
+def _inside_repo(folder: Path | str) -> bool:
+    return git(folder, "rev-parse", "--git-dir") is not None
+
+
+def _ignored(folder: Path | str) -> bool:
+    """Whether the repository ``folder`` is in ignores it (``git check-ignore -q .`` exits 0)."""
+    try:
+        proc = subprocess.run(["git", "check-ignore", "-q", "."], cwd=folder, capture_output=True,
+                              stdin=subprocess.DEVNULL, timeout=60, check=False, env={**os.environ, **_ENV})
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
+def held_by_git(folder: Path | str) -> bool:
+    """Whether a git commit can hold ``folder``'s files: it is inside a repository that does not ignore it. A
+    folder a repository ignores (a build run, notes kept out) is not a git repository for adoption (M-102)."""
+    return _inside_repo(folder) and not _ignored(folder)
+
+
+def ignored_in_repo(folder: Path | str) -> bool:
+    """Whether ``folder`` is inside a git repository that ignores it: its files are taken as a folder."""
+    return _inside_repo(folder) and _ignored(folder)
+
+
 def is_repo_root(folder: Path) -> bool:
     """Whether ``folder`` is the top of a git repository (not a folder inside one)."""
     return (folder / ".git").exists()

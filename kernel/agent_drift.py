@@ -4,7 +4,9 @@ Gives developers, IT, and business owners honest visibility between IDE coding a
 - ``report(project)`` compares local IDE/terminal agents vs Rihmasto builder cells, evaluates context drift
   against mapped project areas, aggregates tool/skill usage, and measures rework/gate-failure loops.
 - ``investigate_sync(factory, project)`` actively investigates IDE/WIP sync, CI/CD & health checks, deploy
-  readiness, overdue HITL asks, and missing judgement lenses, returning prioritized clarity alerts.
+  readiness, overdue HITL asks, and missing judgement lenses, returning prioritized clarity alerts. Each alert says
+  whether it blocks work and which personas it is for: solo (one person holds every persona, kernel/solo.py) the
+  bell counts only what blocks, the rule nudges keep (kernel/hitl_nudge.py), and the rest is still listed.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from collections import Counter
 from typing import Any
 
 from kernel import agent_channel as ch
-from kernel import hitl, ide, judgement, kept_answers, mycelium, path_guard, wip
+from kernel import hitl, hitl_nudge, ide, judgement, kept_answers, mycelium, path_guard, wip
 from kernel.learn import FACTORY_PID
 from kernel.projections import cell as cell_proj
 
@@ -136,6 +138,7 @@ def _dev_ci_alerts(project: Any, pid: str, title: str) -> list[dict[str, Any]]:
     dirty = int((w.get("work") or {}).get("total") or 0)
     if dirty >= 5:
         out.append({"severity": "warning", "project": pid, "project_title": title, "category": "ide_sync",
+                    "blocking": False, "personas": ["developer"],
                     "title": f"{dirty} uncommitted local file(s) in {title}",
                     "detail": f"Branch {w.get('branch') or 'working copy'} has local edits not yet synced.",
                     "route": f"#/p/{pid}/map",
@@ -153,6 +156,7 @@ def _dev_ci_alerts(project: Any, pid: str, title: str) -> list[dict[str, Any]]:
     if failing:
         joined = ", ".join(failing[:4])
         out.append({"severity": "critical", "project": pid, "project_title": title, "category": "ci_cd",
+                    "blocking": True, "personas": ["developer", "it", "operations"],
                     "title": f"{len(failing)} failing health check(s) in {title}",
                     "detail": "Failing: " + joined, "route": f"#/p/{pid}/health",
                     "ask_prompt": (f"[UI focus · Sync alert] Health checks {joined} failed in {title}. "
@@ -160,6 +164,7 @@ def _dev_ci_alerts(project: Any, pid: str, title: str) -> list[dict[str, Any]]:
     elif pipes["count"] and not enabled_keys:
         prov = ", ".join(p["provider"] for p in pipes["detected"][:3])
         out.append({"severity": "info", "project": pid, "project_title": title, "category": "ci_cd",
+                    "blocking": False, "personas": ["it", "developer"],
                     "title": f"CI/CD found in {title}, but no Health checks enabled",
                     "detail": f"Detected {prov}.", "route": f"#/p/{pid}/health",
                     "ask_prompt": (f"[UI focus · Sync alert] {title} has CI/CD ({prov}) but no Health checks yet. "
@@ -167,23 +172,46 @@ def _dev_ci_alerts(project: Any, pid: str, title: str) -> list[dict[str, Any]]:
     return out
 
 
-def _hitl_lens_alerts(project: Any, pid: str, title: str) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
+def _ask_alert(pid: str, title: str, rows: list[dict[str, Any]], text: str, blocking: bool) -> dict[str, Any]:
+    personas = list(dict.fromkeys(p for r in rows for p in r["to"]))
+    what = "blocking human-in-the-loop ask(s)" if blocking else "open human-in-the-loop ask(s)"
+    return {"severity": "warning", "project": pid, "project_title": title, "category": "hitl",
+            "blocking": blocking, "personas": personas,
+            "title": f"{len(rows)} {what} in {title}", "detail": text[:120], "route": f"#/p/{pid}/loop",
+            "ask_prompt": (f"[UI focus · Sync alert] Summarize the open People-in-the-loop asks in {title} "
+                           "and suggest who should answer next.")}
+
+
+def _lens_personas(missing: list[dict[str, Any]]) -> list[str]:
+    ids = {m.get("id") for it in missing for m in it["missing"]}
+    return list(dict.fromkeys(p for lens in judgement.LENSES if lens["id"] in ids for p in lens["personas"]))
+
+
+def _asks_alerts(project: Any, pid: str, title: str) -> list[dict[str, Any]]:
+    """Open asks, split into those that block work (a required family, or put to a person outside: what
+    hitl_nudge.due() never keeps quiet) and the rest."""
     try:
-        open_asks = [a for a in hitl.asks(project) if a.get("state") == "open"]
+        rows = hitl_nudge.due(project, solo=True)
+        texts = {a["id"]: str(a.get("text") or "") for a in hitl.asks(project, state="open")}
     except (OSError, ValueError, RuntimeError):
-        open_asks = []
-    if open_asks:
-        out.append({"severity": "warning", "project": pid, "project_title": title, "category": "hitl",
-                    "title": f"{len(open_asks)} open human-in-the-loop ask(s) in {title}",
-                    "detail": str(open_asks[0].get("text") or "")[:120], "route": f"#/p/{pid}/loop",
-                    "ask_prompt": (f"[UI focus · Sync alert] Summarize the open People-in-the-loop asks in {title} "
-                                   "and suggest who should answer next.")})
+        return []
+    out = []
+    for blocking in (True, False):
+        some = [r for r in rows if bool(r["required"] or r["external"]) is blocking]
+        if some:
+            out.append(_ask_alert(pid, title, some, texts.get(some[0]["ask"], ""), blocking))
+    return out
+
+
+def _hitl_lens_alerts(project: Any, pid: str, title: str) -> list[dict[str, Any]]:
+    """The open asks (kernel/hitl_nudge.py's rule of what blocks), then the decisions missing a viewpoint."""
+    out = _asks_alerts(project, pid, title)
     jg = judgement.summary(project.factory, project)
     missing = [it for it in jg.get("open_lenses") or [] if it.get("missing")]
     if missing:
         names = ", ".join(sorted({m["label"] for it in missing for m in it["missing"]})[:3])
         out.append({"severity": "warning", "project": pid, "project_title": title, "category": "judgement",
+                    "blocking": False, "personas": _lens_personas(missing),
                     "title": f"Missing judgement lens(es) in {title}: {names}",
                     "detail": f"{len(missing)} open decision(s) touch viewpoints that have not weighed in yet.",
                     "route": f"#/p/{pid}/inbox",
@@ -195,7 +223,11 @@ def _hitl_lens_alerts(project: Any, pid: str, title: str) -> list[dict[str, Any]
 def _project_alerts(project: Any) -> list[dict[str, Any]]:
     pid = project.pid
     title = str(project.meta.get("title") or pid)
-    return _dev_ci_alerts(project, pid, title) + _hitl_lens_alerts(project, pid, title)
+    from kernel import sync_deploy_alerts   # what runs where: failing or behind the latest release (FR-SYN1)
+
+    out = (_dev_ci_alerts(project, pid, title) + _hitl_lens_alerts(project, pid, title)
+           + sync_deploy_alerts.project_alerts(project))
+    return out + __import__("kernel.sync_alerts_more", fromlist=["alerts"]).alerts(project, out)   # FR-SYA1
 
 
 _ALERTS = kept_answers.Kept("sync alerts", fresh_s=60.0, size=256)
@@ -217,22 +249,52 @@ def _alerts(factory: Any, targets: list[Any], fresh: bool) -> tuple[list[dict[st
     return alerts, times
 
 
-def investigate_sync(factory: Any, project: Any | None = None, *, fresh: bool = True) -> dict[str, Any]:
+def _for(alerts: list[dict[str, Any]], persona: str | None, solo: bool) -> list[dict[str, Any]]:
+    """Each alert marked for this viewer (a copy: the kept alerts never carry a persona), the person's own first,
+    and solo, what blocks before what is also worth a look."""
+    for a in alerts:
+        a["blocking"] = bool(a.get("blocking"))
+        a["personas"] = list(a.get("personas") or [])
+        a["mine"] = bool(persona) and persona in a["personas"]
+        a["also"] = solo and not a["blocking"]
+    order = {"critical": 0, "warning": 1, "info": 2}
+    return sorted(alerts, key=lambda a: (a["also"], not a["mine"], order.get(a["severity"], 9), a["project"]))
+
+
+def _headline(total: int, n: Counter[str], blocking: int, projects: int, solo: bool) -> str:
+    """Solo, what blocks work and how many more are worth a look; in a team, the critical and attention alerts."""
+    if solo:
+        rest = total - blocking
+        return ((f"{blocking} alert(s) block work across {projects} project(s)." if blocking
+                 else f"Nothing blocks work across {projects} project(s).")
+                + (f" {rest} more worth a look." if rest else ""))
+    if n["critical"] or n["warning"]:
+        return f"{n['critical']} critical and {n['warning']} attention alert(s) across {projects} project(s)."
+    return f"All {projects} project(s) look synced and calm right now."
+
+
+def investigate_sync(factory: Any, project: Any | None = None, *, fresh: bool = True, persona: str | None = None,
+                     solo: bool | None = None) -> dict[str, Any]:
     """Proactively investigate IDE-to-deploy sync, CI/CD health, HITL stalls, and missing lenses. A page's read
     (``fresh`` False) reuses each project's alerts for a minute while its records and commits stand, and past that
-    serves them while it reads them again in the background (FR-PRF1); ``at`` is when the oldest was read."""
+    serves them while it reads them again in the background (FR-PRF1); ``at`` is when the oldest was read. Solo
+    (``solo`` None: read from the access file), ``alert_count`` counts only the alerts that block work; the others
+    stay in the list, marked ``also``. ``persona`` marks the alerts that are for it (``mine``)."""
+    solo = hitl_nudge._solo(factory) if solo is None else solo
     targets = [project] if project is not None else [p for p in factory.projects() if p.pid != FACTORY_PID]
     alerts, times = _alerts(factory, targets, fresh)
-    order = {"critical": 0, "warning": 1, "info": 2}
-    alerts.sort(key=lambda a: (order.get(a["severity"], 9), a["project"]))
-    crit = sum(1 for a in alerts if a["severity"] == "critical")
-    warn = sum(1 for a in alerts if a["severity"] == "warning")
-    headline = (f"{crit} critical and {warn} attention alert(s) across {len(targets)} project(s)."
-                if (crit or warn) else f"All {len(targets)} project(s) look synced and calm right now.")
+    alerts = _for(alerts, persona, solo)
+    n = Counter(a["severity"] for a in alerts)
+    blocking = sum(1 for a in alerts if a["blocking"])
     at = min(times) if times and not fresh else factory.clock.stamp()
-    return {"at": at, "scope": project.pid if project else "all",
-            "checked_projects": len(targets), "alert_count": len(alerts),
-            "critical_count": crit, "warning_count": warn, "alerts": alerts[:30], "headline": headline}
+    from kernel.sync_alerts import by_project   # every project with alerts, counted before the list is cut (FB-0004)
+
+    return {"at": at, "scope": project.pid if project else "all", "solo": solo, "persona": persona,
+            "checked_projects": len(targets), "alert_count": blocking if solo else len(alerts),
+            "blocking_count": blocking, "mine_count": sum(1 for a in alerts if a["mine"]),
+            "critical_count": n["critical"], "warning_count": n["warning"], "alerts": alerts[:30],
+            "by_project": by_project(alerts),
+            "headline": _headline(len(alerts), n, blocking, len(targets), solo)}
 
 
 __all__ = ["investigate_sync", "report"]

@@ -20,27 +20,65 @@ Rihmasto's own automations (FR-AUM1, the owner's feedback FB-0014):
   failing, not measured, waiting for a first run, paused or needing a look. Each number opens the list of what is
   behind it. An automation whose projects were all archived or removed since needs a look: it never runs, and
   its drawer says which project went and to pause it or point it at the project that took the work over.
-- **Rihma suggests**, ranked by evidence: what each project's records call for (commits nothing watches, a check
-  failing for a real reason with no one told, a release in production nothing probes) first, improvements after.
-  Apply to all sets the suggestion up on every project it fits, signed once; any project can be left out.
+- **Rihma suggests**, ranked by evidence: P1 when a check fails for a real reason and no automation tells anyone
+  (with its run count: "the tests check failed 3 runs in a row, and no one is told"), or when the automatic checks
+  on GitHub fail as Health read them and no one is told; P2 when the records show the gap matters now (commits
+  nothing watches, a release in production nothing probes); P3 for improvements (a weekly summary, the local model
+  alert). A setup gap Health names is never P1. Apply to all sets the suggestion up on every project it fits,
+  signed once; any project can be left out. The batch runs on Jobs while you go on: one live line follows it, and
+  the toast says how it ended in its own numbers. **Dismiss everywhere** (on one project, **Not now**) dismisses
+  the suggestion on every project it fits, signed once, each project recording its dismissal
+  (`kernel/fixes_dismiss.py`); a dismissed suggestion is not offered there again until set up by hand.
 - **Coverage**: every project against the jobs it should have done by itself (watch new changes, tests on each
   change, scheduled tests, secret scan, its own automatic checks read, alignment on change, a failure reaches a
-  person, a weekly summary). A cell says what covers the job now (an automation, or Health's check), what Rihma
-  suggests, what it needs first, or why it does not apply. Health owns its checks: their state, cause and fix are
+  person, a weekly summary, and production probed when some project has a release in production or Health's
+  probe check: not applicable on the others). A cell says what covers the job now (an automation, or Health's
+  check), what Rihma suggests, what it needs first, or why it does not apply. Health owns its checks: their state, cause and fix are
   Health's here too (`kernel/automation_score.py`).
 - **Where it runs**: one band per place, a column per what starts it. This computer (with the automations scheduler
   and the checks ticker), each machine in Settings > Machines (a self-hosted CI runner is placed on the machine
   whose labels name it; one no machine carries says so, with how to place it), GitHub's cloud runners, and the
   machines sources are only read from over ssh, where nothing runs. A pill opens why it exists (the suggestion
   accepted, the watch, the builder), where it runs, what it reads, its last result and its controls
-  (`kernel/automation_map.py`).
+  (`kernel/automation_map.py`). Under the bands, **what they read and act on**: from each place things run,
+  a dashed line to each place its code is read from (a GitHub repository, a machine over ssh; in italics when only
+  a local copy of it was read) and a solid line to each thing it acts on (a relay subscription it notifies, an
+  environment it probes or deploys to, the project it gates or rescans, Rihmasto for proposals and signals). A
+  line is as heavy as the number of things on it, with that number beside it; a click or Enter opens the things
+  on it, each opening its own drawer. **Table** shows the same lines as a table; on a phone they are a list. Ask
+  Rihma says the same: "what runs where?" ends with what they read and act on, and "what does AU-002 read?"
+  says it for one (`kernel/automation_links.py`).
 - **Runs, the last two weeks**: one lane per automation and scheduled check (one per project across them), each
   run a mark, the runs a schedule expected as faint ticks and a missed one in warning, the cadence in words. A
   mark opens its **trace**: why it exists, what fired it, its guard and limits, whose rights, where it ran and
   what it read, its outcome and verdict, the records it wrote (each opens as itself, with its ledger record), who
   was told and the
   next step (`kernel/automation_runs.py`, `kernel/automation_trace.py`). A link with `?run=<id>` or
-  `?item=<id>` opens it directly.
+  `?item=<id>` opens it directly. The timeline runs a day past now: each lane's **next planned run** is a hollow
+  diamond right of the now rule (an active scheduled automation's next slot; a scheduled check's last run plus its
+  schedule, now when it is due) that opens the lane. A paused automation and a check run by hand have none; one
+  that waits for new commits says "next: on the next new commit"; a next run past the window is said in the lane's
+  tail ("next Wed 07:00 UTC"); a project's lane takes its soonest. A schedule counts no missed slot from before it
+  was set.
+
+**CI run history.** Each look of Health's CI check reads the latest 30 runs of the default branch and keeps them in
+the project's history (`kernel/ci_run_history.py`, `checks/ci_runs.json` in the project): one row per run by its
+GitHub run id, at most 300 runs and 60 days, each with its workflow, verdict, commit, time, event, branch and its
+page on GitHub, never a token or a log. Each workflow is a lane of its own runs on the timeline; a run's mark opens
+its page on GitHub. Ask Rihma's "how has CI done?" (or "did the CI fail this week?") answers with the runs, passed,
+failed, the failing streak, the pass rate and the commit of the last failure, then the next step: Health's cause
+and fix when it fails now, "turn on Health's CI check" when nothing was read, and the check's own words while it
+has not measured, never 0 runs or failed.
+
+**Related projects.** Rihma finds projects that belong together by rule (`kernel/project_groups.py`): the same GitHub
+repository first, then main folders under one parent folder of their own (never a drive root, the home folder, a
+folder named for where code is kept such as `dev`, `src` or `repos`, nor one that holds more than half of all
+projects), then a tag two of them share. Each group is one fix in Rihma suggests ("Watch the suite parts
+together"): Apply to all tags each part with the group's tag and sets one nightly watch of new commits scoped to
+that tag, once, so a part tagged later is watched too. Dismiss everywhere remembers who said "not here" on which
+project (`_factory/project_groups.json`). GET `/api/project-groups` lists the groups; POST
+`/api/projects/<pid>/groups/join` and `/groups/dismiss` (`{group}`) are signed. This applies to the projects named,
+never platform-wide.
 
 **Audit and trace only, or enforce and apply.** On a project's tab, "What the automations may do here" chooses
 for that project: in audit only, each automation that reaches it records what it would do and changes nothing
@@ -51,8 +89,52 @@ they keep running.
 
 Ask Rihma answers the same: "what runs where?", "what runs on the build server?", "trace AU-003-12", "why did
 AU-005 run?", "where does the nightly gates workflow run?", "what does AU-010 do?", "which automations
-failed?", "what should I automate?", "did the automations miss a run this week?", and "only audit the
-automations on <project>" (proposed, confirmed, signed).
+failed?", "what should I automate?" (it leads with the top priority), "did the automations miss a run this week?",
+"what runs next?", "when does AU-011 run next?", "how has CI done?", "which projects belong together?", "keep the
+suite parts in sync" (proposed), "stop suggesting the weekly summary" (proposed, every project it fits), "is my fix
+batch done?", and "only audit the automations on <project>" (proposed, confirmed, signed).
+
+### Tracing a run
+
+Every run opens its trace, and three kinds of runs say more than they used to (`kernel/run_output.py`,
+`kernel/ci_run_trace.py`, `kernel/hook_trace.py`):
+
+- **What it printed.** An automation that runs the project's own tests keeps its output beside its run id
+  (`<home>/automations/runs/<run>.log`): the last 8 KB, every line masked first so no credential is kept, pruned
+  to 30 days and 200 files. The trace has an **Output** step and section with **Copy the output**.
+- **A CI run.** A CI run's mark opens its trace too (`ci:<project>:<run>`): why it exists (the workflow file and
+  its folder), what fired it (the event and branch), where it ran (the runner), its outcome, the commit, what read
+  it (Health's CI check), and **Open the run on GitHub**, where its log is kept. When it failed, the next step is
+  Health's cause and fix.
+- **A git hook.** A hook's trace (`<project>:hook:<folder>:<name>`) says what it is (its maker, recognised by a
+  marker: git-lfs, pre-commit, husky, lefthook), what fires it, where, and the runs inferred from the commits made
+  since it last changed: a commit that exists passed `pre-commit` and `commit-msg` (a refused commit leaves no
+  trace); a post hook's result is not recorded by git, and nothing says it failed. **Copy the folder's path**
+  opens it in your own editor.
+
+Ask Rihma: "trace the last CI run of CI", "trace the pre-commit hook on Loans", "show the output of AU-005-3". Each
+answer gives the outcome, the output's last line and the next step.
+
+### Your first notification channel
+
+Until IT adds a notification channel, an alert has nowhere to go: a suggested "Tell me when a check fails" only logs
+a signal on the Square, an outcome notice is dropped, and an adopted project's watch waits. Rihmasto says so:
+
+- the suggestion says it **needs a channel**, and why;
+- the Automations page shows a banner listing what waits, with **Set up a notification channel** for IT (Ask IT in
+  Ask Rihma for anyone else);
+- Start here offers IT and operations "Set up your first notification channel" while an automation or a watch
+  set up on the project tells nobody.
+
+The dialog: pick **Teams, Slack, a webhook or email**; name the **environment variable** that holds the address
+(a Teams or Slack address is its own secret, so Rihmasto keeps only the variable's name; a webhook is https);
+choose **every project** (platform-wide) or **this project only**; **Add** (signed by IT, recorded as
+`relay_subscribed`). Then **Test now** sends one notice and says delivered, failed or not configured (the variable
+is not set on this machine), and **Switch N automations from signals to this channel** moves the waiting ones to
+notify it, each through its signed edit. Ask Rihma does the same: "why wasn't I alerted when the check failed?",
+"send failure alerts to Slack", "add a Teams channel for this project", "test the channel", "switch the automations
+to the channel" (`kernel/notify_setup.py`, `kernel/notify_chat.py`). The command line keeps
+`rihmasto relay subscribe`.
 
 ## The parts
 
@@ -208,12 +290,18 @@ automations it asks for, each with a one-line reason. Scanning writes nothing.
 | Build and test it every night; run its evaluations every week; re-scan its folder every week | a game; an ML pipeline; a knowledge base with its folder | the project's own tests; its folder re-scanned |
 | Weekly activity summary by area into Review | it has history | Mondays 07:00, a summary asked of the assistant model (a local one when confidential) |
 | Tell me when the first build passes the gate | Rihmasto builds it | `first_build_passed`, a notice |
+| Run its harness and eval tests every night | a harness or agentic-workflow project with a repository (unavailable, "map its test runner on Health", while no test command is known) | daily 03:30, its own tests in a sandbox; told when it fails |
+| Tell me when its automatic checks on GitHub fail | Health's CI check is on and has measured | `check_ran_failed` of that CI check (`ci`, or its named key such as `ci:main`), a notice (else a signal) |
 
 A notice goes to the project's own relay subscription, else one for every project; with none set up it is a
 signal on the delivery square, which needs no channel. **Set it up** sets the automation in your name, signed
 and checked as any automation (`automation_set`, and `automation_suggestion_accepted` in the project's
 ledger); **Not now** dismisses it, remembered and recorded (`automation_suggestion_dismissed`). One already
 set up (an automation of the same action and trigger reaches the project) shows as set up.
+
+An automation guarded to one check (the CI notifier tells of the `ci` check alone) tells of that check only: a
+failure of another check still counts as told to no one (a real failing streak of the tests check stays P1), and
+the "A failure reaches a person" cell reads **partly**, naming the check that is told and those that are not.
 
 ## Describe it
 

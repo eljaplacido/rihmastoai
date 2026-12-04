@@ -17,6 +17,7 @@ the Trace view stay honest instead of guessing. Read-only; nothing is written to
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import re
@@ -29,13 +30,16 @@ from typing import Any
 from kernel import wip
 
 CACHE_S = 30
-ACTIVE_S = 15 * 60            # modified within 15 minutes: treated as actively running
+ACTIVE_S = 15 * 60            # last active within 15 minutes: treated as actively running
+CODEX_WORK = ("response_item", "event_msg")   # a Codex rollout's rows of the agent's own work and the person's prompts
 HEAD_BYTES = 16 * 1024
 TAIL_BYTES = 256 * 1024
 MAX_SESSIONS = 6
 MAX_FILES = 12
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "str_replace_editor", "apply_patch")
-_SECRET_LIKE = re.compile(r"(?i)(?:sk-[a-z0-9]{16,}|ghp_[a-z0-9]{20,}|bearer\s+\S{12,}|api[_-]?key\s*[:=]\s*\S+)")
+_SECRET_LIKE = re.compile(r"(?i)(?:sk-[a-z0-9]{16,}|ghp_[a-z0-9]{20,}|bearer\s+\S{12,}|api[_-]?key\s*[:=]\s*\S+"
+                          r"|rihma_[a-z_]*token\s*=\s*\S+|x-rihmasto-token\s*:\s*\S+"   # a relay or push token too
+                          r"|(?-i:\b[a-z]{2}_(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{20,}))")
 
 _cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
 
@@ -260,25 +264,79 @@ def _cursor_workspace(base: Path, want: str) -> tuple[str | None, float]:
     return ws_id, ws_mtime
 
 
-def _cursor_dir_stats(pdir: Path | None, latest: float) -> tuple[int, int, float]:
-    if pdir is None:
-        return 0, 0, latest
-    counts = {"agent-transcripts": 0, "terminals": 0}
-    for sub in counts:
-        sd = pdir / sub
-        if not sd.is_dir():
-            continue
+def _epoch(stamp: Any) -> float | None:
+    """An entry's ISO time (``2026-11-30T09:01:22.123Z``) as seconds, or None when it says none."""
+    try:
+        t = dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=dt.UTC)).timestamp()
+
+
+def last_entry_at(path: Path, *, prefer: tuple[str, ...] = (), nbytes: int = 16_384) -> float | None:
+    """The time of a JSON-lines session file's last entry that records one (its ``timestamp``), from its last few
+    kilobytes, preferring entries whose ``type`` is in ``prefer`` (the agent's own work); None when no entry says one.
+    When the window holds no whole timestamped row, or none of ``prefer`` (a large last work row, a big tool output),
+    it grows up to ``TAIL_BYTES``. A copy, a sync or an editor only opening the folder again rewrites the file, never
+    its entries (SW-swarm-4)."""
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return None
+    while True:
+        rows = _timed_rows(path, size, nbytes)
+        if rows is None:
+            return None
+        own = [o for o in rows if o.get("type") in prefer]
+        if (own if prefer else rows) or nbytes >= min(size, TAIL_BYTES):
+            break
+        nbytes = min(nbytes * 4, TAIL_BYTES)
+    return _epoch((own or rows or [{}])[-1].get("timestamp"))
+
+
+def _timed_rows(path: Path, size: int, nbytes: int) -> list[dict[str, Any]] | None:
+    """The whole rows with a time in a file's last ``nbytes`` (the first, partial one dropped); None when unreadable."""
+    try:
+        with path.open("rb") as fh:
+            fh.seek(max(0, size - nbytes))
+            lines = fh.read(nbytes).decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    rows = []
+    for raw in lines[1:] if size > nbytes else lines:
         try:
-            items = [p for p in sd.rglob("*") if p.is_file()]
-        except OSError:
-            items = []
-        counts[sub] = len(items)
-        for p in items[:30]:
-            try:
-                latest = max(latest, p.stat().st_mtime)
-            except OSError:
-                continue
-    return counts["agent-transcripts"], counts["terminals"], latest
+            o = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(o, dict) and _epoch(o.get("timestamp")) is not None:
+            rows.append(o)
+    return rows
+
+
+def _files(sd: Path) -> list[tuple[float, Path]]:
+    """A folder's files, newest first by their modification time."""
+    out = []
+    try:
+        for f in sd.rglob("*"):
+            if f.is_file():
+                out.append((f.stat().st_mtime, f))
+    except OSError:
+        pass
+    return sorted(out, key=lambda x: x[0], reverse=True)
+
+
+def _cursor_dir_stats(pdir: Path | None, ws_time: float) -> tuple[int, int, float, str]:
+    """(transcripts, terminals, last active, its basis): the newest agent transcript's last recorded entry, else the
+    newest transcript or terminal file's time, else the workspace's file time, which Cursor rewrites whenever it only
+    opens the folder. The basis is "entry" or "file time", so a reader can say which it is."""
+    if pdir is None:
+        return 0, 0, ws_time, "file time"
+    transcripts, terminals = _files(pdir / "agent-transcripts"), _files(pdir / "terminals")
+    entry = last_entry_at(transcripts[0][1]) if transcripts else None
+    if entry is not None:
+        return len(transcripts), len(terminals), entry, "entry"
+    files = [t for t, _ in transcripts[:1] + terminals[:1]]
+    return len(transcripts), len(terminals), max(files) if files else ws_time, "file time"
 
 
 def scan_cursor(repo: Path, *, home: Path, appdata: Path | None, now: float) -> dict[str, Any]:
@@ -290,14 +348,14 @@ def scan_cursor(repo: Path, *, home: Path, appdata: Path | None, now: float) -> 
     slugs = {_cursor_slug(repo), _cursor_slug(_resolve(repo))}
     pdir = next((d for d in proj_root.iterdir() if d.is_dir() and d.name.lower() in slugs), None) \
         if proj_root.is_dir() else None
-    transcripts, terminals, latest = _cursor_dir_stats(pdir, ws_mtime)
+    transcripts, terminals, latest, basis = _cursor_dir_stats(pdir, ws_mtime)
     if not ws_id and pdir is None:
         return {"installed": True, "detected": False, "sessions": [],
                 "why": f"no Cursor workspace or project trace found for {repo}"}
     active = latest > 0 and (now - latest) <= ACTIVE_S
     sess = {"id": ws_id or (pdir.name if pdir else "cursor"), "harness": "cursor", "harness_label": "Cursor",
             "source": "local", "active": active, "started_at": None, "last_active_at": _stamp(latest or None),
-            "mtime": latest, "branch": None,
+            "mtime": latest, "last_active_basis": basis, "branch": None,
             "title": f"Cursor workspace ({terminals} terminal(s), {transcripts} transcript(s))",
             "last_prompt": None, "tools": {}, "files_touched": [], "terminals": terminals, "transcripts": transcripts}
     return {"installed": True, "detected": True, "workspace_id": ws_id, "sessions": [sess], "active": int(active)}
@@ -339,17 +397,23 @@ def scan_codex(repo: Path, *, home: Path, now: float, limit: int = 4) -> dict[st
                             key=lambda p: p.stat().st_mtime, reverse=True)[:40]
     except OSError:
         candidates = []
-    sessions: list[dict[str, Any]] = []
+    found: list[dict[str, Any]] = []
     for f in candidates:
-        if len(sessions) >= limit:
-            break
         cwd, branch, sid = _codex_head(f)
-        if cwd and _norm(cwd) == want:
+        if not (cwd and _norm(cwd) == want):
+            continue
+        try:
             mt = f.stat().st_mtime
-            sessions.append({"id": sid, "harness": "codex", "harness_label": "Codex", "source": "local",
-                             "active": (now - mt) <= ACTIVE_S, "started_at": None, "last_active_at": _stamp(mt),
-                             "mtime": mt, "branch": branch, "title": f"Codex session {sid[:12]}",
-                             "last_prompt": None, "tools": {}, "files_touched": []})
+        except OSError:
+            continue
+        entry = last_entry_at(f, prefer=CODEX_WORK)    # the session's own last entry, else the file's time (M-316)
+        at = entry if entry is not None else mt
+        found.append({"id": sid, "harness": "codex", "harness_label": "Codex", "source": "local",
+                      "active": (now - at) <= ACTIVE_S, "started_at": None, "last_active_at": _stamp(at),
+                      "last_active_basis": "entry" if entry is not None else "file time",
+                      "mtime": at, "branch": branch, "title": f"Codex session {sid[:12]}",
+                      "last_prompt": None, "tools": {}, "files_touched": []})
+    sessions = sorted(found, key=lambda x: x["mtime"], reverse=True)[:limit]
     return {"installed": True, "detected": bool(sessions), "sessions": sessions,
             "active": sum(1 for s in sessions if s["active"])}
 

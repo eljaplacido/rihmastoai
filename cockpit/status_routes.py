@@ -9,6 +9,16 @@
   (kernel/organic_board.py); ``old=1`` shows the cards that may be an old plan too.
 - ``POST /api/projects/{pid}/handoffs/link`` ``{handoff, message}``: a person says which reply answered a
   hand-off (kernel/handoff_state.py), signed.
+- ``GET /api/projects/{pid}/board/organic?part=<label>``: the Board narrowed to one part (kernel/organic_board_part.py).
+- ``POST /api/projects/{pid}/board/organic/move`` ``{card, to}`` and ``.../unmove`` ``{card}``: a card moved in one
+  click, or its move taken back (kernel/board_moves.py), signed (FR-OBD1-AC-2).
+- ``GET`` and ``PUT /api/projects/{pid}/board/hooks``: whether a starting session reads the Board and an ending one
+  rescans it (kernel/board_hooks.py), the PUT signed (FR-OBD1-AC-8). The scan's proposals
+  (cockpit/scan_proposals_routes.py), a person's lane choices (cockpit/board_prefs_routes.py), and a scan's live
+  progress and the sources it proposes (cockpit/scan_progress_routes.py) are mixed in here.
+- ``GET /api/projects/{pid}/board/since?hours=24|168``: the cards new, moved and done since yesterday or this week,
+  and each card's badge (kernel/scan_history.py, FR-STA1-AC-17). The status also says readiness, the sources the
+  scan proposes and every gap with its starter (``status_more``).
 - ``GET /api/models/list?preset=``: the preset endpoint's own list of models; the key is never echoed. With no
   preset named, the presets (a network GPU machine's address read from the machines list); nothing is called.
 - ``PUT /api/models/presets/use`` ``{preset, roles?, models?}``: every role (or those named) on the preset, signed and
@@ -17,11 +27,27 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
-from kernel import handoff_state, models_presets, organic_board, project_scan, scorecard
+from cockpit.board_prefs_routes import ROUTES as BOARD_PREFS_ROUTES
+from cockpit.board_prefs_routes import BoardPrefsRoutes
+from cockpit.scan_progress_routes import ROUTES as SCAN_PROGRESS_ROUTES
+from cockpit.scan_progress_routes import ScanProgressRoutes
+from cockpit.scan_proposals_routes import ROUTES as PROPOSAL_ROUTES
+from cockpit.scan_proposals_routes import ScanProposalsRoutes
+from kernel import (
+    board_hooks,
+    board_moves,
+    handoff_state,
+    models_presets,
+    organic_board,
+    project_scan,
+    scorecard,
+    status_area,  # noqa: F401  (registers the status area's fixes, FR-STA1)
+)
 from kernel import progress as kprogress
-from kernel import status_area  # noqa: F401  (registers the status area's fixes, FR-STA1)
+from kernel.canon import DecisionRefused
 from kernel.learn import FACTORY_PID
 from kernel.models_setup import PRESETS, ModelsRefused
 
@@ -33,6 +59,12 @@ ROUTES = [
     ("POST", rf"/api/projects/{PID}/handoffs/link", "post_handoff_link"),
     ("GET", r"/api/models/list", "get_models_list"),
     ("PUT", r"/api/models/presets/use", "put_models_preset"),
+    ("POST", rf"/api/projects/{PID}/board/organic/move", "post_board_move"),   # FR-OBD1: the Board's own work
+    ("POST", rf"/api/projects/{PID}/board/organic/unmove", "post_board_unmove"),
+    ("GET", rf"/api/projects/{PID}/board/hooks", "get_board_hooks"),
+    ("PUT", rf"/api/projects/{PID}/board/hooks", "put_board_hooks"),
+    *PROPOSAL_ROUTES, *BOARD_PREFS_ROUTES, *SCAN_PROGRESS_ROUTES,
+    ("GET", rf"/api/projects/{PID}/board/since", "get_board_since"),   # FR-STA1-AC-17: since yesterday, this week
 ]
 UNLOCKED = {"post_project_scan"}     # a scan reads many folders: it keeps its own records, outside the write lock
 Reply = tuple[int, dict[str, Any]]
@@ -44,11 +76,21 @@ def _error(status: int, message: str) -> Exception:
     return server.ApiError(status, message)
 
 
+def status_more(project: Any) -> dict[str, Any]:
+    """What the status card adds to the scan: readiness now vs should, the sources the scan proposes to accept, and
+    every gap with its starter (kernel/project_readiness.py, kernel/scan_proposals.py, kernel/scan_missing.py)."""
+    from kernel import project_readiness, scan_missing, scan_proposals
+
+    doc = project_scan.latest(project)
+    return {"readiness": project_readiness.readiness(project, doc), "proposals": scan_proposals.sources(project),
+            "gaps": scan_missing.gaps(doc)}
+
+
 def ms_presets() -> list[dict[str, Any]]:
     return list(PRESETS)
 
 
-class StatusRoutes:
+class StatusRoutes(ScanProposalsRoutes, BoardPrefsRoutes, ScanProgressRoutes):
     """Mixed into the cockpit's Api: it has ``factory``, ``_project`` and ``_who``."""
 
     factory: Any
@@ -70,8 +112,19 @@ class StatusRoutes:
             row = None
         return 200, {"project": pid, "scan": summary, "counts": board.get("counts") or {},
                      "groups": organic_board.groups(board.get("cards") or [], "part"),
-                     "handoffs": board["handoffs"], "scorecard": row,
-                     "applies": status_area.applies(project)}
+                     "handoffs": board["handoffs"], "prs": board.get("prs"), "scorecard": row,
+                     "applies": status_area.applies(project),
+                     "no_folder": status_area.no_folder(project),   # never scanned and no folder here (SW-board-3)
+                     **status_more(project)}   # readiness, the sources proposed, gaps with starters (STA1-AC-15..25)
+
+    def get_board_since(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
+        """New, moved and done cards since yesterday (``?hours=24``) or this week (``168``); reading only."""
+        from kernel import scan_history
+
+        project = self._project(pid)  # type: ignore[attr-defined]
+        raw = str(query.get("hours") or "24").strip()
+        out = scan_history.since(project, int(raw) if raw.isdigit() and len(raw) < 5 else 24)
+        return 200, out | {"badges": scan_history.badges(out)}
 
     def post_project_scan(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)  # type: ignore[attr-defined]
@@ -86,7 +139,45 @@ class StatusRoutes:
     def get_organic_board(self, pid: str, query: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)  # type: ignore[attr-defined]
         by = str(query.get("by") or "").strip() or None
-        return 200, organic_board.board(project, by, old=str(query.get("old") or "") in ("1", "true"))
+        old = str(query.get("old") or "") in ("1", "true")
+        part = str(query.get("part") or "").strip()[:120]
+        if part:   # one part's cards only (FR-OBD1-AC-5)
+            from kernel import organic_board_part
+
+            return 200, organic_board_part.for_part(project, part, old=old, by=by)
+        return 200, organic_board.board(project, by, old=old)
+
+    def _board_write(self, pid: str, body: dict[str, Any], run: Any) -> Reply:
+        project = self._project(pid)  # type: ignore[attr-defined]
+        person, persona = self._status_signer(body, pid)
+        try:
+            return 200, run(project, person, persona)
+        except DecisionRefused as exc:
+            raise _error(403, f"refused: {exc}") from None
+        except KeyError as exc:
+            raise _error(404, str(exc.args[0] if exc.args else exc)) from None
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+
+    def post_board_move(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        card, to = str(body.get("card") or "").strip(), str(body.get("to") or "").strip()
+        return self._board_write(pid, body, lambda p, who, as_: board_moves.move(p, card, to, person=who, persona=as_))
+
+    def post_board_unmove(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        card = str(body.get("card") or "").strip()
+        return self._board_write(pid, body, lambda p, who, as_: board_moves.undo(p, card, person=who, persona=as_))
+
+    def get_board_hooks(self, pid: str, **_: object) -> Reply:
+        from kernel.connect_items import records
+
+        project = self._project(pid)  # type: ignore[attr-defined]
+        live = [r for r in records(project, "ide_connected") if (r["event"].get("payload") or {}).get("live")]
+        return 200, board_hooks.setting(project) | {"live_hooks": bool(live), "signer": board_hooks.signer(project)}
+
+    def put_board_hooks(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
+        values = {k: body[k] for k in board_hooks.DEFAULTS if k in body}
+        return self._board_write(pid, body, lambda p, who, as_: board_hooks.set_setting(p, values, person=who,
+                                                                                         persona=as_))
 
     def post_handoff_link(self, pid: str, body: dict[str, Any], **_: object) -> Reply:
         project = self._project(pid)  # type: ignore[attr-defined]
@@ -120,10 +211,8 @@ class StatusRoutes:
             raise _error(400, str(exc)) from None
         refresh = getattr(getattr(self.server, "shape_model", None), "refresh", None)  # type: ignore[attr-defined]
         if callable(refresh):
-            try:
+            with contextlib.suppress(OSError, ValueError, RuntimeError):
                 refresh()
-            except (OSError, ValueError, RuntimeError):
-                pass
         return 200, {"preset": out}
 
 

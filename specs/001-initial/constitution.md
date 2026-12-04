@@ -1,4 +1,4 @@
-# Gnomon Factory — Constitution
+# Rihmasto — Constitution
 
 ## Vision
 
@@ -15,7 +15,7 @@ To coordinate autonomous agents through deterministic governance and biological 
 - **Artifact-Based Coordination** — Agents never message each other directly. They coordinate only through typed artifacts pinned to a revision. An artifact is an input, never an instruction, preventing silent coordination failures.
 - **Human-in-the-Loop Sovereignty** — People own intent, policy, and irreversible decisions. Agents propose changes, but humans approve them. The factory can propose changes to its own gates but cannot apply them.
 - **Antifragile Healing** — The factory heals itself under change, error, or disruption via reflexes (no model) and pre-approved repairs. It stops safely and asks a person when it cannot heal, ensuring missing health signals are never read as healthy.
-- **Radical Independence** — Gnomon Factory is its own independent system with no runtime dependency on earlier projects. Gnomon is its only runtime dependency, and gaps are fixed upstream, not worked around.
+- **Radical Independence** — Rihmasto (formerly Gnomon Factory) is its own independent system with no runtime dependency on earlier projects. Gnomon is its only runtime dependency, and gaps are fixed upstream, not worked around.
 
 ## Quality standards
 

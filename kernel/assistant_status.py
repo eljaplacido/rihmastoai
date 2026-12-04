@@ -160,17 +160,19 @@ def _by_rule(factory: Any, project: Any, question: str, persona: str = "develope
     """Answers that need no model: what to fix first (every area's suggested fixes, then an assessment's findings,
     kernel/fixes_chat.py), what Rihmasto understood of the project, and why a job failed with what to do (from its
     own log)."""
-    from kernel import assess_priority, fixes_chat, health_chat, job_words, understanding
+    from kernel import assess_priority, board_facts_chat, fixes_chat, health_chat, job_words, understanding_chat
 
+    board = board_facts_chat.first(factory, project, question, persona)   # its own work's priorities (STA1-AC-19)
+    if board is not None:
+        return board
     fixes = fixes_chat.answer(factory, project, question, persona)   # across projects or within one (FR-FIX1)
     if fixes is not None:
         return fixes
     if project is not None and assess_priority.asks_priorities(question):
         return assess_priority.answer(project)
-    if project is not None and understanding.asks(question):
-        known = understanding.answer(project)
-        if known is not None:
-            return known
+    known = understanding_chat.answer(factory, project, question, persona)   # per role, here or across (FR-UND1)
+    if known is not None:
+        return known
     if not job_words.asks_about_failure(question):
         return None
     return health_chat.failure_first(factory, question, project, persona) or job_words.answer(factory, project)

@@ -120,6 +120,9 @@ def enrich(project: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         row.update(source=src, source_said=said, mark=mark or None,
                    shown_status=effective(str(row.get("status") or "pending"), mark),
                    lane=task_rules.lane(str(row.get("status") or "pending"), mark))   # done: its own lane
+    held = __import__("kernel.task_holder", fromlist=["holders"]).holders(project)   # who holds it (FR-LND1-AC-10)
+    for row in rows:
+        row["holder"] = held.get(row["id"])
     return rows
 
 
@@ -151,6 +154,9 @@ def rows(project: Any) -> dict[str, Any]:
     except (OSError, ValueError):
         lv = {}
     running = lv.get("task") if lv.get("running") and not lv.get("ended") else None
+    held = __import__("kernel.task_holder", fromlist=["holders"]).holders(project)   # who holds it (FR-LND1-AC-10)
+    out = [r | {"holder": held.get(r["id"]), "marks": r["marks"] + str((held.get(r["id"]) or {}).get("label"))}
+           for r in out]
     sig = "|".join(f"{r['id']}:{r['status']}:{r['rounds']}:{r.pop('marks')}" for r in out) \
         + f"|live:{running}:{lv.get('steps')}"
     return {"project": project.pid, "tasks": out, "statuses": list(STATUSES), "sources": SOURCES,
@@ -282,6 +288,7 @@ def detail(project: Any, tid: str) -> dict[str, Any]:
             **{k: card[k] for k in ("lane", "why", "commits", "commits_why", "agents", "rounds", "waits_on")},
             "depends_on": _l(task.get("depends_on")),
             "history": history(project, tid), "actions": actions(project, tid, status, waits),
+            "holder": __import__("kernel.task_holder", fromlist=["holder_of"]).holder_of(project, tid),   # LND1-AC-10
             "open": f"#/p/{project.pid}/tasks/{tid}", "by": "rule"}
 
 

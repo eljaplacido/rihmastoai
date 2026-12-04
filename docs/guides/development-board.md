@@ -49,6 +49,24 @@ otherwise it says what is missing. Each requirement lists its tasks with their l
 requirements under no epic are listed too. A business owner or product owner presses **New epic** or **Link
 requirements**; each is signed and recorded (`epic_created`, `epic_linked`).
 
+**The project's own epics.** When Scan this project finds epics in the project's own files (a planning file,
+a work list), they are in the same tree, marked *The project's own*, each with its file and line, its items,
+the requirements, tasks and commits those items name, and the epic it is linked to. **Link** links one to an
+epic of the canon, or brings it in as a new epic carrying its file and line; it is signed and recorded as
+`epic_linked`, and nothing is written to the project's own files. A project never scanned says so, with how.
+
+**Accept an epic.** Each epic shows its criteria: verified, held out, claimed, failing, or *not measured* when
+nothing under it has a criterion yet (never a 0). A product owner or business owner presses **Accept**: with
+every criterion verified it is accepted with its counts; with a gap, Accept with gaps asks why and records the
+reason (`epic_accepted`). **Reopen** takes it back and keeps the acceptance in the epic's history
+(`epic_reopened`). Nobody else accepts: not an agent, not another persona.
+
+**Work belongs to an epic.** Rihmasto's structure (Align) has the convention `epic_links`, *Work belongs to an
+epic*, with its level (Off, Advise or Enforce) set platform-wide (per kind of project) or for this project. It
+starts at **Advise** on every project, so nothing opens a card or stops the repo gate until a person raises it to
+Enforce, signed with a reason. The Epics card shows the level and where it comes from; its findings list requirements and the project's own items under no epic,
+own epics linked to none, and merged tasks under an epic not accepted yet.
+
 ## The Trace (Agents)
 
 Every interaction as one timeline, newest first: people's decisions, Rihma's roles asking a model, builder
@@ -57,6 +75,15 @@ Each line says who (a person with their persona, Rihma in a role, an agent with 
 an automation with the person whose rights it ran with: its runs, what they recorded and a check's scheduled
 runs), what, and the task; **Details** opens the record itself (a ledger record without holdout details). Filter
 by 24 hours, 7 or 30 days, who, harness or role, and task.
+
+## Commits outside a session
+
+The developer briefing lists the **commits outside a session**: the commits made since your last look that no
+hooked coding-agent session recorded, read from the repository itself (a commit inside a recorded session's
+range, a gate's or a merge's head is covered, and so is a commit Rihmasto made itself, such as the scaffold of a
+project it builds). Each shows its task code, author, branch and whether main holds
+it, and they are counted as *outside a session*. With no repository on this machine it says *not measured*,
+with why and how. The next step is to install the session hooks below, so the next ones are recorded.
 
 ## Session hooks for Claude Code and Cursor
 
@@ -85,10 +112,15 @@ Ask Rihma answers, by rule, on a project's page:
   window counted by harness, with the newest; Take me there opens the Trace.
 - "Show the epics", "create an epic ... with R-1, owned by ..., done when ...", "put R-3 under E-1": the
   tree, or a proposal you confirm, signed.
+- "Accept E-1" (or "accept E-2 with gaps because ..."), "reopen E-1", "link the own epic CHECKOUT to E-1",
+  "how strict are epic links?": the gaps first, then a proposal you confirm, signed.
 - "Hand off T-002 to Claude Code": Hand off to an agent opens with both chosen. "Where do I see hand-offs?":
   the Agents view.
 
 In a terminal: `rihmasto dev board <pid>`, `rihmasto dev brief <pid> --for "<your name>"`,
 `rihmasto dev trace <pid> --window 24h --who agent`, `rihmasto dev hooks <pid> --operator "<your name>"`,
 `rihmasto dev seen <pid> --person ... --persona developer`, and `rihmasto dev session` (what a hook records);
-`rihmasto epics list <pid>`, `rihmasto epics add <pid> --title ...` and `rihmasto epics link <pid> E-1 ...`.
+`rihmasto epics list <pid>`, `rihmasto epics add <pid> --title ...` and `rihmasto epics link <pid> E-1 ...`;
+`rihmasto epics accept <pid> E-1 [--reason R]`, `rihmasto epics reopen <pid> E-1 --reason R` and
+`rihmasto epics own-link <pid> <code> [--epic E-1]` (signed as a product owner or business owner, refused with why
+as the routes refuse).

@@ -120,6 +120,36 @@ registerView({ id: "map", capsule: "agents", order: 7, personas: ["developer", "
 // after Agent operations for the AI architect (FR-AOP1).
 registerView({ id: "swarm", capsule: "agents", order: 6, personas: ["developer", "ai_architect", "it", "operations", "business_owner", "product_owner"],
   label: "Swarm", icon: "bot", module: "swarm.js" });
+// Each build area registers its views in its own block, as the lines above.
+// >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+// Development now (devlive.js, FR-DEV3): who works on what, where, now, on every machine; the live map moves to 8 (C11).
+registerView({ id: "devlive", capsule: "agents", order: 7, personas: ["developer", "it", "ai_architect", "operations", "business_owner", "product_owner"],
+  label: "Development now", icon: "activity", module: "devlive.js" });
+registerView({ id: "map", capsule: "agents", order: 8 });
+// <<< dev
+
+// >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+// Cloud and remote agents (cloud_agents.js): their pull requests, CI and pushes, and what waits on you.
+registerView({ id: "cloud", capsule: "agents", order: 9, personas: ["developer", "ai_architect", "it", "operations", "product_owner", "business_owner"],
+  label: "Cloud agents", icon: "cloud", module: "cloud_agents.js" });
+// <<< cld
+
+// >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+// Agent reviews and audits (agentreviews.js, FR-ARV1, FR-ARV2): handed to an agent, findings back, each decided.
+// In Build after Changes (order 30), which its findings feed (plan C11). It leads the capsule only for compliance,
+// whose audits these are: a persona named here puts the view first (inCapsule), above the spec and the Board.
+registerView({ id: "agent_reviews", capsule: "build", order: 32, label: "Agent reviews", icon: "search",
+  personas: ["compliance"], module: "agentreviews.js" });
+// <<< rev
+
+// >>> smc: stage 8, model versions and the causal layer (FR-STG8, FR-MLO1, FR-CAU1)
+// Maintain (maintain.js): a project in service, stage 8; shown from stage 7, when a release runs in production.
+registerView({ id: "maintain", capsule: "run", order: 12, personas: ["operations"], label: "Maintain", icon: "refresh",
+  module: "maintain.js", when: (p) => Number(p.meta.stage || 0) >= 7 });
+// Model versions (model_versions.js): an ML project's register, promotion, rollback and drift.
+registerView({ id: "model_versions", capsule: "run", order: 11, personas: [], label: "Model versions", icon: "brain",
+  module: "model_versions.js", when: (p) => ["ml_pipeline", "ml_experiment"].includes(p.meta.profile) });
+// <<< smc
 
 // Focused view sets per lens: optional role-based tab filter so users can declutter without losing any view.
 const LENS_FOCUS = {
@@ -130,6 +160,36 @@ const LENS_FOCUS = {
   compliance: ["overview", "inbox", "triage", "spec", "assessment", "destinations", "releases", "checks", "evidence", "enforcement", "loop", "ledger", "map", "swarm", "who"],
   insight: ["overview", "inbox", "review", "board", "graph", "destinations", "checks", "insights", "track", "map", "swarm", "agentops", "trace", "context", "agents"],
 };
+// >>> epics-roles-devbrief: the role views (FR-ROL1)
+// Priorities: what to do first per persona, an Eisenhower matrix (matrix.js); Product: goals, epics and requirements
+// rolled up, the product owner's own view (productview.js), where a product owner lands (kernel/lenses.py PERSONA_VIEW).
+registerView({ id: "priorities", capsule: "now", order: 21, label: "Priorities", icon: "list", module: "matrix.js" });
+registerView({ id: "product", capsule: "now", order: 12, personas: ["product_owner"], label: "Product", icon: "flag", module: "productview.js" });
+registerView({ id: "overview", capsule: "now", personas: ["business_owner", "stakeholder"] });   // the product owner opens on Product
+LENS_FOCUS.business.push("priorities", "product");
+LENS_FOCUS.concept.push("priorities", "product");
+["delivery", "operations", "compliance"].forEach((l) => LENS_FOCUS[l].push("priorities"));
+LENS_FOCUS.insight.push("product");
+// <<< epics-roles-devbrief
+// Each build area adds its views to a lens in its own block: LENS_FOCUS.delivery.push("<view>").
+// >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+LENS_FOCUS.delivery.push("cloud");
+LENS_FOCUS.operations.push("cloud");
+LENS_FOCUS.insight.push("cloud");
+// <<< cld
+
+// >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+LENS_FOCUS.business.push("agent_reviews");
+LENS_FOCUS.delivery.push("agent_reviews");
+LENS_FOCUS.compliance.push("agent_reviews");
+LENS_FOCUS.insight.push("agent_reviews");
+// <<< rev
+
+// >>> smc: stage 8, model versions and the causal layer (FR-STG8, FR-MLO1)
+LENS_FOCUS.operations.push("maintain", "model_versions");
+LENS_FOCUS.delivery.push("model_versions");
+LENS_FOCUS.business.push("maintain");
+// <<< smc
 function lensFocusOn() { return local.get("gf.tabFocus") === "1"; }
 function setLensFocus(on) { local.set("gf.tabFocus", on ? "1" : "0"); }
 

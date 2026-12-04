@@ -53,7 +53,7 @@ KIND_WORDS = {
     "action_failed": "An action did not go through", "view_broken": "A view could not be drawn",
     "view_empty": "A view came back empty", "confidential_refused": "A confidential project refused a hosted model",
     "check_failed": "A check failed", "automation_failed": "An automation failed",
-    "runner_failed": "A cell runner failed", "scan_degraded": "A scan could only read part of the folder",
+    "runner_failed": "A harness failed", "scan_degraded": "A scan could only read part of the folder",
     "product_not_running": "The product is not running", "report": "A person reported something wrong",
     "agent_failed": "An IDE agent failed and did not recover", "eval_failed": "An audit or eval failed"}
 
@@ -180,6 +180,15 @@ def _path(factory: Factory, iid: str) -> Path:
     return _dir(factory) / f"{iid}.json"
 
 
+def _said_once(doc: dict[str, Any]) -> dict[str, Any]:
+    """An incident opened before its verdict was said once ('not measured: not measured: ...') reads it once; the
+    stored record is never rewritten (SW-health-6)."""
+    for k in ("message", "summary"):
+        if isinstance(doc.get(k), str):
+            doc[k] = re.sub(r"\b(not measured|failed|needs a look): \1: ", r"\1: ", doc[k])
+    return doc
+
+
 def _all(factory: Factory) -> list[dict[str, Any]]:
     folder = _dir(factory)
     if not folder.is_dir():
@@ -188,7 +197,7 @@ def _all(factory: Factory) -> list[dict[str, Any]]:
     for f in sorted(folder.glob("I-*.json")):
         doc = read_json(f, None)
         if isinstance(doc, dict):
-            out.append(doc)
+            out.append(_said_once(doc))
     return out
 
 
@@ -196,7 +205,7 @@ def get(factory: Factory, iid: str) -> dict[str, Any]:
     doc = read_json(_path(factory, iid), None)
     if not isinstance(doc, dict):
         raise KeyError(f"no incident {iid}")
-    return doc
+    return _said_once(doc)
 
 
 def ledger_of(factory: Factory, pid: str | None) -> Project:
@@ -391,6 +400,18 @@ def resolve(factory: Factory, iid: str, *, how: dict[str, Any], person: str, per
                              "opened": started})
     remedy = immune.learn(factory, out, action, person=person, persona=persona)
     return out | {"remedy": remedy}
+
+
+def state_cause(factory: Factory, iid: str, *, cause: str, person: str, persona: str,
+                status: str = "hypothesis") -> dict[str, Any]:
+    """A person's cause for one incident: only ever a hypothesis, since one incident proves no cause (FR-CAU2)."""
+    text = mask_text(str(cause or "").strip(), 300)
+    if status != "hypothesis" or not text:
+        raise IncidentRefused("a cause of one incident is a hypothesis, in words: a cause is established only by a "
+                              "measured effect across many incidents (kernel/causal_core.py)")
+    stated = {"text": text, "status": "hypothesis", "by": person, "persona": persona, "at": factory.clock.stamp()}
+    return update(factory, iid, event="incident_cause_stated", person=person, persona=persona, note=text,
+                  cause_hypothesis=stated)
 
 
 def close_by_rule(factory: Factory, iid: str, *, by: str, note: str, fixed: bool = True) -> dict[str, Any]:

@@ -135,9 +135,19 @@
 .td-rec pre { margin: var(--s2) 0 0; padding: var(--s2); max-height: 320px; overflow: auto; font-size: var(--fs-xs);
   background: var(--sunken); border-radius: var(--r-md); white-space: pre-wrap; overflow-wrap: anywhere; }
 .td-acts { margin-top: 0; }
+.td-drawer > .toasts { top: auto; bottom: var(--s4); left: auto; right: var(--s4); transform: none; width: min(560px, calc(100vw - 2 * var(--s4))); }
 @media (max-width: 760px) {
   /* top: auto, so the sheet is as tall as what it holds (an open dialog is otherwise stretched between its insets) */
   .td-drawer { margin: auto 0 0; top: auto; bottom: 0; width: 100vw; height: auto; max-height: 88dvh; border-left: 0; border-top: 1px solid var(--border-strong);
     border-radius: var(--r-xl) var(--r-xl) 0 0; }
+  .td-drawer > .toasts { top: var(--s2); bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: calc(100vw - 32px); }
   .td-in { padding: var(--s3); }
 }
+
+/* A table row that opens what is behind it (charts.js dataTable opts.onRow, FR-DAT2-AC-3) and a chart's
+   "What it means" line (chart_impact.js, FR-VIZ2). */
+.tr-drill { cursor: pointer; }
+.tr-drill:hover > th, .tr-drill:hover > td { background: var(--surface-2, var(--surface)); }
+.tr-drill:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.viz-impact { display: block; margin-top: var(--s2, 8px); font-size: 0.875rem; overflow-wrap: anywhere; }
+.viz-impact .btn { margin-left: var(--s1, 4px); }

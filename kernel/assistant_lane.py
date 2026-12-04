@@ -4,9 +4,11 @@ the factory's analyst lane, so a question never waits behind intake or holdout a
 
 from __future__ import annotations
 
+import hashlib
 import time
 from contextlib import ExitStack
 from pathlib import Path
+from typing import Any
 
 from kernel.filelock import LockHeld
 from kernel.model import Model, ModelError, run_gnomon_task
@@ -43,15 +45,33 @@ class AssistantModel(Model):
         return output
 
 
-def assistant_model(root: str | Path | None = None, *, local: bool = False) -> AssistantModel:
+def assistant_model(root: str | Path | None = None, *, local: bool = False, routing: dict | None = None,
+                    name: str | None = None) -> AssistantModel:
     """The assistant's model, in ``<lanes root>/assistant/analyst``: a toolless analyst lane of its own. With
-    ``local`` (a confidential project), in ``assistant-local``, compiled without a hosted fallback."""
+    ``local`` (a confidential project), in ``assistant-local``, compiled without a hosted fallback. ``routing`` and
+    ``name``: a team's own models (kernel/team_settings.py, FR-TM8), in a lane of the team's own."""
     from kernel.confidential import without_hosted_fallbacks
     from kernel.lanes import ensure_analyst_lane, lanes_root, load_routing
 
-    routing = without_hosted_fallbacks(load_routing()) if local else load_routing()
-    where = Path(root or lanes_root()) / ("assistant-local" if local else "assistant")
+    routing = routing if routing is not None else load_routing()
+    routing = without_hosted_fallbacks(routing) if local else routing
+    where = Path(root or lanes_root()) / ((name or "assistant") + ("-local" if local else ""))
     return AssistantModel(ensure_analyst_lane(routing, root=where))
+
+
+def team_lane(project: Any) -> tuple[str, dict] | None:
+    """The lane name and routing of the project's team when it chose the assistant's model, else None."""
+    from kernel import team_settings
+
+    factory = getattr(project, "factory", None)
+    chosen = (team_settings.for_project(factory, project).get("models") or {}) if factory is not None else {}
+    if factory is None or not chosen.get("assistant"):
+        return None
+    routing = team_settings.routing_for(project)
+    pick = routing["roles"].get("assistant") or {}
+    tid = team_settings.team_id(factory, project)
+    chosen_id = hashlib.sha256(f"{pick.get('model')}@{pick.get('endpoint')}".encode()).hexdigest()[:10]
+    return f"assistant-team-{tid}-{chosen_id}", routing
 
 
 _OWN_LANES: dict[str, Model] = {}
@@ -71,14 +91,23 @@ def lane_busy(model: Model) -> bool:
         return True
 
 
-def _own_lane(model: Model, local: bool = False) -> Model:
+def _own_lane(model: Model, local: bool = False, project: Any = None) -> Model:
     """A GnomonModel for the factory's analyst lane is asked through the assistant's own lane beside it (never
-    waiting on that lane's lock behind a long run); a confidential project's through one with no hosted fallback."""
+    waiting on that lane's lock behind a long run); a confidential project's through one with no hosted fallback; a
+    project whose team chose the assistant's model through the team's lane (FR-TM8). The project is the one named, else
+    the one the surrounding model_usage block records the run for."""
     from kernel.model import GnomonModel
 
     if not isinstance(model, GnomonModel):
         return model
-    key = f"{model.lane_dir}|{'local' if local else 'any'}"
+    if project is None:
+        from kernel import model_usage
+
+        project = model_usage.current()[0]
+    team = team_lane(project) if project is not None else None
+    name = team[0] if team else "assistant"
+    key = f"{model.lane_dir}|{'local' if local else 'any'}|{name}"
     if key not in _OWN_LANES:
-        _OWN_LANES[key] = assistant_model(Path(model.lane_dir).parent, local=local)
+        _OWN_LANES[key] = assistant_model(Path(model.lane_dir).parent, local=local,
+                                          routing=team[1] if team else None, name=name)
     return _OWN_LANES[key]

@@ -42,6 +42,53 @@ rihmasto teams move <project> <team> --reason "they run it" --person ... --perso
 rihmasto teams undo --project <project> --person ... --persona it
 ```
 
+## A team's own settings
+
+Once there is more than one team or person, a team may set three things for all of its projects (decision D-0029,
+FR-TM8). Settings > Teams has a **Team settings** card with a team chooser:
+
+- **Enforcement levels** per environment and check family (off, advise, require review, enforce), or a preset, and who
+  reviews each family. A change of a team's project that enters production is held, reviewed or noted by the team's level.
+- **The model per role** for the work its projects ask: the builder and the verifier of its cells, and Ask Rihma's
+  assistant. A team picks among the models this machine already knows (a new one is added in Models setup first); the
+  verifier stays another model family than the builder. Intake, holdouts and the factory's own work keep this machine's
+  models, and What applies where says so. A change (or its undo) compiles the surface again on main of each of the
+  team's projects that already has a repository, made or adopted, and the reply names each one; a project moved into or
+  out of the team is compiled again too, and one adopted into it is compiled with the team's models.
+- **The default paved road** per environment (preview, demo, staging, production), among the roads IT configured. A
+  project that names its own road keeps it.
+
+Each value says where it comes from: **from the team**, **all teams**, or the **shipped default**, and the card names the
+team's projects that set something themselves (**overrides the team**): a project's own setting always wins. The order is
+always project, then team, then all teams, then the shipped default. In a team only IT changes a team's settings;
+working alone you hold every role, so the change applies at once after its preview. Each change shows a preview first,
+is signed, is in the factory's ledger with the value before, and Undo puts the earlier settings back exactly. Loosening a
+level needs a reason. Standing approval rules stay one for every team.
+
+A person working alone with one team sees none of this: their settings are set for all their projects (Settings >
+Enforcement, Models setup, Paved roads).
+
+Ask Rihma does the same by rule: "set team Platform to enforce in prod", "use the strict preset for team Platform", "use
+glm-5.3 for the builder in team Platform", "set team Platform's road for production to cloud-run", "which model does team
+Platform use?", "what does our team set?", "undo the last team settings change". A change is proposed with the preview's
+lines; you confirm it, signed.
+
+The **Team settings** card has its own place on Settings, right after the Teams card (FR-TSL1); working alone it is
+not drawn. From a terminal (FR-TCL1):
+
+```
+rihmasto teams settings Platform                       each value with its scope, and the projects that override it
+rihmasto teams settings-preview Platform --file platform.json --persona it      the lines; nothing recorded
+rihmasto teams settings-set Platform --file platform.json --reason "pilot" --person "Aino Example" --persona it
+rihmasto teams settings-undo Platform --person "Aino Example" --persona it      the earlier settings back exactly
+```
+
+The file holds what the card sends: `enforcement` (levels, reviewers, preset), `models` (role to `model@endpoint` or
+`inherit`) and `roads` (environment to road or `inherit`). The address others use to open this cockpit (Settings >
+Remote access) has the same commands: `rihmasto address show`, `rihmasto address set https://cockpit.example.org
+--person ... --persona it` (an empty value removes it; http or an inner IP is refused) and `rihmasto address test`
+(fetched once from this machine; nothing recorded).
+
 ## Rihmasto's own words
 
 Rihmasto has words of its own for what it keeps: a *Request*, a *Requirement*, a *Criterion*, a *Task*, the links
@@ -90,8 +137,8 @@ words by default; "in this project" keeps it to the project.
 ## What applies where
 
 Every setting says its scope: **this project**, **all teams** (one setting the whole home shares: structure policy,
-enforcement levels, IT checks, modules, runners, roads, models, people), **this team** (only its words, and who is in it)
-or the **shipped default**. A home of one person says **all projects** and **your words**, and keeps the list closed. One
+enforcement levels, IT checks, modules, runners, roads, models, people), **this team** (its words, who is in it, and its
+own enforcement levels, models per role and default roads) or the **shipped default**. A home of one person says **all projects** and **your words**, and keeps the list closed. One
 table (`kernel/scope_table.py`) lists every setting surface with the scopes it may be set at, and each reads its current
 value source from the store it is kept in (`kernel/scope_sources.py`): **this project's own**, **set for all teams**, **from
 the team**, **shipped default**, or **nothing set here yet** for what exists only where somebody made it (an embed, an

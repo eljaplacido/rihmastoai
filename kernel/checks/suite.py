@@ -145,8 +145,14 @@ def _detected(ctx: Ctx) -> dict[str, Any]:
 
 
 def tests(ctx: Ctx) -> dict[str, Any]:
-    lines = _stated(ctx)
+    from kernel.checks import imported_tests as imported  # results produced on another machine (FR-HLT2)
+
+    lines = [] if ctx.config.get("source") == imported.SOURCE else _stated(ctx)
+    if ctx.config.get("source") == imported.SOURCE or (not lines and imported.elsewhere(ctx.project)):
+        return imported.as_result(ctx.project, imported.latest(ctx.project))
     if not lines:
+        if (latest := imported.latest(ctx.project)) is not None:
+            return imported.as_result(ctx.project, latest)
         return _detected(ctx)
     if len(lines) == 1 and not lines[0][0]:
         return _by_line(ctx, lines[0][1], "test command")
@@ -162,7 +168,7 @@ def custom(ctx: Ctx) -> dict[str, Any]:
 
 CHECKS = (
     Check("tests", "Test suite", "the project's own test suite: the stated test command, else the one found by rule",
-          tests, options=("command", "timeout", "shell"), runs_code=True, every="1d"),
+          tests, options=("command", "timeout", "shell", "source"), runs_code=True, every="1d"),
     Check("custom", "Custom check", "a command of your own, run in the workspace: exit 0 passes, any other fails",
           custom, options=("command", "timeout", "shell"), needs=("command",), runs_code=True),
 )

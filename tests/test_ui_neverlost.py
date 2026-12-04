@@ -332,8 +332,8 @@ class NeverLostUiTest(unittest.TestCase):
         b.click("#main .kpi[data-nvl-m] .nvl-why", what="Why? Ask Rihma on a tile not measured")
         b.wait(f"{LAST}.includes('is not measured because')", "Rihma's answer about the tile")
         said = b.eval(LAST)
-        self.assertIn(label + " on Project insights is not measured because nothing has measured it yet: to measure "
-                      "it,", said)
+        self.assertIn(label + " on Project insights is not measured because", said)
+        self.assertIn("The step that fills it:", said)
         self.assertNotIn("Pin to Home", said)
         self.assertNotIn("Go on with the project", said)          # never against the tile's own hint
         self.step("typed questions on a project with data")

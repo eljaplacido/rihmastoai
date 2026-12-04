@@ -91,6 +91,7 @@ def visible(browser, sel: str = "#main") -> list:
 class UiWordsTest(unittest.TestCase):
     setUpClass = classmethod(drive.UiDriveTest.setUpClass.__func__)
     tearDownClass = classmethod(drive.UiDriveTest.tearDownClass.__func__)
+    _lanes_back = classmethod(drive.UiDriveTest._lanes_back.__func__)
     setUp = drive.UiDriveTest.setUp
     step = drive.UiDriveTest.step
     check = drive.UiDriveTest.check

@@ -14,7 +14,10 @@ the person's look at the briefing (``dev_looked``), so the next briefing counts 
 
 Epics (kernel/epics.py, FR-S2): ``GET /api/projects/<pid>/epics`` reads the hierarchy, epic -> requirements -> tasks
 -> commits and tests; ``POST /api/projects/<pid>/epics`` creates one and ``POST /api/projects/<pid>/epics/<eid>``
-changes what it holds, each signed by a business owner or product owner.
+changes what it holds, each signed by a business owner or product owner. ``POST .../epics/<eid>/accept`` and
+``.../reopen`` accept an epic or reopen it (kernel/epics_accept.py, a product owner or business owner);
+``POST .../epics/own/<code>/link`` links one of the project's own epics to a canon epic or brings it in
+(kernel/epics_own.py), signed the same way.
 """
 
 from __future__ import annotations
@@ -23,7 +26,7 @@ import re
 import sys
 from typing import Any
 
-from kernel import devboard, devbrief, devsessions, devtrace, epics, mycelium
+from kernel import devboard, devbrief, devsessions, devtrace, epics, epics_accept, epics_own, mycelium
 from kernel.learn import FACTORY_PID
 from kernel.people import PERSONAS, is_person
 
@@ -38,6 +41,9 @@ ROUTES = [
     ("GET", rf"/api/projects/{PID}/epics", "get_epics"),
     ("POST", rf"/api/projects/{PID}/epics", "post_epic"),
     ("POST", rf"/api/projects/{PID}/epics/(?P<eid>E-\d{{1,6}})", "post_epic_link"),
+    ("POST", rf"/api/projects/{PID}/epics/(?P<eid>E-\d{{1,6}})/accept", "post_epic_accept"),
+    ("POST", rf"/api/projects/{PID}/epics/(?P<eid>E-\d{{1,6}})/reopen", "post_epic_reopen"),
+    ("POST", rf"/api/projects/{PID}/epics/own/(?P<code>{epics_own.CODE})/link", "post_epic_own_link"),
 ]
 Reply = tuple[int, dict[str, Any]]
 NOT_HERE = {"applies": False, "why": "development work is a product project's; open a project"}
@@ -135,14 +141,34 @@ class DevRoutes:
         return 201, {"epic": epics.add(project, title=str(body.get("title") or ""), owner=str(body.get("owner") or ""),
                                        criterion=str(body.get("criterion") or ""), goal=str(body.get("goal") or ""),
                                        requirements=_ids(body.get("requirements")),
-                                       questions=_ids(body.get("questions")), person=person, persona=persona)}
+                                       questions=_ids(body.get("questions")), person=person, persona=persona,
+                                       native_refs=_refs(body.get("native_refs")))}
 
     def post_epic_link(self, pid: str, eid: str, body: dict[str, Any], **_: Any) -> Reply:
         project, person, persona = self._epic_signer(pid, body)
         said = {k: (str(body[k]) if body.get(k) is not None else None) for k in ("owner", "criterion")}
         return 200, {"epic": epics.link(project, eid, requirements=_ids(body.get("requirements"), keep_none=True),
                                         questions=_ids(body.get("questions"), keep_none=True), **said,
-                                        person=person, persona=persona)}
+                                        person=person, persona=persona,
+                                        native_refs=None if body.get("native_refs") is None else
+                                        _refs(body.get("native_refs")))}
+
+    def post_epic_accept(self, pid: str, eid: str, body: dict[str, Any], **_: Any) -> Reply:
+        project, person, persona = self._epic_signer(pid, body)
+        return 200, epics_accept.accept(project, eid, person=person, persona=persona,
+                                        reason=str(body.get("reason") or ""))
+
+    def post_epic_reopen(self, pid: str, eid: str, body: dict[str, Any], **_: Any) -> Reply:
+        project, person, persona = self._epic_signer(pid, body)
+        return 200, epics_accept.reopen(project, eid, person=person, persona=persona,
+                                        reason=str(body.get("reason") or ""))
+
+    def post_epic_own_link(self, pid: str, code: str, body: dict[str, Any], **_: Any) -> Reply:
+        project, person, persona = self._epic_signer(pid, body)
+        eid = str(body.get("epic") or "").strip().upper() or None     # none: bring it in as a canon epic
+        if eid is not None and not epics.EID.match(eid):
+            raise ValueError("epic is a canon epic's id (E-1), or none to bring the own epic in")
+        return 200, epics_own.link_own(project, code, eid, person=person, persona=persona)
 
 
 def _ids(value: Any, *, keep_none: bool = False) -> list[str] | None:
@@ -151,3 +177,8 @@ def _ids(value: Any, *, keep_none: bool = False) -> list[str] | None:
         return None if keep_none else []
     items = value if isinstance(value, list) else str(value).split(",")
     return [str(x).strip() for x in items if str(x).strip()][:200]
+
+
+def _refs(value: Any) -> list[str]:
+    """The project's own rule refs an epic holds (FR-S2-AC-7): a list or a comma-separated text."""
+    return _ids(value) or []

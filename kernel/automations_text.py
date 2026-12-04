@@ -222,3 +222,7 @@ try:   # agent observability's snapshot action and its templates (kernel/agentob
     _agentobs_register(au.ACTIONS, TEMPLATES)
 except ImportError:   # pragma: no cover - a build without it
     pass
+# cld: following the cloud agents' outputs, its action and templates (kernel/cloud_hook.py, FR-CLD2)
+__import__("kernel.cloud_hook", fromlist=["register"]).register(au.ACTIONS, TEMPLATES)
+# smc: the model drift check, its action and template (kernel/model_drift_hook.py, FR-MLO3)
+__import__("kernel.model_drift_hook", fromlist=["register"]).register(au.ACTIONS, TEMPLATES)

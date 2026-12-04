@@ -144,7 +144,10 @@ def import_results(project: Any, text: str, *, person: str, persona: str, fmt: s
     project.log("native_results_imported", {"run": run["id"], "name": run["name"], "machine": run["machine"],
                                             "produced_at": run["produced_at"], "counts": run["counts"],
                                             "verdict": run["verdict"], "person": person, "persona": persona})
-    return {k: v for k, v in run.items() if k != "cases"} | {"cases": len(run["cases"])}
+    from kernel.checks import imported_tests  # the import reaches Health's tests check (FR-HLT2)
+
+    health = imported_tests.after_import(project, run, person=person, persona=persona)
+    return {k: v for k, v in run.items() if k != "cases"} | {"cases": len(run["cases"]), "health": health}
 
 
 def _checkout(project: Any, tmp: Path) -> Path:

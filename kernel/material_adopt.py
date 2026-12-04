@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import secrets
 import shutil
-import subprocess
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -35,9 +34,10 @@ class NoCode(ValueError):
 
 
 def is_git(folder: str | Path) -> bool:
-    proc = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=folder, capture_output=True, text=True,
-                          stdin=subprocess.DEVNULL, check=False)
-    return proc.returncode == 0
+    """A folder a git commit holds: inside a repository that does not ignore it (kernel/material_git.py)."""
+    from kernel.material_git import held_by_git
+
+    return held_by_git(folder)
 
 
 def check_code(folder: str | Path, exclude: Iterable[str] = (), *, tree: Any = None) -> dict[str, Any]:

@@ -1,0 +1,56 @@
+/* Insights from elsewhere (insights_in.js, FR-INS3): the card's head line, sources, items, batch bar, forms and the
+   token shown once. Colours come only from tokens.css, so dark and light both hold; nothing scrolls sideways. */
+
+.insin-card { min-width: 0; }
+.insin-body { display: grid; gap: var(--s3); min-width: 0; }
+.insin-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.insin-line { margin: 0; font-weight: 600; color: var(--text); overflow-wrap: anywhere; flex: 1 1 auto; }
+.insin-across { margin: 0; padding-left: var(--s4); font-size: var(--fs-sm); color: var(--text-2); }
+.insin-feeds { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; }
+.insin-feed { display: grid; gap: var(--s1); padding: var(--s2) var(--s3); border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--sunken); min-width: 0; max-width: 100%; flex: 1 1 260px; }
+.insin-feed-t { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.insin-feed-t .ic { width: 16px; height: 16px; color: var(--text-2); }
+.insin-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.insin-notread summary { cursor: pointer; font-size: var(--fs-sm); color: var(--text-2); display: inline-flex; gap: 4px;
+  align-items: center; }
+.insin-notread p, .insin-notread ol { margin: 4px 0; overflow-wrap: anywhere; }
+.insin-pre { margin: 4px 0; padding: var(--s2); background: var(--raised); border: 1px solid var(--border);
+  border-radius: var(--r-sm); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: pre-wrap;
+  overflow-wrap: anywhere; max-width: 100%; }
+.insin-itemsbox { display: grid; gap: var(--s2); min-width: 0; }
+.insin-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.insin-item { display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s2); border: 1px solid var(--border);
+  border-radius: var(--r-md); min-width: 0; }
+.insin-item input[type="checkbox"] { margin-top: 4px; flex: none; }
+.insin-item-b { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.insin-item-b .chip { margin-left: 4px; }
+.insin-title { font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.insin-text { margin: 0; color: var(--text-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+.insin-src { overflow-wrap: anywhere; }
+.insin-batch { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
+  padding: var(--s2) var(--s3); background: var(--overlay); border: 1px solid var(--border-strong);
+  border-radius: var(--r-md); }
+.insin-batch[hidden] { display: none; }
+.insin-batch select, .insin-batch input { min-height: var(--ctl); max-width: 100%; }
+.insin-count { font-weight: 600; }
+.insin-fold { border-top: 1px solid var(--border); padding-top: var(--s2); }
+.insin-fold summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.insin-form { display: grid; gap: var(--s2); margin-top: var(--s2); max-width: 640px; }
+.insin-form textarea { width: 100%; min-height: 120px; font-family: var(--font-mono); font-size: var(--fs-sm);
+  box-sizing: border-box; }
+.insin-field { display: grid; gap: 2px; min-width: 0; }
+.insin-field[hidden] { display: none; }
+.insin-field input, .insin-field select { min-height: var(--ctl); width: 100%; box-sizing: border-box; }
+.insin-drawer { display: grid; gap: var(--s2); overflow-wrap: anywhere; }
+.insin-once { max-width: min(640px, calc(100vw - 32px)); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+  background: var(--overlay); color: var(--text); padding: var(--s4); }
+.insin-once h3 { display: flex; align-items: center; gap: 6px; margin-top: 0; }
+.insin-tok { display: flex; align-items: flex-start; gap: var(--s2); min-width: 0; margin: 4px 0; }
+.insin-tok code, .insin-tok pre { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
+
+@media (max-width: 600px) {
+  .insin-feed { flex-basis: 100%; }
+  .insin-batch { position: fixed; left: 16px; right: 16px; bottom: 16px; }
+  .insin-item { flex-wrap: wrap; }
+}

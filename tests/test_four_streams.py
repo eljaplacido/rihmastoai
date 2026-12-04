@@ -156,7 +156,7 @@ class RunnerCardShownTest(RunnerCase):
         self.assertLess(kinds.index("go_ahead"), kinds.index("change"))
         self.assertEqual(kinds.index("runner"), kinds.index("trust") + 1)
         core = (ROOT / "cockpit" / "static" / "core.js").read_text(encoding="utf-8")
-        for said in ('runner: "Cell runner"', 'go_ahead: "Go-ahead"', 'go: "Go: build it"', 'decline: "Decline"'):
+        for said in ('runner: "Harness choice"', 'go_ahead: "Go-ahead"', 'go: "Go: build it"', 'decline: "Decline"'):
             self.assertIn(said, core)
 
 
@@ -206,6 +206,38 @@ class AutomationsLeaveThemTest(ChangeCase):
         self.assertEqual(p.ledger().of_kind("go_ahead_given"), [])
         self.assertEqual(len(p.ledger().of_kind("decision")), decided)          # nothing decided by it
         self.assertFalse(p.path("contract.json").exists())                       # nothing built past the look
+
+
+class HarnessWordsTest(unittest.TestCase):
+    def test_FR_HRN1_AC_10_the_page_and_its_controls_say_harnesses_while_ids_routes_and_old_words_stay(self):
+        import json
+
+        from kernel import incidents
+        from kernel.assistant import find_in_map
+        from kernel.runners import evidence_line
+
+        static = ROOT / "cockpit" / "static"
+        core = (static / "core.js").read_text(encoding="utf-8")
+        self.assertIn('runners: { label: "Harnesses", icon: "layers" }', core)
+        self.assertIn('"runners": "#/runners"', core)                          # the route stays
+        page = (static / "runners.js").read_text(encoding="utf-8")
+        for said in ('document.title = "Harnesses · Rihmasto"', 'pageHead("Harnesses"', '"Choose a harness"',
+                     '"Change in Settings > Harnesses"', '"data-control": "runners_set"', '"/api/runners/" + role'):
+            self.assertIn(said, page)
+        for name in ("runners.js", "screens.js", "harness.js", "change.js", "goal.js", "words.js", "core.js"):
+            text = (static / name).read_text(encoding="utf-8")
+            for old in ("Settings > Runners", "Cell runner", "Choose a runner", "Open Runners", "Use this runner"):
+                self.assertNotIn(old, text, name)
+        ui = json.loads((ROOT / "cockpit" / "ui_map.json").read_text(encoding="utf-8"))
+        rows = {r["id"]: r for r in ui["controls"] + ui["views"]}
+        self.assertEqual((rows["runners"]["route"], rows["runners"]["label"]),
+                         ("#/runners", "Harnesses (cell runners)"))
+        self.assertEqual([rows[k]["label"] for k in ("runners_open", "runners_set", "runners_decide")],
+                         ["Open Harnesses", "Choose a harness", "Approve a harness"])
+        self.assertEqual(find_in_map("open runners")[0]["id"], "runners_open")  # the old word still finds it
+        self.assertEqual(find_in_map("choose a runner")[0]["id"], "runners_set")
+        self.assertEqual(incidents.KIND_WORDS["runner_failed"], "A harness failed")
+        self.assertTrue(evidence_line([]).startswith("- Harnesses: 0 round(s)"))
 
 
 if __name__ == "__main__":

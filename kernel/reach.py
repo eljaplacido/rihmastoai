@@ -33,7 +33,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from kernel import machines, wip
+from kernel import gh_run, machines, wip
 from kernel.learn import FACTORY_PID
 
 TIMEOUT = 15                 # seconds for one test: a machine that does not answer says so, never hangs a page
@@ -237,7 +237,7 @@ def test_gh(*, runner: Runner | None = None) -> str:
     if runner is None:
         if shutil.which("gh") is None:
             return "no_tool"
-        runner = _ssh_runner
+        runner = gh_run.reach_runner     # the person's own sign-in: no token from the environment, no prompt (C13)
     code, _ = runner(["gh", "auth", "status"], TIMEOUT)
     return "ok" if code == 0 else "gh_signed_out"
 
@@ -288,6 +288,9 @@ def test_machine(factory: Any, name: str, *, runner: Runner | None = None, opene
 
 def test_project(project: Any) -> dict[str, Any]:
     """The project's own working copy on this machine: there, and a git working copy."""
+    copy = __import__("kernel.machine_copy", fromlist=["on_machine"]).on_machine(project)   # FR-MCH1: read there
+    if copy:
+        return __import__("kernel.machine_copy_chat", fromlist=["doctor"]).doctor(project, copy)
     path, why = wip.working_copy(project)
     if path is not None:
         return {"kind": "project", "target": project.pid, "verdict": "ok", "ok": True, "fix": [], "os": "unknown",

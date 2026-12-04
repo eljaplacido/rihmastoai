@@ -1,8 +1,8 @@
-# Implementation Plan — Gnomon Factory
+# Implementation Plan — Rihmasto
 
 ## Architecture Overview
 
-Gnomon Factory is a self-hosted, deterministic orchestration layer that manages autonomous software development agents via the Gnomon harness. It operates as a state machine driven by a hash-chained, append-only ledger, ensuring that all phase transitions and verdicts are reproducible and auditable. The system is strictly kernel-based, meaning it contains no AI models itself; instead, it coordinates local (Qwen3.6-35B) and cloud (DeepSeek-v4-pro) models through isolated Gnomon tasks, enforcing strict boundaries between agent proposals and deterministic governance rules.
+Rihmasto (formerly Gnomon Factory) is a self-hosted, deterministic orchestration layer that manages autonomous software development agents via the Gnomon harness. It operates as a state machine driven by a hash-chained, append-only ledger, ensuring that all phase transitions and verdicts are reproducible and auditable. The system is strictly kernel-based, meaning it contains no AI models itself; instead, it coordinates local (Qwen3.6-35B) and cloud (DeepSeek-v4-pro) models through isolated Gnomon tasks, enforcing strict boundaries between agent proposals and deterministic governance rules.
 
 ## Technology Stack
 

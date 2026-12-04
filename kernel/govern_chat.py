@@ -40,8 +40,9 @@ AREA_WORDS = {
     "assessment": r"assessments?|code review", "itops": r"it checks?|infrastructure checks?",
     "posture": r"gnomon( safety| posture)?|agent safety", "enforcement": r"enforcement( levels)?|levels",
     "delivery": r"releases?|destinations?|delivery|deploys?", "ledger": r"ledger|record of events|evidence",
-    "catalogue": r"catalogue|catalog",
+    "catalogue": r"catalogue|catalog", "hitl": r"people in the loop|hitl|who must answer",
 }
+AREA_WORDS.update(__import__("kernel.govern_areas_more", fromlist=["AREA_WORDS"]).AREA_WORDS)   # 7 more (GVA1)
 OVERVIEW = re.compile(r"\b(governance|how (well )?(is|are) [\w\s-]{0,60}governed|now (vs\.?|versus|against) should|"
                       r"what is not governed|governed well|hallinto)\b", re.I)
 MODE = re.compile(r"\b(?P<verb>enforce|enforced|audit only|only audit|just audit|audit and trace|enforce and apply)\b",
@@ -66,6 +67,14 @@ def _out(text: str, route: str, control: str | None, propose: list[Any], pid: st
     return {"answer": text, "navigate": {"route": route, **({"control": control} if control else {})},
             "propose": kept or [{"action": "open", "args": {"route": route}, "why": "Take me there", "project": pid}],
             "dropped": [], "sources": [], "by": "rule", "matches": [control] if control else []}
+
+
+def _view_route(pid: str, area: str) -> str:
+    """Where the area shows for the project: its own route when it has one (the Square), else the project's view."""
+    from kernel import govern as g
+
+    meta = g.AREAS[area]
+    return str(meta.get("route") or "#/p/{pid}/" + meta["view"]).replace("{pid}", pid)
 
 
 def _area_named(question: str) -> str | None:
@@ -147,14 +156,14 @@ def mode_answer(factory: Any, project: Any, question: str, persona: str, area: s
     title = g.AREAS[area]["title"]
     if now["mode"] == wanted:
         return _out(f"{title} is already {now['label'].lower()} for {whom} ({now['scope']}): {now['means']}",
-                    f"#/p/{here.pid}/{g.AREAS[area]['view']}" if here is not None else "#/govern", "govern_mode", [],
+                    _view_route(here.pid, area) if here is not None else "#/govern", "govern_mode", [],
                     here.pid if here is not None else None)
     args = {"area": area, "mode": wanted, **({"project": here.pid} if here is not None else {})}
     prop = assistant_ops.proposal(factory, "set_govern_mode", args, persona=persona, project=here,
                                   summary=f"{title}: {g.MODE_WORDS[wanted][0].lower()} for {whom}")
     text = (f"{title} is {now['label'].lower()} for {whom} now. {g.MODE_WORDS[wanted][0]}: {g.MODE_WORDS[wanted][1]} "
             "Confirm below to change it, signed and recorded.")
-    return _out(text, f"#/p/{here.pid}/{g.AREAS[area]['view']}" if here is not None else "#/govern", "govern_mode",
+    return _out(text, _view_route(here.pid, area) if here is not None else "#/govern", "govern_mode",
                 [prop], here.pid if here is not None else None)
 
 

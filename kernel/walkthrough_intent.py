@@ -36,6 +36,24 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("new_idea", (r"\bnew idea\b", r"\b(an|my|i have an?|got an?) idea\b", r"\bidea for\b",
                   r"\bstart (something|a new|from scratch)\b", r"\buusi idea\b", r"\bidea\w*\b.{0,20}\b(uude|projekt)",
                   r"\buusi projekti\b", r"\b(minulla|meillä) on (idea|ajatus)")),
+    # the area tours (FR-WLK2-AC-3, kernel/walkthrough_areas_more.py), before the Get started tour's "tour"
+    ("agents", (r"\b(tour|walk ?(me )?through|show me around)\b.{0,30}\b(agents?|swarm)\b", r"\bconnect your agents\b",
+                r"\bagent\w*\b.{0,20}\b(kierros|opastus|esittely)", r"\b(kierros|opastus)\b.{0,20}\bagent")),
+    ("automations", (r"\b(tour|walk ?(me )?through|show me around)\b.{0,30}\bautomations?\b",
+                     r"\bread the (automation )?matrix\b", r"\bautomaati\w*\b.{0,20}\b(kierros|opastus|esittely)")),
+    ("data", (r"\bwhat do (the |my |our )?agents know\b", r"\b(tour|walk ?(me )?through)\b.{0,30}\b(data|context)\b",
+              r"\bmitä agentit tietävät\b", r"\b(data|konteksti)\w*\b.{0,20}\b(kierros|opastus)")),
+    ("health", (r"\bwhy is (the |my |its )?health red\b", r"\b(tour|walk ?(me )?through)\b.{0,30}\bhealth\b",
+                r"\bmiksi (terveys|health) on punai", r"\b(terveys|health)\w*\b.{0,20}\b(kierros|opastus)")),
+    ("graph", (r"\bexplore (my|the|your|this|our) project as a map\b",
+               r"\b(tour|walk ?(me )?through)\b.{0,30}\b(graph|map)\b", r"\bprojekti\w* karttana\b",
+               r"\b(kartta|graafi)\w*\b.{0,20}\b(kierros|opastus)")),
+    ("project", (r"\b(help me )?understand (a|my|the|this|our) project\b",
+                 r"\b(tour|walk ?(me )?through)\b.{0,30}\b(a|my|the|this) project\b", r"\bymmärrä\w* projekti",
+                 r"\bprojekti\w*\b.{0,20}\b(kierros|opastus)")),
+    ("square", (r"\bwhere (do )?(my |our |your )?users tell\b",
+                r"\b(tour|walk ?(me )?through)\b.{0,30}\b(square|signals)\b", r"\bmissä käyttäjät kertovat\b",
+                r"\b(signaal|neliö)\w*\b.{0,20}\b(kierros|opastus)")),
     ("tour", (r"\bget(ting)? started\b", r"\b(where|how) (do|should|can) (i|we) (start|begin)\b", r"\bshow me around\b",
               r"\b(a |the )?tour\b", r"\bnew here\b", r"\bfirst steps?\b", r"\balkuun\b", r"\baloita\w*\b",
               r"\bmistä (aloitan|aloittaa|lähden)", r"\bkierros\b", r"\besittely\b", r"\bopastus\b")),
@@ -43,7 +61,9 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
 # Words that mean another thing is asked about, though a walkthrough's words are there too.
 UNLESS = {"plug_in": r"\b(assess|reassess|arvioi|arviointi)"}
 CONTROLS = {"walk_plug_in": "plug_in", "walk_new_idea": "new_idea", "walk_documents": "documents",
-            "walk_model": "model", "walk_tour": "tour"}
+            "walk_model": "model", "walk_tour": "tour", "walk_agents": "agents", "walk_automations": "automations",
+            "walk_data": "data", "walk_health": "health", "walk_graph": "graph", "walk_project": "project",
+            "walk_square": "square"}
 
 
 def recognise(text: str) -> str | None:

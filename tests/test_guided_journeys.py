@@ -146,6 +146,38 @@ class CatalogueAndProgressTest(FactoryTestCase):
         self.assertEqual([j["name"] for j in starters["starters"]], list(kj.STARTERS))
         self.assertIn("three ways in", starters["answer"])
 
+    def test_FR_JRN1_AC_2_typos_and_finnish_phrasings_of_what_next_are_read_by_rule(self):
+        for question in ("whta next", "wat next", "what nxt", "what shall i do next", "what to do next", "next?",
+                         "mitäs nyt", "mitä teen nyt", "mitä mun pitäis tehdä", "mitä mun kannattaa tehdä seuraavaksi",
+                         "mikä on seuraava askel", "seuraava askel?", "mitä pitäisi tehdä seuraavaksi",
+                         "mitä mä teen seuraavaks", "mita seuraavaksi", "what should I do next?", "mitä seuraavaksi"):
+            self.assertEqual(ji.recognise(question), ("next", None), question)
+        self.assertEqual(ji.said("seuraava askel?"), "seuraava askel?")      # never read as "seuraavaksi askel"
+        # a specific problem is the model's to answer, in any phrasing (M-077)
+        for question in ("what should I do next with the failing build?", "Where do I assess an existing system?",
+                         "next to the board, what is that button?", "what to do next with the failing build?",
+                         "what shall i do next about the deploy?", "whta next with the build",
+                         "what to do next about the failing test", "mitä pitäisi tehdä tälle bugille?",
+                         "mitä teen tällä virheellä nyt?", "mitä teen nyt tämän virheen kanssa?",
+                         "mitä tehdään nyt kun testi kaatuu?", "mitäs nyt tehdään tälle testille",
+                         "mikä on seuraava julkaisu?", "seuraava vaihe tuotannossa",
+                         "mitä kannattaa tehdä tuotantoon julkaisussa?", "what is the next release?"):
+            self.assertNotEqual(ji.recognise(question), ("next", None), question)
+
+    def test_FR_JRN1_AC_2_what_next_on_an_onboarded_project_is_the_rule_guide_even_with_a_model(self):
+        p = adopted_project(self)
+        p.write("contract.json", (p.read("contract.json") or {}) | {"tasks": []})
+        p.log("watch_set", {"person": PERSON})
+        p.log("change_applied", {"person": PERSON})
+        model = mock.Mock()
+        model.ask.return_value = json.dumps({"answer": "From the model.", "navigate": None, "propose": []})
+        for question in ("What should I do next?", "seuraava askel?", "whta next"):
+            out = ask(self.factory, question, persona=PERSONA, project_id=p.pid, model=model)
+            self.assertIn(out["by"], ("map", "rule"), question)
+            self.assertIn("next", out["matches"], question)
+            self.assertIn("As Developer on Orders", out["answer"], question)
+        model.ask.assert_not_called()
+
 
 class GuideTest(FactoryTestCase):
     def test_FR_JRN1_AC_3_a_guide_is_per_person_persistent_signed_and_restarts_from_records(self):

@@ -225,11 +225,15 @@ IDE = Journey("ide", "Connect your IDE or coding agent", (
         _s("tools", "See the AI tools it uses", "Rihmasto reads the conventions; it runs none of them.",
            "you looked, or a hand-off was given", "tools", "AI tools in this project", control="ai_tools",
            view="overview", command="rihmasto ide {pid}"),
-        _s("config", "Connect the IDE", "Ready-to-paste MCP configuration, signed with your name and persona.",
-           "you said it is connected, or a hand-off was given", "tools", "Work on it from your IDE",
-           control="ide_setup", view="overview", needs=("tools",), command="rihmasto ide {pid}"),
+        _s("config", "Connect it for me (Claude Code or Cursor), or copy the MCP configuration", (
+            "On your confirmation, in your name, Rihma adds its MCP server at your local scope and a session-start "
+            "hook in .claude/settings.local.json (which git ignores), or to your own Cursor settings; for another "
+            "IDE, copy the MCP configuration."),
+           "you said it is connected, or a hand-off was given", "tools", "Connect",
+           control="ide_connect", view="overview", needs=("tools",),
+           command="rihmasto ide {pid} --connect claude --name {you} --persona {persona}"),
         _s("section", "Give the agent the contract", (
-            "You paste the section into AGENTS.md or CLAUDE.md yourself; Rihmasto never writes into your folder."),
+            "You paste the section into AGENTS.md or CLAUDE.md yourself: Rihmasto changes no tracked file there."),
            "you said it is pasted", "mark", "Copy the section", control="ide_section", view="overview",
            needs=("config",), command="rihmasto ide {pid} --section"),
         _s("handoff", "Hand off a piece of work", "The brief carries the goal, the criteria and how to report back.",

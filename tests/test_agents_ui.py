@@ -191,7 +191,8 @@ class AgentsUiTest(unittest.TestCase):
         b.eval("(() => { const s = document.querySelector('#ho-to'); s.value = 'codex';"
                " s.dispatchEvent(new Event('change')); return true; })()")
         b.wait("document.querySelector('#ho-how').textContent.includes('codex exec')", "the Codex command")
-        # the cell runners are in this Rihmasto: the project's builder runner (Gnomon by default) is offered
+        # the harnesses (cell runners) are in this Rihmasto: the project's builder harness (Gnomon by default) is
+        # offered
         self.assertIn("Run it with Gnomon", b.eval("document.querySelector('#ho-acts').textContent"))
         b.click('[data-key="ho-copy"]', what="Copy the brief")
         self.until(lambda: len(self.p.ledger().of_kind("agent_handoff")) > handoffs, "the hand-off recorded")

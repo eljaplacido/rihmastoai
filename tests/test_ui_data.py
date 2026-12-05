@@ -106,7 +106,8 @@ class DataUiTest(unittest.TestCase):
     def data_page(self) -> None:
         b = self.browser
         b.cmd("Page.navigate", {"url": f"{self.server.origin}/#/data"})
-        b.wait("document.querySelectorAll('.nvs-row').length === 2 && !!document.querySelector('.dv-ledgers .dv-row')",
+        b.wait("document.querySelectorAll('[data-control=\"data_sources\"] .nvs-row').length === 2"
+               " && !!document.querySelector('.dv-ledgers .dv-row')",
                "the sources grid and the ledgers")
 
     def test_FR_DAT1_AC_6_every_project_has_a_row_each_cell_drills_to_its_record_and_a_fix_is_applied(self):
@@ -121,7 +122,8 @@ class DataUiTest(unittest.TestCase):
 
         # populated per project, each card saying what it tells
         self.data_page()
-        rows = b.eval("Array.from(document.querySelectorAll('.nvs-row')).map((x) => x.textContent)")
+        rows = b.eval("Array.from(document.querySelectorAll('[data-control=\"data_sources\"] .nvs-row'))"
+                      ".map((x) => x.textContent)")
         self.assertEqual(sorted(rows), ["Built here", "Loans of the data desk"])
         tells = b.eval("Array.from(document.querySelectorAll('.dv-tells')).map((x) => x.textContent).join(' | ')")
         self.assertIn("2 projects", tells)
@@ -136,6 +138,9 @@ class DataUiTest(unittest.TestCase):
         self.assertIn("Rihma suggests", text)
         self.check("the missing structure's drawer")
         b.click('[data-key="td:dv-reread:structure"]', what="Read its code's structure again")
+        b.wait('!!document.querySelector(\'#modal[open] [data-key="dv-reread-confirm"]\')',
+               "the re-read confirmation dialog")
+        b.click('#modal[open] [data-key="dv-reread-confirm"]', what="Confirm re-read")
         b.wait("(() => { const t = document.querySelector('#status .toast'); return t && /Done|scan/i.test(t.textContent); })()",
                "the toast of the reading")
         self.assertTrue(self.p.path("alignment", "scan.json").exists())

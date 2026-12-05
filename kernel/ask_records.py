@@ -32,6 +32,7 @@ READ = re.compile(r"^\W*(?:any(?:thing)?|show(?: me)?|explain|tell me|list|summa
 DEFINE = re.compile(r"^\W*(?:what(?:'s| is| are) (?:a|an)\s+[\w-]+(?:\s+[\w-]+){0,2}|what (?:does|do)\s+"
                     r"(?:(?:a|an|the)\s+)?"
                     r"[\w-]+(?:\s+[\w-]+){0,3}\s+(?:do|mean))\s*\??\s*$", re.I)
+BARE_WORDS = 4      # a phrase this short naming a topic ("open tasks") asks how it stands
 
 
 
@@ -70,12 +71,15 @@ PROJECT: tuple[tuple[re.Pattern[str], Any], ...] = (
     (_rule(r"\b(?:kind|type|sort) of (?:project|work|thing)\b|\bwhat (?:kind|type) is (?:it|this)\b"), more.kind),
     (_rule(r"\bboard\b|\bin progress\b|\bwork in progress\b|\bworked on\b"),
      lambda f, p, who, q: more.reask(f, p, who, "what is on the board?")),
-    (_rule(r"\brequirements?\b|\bspec(?:ification)?\b"), more.spec),
+    # "the contract" is its spec, though "contract tests" and "environment variables" are not those (M-276)
+    (_rule(r"\brequirements?\b|\bspec(?:ification)?\b|\bcontracts?\b(?!\s+(?:tests?|checks?))"), more.spec),
+    (_rule(r"\benvironments?\b(?!\s+variables?)|\bdev,? test,? (?:and )?prod\w*\b"),
+     lambda f, p, who, q: _by_rule(more.reask(f, p, who, "what are the levels per environment?"))),
     (_rule(r"\bfindings?\b|\bissues? (?:open|found)\b"), read.findings),
     (_rule(r"\bquestions?\b[^?.!]{0,25}\b(?:open|answered|left|asked|unanswered)\b|\bopen questions\b"),
      read.questions),
     (_rule(r"\btasks?\b[^?.!]{0,30}\b(?:left|done|remain\w*|open|finished)\b|\bwhen will it be (?:done|finished|"
-           r"ready)\b|\bhow far along\b"), read.tasks),
+           r"ready)\b|\bhow far along\b|\b(?:open|remaining|unfinished) tasks?\b"), read.tasks),
     (_rule(r"\bcomplian\w*\b|\bcontrols?\b[^?.!]{0,20}\bmissing\b|\battest\w*\b"), read.compliance),
     (_rule(r"\bautomations?\b[^?.!]{0,25}\b(?:should|could|suggest\w*|add|missing)\b|\bwhat (?:should|could) (?:i|we) "
            r"automate\b"), lambda f, p, who, q: more.reask(f, p, who, "what should I automate?")),
@@ -115,7 +119,28 @@ def is_state(question: str, act: bool) -> bool:
     q = question_of(question)
     if (act and READ.match(q) is None) or not q or q.startswith("[UI focus") or PLACE.search(q):
         return False      # "show me the incidents" reads, though "show" is a request: the records answer it
-    return q.endswith("?") or ASKING.match(q) is not None or READ.match(q) is not None
+    return q.endswith("?") or ASKING.match(q) is not None or READ.match(q) is not None or _bare_topic(q)
+
+
+def _by_rule(got: dict[str, Any] | None) -> dict[str, Any] | None:
+    """An answerer's state answer, read from the records by rule (enforcement's says "map" for its own view)."""
+    return got if not got or got.get("no_record") else got | {"by": "rule"}
+
+
+def _bare_topic(q: str) -> bool:
+    """"open tasks", "environments", "the contract": a short phrase naming a topic the records hold is a state
+    question too, unless it is a view's or a control's own name (the map's)."""
+    if len(q.split()) > BARE_WORDS or _is_label(q):
+        return False
+    return any(pattern.search(q) for pattern, _ in PROJECT[:-1])     # never by the catch-all alone
+
+
+def _is_label(q: str) -> bool:
+    from kernel.assistant_rules import ui_map
+
+    said = q.strip(" ?.!").lower()
+    m = ui_map()
+    return any(str(x.get("label") or "").lower() == said for x in [*m["views"], *m["controls"]])
 
 
 def defines(question: str) -> bool:
@@ -161,11 +186,13 @@ CAN_ACROSS = ("which project needs what, what waits on you, open incidents, arch
 def no_hit(factory: Any, question: str, project: Any, persona: str | None, act: bool,
            near: dict[str, Any] | None) -> dict[str, Any]:
     """Nothing on the map answers it: in a project, or for a state question with the factory, what Rihma can answer
-    and the next step; else that nothing matched, with the palette."""
+    and the next step; else what Rihma can answer across projects, the nearest real step and questions to try
+    (kernel/ask_clueless.py, FR-ASK1-AC-40): never a dead end."""
     if project is not None or (factory is not None and is_state(question, act)):
         return nothing(factory, project, persona or "developer", near)
-    return {"answer": "I could not match that to a view or a control. Try the palette (Ctrl+K) or name the view.",
-            "navigate": None, "propose": [], "dropped": [], "sources": [], "by": "map", "matches": []}
+    from kernel import ask_clueless
+
+    return ask_clueless.answer(factory, question, persona, near)
 
 
 def nothing(factory: Any, project: Any, persona: str, near: dict[str, Any] | None = None) -> dict[str, Any]:

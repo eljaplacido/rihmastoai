@@ -1,0 +1,44 @@
+/* Followed deployments (deployments.js, deployments_form.js, FR-DPL1..3): the panel on Destinations, its cards, the
+   changes drawer and the Follow form. Not measured is hatched with a dashed edge, never red. Every colour is a token
+   (tokens.css), so dark and light follow the theme; one column on a phone (390 px). */
+
+.dpl-panel { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.dpl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.dpl-head h3 { display: flex; align-items: center; gap: var(--s2); margin: 0; }
+.dpl-head-r { display: inline-flex; flex-wrap: wrap; gap: var(--s2); }
+.dpl-card[data-state="not measured"] { border-style: dashed;
+  background: repeating-linear-gradient(135deg, transparent 0 8px, var(--hatch) 8px 9px), var(--raised, var(--surface)); }
+.dpl-nm { color: var(--text-3); }
+.dpl-nm-box { border: 1px dashed var(--border-strong); border-radius: var(--r-md); padding: var(--s2); background: var(--surface); }
+.dpl-nm-box p, .dpl-nm-box ol { margin: 0; }
+.dpl-nm-box ol { padding-left: 18px; }
+.dpl-sha { font-family: var(--mono, monospace); overflow-wrap: anywhere; }
+.dpl-fails summary { cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--critical); }
+.dpl-fails ul { margin: 4px 0 0; }
+.dpl-fails li { overflow-wrap: anywhere; }
+.dpl-drawer { border-top: 1px solid var(--border); padding-top: var(--s2); min-width: 0; }
+.dpl-commits code { font-size: var(--fs-sm); }
+.dpl-suggest { border: 1px solid var(--accent-border); background: var(--accent-subtle); border-radius: var(--r-md); padding: var(--s2) var(--s3); }
+.dpl-suggest p { margin: 0 0 4px; }
+.dpl-sug { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); padding: 4px 0; }
+.dpl-sug span { min-width: 0; overflow-wrap: anywhere; }
+
+.dpl-form { display: flex; flex-direction: column; gap: var(--s3); border: 1px solid var(--border); border-radius: var(--r-lg);
+  padding: var(--s3) var(--s4); background: var(--surface); min-width: 0; }
+.dpl-form h4 { margin: 0; display: flex; align-items: center; gap: var(--s2); }
+.dpl-grid2 { display: grid; gap: var(--s2) var(--s3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.dpl-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dpl-field label { font-size: var(--fs-sm); color: var(--text-2); }
+.dpl-field input, .dpl-field select { width: 100%; min-width: 0; box-sizing: border-box; }
+.dpl-check { display: flex; align-items: center; gap: var(--s2); }
+.dpl-readers { display: flex; flex-direction: column; gap: var(--s2); }
+.dpl-reader { border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s2); min-width: 0; }
+.dpl-reader-top { display: flex; align-items: flex-end; gap: var(--s2); }
+.dpl-reader-top .dpl-field { flex: 1; }
+.dpl-reader-f { display: grid; gap: var(--s2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); margin-top: var(--s2); }
+
+@media (max-width: 480px) {
+  .dpl-head { flex-direction: column; align-items: stretch; }
+  .dpl-head-r { justify-content: flex-start; }
+  .dpl-form { padding: var(--s3); }
+}

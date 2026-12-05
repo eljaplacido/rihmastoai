@@ -35,7 +35,10 @@ For each **environment** and each **check family** one level applies:
 
 Every cell says where its level comes from: this project, all projects, or Rihmasto's default. Loosening a level
 needs a reason. **Preview** says what a change would do before anyone makes it: the cells, what would happen
-next there, how the recorded outcomes would have differed, and which projects keep their own setting.
+next there, how the recorded outcomes would have differed, and which projects keep their own setting. With teams
+(FR-EPV1), a project cell set to *As for all projects* previews its team's level when its team sets that cell, and a
+platform-wide preview lists the projects that keep their team's setting apart from those that keep their own, naming
+the team.
 
 In solo mode you hold every reviewer persona: advise everywhere means nothing waits on you, and only what you set
 to enforce blocks work. In team mode the named reviewer decides, under team mode's access rules.

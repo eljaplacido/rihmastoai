@@ -9,9 +9,11 @@
    - While the Tasks view is open and visible it asks every 5 s whether any task changed (a signature from
      GET /api/projects/<pid>/tasks) and draws the view again when one did, never while the person types. */
 
-import { S, h, icon, api, enc, link, button, chip, signed, needPerson, act, say, nav, fmtAt, localJSON, openModal, fill } from "./core.js";
+import { S, h, icon, api, enc, link, button, chip, signed, needPerson, act, say, nav, fmtAt, localJSON, openModal, closeModal, fill } from "./core.js";
 import { pick, datum, emptyState } from "./words.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
+import { taskHandoffs, holderChip, holderLine } from "./handoff_here.js";   // FR-HOF1, FR-LND1-AC-10
+import { sessionPicker } from "./handoff_session.js";   // FR-SWM2-AC-5
 
 const EVERY = 5000;
 const STATUS_TONE = { pending: "neutral", started: "info", building: "info", merged: "good", done: "good", escalated: "warning", stopped: "nm" };
@@ -76,6 +78,7 @@ export function taskCardExtra(pid, t) {
     chip("neutral", null, said(SOURCE_SAID, t.source || "plan"), { title: t.source_said || null }),
     m.done ? chip("good", "check", "marked done by " + m.done.person, { title: "marked done by " + m.done.person })
       : m.started && t.status === "pending" ? chip("info", "play", "started by " + m.started.person, { title: "started by " + m.started.person }) : null,
+    "holder" in t && !m.done ? holderChip(pid, t.holder) : null,
     h("a", { href: link(pid, "tasks", t.id), class: "tc-open", "data-control": "task_open", "data-key": "tc-open:" + t.id }, icon("expand"), " Open"));
 }
 
@@ -137,17 +140,21 @@ function doneForm(pid, d, a, box) {
 function handoffDialog(pid, d, a) {
   const to = h("select", { id: "tdh-to", "data-key": "tdh-to", "aria-label": "Which agent" }, AGENTS.map(([v, l]) => h("option", { value: v }, l)));
   const pre = h("pre", { class: "ho-brief", tabindex: "0", "aria-label": "The brief" }, pick("Press Hand it off: the brief for this task shows here, copied for you.", "Hand it off writes the task's brief here and copies it."));
+  const body = h("div", { class: "ho-body" }, pre);
   const acts = h("div", { class: "btns" });
   acts.append(button("Hand it off", { icon: "send", kind: "primary small", key: "tdh-go", "data-control": "task_handoff", onclick: () => act(acts, async () => {
     if (!needPerson()) return;
     const out = await api("POST", a.path, Object.assign({ to: to.value, via: "copy" }, signed()));
     pre.textContent = out.markdown;
+    body.replaceChildren(pre);
     try { await navigator.clipboard.writeText(out.markdown); say("The brief for " + d.id + " is copied, and the hand-off is in the agent channel.", "good"); }
     catch (e) { say("The hand-off is recorded; select the brief and copy it by hand.", "warning"); }
   }) }));
+  acts.append(button("Send into a running session", { icon: "send", kind: "small", key: "tdh-session", "data-control": "handoff_session",
+    onclick: () => body.replaceChildren(sessionPicker(pid, { to: to.value, change: d.id, done: () => closeModal() })) }));
   openModal("Hand " + d.id + " to a coding agent", h("div", { class: "ho" },
     h("p", { class: "muted small" }, "The brief names this task, its criteria and tests, how to run them and how to report back. The channel shows the hand-off, so the board and the trace see who works on it."),
-    h("div", { class: "ho-row" }, h("label", { for: "tdh-to" }, "Agent"), to), pre, acts), { icon: "send", wide: true });
+    h("div", { class: "ho-row" }, h("label", { for: "tdh-to" }, "Agent"), to), body, acts), { icon: "send", wide: true });
 }
 
 function actionsBlock(pid, d, box) {
@@ -179,7 +186,9 @@ function panelBody(pid, d, box) {
       h("a", { href: d.waits.route, "data-key": "td-wait" }, d.waits.card ? "Decide " + d.waits.card : "Open " + d.waits.tasks[0]))) : null,
     d.gate_status === "building" ? h("p", { class: "small" }, icon("activity"), " Being built now. ",
       h("a", { href: "#/jobs/cell:" + enc(pid), "data-control": "run_log_open" }, "Open the whole log")) : null,
+    "holder" in d ? holderLine(pid, d) : null,
     actionsBlock(pid, d, box),
+    taskHandoffs(pid, d.id),
     section(pick("Acceptance checks", "Criteria"), criteriaBlock(d)),
     section("Tests that check it", testsBlock(d)),
     workBlock(d),

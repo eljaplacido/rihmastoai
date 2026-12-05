@@ -9,9 +9,9 @@ reports through a progress reporter (kernel/progress.py) and was nowhere on that
   each with its items in plan order: what the item is, its state, what it did (its own words and counts), why it
   failed or was left, and the link to its record; with the batch's id, whether it may be stopped, and the person
   who asked to stop it;
-- ``past(factory)``: the batches recorded on the factory's own ledger (``fixes_applied``, ``decisions_applied``),
-  newest first, each with who signed it, what it applied and what it left, and the ledger record (``L-<seq>``)
-  that opens in the drill drawer;
+- ``past(factory)``: the batches recorded on the factory's own ledger (``fixes_applied``, ``fixes_dismissed``,
+  ``decisions_applied``), newest first, each with who signed it, what it applied (or dismissed: ``did`` says
+  which) and what it left, and the ledger record (``L-<seq>``) that opens in the drill drawer;
 - ``cancel(factory, bid, by)``: ask a running batch to stop between two items; what is done stays done and recorded.
 
 Reading writes nothing; a cancel writes one ``batch_cancel_asked`` record on the factory's ledger.
@@ -26,8 +26,10 @@ from typing import Any
 from kernel import progress as kprogress
 
 KINDS = {"fixes": "Rihma's fixes", "decide": "Rihma's proposed decisions", "scan": "A project scan",
-         "assessment": "An assessment"}
-PAST = ("fixes_applied", "decisions_applied")
+         "assessment": "An assessment", "checks": "Health checks run again"}   # kernel/checks_batch.py (FR-HLT2)
+# The ledger's batch records: (the batch kind on Jobs, the payload key of what it did, the word for it).
+PAST = {"fixes_applied": ("fixes", "applied", "applied"), "fixes_dismissed": ("fixes", "dismissed", "dismissed"),
+        "decisions_applied": ("decide", "applied", "applied"), "checks_batch_ran": ("checks", "items", "ran")}
 MAX_PAST = 12
 
 
@@ -117,9 +119,10 @@ def past(factory: Any, limit: int = MAX_PAST) -> list[dict[str, Any]]:
         if not isinstance(ev, dict) or ev.get("kind") not in PAST:
             continue
         pl = ev.get("payload") or {}
-        out.append({"kind": "fixes" if ev["kind"] == "fixes_applied" else "decide", "batch": pl.get("batch"),
+        kind, key, did = PAST[ev["kind"]]
+        out.append({"kind": kind, "batch": pl.get("batch"), "did": did,
                     "at": ev.get("at"), "person": pl.get("person"), "persona": pl.get("persona"),
-                    "applied": list(pl.get("applied") or []), "decisions": pl.get("decisions"),
+                    "applied": list(pl.get(key) or []), "decisions": pl.get("decisions"),
                     "left": list(pl.get("left") or []) + list(pl.get("refused") or []) + list(pl.get("held") or []),
                     "ended": pl.get("ended") or "done", "record": f"L-{rec.get('seq')}"})
         if len(out) >= limit:

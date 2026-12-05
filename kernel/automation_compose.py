@@ -140,7 +140,38 @@ def _trigger(said: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     return _schedule(said), None
 
 
+# An assessment the words name (kernel/itops_assess.py), read before ACTIONS so "run the eval set X" is never one of
+# Gnomon's audits (M-092): a role eval set by its name, every eval set turned on, the IT check set. Only when a run
+# verb governs the set words: "if the eval sets fail, open a change proposal" stays a change, "summarise the eval
+# sets" a summary; words that say "gnomon" name Gnomon's own evals and fall through to run_eval.
+_RUN_THE = r"\b(?:run|do|aja|ajaa)\b(?:\s+[\w'-]+){0,3}?\s+"
+_SET_WORDS = re.compile(_RUN_THE + r"(?:(?:role\s+)?eval(?:uation)?\s?sets?\b|role\s+evals?\b|arviointijouk\w*)")
+_ALL_SETS = re.compile(r"\beval(?:uation)?\s?sets\b|\barviointijouk\w*")
+_INFRA = re.compile(_RUN_THE + r"(?:(?:infra(?:structure)?|it)\s+checks?\s?set\b|infra(?:structure)?\s+checks?\b)")
+
+
+def _assess_target(said: str) -> dict[str, Any] | None:
+    from kernel.role_evals import SETS
+
+    if re.search(r"\bgnomon\b", said):
+        return None
+    if _INFRA.search(said):
+        return {"kind": "run_assessment", "target": "infra"}
+    m = _SET_WORDS.search(said)
+    if not m:
+        return None
+    rest = said[m.start():]
+    named = next((sid for sid in SETS if re.search(r"\b" + sid.replace("_", "[ _-]") + r"\b", rest)), None)
+    if named:
+        return {"kind": "run_assessment", "target": f"evalset:role:{named}"}
+    # an eval set named by a name that is none of them is not read as anything, never as a Gnomon audit: {}
+    return {"kind": "run_assessment", "target": "evalsets"} if _ALL_SETS.search(rest) else {}
+
+
 def _action(said: str, project: Any) -> dict[str, Any] | None:
+    target = _assess_target(said)
+    if target is not None:
+        return target or None
     for pattern, gives in ACTIONS:
         if pattern.search(said):
             a = dict(gives)

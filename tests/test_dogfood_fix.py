@@ -746,7 +746,7 @@ class SuiteTimeoutTest(FactoryTestCase):
         baseline = p.read("baseline.json")
         self.assertEqual(baseline["verdict"], "not measured")
         self.assertIn("not measured: timed out: the suite did not finish in 3s", baseline["reason"])
-        self.assertEqual((p.meta.get("adoption"), p.meta["stage"]), (None, 5))     # adopted, not failed
+        self.assertEqual((p.meta.get("adoption"), p.meta["stage"]), (None, 8))     # adopted to maintain (FR-STG8)
 
 
 if __name__ == "__main__":

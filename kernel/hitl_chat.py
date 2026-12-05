@@ -277,7 +277,8 @@ def _load_answer(project: Any) -> dict:
 
 _RULE_SAYS = {"strict": "every agent action waits for a person",
               "balanced": "low-risk agent actions are approved at once in your name for 30 days",
-              "light": "every agent action below critical is approved at once in your name for 30 days"}
+              "light": "every agent action below critical is approved at once in your name for 30 days, but deploy "
+                       "and publish still wait for a person"}
 
 
 def _rule_answer(factory: Any, project: Any, persona: str, question: str) -> dict:

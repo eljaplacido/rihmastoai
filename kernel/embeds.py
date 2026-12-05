@@ -304,9 +304,15 @@ def _file(factory: Factory, e: dict, key: str, origin: str | None, turns: list, 
         if e["kind"] == "feedback":
             filed = {"kind": "change", "id": _change(factory, e, text)}
         else:
+            from kernel import signal_record
             from kernel.signals import receive
 
-            s = receive(factory, text, channel="embed", source=f"embed {e['id']} ({e['label'] or 'chat'})")
+            try:   # the project it was made for, while a signal may be filed there (FR-SIG1-AC-10)
+                pid = signal_record.check(factory, e.get("project"), None, None)
+            except ValueError:
+                pid = None
+            s = receive(factory, text, channel="embed", source=f"embed {e['id']} ({e['label'] or 'chat'})",
+                        project=pid, voice="customer", kind="need")
             filed = {"kind": "signal", "id": s["id"]}
         _count(factory, e["id"])
     return filed

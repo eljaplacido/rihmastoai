@@ -41,6 +41,18 @@ Assessment page reads the same marks (`assessments/marks.json`, ledger `assessme
 pages always agree. For the tests it shows where they run now and what the project's own CI states. For CI it
 lists the runs it read.
 
+## What the scan read
+
+The secret scan's Explain also shows **What the scan read**: how many files of how many it read, as a meter, and
+the rule in words: a scan that read 95% of the files or more gives a verdict and names every file it skipped;
+less is *not measured* (cause `scan_partial`), never passed and never failed for what it did not read. A real or
+look hit still fails at any coverage. The skipped files are listed grouped by folder, the folder with the most
+first, each with why (binary, does not parse, too large, nested too deeply, a folder that could not be listed); a
+part's files are named with the part. Up to 200 are kept with the total. Ask Rihma answers "which files did the
+scan skip?", "why is the secret scan not measured?" and "how much did the scan read?" from the same record,
+by rule, and proposes running the scan again (signed). The 95% rule is platform-wide; what a project's scan
+skipped is its own.
+
 ## How hits are judged
 
 By rule, on the hit's own line: a red-team fixture's canary marker in the test suite, AWS's documented example
@@ -77,3 +89,73 @@ one, and the check breaking (a Rihmasto bug) still does.
 
 Who may: a mark is given by a developer, IT, compliance, operations or a product owner; a fix runs each
 project's own route with that route's rights.
+
+<!-- Per-area blocks (C23): each build area writes only between its own two markers. -->
+
+<!-- >>> run -->
+### Followed deployments
+
+Each followed deployment is a check of kind `deployment` (`deployment:<name>`): **Is each deployment up and
+current?** Its causes are `deploy_down`, `deploy_failed` and `deploy_behind` (real) and `deploy_offline_here`,
+`deploy_private_unreachable`, `deploy_not_read` and `deploy_not_followed` (setup gaps: no incident). See
+[Following deployments](following-deployments.md).
+<!-- <<< run -->
+
+<!-- >>> conn -->
+**Test an address before you enable a check.** In the check builder, a URL, an API address, targets, hosts and an
+endpoint each have **Test connection** beside them: one read-only GET or TCP connect that says Works, Needs a fix or
+Not measured. See [Test connection wherever a connection is typed](machines-and-asks.md#test-connection-wherever-a-connection-is-typed).
+<!-- <<< conn -->
+
+<!-- >>> health -->
+### Acting from Health
+
+- **Confirm real starts a rotation.** Confirming a secret-scan hit real (on Health's Explain or the Assessment)
+  files one change card per file: *Rotate the password or key found in `<file>` (lines ...)*, naming the file,
+  its lines and the scanner's rule, never the value. A second confirmation points at the same open card. Explain's
+  **Rotations** lists each card; it reads *rotated* once the card is decided and a scan finds no value on those
+  lines. Ledger: `secret_rotation_started`.
+- **Leave a path out of the secret scan, with why.** On the secret scan's Explain, **Left out of the scan** takes a
+  file or folder and a reason; each folder of **What the scan read** has **Leave this folder out**. A developer,
+  IT, compliance, operations or a product owner does it, signed. The next scan does not read it and its evidence
+  says *left out of the scan: `<path>` (by `<person>` as `<persona>` on `<day>`: `<why>`)*, so nothing is hidden
+  silently; **Read it again** revokes it. The whole tree, `..` and absolute paths are refused. Kept in the
+  project's `checks/secret_excludes.json`; ledger `secret_scan_excluded`, `secret_scan_exclusion_revoked`,
+  `check_folder_excluded`, `check_folder_included`. Per project.
+- **Read CI from the right repository.** When no GitHub repository is followed from the project's folder, the CI
+  check's Explain lists the repositories the signed-in GitHub command line sees that have the project's name
+  (its organisations' too; archived ones skipped). One exact match is proposed (**Read CI from owner/name**),
+  several are listed and never guessed, and one can be typed as `owner/name`. The check is enabled again with it
+  (its schedule kept), signed, recorded as `check_repo_set`, and runs once. Health's fixes offer the match too.
+  Nothing about the account is kept on disk: the list is held in memory for a few minutes.
+- **Imported test results reach Health.** Importing a results file produced on another machine (the project's own
+  sources, Import results, or `rihmasto sources import`) records it on the tests check (turning one on to read
+  imported results when none is), with the machine and when it was produced. A scheduled run never writes a local
+  *not measured* over it. Results older than 14 days are *not measured* (cause `tests_imported_stale`), never
+  failed.
+- **Open in IDE.** Each file in Explain has **Open in VS Code** (or Cursor, chosen once on this computer, kept in
+  this browser only), opening the file at its line from your own folder. A file not on this machine has no link.
+- **Health over 30 days.** A project's Health tab charts each day's checks: passed, failing for real, to look at,
+  and not measured (hatched: never counted as failed or zero), each check carrying its last result until it runs
+  again; the events that moved it (a check turned on or off, a secret marked, a path left out, a rotation, an
+  incident, a batch) each link their ledger record; **Target met: n of m** counts the checks suggested for the
+  project's kind (a game includes licences; knowledge and tooling only the secret scan) that pass now. Press a
+  day to explain its worst check. The Health map shows each project's real problems as a sparkline.
+- **Run checks as one job.** **Run all checks now** and **Enable & run recommended** on a project, **Run again (N)**
+  on a cause's row, and **Run every failing check again** or **Run every project's checks** on the Health page
+  each start one batch (`POST /api/checks/run`), followed inline and on **Jobs** item by item, where Stop is. A
+  project the signer may not run is that item failed with why, and the others run. One `checks_batch_ran` record
+  ends it on Rihmasto's ledger.
+- **Hand a failure to a coding agent.** A failing check's Explain has **Hand to a coding agent**: the hand-off
+  brief gains the check's own section (the failing check, why it fails, where as `file:lines` with the rule's
+  reason, the fix, how to verify) and the ledger's `agent_handoff` names the check. A passing check is refused.
+  In a terminal: `rihmasto handoff <project> --check secrets`.
+
+Ask Rihma, by rule: "leave tests/fixtures out of the secret scan because they hold made-up keys", "what is left
+out of the secret scan?", "stop excluding tests/fixtures", "which secrets are being rotated?", "why is CI not
+measured?", "read CI from acme/shop", "CI of all projects", "is Health using my imported results?", "leave vendor
+out of the secrets check because ...", "open app/settings.py:3 in VS Code", "how has health changed this month?",
+"is it getting better?", "run the failing checks again", "run all checks on Shop", "re-run CI on every project",
+"how is the check run going?" and "hand the secrets failure to Claude Code". Each proposes the same signed request
+its control sends, or says why it cannot.
+<!-- <<< health -->

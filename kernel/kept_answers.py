@@ -190,6 +190,22 @@ class Kept:
                 return got
         return self._make(key, mark, make, fresh)
 
+    def serve(self, key: Hashable, mark: Hashable, make: Callable[[], Any], *, also: tuple[Hashable, ...] = ()) -> Got:
+        """Stale while it is measured again: the answer for ``key`` under ``mark`` as ``get`` serves it (stale
+        allowed); else the newest kept answer for ``key``, or for the first of ``also`` that has one, under any mark
+        and of any age, served stale (with when it was measured) while ``key`` is measured again in the background.
+        Measured now only when nothing at all is kept."""
+        got = self._usable(self.peek(key), mark, True)
+        if got is not None:
+            if got.stale:
+                refresh(self, key, mark, make)
+            return got
+        last = next((g for g in map(self.peek, (key, *also)) if g is not None), None)
+        if last is None:
+            return self._make(key, mark, make, False)
+        refresh(self, key, mark, make)
+        return Got(last.value, last.mark, last.at, last.measured_at, stale=True)
+
     def _make(self, key: Hashable, mark: Hashable, make: Callable[[], Any], fresh: bool) -> Got:
         with self._lock:
             waiting = self._making.get(key)

@@ -34,12 +34,23 @@ import time
 from pathlib import Path
 from typing import Any
 
-from kernel import finding_state, origin_ahead, plan_age, project_origin, scan_recent, session_work, work_structures
+from kernel import (
+    finding_state,
+    origin_ahead,
+    plan_age,
+    project_origin,
+    scan_cards,
+    scan_history,
+    scan_recent,
+    session_work,
+    work_structures,
+)
 from kernel.agentobs.feeds import _when
 from kernel.canon import DecisionRefused
 from kernel.origin_files import Tree
 from kernel.people import PERSONAS, is_person
 from kernel.scan_activity import DAYS, RECENT, activity  # noqa: F401  (DAYS: the window, said here too)
+from kernel.scan_missing import NO_FOLDER, missing  # noqa: F401  (what is missing: kernel/scan_missing.py)
 from kernel.work_structures import plural as n
 
 OLD_DAYS = 45            # a work list nobody changed for this long may be an old plan
@@ -48,7 +59,7 @@ KEEP = 10
 DIR = "scans"
 MAX_CARDS = 3000
 SOURCE_WORDS = {"own": "the project's own work list", "own_source": "a source Rihmasto reads for the project",
-                "session_todo": "a Claude Code session's to-do list", "agent_memory": "an agent's memory note",
+                "session_todo": "a coding agent session's to-do list", "agent_memory": "an agent's memory note",
                 "checkpoint": "a run's checkpoint"}
 
 
@@ -76,8 +87,8 @@ def _card(kind: str, title: str, column: str, *, root: str, path: str | None = N
           at: Any = None, now: dt.datetime, **more: Any) -> dict[str, Any]:
     code = str(more.pop("code", "") or "")
     return {"id": f"{kind}-{_cid(kind, root, path, code, title)}", "code": code, "title": title[:240],
-            "column": column, "source": {"kind": kind, "said": SOURCE_WORDS.get(kind, kind), "root": root,
-                                         "path": path, "line": line},
+            "column": column, "source": {"kind": kind, "said": more.pop("said", None) or SOURCE_WORDS.get(kind, kind),
+                                         "root": root, "path": path, "line": line},
             "part": root, "at": at, "confidence": confidence(at, now), **more}
 
 
@@ -106,6 +117,7 @@ def _own_card(folder: dict[str, Any], it: dict[str, Any], at: str | None, codes:
         status, col = ran, "done"
     return _card("own", it["title"] or code, col, root=folder["label"], path=it["path"], line=it.get("line"), at=at,
                  now=now, code=code, status=status, owner=it.get("owner") or "", epic=it.get("epic") or "",
+                 priority=it.get("priority") or "", size=it.get("size") or "",
                  blocked=it.get("blocked", False), blocked_reason=it.get("blocked_reason"),
                  criteria=it.get("criteria") or 0, item_kind=it.get("kind"),
                  branches=codes.get(code.upper(), [])[:4] if code else [], old=bool(old), old_why=old)
@@ -128,7 +140,7 @@ def _own_cards(folder: dict[str, Any], found: dict[str, Any], codes: dict[str, l
 def _session_cards(work: dict[str, Any], now: dt.datetime) -> list[dict[str, Any]]:
     out = [_card("session_todo", t["title"], "in_progress" if t["status"] == "in_progress" else "backlog",
                  root=t.get("folder") or "main", path=t.get("path"), at=t.get("at"), now=now, status=t["status"],
-                 session=t.get("session")) for t in work.get("todos") or []]
+                 session=t.get("session"), tool=t.get("tool"), said=session_work.said(t)) for t in work["todos"]]
     out += [_card("agent_memory", s["title"], "backlog", root=s.get("folder") or "main", path=s.get("path"),
                   line=s.get("line"), at=s.get("at"), now=now, status="next step") for s in work.get("steps") or []]
     return out
@@ -173,60 +185,6 @@ def _closed_finding(f: dict[str, Any], now: dt.datetime) -> dict[str, Any]:
                  status=str(f.get("status")), item_kind="finding", severity=str(f.get("severity") or ""))
 
 
-def _dedupe(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One card per title (the organic board's rule), the project's own word first; a code keeps two apart."""
-    seen: set[str] = set()
-    out = []
-    for c in cards:
-        key = (c.get("code") or "").upper() + "|" + re.sub(r"\W+", " ", c["title"].lower()).strip()
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(c)
-    return out[:MAX_CARDS]
-
-
-# -- what is missing -------------------------------------------------------------------------------------------
-
-NO_FOLDER = "add the folder the project lives in (Overview, What this project is made of)"
-
-
-def missing(scan: dict[str, Any]) -> list[dict[str, str]]:
-    """What a project with folders should have and this one does not, each with how to get it."""
-    s = scan["structure"]
-    out = []
-    if not scan["roots"]:
-        return [{"key": "folders", "what": "no folder to read", "how": NO_FOLDER}]
-    if not s["items"] and not s["boards"]:
-        out.append({"key": "work", "what": "no work list of its own (no backlog, task list or board)",
-                    "how": "keep the open work in a task list beside the code (TASKS.md or a backlog file), or "
-                           "name the board it is kept on in a skill or the README; the next scan puts it on the Board"})
-    if not s["owners"]:
-        out.append({"key": "owners", "what": "no owners (no CODEOWNERS and no owner on any item)",
-                    "how": "add a CODEOWNERS file, or an owner field on the items"})
-    if not s["decisions"]:
-        out.append({"key": "decisions", "what": "no decisions log or hand-over notes",
-                    "how": "keep decisions with ids (D-0001) in docs/decisions.md and hand-overs in docs/handover/"})
-    if not scan["deploy"]:
-        out.append({"key": "deploy", "what": "no deploy target declared in its files",
-                    "how": "add the infrastructure as code (CDK, Terraform, Bicep, compose) or a DEPLOY.md"})
-    return out + _sessions_said(scan["sessions"])
-
-
-def _sessions_said(s: dict[str, Any]) -> list[dict[str, str]]:
-    """No session found, or session folders read that gave no to-do and no next step: which, and why."""
-    why = "; ".join(f"{r.get('cwd')}: {r.get('why')}" for r in s.get("read") or [])[:600]
-    if not s.get("found"):
-        return [{"key": "sessions", "what": "no coding-agent session found in its folders",
-                 "how": (f"read {why}. " if why else "") + "Work on it with Claude Code or Cursor in its folder; "
-                        "Connect it on the Overview"}]
-    if s.get("todos") or s.get("steps"):
-        return []
-    return [{"key": "session_work", "what": "no open to-do or next step in its agents' sessions",
-             "how": f"read {why}. An agent's TodoWrite list or a memory note's Next or Pending lines reach the "
-                    "Board on the next scan"}]
-
-
 # -- the scan --------------------------------------------------------------------------------------------------
 
 def _signed(person: str, persona: str) -> None:
@@ -237,20 +195,21 @@ def _signed(person: str, persona: str) -> None:
 
 
 # A folder's structure that counts only when it says something (a CODEOWNERS file, a decision id, a skill ...).
-KEPT_WHEN = {"owners": ("codeowners", "team_folders"), "decisions": ("ids", "handover_count"),
-             "agent": ("skills", "hooks", "rules")}
+KEPT_WHEN = {"owners": ("codeowners", "team_folders", "owner_files", "registry"),
+             "decisions": ("ids", "handover_count", "adr_files"),
+             "agent": ("skills", "hooks", "rules", "evals", "tools", "pr_template", "prs_read")}
 
 
 def _merge(structure: dict[str, Any], label: str, found: dict[str, Any]) -> None:
     """One folder's work structures added to the project's, each said with the folder it is in."""
     structure["items"] += len(found.get("items") or [])
-    for key in ("epics", "sources", "boards"):
+    for key in ("epics", "sources", "boards", "questions", "updates", "prs"):    # questions, updates (work_talk)
         structure[key] += [x | {"root": label} for x in found.get(key) or []]
     for key, signs in KEPT_WHEN.items():
         part = found.get(key) or {}
         if any(part.get(k) for k in signs):
             structure[key].append(part | {"root": label})
-    structure["contracts"] += [{"path": p, "root": label} for p in found.get("contracts") or []]
+    structure["contracts"] += [{"root": label} | c for c in found.get("contracts") or []]    # {path, kind}
     if found.get("checkpoint"):
         structure["checkpoints"].append(found["checkpoint"] | {"root": label})
     if found.get("docs"):
@@ -259,7 +218,7 @@ def _merge(structure: dict[str, Any], label: str, found: dict[str, Any]) -> None
 
 def _blank_structure() -> dict[str, Any]:
     return {"items": 0, "epics": [], "sources": [], "boards": [], "owners": [], "decisions": [], "contracts": [],
-            "agent": [], "checkpoints": [], "docs": []}
+            "agent": [], "checkpoints": [], "docs": [], "questions": [], "updates": [], "prs": []}
 
 
 def _steps(folders: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -386,12 +345,12 @@ def scan(project: Any, *, person: str, persona: str, progress: Any = None, home:
     roots, structure, cards = _read_folders(where["folders"], now, rep)
     rep.start("sessions", "Reading the agents' to-dos and memory")
     claude = [r for r in _found(where, "claude_code") if r.get("match") in ("same", "inside", "parent")]
-    work = session_work.read(claude, keep=_swarm_kept(project, home))
-    cards = _dedupe(cards + _session_cards(work, now) + _native_cards(project, now))
+    work = session_work.read(claude, _swarm_kept(project, home), cursor=(where.get("sessions") or {}).get("cursor"))
+    cards, found = scan_cards.dedupe(cards + _session_cards(work, now) + _native_cards(project, now), MAX_CARDS)
     rep.done("sessions", {"todos": len(work["todos"]), "steps": len(work["steps"])})
     rep.start("keep", "Keeping the scan")
     doc = _doc(project, {"person": person.strip(), "persona": persona}, where, roots, structure, cards, claude, work)
-    doc["took_s"], doc["fetched"] = round(time.monotonic() - started, 2), fetched
+    doc["took_s"], doc["fetched"], doc["cards_found"] = round(time.monotonic() - started, 2), fetched, found
     kept = _keep(project, doc)
     rep.done("keep", {"cards": len(cards)})
     project.log("project_scanned", {"scan": kept["id"], "person": person.strip(), "persona": persona,
@@ -436,11 +395,7 @@ def _keep(project: Any, doc: dict[str, Any]) -> dict[str, Any]:
     n = (nums[-1] + 1) if nums else 1
     doc = {"id": f"SCAN-{n:04d}", **doc}
     write_json(project.path(DIR, f"SCAN-{n:04d}.json"), doc)
-    for old in nums[: max(0, len(nums) + 1 - KEEP)]:
-        try:
-            project.path(DIR, f"SCAN-{old:04d}.json").unlink()
-        except OSError:
-            pass
+    scan_history.prune(project, nums, KEEP, doc)    # its digest kept; a day-old scan stays for "since yesterday"
     return doc
 
 

@@ -21,6 +21,7 @@ import { strip, matrix } from "./scorecard.js";
 import { fixesPanel, confirmFix } from "./fixes.js";
 import { askButton } from "./devboard.js";
 import { pick, datum, localDateTime } from "./words.js";
+import { governPanel } from "./govern.js";   // now vs should, audit or enforce here (FR-GVA1)
 
 const TONE = { ok: "good", look: "warning", gap: "neutral", suggested: "info", unavailable: "neutral", na: "neutral", failing: "critical" };
 const ICON = { ok: "check-circle", look: "eye", gap: "plus", suggested: "sparkles", unavailable: "key", na: null, failing: "x-circle" };
@@ -196,13 +197,14 @@ export function contextMatrix(opts) {
 export function agentRulesSection(pid, opts) {
   const otherwise = (opts || {}).otherwise || null;
   const holder = h("div", { class: "agr", "data-pid": pid, "aria-live": "polite" }, h("p", { class: "muted small", role: "status" }, "Reading which coding agent reads which rules…"));
+  const gov = governPanel(pid, "agent_rules");   // now vs should, audit or enforce here (FR-GVA1)
   const paint = () => api("GET", "/api/projects/" + enc(pid) + "/agent-rules").then((v) => {
     if (otherwise) otherwise.hidden = !!v.applies;
     if (!v.applies) { fill(holder); holder.hidden = true; return; }
     fill(holder, h("div", { class: "dv-lede agr-lede" }, h("p", { class: "dv-tells" }, datum(v.lede.tells)),
       v.lede.do ? h("p", { class: "dv-do" }, icon("arrow-right"), " ", datum(v.lede.do)) : null,
       h("div", { class: "btns" }, askButton("Which agents read which rules here?", "Ask Rihma", "agr-ask"))),
-    stripCard(pid, paint), fixesPanel({ project: pid, area: "context" }),
+    stripCard(pid, paint), gov, fixesPanel({ project: pid, area: "context" }),
     h("div", { class: "agr-grid" }, agentsCard(pid, v), driftCard(pid, v, paint), recordCard(pid, v, paint), sourcesCard(v)),
     contextMatrix());
     const focus = S.route && S.route.focus;

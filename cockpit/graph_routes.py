@@ -10,14 +10,17 @@
   link it has, what it rests on and what rests on it, and its trail in the ledger. Access as for the graph.
 - ``POST /api/projects/<pid>/graph/groups`` (FR-GRV2): name a group of the graph's nodes (kernel/graph_groups.py),
   signed, recorded as ``group_named`` in the project's ledger.
-- ``PUT /api/graph/prefs``: save them (``presets``: at most MAX_PRESETS named filter queries; ``mode``: graph,
-  table or auto), or ``reset`` them to the defaults. Signed by a named person, kept in the cockpit's own folder
-  (``_cockpit/graph_views/``) as a layout is, and never in any project's ledger: a view is a preference, not a record.
+- ``PUT /api/graph/prefs``: save them (``presets``: at most MAX_PRESETS named filter queries, each with the clusters
+  it opens, ``expand``, and the nodes dragged into place, ``pins``, FR-GRV3; ``add_preset``: one view added to those
+  already saved, as Ask Rihma's ``save_graph_view`` sends it; ``mode``: graph, table or auto), or ``reset`` them.
+  Signed by a named person, kept in the cockpit's own folder (``_cockpit/graph_views/``) as a layout is, and never in
+  any project's ledger: a view is a preference, not a record.
 """
 
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -41,6 +44,7 @@ WIDGET = ("Knowledge graph", "graph",
           "A slice of a project's knowledge graph: what traces to what, and what has no test?")
 MODES = ("auto", "graph", "trace", "table")     # graph: the organic map (FR-GRV2); trace: the columns
 MAX_PRESETS, MAX_NAME, MAX_QUERY = 20, 60, 600
+MAX_EXPAND, MAX_CLUSTER_ID, MAX_PINS, MAX_NODE_ID, MAX_XY = 20, 200, 200, 300, 1e6
 ALL = "*"
 DEFAULT = {"mode": "auto", "presets": [], "default_preset": None}
 Reply = tuple[int, dict[str, Any]]
@@ -61,23 +65,73 @@ def _text(body: dict[str, Any], key: str, limit: int) -> str:
     return value.strip()
 
 
-def check_presets(raw: Any) -> list[dict[str, str]]:
-    """Saved views as sent: a list of {name, query}, each query a filter query the read model takes."""
+def _expand(name: str, raw: Any) -> list[str]:
+    """The clusters a saved view opens: at most MAX_EXPAND cluster ids, each plain text of at most MAX_CLUSTER_ID."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_EXPAND or not all(
+            isinstance(c, str) and 0 < len(c) <= MAX_CLUSTER_ID for c in raw):
+        raise _error(400, f"saved view {name!r}: expand is a list of at most {MAX_EXPAND} cluster ids")
+    return list(dict.fromkeys(raw))
+
+
+def _xy(v: Any) -> bool:
+    return (isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+            and -MAX_XY <= v <= MAX_XY)
+
+
+def _pins(name: str, raw: Any) -> dict[str, list[float]]:
+    """The nodes a saved view keeps in place: {node id: [x, y]}, at most MAX_PINS, finite numbers within MAX_XY."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or len(raw) > MAX_PINS:
+        raise _error(400, f"saved view {name!r}: pins is an object of at most {MAX_PINS} nodes")
+    out: dict[str, list[float]] = {}
+    for nid, at in raw.items():
+        if not (isinstance(nid, str) and 0 < len(nid) <= MAX_NODE_ID and isinstance(at, list) and len(at) == 2
+                and all(_xy(v) for v in at)):
+            raise _error(400, f"saved view {name!r}: each pin is a node id and two numbers [x, y] within "
+                              f"{MAX_XY:.0e}")
+        out[nid] = [round(float(at[0]), 1), round(float(at[1]), 1)]
+    return out
+
+
+def _preset(p: Any, taken: set[str]) -> dict[str, Any]:
+    if not isinstance(p, dict):
+        raise _error(400, "each saved view is an object with a name and a query")
+    name, query = _text(p, "name", MAX_NAME), _text(p, "query", MAX_QUERY).lstrip("?")
+    if not name or name in taken:
+        raise _error(400, "each saved view has a name of its own")
+    try:
+        kview.parse_filters(dict(parse_qsl(query)))
+    except ValueError as exc:
+        raise _error(400, f"saved view {name!r}: {exc}") from None
+    out: dict[str, Any] = {"name": name, "query": query}
+    expand, pins = _expand(name, p.get("expand")), _pins(name, p.get("pins"))
+    if expand:
+        out["expand"] = expand
+    if pins:
+        out["pins"] = pins
+    return out
+
+
+def check_presets(raw: Any) -> list[dict[str, Any]]:
+    """Saved views as sent: a list of {name, query, expand?, pins?}, each query a filter query the read model takes,
+    ``expand`` the clusters it opens and ``pins`` the nodes it keeps in place (FR-GRV3), bounded and validated."""
     if not isinstance(raw, list) or len(raw) > MAX_PRESETS:
         raise _error(400, f"presets is a list of at most {MAX_PRESETS} saved views")
-    out: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
     for p in raw:
-        if not isinstance(p, dict):
-            raise _error(400, "each saved view is an object with a name and a query")
-        name, query = _text(p, "name", MAX_NAME), _text(p, "query", MAX_QUERY).lstrip("?")
-        if not name or name in {x["name"] for x in out}:
-            raise _error(400, "each saved view has a name of its own")
-        try:
-            kview.parse_filters(dict(parse_qsl(query)))
-        except ValueError as exc:
-            raise _error(400, f"saved view {name!r}: {exc}") from None
-        out.append({"name": name, "query": query})
+        out.append(_preset(p, {x["name"] for x in out}))
     return out
+
+
+def added(presets: list[dict[str, Any]], raw: Any) -> list[dict[str, Any]]:
+    """The saved views with one more (``add_preset``): the same name replaces that view; the rest are kept."""
+    if not isinstance(raw, dict):
+        raise _error(400, "add_preset is one saved view: an object with a name and a query")
+    name = _text(raw, "name", MAX_NAME)
+    return check_presets([p for p in presets if p.get("name") != name] + [raw])
 
 
 class GraphRoutes:
@@ -211,6 +265,8 @@ class GraphRoutes:
                 mine["mode"] = body["mode"]
             if "presets" in body:
                 mine["presets"] = check_presets(body["presets"])
+            if "add_preset" in body:
+                mine["presets"] = added(list(mine.get("presets") or []), body["add_preset"])
             if "default_preset" in body:
                 name = body["default_preset"]
                 if name is not None and name not in {p["name"] for p in mine.get("presets") or []}:

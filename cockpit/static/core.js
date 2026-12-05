@@ -38,7 +38,27 @@ export const PAGE_ROUTES = {
   "gnomon_posture": "#/p/{pid}/gnomon_posture",
   "share": "#/share",
   "feedback": "#/feedback",
-  "govern_all": "#/govern"
+  "govern_all": "#/govern",
+  // the role views (matrix.js, productview.js, FR-ROL1)
+  "priorities": "#/p/{pid}/priorities",
+  "product": "#/p/{pid}/product",
+  // Each build area's views go in its own block, one "view": "route" line each (tests read this table as JSON
+  // once comment lines and trailing commas are dropped).
+  // >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+  "devlive": "#/p/{pid}/devlive", "devlive_all": "#/devlive",
+  // <<< dev
+
+  // >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+  "cloud": "#/p/{pid}/cloud",
+  // <<< cld
+
+  // >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+  "agent_reviews": "#/p/{pid}/agent_reviews",
+  // <<< rev
+
+  // >>> smc: stage 8, model versions and the causal layer (FR-STG8, FR-MLO1)
+  "maintain": "#/p/{pid}/maintain", "model_versions": "#/p/{pid}/model_versions",
+  // <<< smc
 };
 export const TOP_PAGES = Object.keys(PAGE_ROUTES).filter((k) => !PAGE_ROUTES[k].includes("{pid}"));
 export const PROJECT_VIEWS = Object.keys(PAGE_ROUTES).filter((k) => PAGE_ROUTES[k].includes("{pid}"));
@@ -56,7 +76,7 @@ export const PAGES = {
   settings: { label: "Settings", icon: "settings" },
   shape: { label: "Describe a new idea in chat", icon: "message-square" },
   models: { label: "Models", icon: "cpu" },
-  runners: { label: "Runners", icon: "layers" },
+  runners: { label: "Harnesses", icon: "layers" },
   automations_all: { label: "Automations", icon: "clock" },
   health_all: { label: "Health", icon: "pulse" },      // checks across every project (health.js, FR-CHK1)
   review_all: { label: "Review", icon: "eye" },   // since you last looked (review.js)
@@ -109,13 +129,14 @@ export const VIEWS = {
   swarm: { label: "Swarm", icon: "bot" },              // every agent as a lane, nudge any (swarm.js, FR-SWM1)
 };
 export const FACTORY_VIEWS = ["overview", "inbox", "ledger"];
-export const STAGE_ICON = { 1: "briefcase", 2: "lightbulb", 3: "code", 4: "file-check", 5: "hammer", 6: "users", 7: "server" };
-export const STAGE_VIEW = { 1: "questions", 2: "questions", 3: "spec", 4: "spec", 5: "tasks", 6: "try", 7: "releases" };
+export const STAGE_ICON = { 1: "briefcase", 2: "lightbulb", 3: "code", 4: "file-check", 5: "hammer", 6: "users", 7: "server", 8: "refresh" };
+export const STAGE_VIEW = { 1: "questions", 2: "questions", 3: "spec", 4: "spec", 5: "tasks", 6: "try", 7: "releases", 8: "maintain" };
+export const STAGE_COUNT = 8;   // 8: maintain and evolve, a project in service (FR-STG8)
 const KIND_TECH = {
   question: "Question", approval: "Approval", validation: "Validation", deploy_gate: "Deploy gate",
   incident: "Incident", change: "Change", escalation: "Escalation", road: "Paved road", trust: "Trust",
   holdout_ruling: "Holdout ruling", concept: "Concept", update: "Update", go_ahead: "Go-ahead",
-  runner: "Cell runner", enforcement: "Enforcement review", structure: "Rihmasto's structure",
+  runner: "Harness choice", enforcement: "Enforcement review", structure: "Rihmasto's structure",
   ask: "Ask (people in the loop)", agent_action: "Agent action", assumption: "Assumption to confirm",
 };
 // A card kind in the reader's words (words.js sets wordHooks.kind): "Stuck task" to a business owner, "Escalation" to a developer.
@@ -167,6 +188,7 @@ export const HEALTH = {
   on_track: { tone: "good", icon: "check-circle", word: "On track" },
   at_risk: { tone: "warning", icon: "alert", word: "At risk" },
   off_track: { tone: "critical", icon: "stop", word: "Off track" },
+  not_measured: { tone: "nm", icon: "dashed", word: "Not measured" },   // never on track (FR-PST1-AC-7)
 };
 export const CATALOGUE_STATE = {
   in_use: { tone: "good", icon: "check-circle", word: "In use" },
@@ -499,16 +521,21 @@ function sessionHeaders() { return { Authorization: "Bearer " + S.token, "X-Rihm
 
 // With access enforced a session ends with the sign-in token it was opened with. The proxy forwards a
 // fresh token on every request, so the page signs in again once, quietly, before it shows the sign-in card.
+let signingInAgain = null;
 async function signInAgain() {
-  try {
-    const res = await fetch("/auth", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
-      credentials: CREDENTIALS, body: "{}" });
-    const data = await res.json();
-    if (!res.ok || !data.token) return false;
-    S.token = data.token;
-    store.set("gf.token", S.token);
-    return true;
-  } catch (e) { return false; }
+  if (signingInAgain) return signingInAgain;
+  signingInAgain = (async () => {
+    try {
+      const res = await fetch("/auth", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+        credentials: CREDENTIALS, body: "{}" });
+      const data = await res.json();
+      if (!res.ok || !data.token) return false;
+      S.token = data.token;
+      store.set("gf.token", S.token);
+      return true;
+    } catch (e) { return false; }
+  })();
+  try { return await signingInAgain; } finally { signingInAgain = null; }
 }
 
 export async function api(method, path, body, again = true) {
@@ -811,7 +838,7 @@ export function card(opts, ...body) {
 export function segmented(name, options, value, onChange, opts) {
   const o = opts || {};
   const wrapEl = h("div", { class: "seg" + (o.cls ? " " + o.cls : ""), role: "radiogroup", "aria-label": o.label || name,
-    "data-control": o.control || null });
+    "data-control": o["data-control"] || o.control || null });
   options.forEach(([v, label, iconName]) => {
     const b = h("button", { type: "button", role: "radio", "aria-checked": String(v === value), class: "seg-b",
       "data-key": name + ":" + v, tip: o.iconOnly ? label : null, "aria-label": o.iconOnly ? label : null },

@@ -26,9 +26,12 @@ import re
 from pathlib import Path
 from typing import Any
 
+from kernel.automation_origin import checked_origin
 from kernel.automations_events import probe_fields
 from kernel.canon import DecisionRefused
+from kernel.itops_assess import kept_target
 from kernel.people import PERSONAS, SIGNER, is_person
+from kernel.profiles import PROFILES
 from kernel.store import Factory, Project, read_json, updating_json
 
 FILE = "automations.json"
@@ -283,8 +286,6 @@ def _one_of(key: str, allowed: Any, why: str) -> Any:
 
 
 def _scope(factory: Factory, s: Any) -> dict[str, Any]:
-    from kernel.profiles import PROFILES
-
     if not isinstance(s, dict) or s.get("kind") not in SCOPES:
         raise ValueError(f"a scope is one of {', '.join(SCOPES)}")
     checks = {"project": _project_scope, "projects": _project_scope,
@@ -293,8 +294,7 @@ def _scope(factory: Factory, s: Any) -> dict[str, Any]:
               "profile": _one_of("profile", PROFILES, f"a profile is one of {', '.join(PROFILES)}"),
               "source": _one_of("source", SOURCES, f"a source scope is one of {', '.join(SOURCES)}"),
               "factory": lambda factory, s: {"kind": "factory"}}
-    out: dict[str, Any] = checks[s["kind"]](factory, s)
-    return out
+    return dict(checks[s["kind"]](factory, s))
 
 
 def _limits(given: Any) -> dict[str, Any]:
@@ -384,9 +384,9 @@ def _record(a: dict[str, Any]) -> dict[str, Any]:
             "person": a["owner"]["person"], "persona": a["owner"]["persona"], "dry_run": a["limits"]["dry_run"]}
 
 
-def add(factory: Factory, raw: dict[str, Any], *, person: str, persona: str) -> dict[str, Any]:
-    """A person sets an automation, which runs with their rights from then on."""
-    spec = _checked(factory, raw)
+def add(factory: Factory, raw: dict[str, Any], *, person: str, persona: str, origin: Any = None) -> dict[str, Any]:
+    """A person sets an automation, which runs with their rights from then on; ``origin`` says where it came from."""
+    spec = {**_checked(factory, raw), **checked_origin(origin, person, factory.clock.stamp())}
     check_persona(spec["action"]["kind"], person, persona)
     _granted_everywhere(factory, spec, person, persona)
     from kernel import automations_run
@@ -397,7 +397,7 @@ def add(factory: Factory, raw: dict[str, Any], *, person: str, persona: str) -> 
              "owner": _owner(person, persona), "version": 1, "at": factory.clock.stamp()}
         data["automations"].append(a)
     automations_run.armed(factory, a)
-    _log(factory, "automation_set", _record(a))
+    _log(factory, "automation_set", dict(_record(a), origin=a.get("origin")))
     return a
 
 
@@ -422,8 +422,8 @@ def edit(factory: Factory, aid: str, changes: dict[str, Any], *, person: str, pe
     rights: they sign it again, checked as when it was set."""
     with _changing(factory, aid, person, persona, "change") as data:
         a = next(x for x in data["automations"] if x["id"] == aid)
-        merged = {k: copy.deepcopy(changes[k]) if k in changes else a[k]
-                  for k in ("name", "trigger", "guard", "action", "scope", "limits", "notify")}
+        merged = kept_target(a, {k: copy.deepcopy(changes[k]) if k in changes else a[k]
+                                 for k in ("name", "trigger", "guard", "action", "scope", "limits", "notify")})
         spec = _checked(factory, merged)
         check_persona(spec["action"]["kind"], person, persona)
         _granted_everywhere(factory, spec, person, persona)

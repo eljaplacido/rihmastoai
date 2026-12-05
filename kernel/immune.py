@@ -201,6 +201,7 @@ def _infra_classes() -> list[dict[str, Any]]:
 
 
 CLASSES[:0] = _infra_classes()
+CLASSES[:0] = __import__("kernel.deploy_causes", fromlist=["classes"]).classes()   # followed deployments (FR-DPL2)
 
 
 def classify(doc: dict[str, Any]) -> dict[str, Any]:

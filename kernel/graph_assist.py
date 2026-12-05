@@ -8,7 +8,9 @@ Two questions are answered from the graph's read model without a model:
   named by title become the route's query: one project opens its Knowledge graph tab, several open the page
   across projects with just those. The answer says what the slice holds, and Take me there opens it.
 - **"Explain R-2 in the knowledge graph"**: the node, its state, its links one step away and its issues,
-  as the assistant audience may see them, with Take me there to the graph focused on it.
+  as the assistant audience may see them, then its whole neighbourhood, its clusters, its trail and a next step
+  (kernel/graph_node_chat.py, FR-GRV3), with Take me there to the graph focused on it. A project's own rule, a
+  finding or an area is explained too ("tell me about rule ford.cross in the graph").
 
 The map's own questions (group it by area, which part is least covered, what is missing, formalize a cluster)
 are answered first by kernel/graph_chat.py (FR-GRV2). Everything else is left to the rest of Ask Rihma
@@ -119,30 +121,27 @@ def _neighbours(model: dict[str, Any], focus: str) -> list[str]:
     return out
 
 
-def explain_answer(project: Any, node: str) -> dict[str, Any]:
-    """One node explained from the graph: what it is, its state, its links one step away, its issues."""
-    model = project_view(project, Filters(focus=node, hops=1, audience="assistant", limit=60))
-    route = f"#/p/{project.pid}/graph?focus={node}&hops=1"
-    if model["outcome"] != "answered":
-        answer = f"The graph of {model['title']} cannot be measured now: {'; '.join(model['causes'])}."
-    elif model["focus"] is None:
-        answer = f"{node} is not a node of {model['title']}'s knowledge graph."
-        route = f"#/p/{project.pid}/graph"
-    else:
-        n = next(x for x in model["nodes"] if x["id"] == model["focus"])
-        links = _neighbours(model, n["id"])
-        state = f" ({n['state']})" if n["state"] else ""
-        answer = (f"{n['short']} is a {n['kind'].replace('_', ' ')}{state} in {model['title']}: "
-                  f"{n['label'].rstrip('.')}. "
-                  + (f"Links: {'; '.join(links)}. " if links else "It links to nothing yet. ")
-                  + " ".join(f"Issue: {i}" for i in _issue_texts(model, n)) + f" It is kept in {n['record']}.")
-    return {"answer": answer.replace("  ", " ").strip(), "navigate": {"route": route, "control": None},
-            "propose": [], "dropped": [], "sources": [project.pid, node], "by": "graph", "matches": ["graph"]}
+def explain_answer(project: Any, node: str, persona: str = "developer") -> dict[str, Any]:
+    """One node explained from the graph: what it is, its state, its links, what it rests on and what rests on it,
+    its clusters, its trail and a next step (kernel/graph_node_chat.py, FR-GRV3)."""
+    from kernel.graph_node_chat import deep_answer
+
+    return deep_answer(project.factory, project, node, persona)
 
 
 def _issue_texts(model: dict[str, Any], n: dict[str, Any]) -> list[str]:
     texts = {i["id"]: i["text"] for i in model["issue_kinds"]}
     return [texts[i] for i in n["issues"] if i in texts]
+
+
+def _other_node(question: str, where: Any) -> list[str]:
+    """A project's own rule, finding or area the question asks about (kernel/graph_node_chat.py ``node_in``)."""
+    from kernel.graph_node_chat import node_in
+
+    if where is None or where.pid == FACTORY_PID:
+        return []
+    nid = node_in(question, where)
+    return [nid] if nid else []
 
 
 def routed(factory: Any, project: Any, question: str, persona: str = "developer") -> dict[str, Any] | None:
@@ -155,11 +154,14 @@ def routed(factory: Any, project: Any, question: str, persona: str = "developer"
     if mapped is not None:
         return mapped
     said = _words(question)
-    ids = NODE_ID.findall(question)
     named = projects_in(factory, question)
     where = project if project is not None else (named[0] if len(named) == 1 else None)
+    other = [] if NODE_ID.search(question) else _other_node(question, where)
+    if other:                                 # a rule, a finding or an area, asked about with the graph's words
+        return explain_answer(where, other[0], persona)
+    ids = NODE_ID.findall(question)
     if ids and where is not None and where.pid != FACTORY_PID and ("explain" in said or said & GRAPH_WORDS):
-        return explain_answer(where, ids[0])
+        return explain_answer(where, ids[0], persona)
     if asks_graph(question) and (named or filters_of(question) != Filters()):
         return open_answer(factory, project, question)
     return None                       # "where is the knowledge graph?" is the map's (cockpit/ui_map.json)

@@ -120,11 +120,17 @@ def _whatsapp(factory: Factory, to: str, text: str, env: Mapping[str, str],
 
 def cockpit_for(factory: Factory, sender: str | None = None) -> str:
     """Where a notice's "Answer in Rihmasto" points: the address IT gave the relay (`rihmasto relay cockpit`), else
-    the cockpit that sends it (as the person reached it), else the cockpit's default address."""
+    the home's address others use (kernel/cockpit_address.py, FR-RMT1), else the cockpit that sends it (as the person
+    reached it), else the cockpit's default address."""
+    from kernel import cockpit_address
+
     configured = relay.config(factory)["cockpit"]
-    if configured.rstrip("/") != DEFAULT_COCKPIT or not sender:
+    if configured.rstrip("/") != DEFAULT_COCKPIT:
         return configured
-    return sender.rstrip("/")
+    home = cockpit_address.stored(factory)
+    if home:
+        return home
+    return sender.rstrip("/") if sender else configured
 
 
 def _round(factory: Factory, env: Mapping[str, str], post: Post | None, send: Send | None,
@@ -210,12 +216,15 @@ def _said(results: list[dict[str, Any]], persona: str) -> str:
 
 
 def send_link(project: Project, link: dict[str, Any], address_url: str, *, environ: Mapping[str, str] | None = None,
-              post: Post | None = None, send: Send | None = None) -> dict[str, Any]:
-    """Send a new link to the person outside by the channel the link names ("copy": the maker passes it on)."""
+              post: Post | None = None, send: Send | None = None, tg_post: Any = None) -> dict[str, Any]:
+    """Send a new link to the person outside by the channel the link names ("copy": the maker passes it on).
+    Telegram with the bot configured goes through the bot, and a reply to it is linked to the link's asks."""
     contact = link.get("contact") or {}
     channel = contact.get("channel", "copy")
     if channel == "copy":
         return {"channel": "copy", "outcome": "to copy", "said": "Pass it on yourself: it opens once."}
+    if channel == "telegram" and _bot_ready(project.factory, environ):   # through the bot, its thread kept (FR-ITR1)
+        return _by_bot(project, link, address_url, environ, tg_post)
     if channel in ("telegram", "signal"):
         return {"channel": channel, "outcome": "to copy",
                 "said": f"Ready to paste into your {channel.title()} group: share the link or message below so "
@@ -256,3 +265,30 @@ def _link_by_relay(rnd: Any, project: Project, link: dict[str, Any], channel: st
               "open_label": "Open your questions"}
     return {"channel": channel, **{k: v for k, v in _post(rnd, sub, notice).items() if k in ("outcome", "status",
                                                                                              "error")}}
+
+
+def _bot_ready(factory: Factory, environ: Mapping[str, str] | None) -> bool:
+    from kernel import telegram_bot
+
+    cfg = telegram_bot.config(factory, environ)
+    return bool(cfg["configured"] and cfg["token_present"])
+
+
+def _by_bot(project: Project, link: dict[str, Any], address_url: str, environ: Mapping[str, str] | None,
+            tg_post: Any) -> dict[str, Any]:
+    """The link into the Telegram group through the bot, its message id kept with the link's asks (FR-ITR1): a reply
+    to it is a proposed answer a person accepts."""
+    from kernel import hitl_links, telegram_threads
+
+    head = notices.defang(f"{link['created_by']} asks {len(link['asks'])} question(s) through Rihmasto"
+                          + (f" about {link['context']}" if link.get("context") else ""))
+    out = telegram_threads.send_ask(project.factory, project, list(link.get("asks") or []),
+                                    f"{head}. Open once: {address_url} (or reply to this message)", link=link["id"],
+                                    environ=environ, post=tg_post)
+    row = {"channel": "telegram", "outcome": "delivered" if out.get("ok") else "failed",
+           "status": out.get("status"), "error": None if out.get("ok") else out.get("said")}
+    _log(project.factory, project=project.pid, link=link["id"], kind="link", **row)
+    hitl_links.mark_sent(project.factory, link["id"], bool(out.get("ok")))
+    row["said"] = ("Sent into your Telegram group by the bot; a reply to it is linked to its asks for you to accept."
+                   if out.get("ok") else f"Not sent by the bot: {out.get('said')} Copy the link instead.")
+    return row

@@ -164,6 +164,8 @@ class GcpUiTest(unittest.TestCase):
         self.assertEqual((rec["road"], rec["person"], rec["persona"]), ("company-gcp", IT_PERSON, "it"))
         self.step("choose the project's road")
         b.eval(f"location.hash = '#/p/{stock.pid}/releases'; true")
+        b.wait("!!document.querySelector('[data-key=\"deploy-choose\"]') && !document.querySelector('#main [aria-busy=\"true\"]')",
+               "Choose the road")
         b.click('[data-key="deploy-choose"]', what="Choose the road")
         b.wait("!!document.querySelector('#modal[open] #rd-road')", "the road choice")
         b.eval("(() => { const s = document.querySelector('#rd-road'); s.value = 'company-gcp';"

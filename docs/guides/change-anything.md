@@ -140,3 +140,12 @@ changed a setting or added material no longer counts: What's next reads the reco
 `rihmasto settings ... --preview` and `rihmasto rewind ... --preview` write nothing and need no signer.
 
 See also: [the cockpit](../cockpit.md), [inputs](inputs.md), [work profiles](profiles.md).
+
+## In Ask Rihma
+
+The same changes are made in plain words (`kernel/choices_chat.py`, FR-CHG1-AC-14, FR-POS6-AC-4):
+"set maturity to pilot because the team is trying it", "switch the mode to socratic", "use the regulated
+posture because audits are coming", "weight security 3", "require accessibility". Ask Rihma answers by rule
+with the same preview as Project settings and the Posture dialog, and proposes the signed change; nothing
+is written until you Confirm. A change that loosens says so and needs your reason; a persona that may not
+make it is told who may; what the project already has is said as nothing to change.

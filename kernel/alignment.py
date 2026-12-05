@@ -28,11 +28,12 @@ import math
 import re
 from typing import Any
 
-GROUPS = ("requirements", "criteria", "trace", "tasks", "decisions", "contracts", "gaps")
+GROUPS = ("requirements", "criteria", "trace", "tasks", "decisions", "contracts", "gaps", "context")
 GROUP_LABEL = {"requirements": "Requirements", "criteria": "Criteria", "trace": "Tests trace", "tasks": "Tasks",
-               "decisions": "Decisions", "contracts": "API contracts", "gaps": "Gaps"}
+               "decisions": "Decisions", "contracts": "API contracts", "gaps": "Gaps",
+               "context": "Context (CI, infrastructure, IDE, channels)"}   # kernel/capture_context.py (FR-CAP1)
 PREFIX = {"requirements": "req", "criteria": "crit", "trace": "trace", "tasks": "task", "decisions": "adr",
-          "contracts": "api", "gaps": "gap"}
+          "contracts": "api", "gaps": "gap", "context": "ctx"}
 _REQ_ID = re.compile(r"^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$")
 VAGUE = re.compile(r"(?i)\b(user[- ]friendly|intuitive(ly)?|easy|easily|simple|fast|quick(ly)?|efficient(ly)?|robust"
                    r"|seamless(ly)?|appropriate(ly)?|as needed|flexible|modern|nice|reasonable|adequate(ly)?|scalable"

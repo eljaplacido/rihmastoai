@@ -40,11 +40,16 @@ READ_ONLY = {"GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
 
 
 def _kind(path: Path) -> str:
+    """git for a repository's own folder or a folder its commits hold; a folder the repository around it ignores or
+    never tracked (a build run, a copy kept under another checkout) is read as a folder, from its files."""
     env = {**os.environ, **READ_ONLY}
-    inside = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=path, capture_output=True, env=env).returncode == 0
-    ignored = inside and subprocess.run(["git", "check-ignore", "-q", "."], cwd=path,
-                                        capture_output=True, env=env).returncode == 0
-    return "git" if inside and not ignored else "folder"
+
+    def ok(*args: str) -> bool:
+        return subprocess.run(["git", *args], cwd=path, capture_output=True, env=env).returncode == 0
+
+    if not ok("rev-parse", "--git-dir") or ok("check-ignore", "-q", "."):
+        return "folder"
+    return "git" if (path / ".git").exists() or ok("ls-files", "--error-unmatch", "--", ".") else "folder"
 
 
 def _signed(person: str, persona: str) -> None:

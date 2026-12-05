@@ -1,35 +1,48 @@
-"""Which hub project is this project's, and whether its repository carries the hub's hooks (FR-OBS1).
+"""Which external project is this project's, and whether its repository reports its agents' steps (FR-OBS1,
+FR-OBS2).
 
-**The mapping.** The hub names a project as its hooks resolve it, in this order: a ``cockpit.io/project-id``
-annotation in the repository's ``catalog-info.yaml``; else ``owner/repo`` from the git remote ``origin`` (anything
-but letters, digits, dots, underscores and hyphens made a hyphen); else ``local/<the folder's name>``. Rihmasto
-works out the same candidates from the adopted or attached repository, without running anything in it, and
-suggests the first one the hub knows. Nothing is mapped until a developer or IT confirms it or chooses another;
-the choice is kept in the project's ``agentobs.json`` (the factory's records, never the repository) and recorded
-in its ledger (``agentobs_mapped``, ``agentobs_unmapped``).
+**The mapping** (only with an external service set: Rihmasto's own intake attributes sessions by folder and needs
+none). A repository's project id is found, in this order: the catalog annotation IT names (``rihmasto.dev/project``
+by default) in the repository's ``catalog-info.yaml``; else ``owner/repo`` from the git remote ``origin`` (anything
+but letters, digits, dots, underscores and hyphens made a hyphen); else ``local/<the folder's name>``. Rihmasto works
+out the same candidates without running anything in the repository and suggests the first one the service knows.
+Nothing is mapped until a developer or IT confirms it or chooses another; the choice is kept in the project's
+``agentobs.json`` (the factory's records, never the repository) and recorded in its ledger (``agentobs_mapped``,
+``agentobs_unmapped``).
 
-**The hooks.** The hub's ``install`` command writes a hook wrapper per harness: ``.claude/hooks/cockpit-hook.cmd``
-or ``.sh`` (Claude Code, with entries in ``.claude/settings.json``), ``.cursor/hooks/cockpit-hook.*`` (Cursor, with
-``.cursor/hooks.json``) and ``.opencode/plugins/cockpit.js`` (OpenCode). Whether those names exist is all that is
-looked at: no file is opened or run.
+**The markers.** Whether a repository reports is read from generic markers only, never a product's file names:
+Rihmasto's own live hooks (kernel/swarm_reach.py ``folder_hooks``), an OpenTelemetry exporter in the agent's project
+settings (an ``OTEL_EXPORTER_OTLP_*ENDPOINT`` key in ``.claude/settings.json``'s ``env``: keys only, a value is never
+read into the result; an ``[otel]`` section in ``.codex/config.toml``), and the file names IT lists. Nothing else is
+opened and nothing is run. The setup steps are Rihmasto's own: Connect it, OpenTelemetry to the intake, the relay.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
-from kernel.agentobs import FILE, MAPPERS
+from kernel.agentobs import DEFAULT_ANNOTATION, FILE, MAPPERS
 from kernel.canon import DecisionRefused
 from kernel.people import is_person
 
-HOOK_FILES = {"claude-code": (".claude/hooks/cockpit-hook.cmd", ".claude/hooks/cockpit-hook.sh"),
-              "cursor": (".cursor/hooks/cockpit-hook.cmd", ".cursor/hooks/cockpit-hook.sh"),
-              "opencode": (".opencode/plugins/cockpit.js",)}
+CLAUDE_SETTINGS = ".claude/settings.json"
+CODEX_CONFIG = ".codex/config.toml"
+OTEL_KEYS = ("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT")
+MARKER_HARNESS = {"rihmasto-hooks": "claude-code", "otel-claude-code": "claude-code", "otel-codex": "codex"}
 CATALOG = "catalog-info.yaml"
-ANNOTATION = re.compile(r"^\s*cockpit\.io/project-id\s*:\s*[\"']?([^\"'\s#]+)", re.MULTILINE)
+_OTEL_SECTION = re.compile(r"^\s*\[otel(?:\.[^\]]*)?\]\s*$", re.MULTILINE)
+
+
+def annotation(key: str = DEFAULT_ANNOTATION) -> re.Pattern[str]:
+    """The catalog annotation line for IT's key, its value captured."""
+    return re.compile(r"^\s*" + re.escape(key) + r"\s*:\s*[\"']?([^\"'\s#]+)", re.MULTILINE)
+
+
+ANNOTATION = annotation()
 HUB_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9._-]{1,100}\Z")
 _SEGMENT = re.compile(r"[^A-Za-z0-9._-]+")
 _REMOTE = re.compile(r"[:/]([^/:]+)/([^/]+?)(?:\.git)?/?\Z")
@@ -80,13 +93,20 @@ def _catalog_text(repo: dict[str, Any]) -> str:
     return _git(bare, "show", f"main:{CATALOG}")[:65536] if bare is not None and Path(bare).is_dir() else ""
 
 
+def _key(factory: Any) -> str:
+    from kernel.agentobs import settings
+
+    return str(settings(factory).get("annotation") or DEFAULT_ANNOTATION)
+
+
 def candidates(project: Any) -> list[dict[str, str]]:
-    """The ids the hub's hooks would give this repository, most specific first, each with where it came from."""
+    """The ids that name this repository's project, most specific first, each with where it came from."""
     repo = repository(project)
     out: list[dict[str, str]] = []
-    found = ANNOTATION.search(_catalog_text(repo))
+    key = _key(project.factory)
+    found = annotation(key).search(_catalog_text(repo))
     if found and HUB_ID.match(found.group(1)):
-        out.append({"id": found.group(1), "from": f"the cockpit.io/project-id annotation in {CATALOG}"})
+        out.append({"id": found.group(1), "from": f"the {key} annotation in {CATALOG}"})
     remote = _git(repo["folder"], "config", "--get", "remote.origin.url") if repo["folder"] is not None else ""
     if not remote and repo["kind"] == "adopted" and repo["source"] and repo["folder"] is None:
         remote = str(repo["source"])                          # adopted from a git address
@@ -100,7 +120,7 @@ def candidates(project: Any) -> list[dict[str, str]]:
 
 
 def suggest(cands: list[dict[str, str]], hub_projects: list[dict[str, Any]]) -> dict[str, str] | None:
-    """The first candidate the hub knows, by its project id or its repository id."""
+    """The first candidate the service knows, by its project id or its repository id."""
     known: dict[str, str] = {}
     for p in hub_projects:
         for key in ("project_id", "repository_id"):
@@ -120,14 +140,14 @@ def current(project: Any) -> dict[str, Any] | None:
 
 def map_project(project: Any, hub_project: str, *, person: str, persona: str, how: str = "chosen",
                 reason: str = "") -> dict[str, Any] | None:
-    """A developer or IT maps the project to a hub project (an empty id unmaps it); recorded in its ledger."""
+    """A developer or IT maps the project to an external project (an empty id unmaps it); recorded in its ledger."""
     if not is_person(person):
         raise DecisionRefused(f"{person!r} is not a person: a mapping is chosen by a named person")
     if persona not in MAPPERS:
-        raise DecisionRefused(f"a {persona} may not map a project to the hub; a developer or IT does")
+        raise DecisionRefused(f"a {persona} may not map a project to the service; a developer or IT does")
     hub_project = hub_project.strip()
     if hub_project and not HUB_ID.match(hub_project):
-        raise ValueError("a hub project id is owner/name, such as acme/checkout or local/my-repo")
+        raise ValueError("a project id is owner/name, such as acme/checkout or local/my-repo")
     before = current(project)
     if not hub_project:
         if before is None:
@@ -145,9 +165,31 @@ def map_project(project: Any, hub_project: str, *, person: str, persona: str, ho
     return doc
 
 
-def _names(repo: dict[str, Any]) -> tuple[set[str], str]:
-    """The file names to look among, and what they were read from."""
-    wanted = [n for names in HOOK_FILES.values() for n in names] + [CATALOG]
+def _settings_keys(text: str) -> set[str]:
+    """The keys of a settings file's ``env`` (never a value)."""
+    try:
+        doc = json.loads(text or "{}")
+    except ValueError:
+        return set()
+    env = doc.get("env") if isinstance(doc, dict) else None
+    return {str(k) for k in env} if isinstance(env, dict) else set()
+
+
+def _read_small(repo: dict[str, Any], name: str) -> str:
+    """One small settings file of the repository (64 KB at most), from its folder or main of its repository."""
+    folder, bare = repo["folder"], repo["git"]
+    try:
+        if folder is not None:
+            path = folder / name
+            return path.read_text(encoding="utf-8", errors="replace") if path.is_file() and \
+                path.stat().st_size <= 65536 else ""
+    except OSError:
+        return ""
+    return _git(bare, "show", f"main:{name}")[:65536] if bare is not None and Path(bare).is_dir() else ""
+
+
+def _listed(repo: dict[str, Any], wanted: list[str]) -> tuple[set[str], str]:
+    """Which of ``wanted`` exist, and what they were read from."""
     if repo["folder"] is not None:
         return {n for n in wanted if (repo["folder"] / n).exists()}, f"the folder {repo['folder']}"
     if repo["git"] is not None and Path(repo["git"]).is_dir():
@@ -156,30 +198,70 @@ def _names(repo: dict[str, Any]) -> tuple[set[str], str]:
     return set(), "nothing: no repository"
 
 
+def markers(factory: Any, repo: dict[str, Any], pid: str) -> tuple[list[dict[str, str]], str]:
+    """The markers found in a repository (``[{kind, file}]``) and what was read: Rihmasto's live hooks, an
+    OpenTelemetry exporter in the agent's project settings, and IT's marker names. By name or a settings key only."""
+    from kernel.agentobs import settings
+
+    it_names = settings(factory)["markers"]
+    names, read_from = _listed(repo, [CLAUDE_SETTINGS, CODEX_CONFIG, CATALOG, *it_names])
+    found: list[dict[str, str]] = []
+    if repo["folder"] is not None and _live_hooks(repo["folder"], pid):
+        found.append({"kind": "rihmasto-hooks", "file": ".claude/settings.local.json"})
+    if CLAUDE_SETTINGS in names and _settings_keys(_read_small(repo, CLAUDE_SETTINGS)) & set(OTEL_KEYS):
+        found.append({"kind": "otel-claude-code", "file": CLAUDE_SETTINGS})
+    if CODEX_CONFIG in names and _OTEL_SECTION.search(_read_small(repo, CODEX_CONFIG)):
+        found.append({"kind": "otel-codex", "file": CODEX_CONFIG})
+    found += [{"kind": f"it:{n}", "file": n} for n in it_names if n in names]
+    return found, read_from
+
+
+def _live_hooks(folder: Path, pid: str) -> bool:
+    from kernel import swarm_reach
+
+    try:
+        return bool(swarm_reach.folder_hooks(folder, pid)["live"])
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def instrumentation(project: Any) -> dict[str, Any]:
-    """Whether the repository carries the hub's hooks, by file names only, and the hub's commands for a person to
-    run in their own shell (Rihmasto installs nothing)."""
+    """Whether the repository reports its agents' steps, by generic markers only, and Rihmasto's own setup steps
+    (Rihmasto writes nothing into the repository)."""
     repo = repository(project)
-    names, read_from = _names(repo)
-    harnesses = [h for h, files in HOOK_FILES.items() if names & set(files)]
+    found, read_from = markers(project.factory, repo, project.pid)
+    harnesses = sorted({MARKER_HARNESS[m["kind"]] for m in found if m["kind"] in MARKER_HARNESS})
     folder = str(repo["folder"]) if repo["folder"] is not None else "<your clone of the repository>"
-    return {"applies": repo["kind"] in ("adopted", "attached"), "instrumented": bool(harnesses),
-            "harnesses": harnesses, "files": sorted(names), "catalog": CATALOG in names, "read_from": read_from,
-            "by": "file names only: nothing is opened or run", "commands": commands(folder)}
+    files = sorted({m["file"] for m in found})
+    return {"applies": repo["kind"] in ("adopted", "attached"), "instrumented": bool(found), "markers": found,
+            "harnesses": harnesses, "files": files, "catalog": bool(_listed(repo, [CATALOG])[0]),
+            "read_from": read_from, "by": "file names and one settings file's keys only: nothing is run",
+            "steps": setup_steps(project.factory, folder, project.pid)}
 
 
-def commands(folder: str) -> list[dict[str, str]]:
-    """The hub's own commands, run by a person in the hub's checkout: preview, install, confirm."""
+def setup_steps(factory: Any, folder: str, pid: str) -> list[dict[str, str]]:
+    """Rihmasto's own steps for a repository to report: Connect it, OpenTelemetry to the intake, the relay, and IT's
+    note for an external service when one is set."""
+    from kernel import devlive_tokens
+    from kernel.agentobs import settings
+
+    how = devlive_tokens.how(None, "<relay token>", pid)
     q = f'"{folder}"' if " " in folder else folder
-    return [{"label": "Preview what it would add", "command": f"npm run cockpit -- install --project {q} --dry-run"},
-            {"label": "Install the hooks", "command": f"npm run cockpit -- install --project {q}"},
-            {"label": "Confirm, after restarting the IDE or agent",
-             "command": f"npm run cockpit -- doctor --project {q}"}]
+    steps = [{"label": "Connect it (Rihmasto's live hooks and MCP server, in the folder's own settings)",
+              "command": f"rihmasto ide connect {pid} --folder {q}"},
+             {"label": "Report from any tool: issue a relay token in Development now, then set OpenTelemetry to the "
+                       "intake", "command": how["otel"]},
+             {"label": "Or run the relay on the machine where the agent works", "command": how["relay"]}]
+    s = settings(factory)
+    if s["url"] and s["note"]:
+        steps.append({"label": "IT's note for the external service", "command": str(s["note"])})
+    return steps
 
 
 def record_found(project: Any) -> None:
-    """At adoption or attaching: note in the ledger that the repository carries the hub's hooks (names only)."""
+    """At adoption or attaching: note in the ledger that the repository reports its agents' steps (names only)."""
     found = instrumentation(project)
     if found["instrumented"]:
         project.log("agentobs_instrumentation_seen", {"harnesses": found["harnesses"], "files": found["files"],
+                                                      "markers": [m["kind"] for m in found["markers"]],
                                                       "by": found["by"]})

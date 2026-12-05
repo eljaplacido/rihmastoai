@@ -348,7 +348,21 @@ def _mark_secret(project: Any, record: dict[str, Any], f: dict[str, Any], mark: 
     project.log("assessment_secret_marked", {"assessment": record["id"], "finding": f["id"], "file": rel,
                                              "mark": mark, "reason": reason, "person": person, "persona": persona})
     same = [c["id"] for c in record.get("checks") or [] if c.get("id") and secret_rule(c) and _file_of(c) == rel]
-    return {"assessment": record["id"], "verdict": mark, "file": rel, "findings": same, "similar": []}
+    out = {"assessment": record["id"], "verdict": mark, "file": rel, "findings": same, "similar": []}
+    if mark == "real":              # confirming it real starts its rotation, as on Health (FR-HLT2)
+        out["rotation"] = _rotation(project, record, rel, person, persona)
+    return out
+
+
+def _rotation(project: Any, record: dict[str, Any], rel: str, person: str, persona: str) -> list[dict[str, Any]]:
+    """The rotation a confirmed secret starts, on the lines its findings name (kernel/secret_rotation.py)."""
+    from kernel import secret_rotation
+
+    said = [str(((c.get("evidence") or [{}])[0] or {}).get("line") or "") for c in record.get("checks") or []
+            if secret_rule(c) and _file_of(c) == rel]
+    nums = [int(n) for n in said if n.isdigit()]
+    return secret_rotation.start(project, [rel], person=person, persona=persona, via="assessment",
+                                 lines={rel: nums} if nums else None)
 
 
 def similar(project: Any, record: dict[str, Any], f: dict[str, Any]) -> list[str]:

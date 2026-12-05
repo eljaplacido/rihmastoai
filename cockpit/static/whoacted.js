@@ -10,6 +10,7 @@
 import { h, fill, icon, chip, button, api, enc, card, act, say, needPerson, signed, mayAct, cap, plural, segmented, local } from "./core.js";
 import { pick, datum, emptyState, localDateTime } from "./words.js";
 import { openDrawer } from "./tracedrawer.js";
+import { whoActedLanes } from "./runviz.js";   // every run as a lane per agent (FR-VIZ3)
 
 const ROLE_WORDS = { builder: ["Builds the work", "builder"], analyst: ["Reads the project and asks", "analyst"],
   holdout_author: ["Writes the hidden tests", "holdout author"], verifier: ["Reviews each change", "verifier"],
@@ -36,6 +37,7 @@ function toggle(scope, eff, setters, redraw) {
     icon: on ? "x-circle" : "shield", key: "enf:set:" + scope, "data-control": "enforcement_set", disabled: !may || null,
     onclick: () => act(go.parentNode, async () => {
       if (!needPerson()) return;
+      if (on && !reason.value.trim()) { say("Say why you opt out first: it is recorded with it.", "warning"); reason.focus(); return; }
       const out = await api("PUT", path, Object.assign({ on: !on, reason: reason.value.trim() }, signed()));
       say("Gnomon's enforcement is " + out.state.said + ". " + cap(out.state.gate) + ".", "good");
       redraw(out);
@@ -93,8 +95,14 @@ function actorRecords(pid, a, win) {
     } });
 }
 
+// The window a link asks for (Ask Rihma's Take me there: #/p/<pid>/who?window=24h), else the one last chosen.
+function askedWindow() {
+  const asked = new URLSearchParams((location.hash.split("?")[1]) || "").get("window");
+  return WHO_WINDOWS.some(([v]) => v === asked) ? asked : null;
+}
+
 function whoDidCard(pid) {
-  let win = local.get("gf.whodid.window") || "7d";
+  let win = askedWindow() || local.get("gf.whodid.window") || "7d";
   const body = h("div", { "data-control": "who_did" }, h("p", { class: "muted small" }, "Reading who acted…"));
   const paint = () => api("GET", "/api/projects/" + enc(pid) + "/who-did?window=" + enc(win)).then((d) => {
     const most = Math.max(1, ...d.actors.map((a) => a.count));
@@ -121,6 +129,7 @@ function whoBody(pid, d, holder) {
     card({ title: TITLE(), icon: "shield", id: "nvl-enf-p" },
       enforcementSection(pid, d.harness, (d.harness.project_setters || ["it", "compliance", "developer", "product_owner"]), redraw)),
     card({ title: "Every run, and who acted", icon: "bot", id: "nvl-runs" },
+      d.runs.length ? whoActedLanes(d.runs) : null,
       d.runs.length ? h("ul", { class: "nvl-list", "data-control": "who_acted" }, d.runs.slice().reverse().map(runRow))
         : emptyState("who", null, { icon: "bot", what: "No run is recorded on this project yet.",
           how: "Each build attempt and each model call appears here once the work starts, with the agent, harness and model that acted." })),

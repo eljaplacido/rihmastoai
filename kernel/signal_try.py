@@ -8,7 +8,8 @@ each release Rihmasto made), ``view`` says:
 - **test this**: what people reported that was fixed in this build: a report whose fixing commit is in the build's
   window (the main line's last two weeks, or the commits since the build before), and a tester's own Try it report
   whose change was decided in it, grouped by theme (kernel/signal_themes.py), so a tester confirms the fix or
-  reopens it by reporting again;
+  says it is still broken (kernel/signal_try_verdict.py), each item with the tester's verdict in this build and the
+  build's counts of confirmed and reopened;
 - **known**: what people reported that is still open, newest first, so nobody reports it twice;
 - **yours**: the reports the signed-in person filed on Try it, each with its state and the loop from report to
   running (kernel/signal_loop.py).
@@ -87,7 +88,7 @@ def _decided_in(project: Any, card: str, b: dict[str, Any]) -> bool:
     return bool(at) and at >= str(b.get("since") or "") and (b["id"] == "main" or at <= str(b.get("at") or "~"))
 
 
-NO_BUILD = {"id": "main", "label": "No build yet", "sha": None, "at": None, "since": None, "since_said": ""}
+NO_BUILD: dict[str, Any] = {"id": "main", "label": "No build yet", "sha": None, "at": None, "since": None, "since_said": ""}
 
 
 def _fixed_in(project: Any, recs: list[dict[str, Any]], b: dict[str, Any]) -> list[dict[str, Any]]:
@@ -123,11 +124,25 @@ def view(factory: Any, project: Any, build: str | None = None, person: str | Non
     known = sorted((r for r in recs if r.get("status") == "open"), key=lambda r: str(r.get("at") or ""), reverse=True)
     mine = _mine(recs, person)[:20]
     git = sl.reader(project, False, mine)           # their commits and lines read once
+    test_this = _judged(project, _by_theme(factory, project, recs, fixed), b["id"])
     return {"project": project.pid, "title": project.meta.get("title") or project.pid, "builds": bs, "build": b,
-            "test_this": _by_theme(factory, project, recs, fixed), "test_count": len(fixed),
+            "test_this": test_this, "test_count": len(fixed), **_counts(test_this),
             "known": [_row(r) for r in known[:15]], "known_total": len(known),
-            "yours": [_row(r) | {"card": r["id"], "loop": sl.stages(project, r, git=git)} for r in mine],
+            "yours": [_row(r) | {"card": r["id"], "loop": sl.stages(project, r, git=git),
+                                 "verdict": r.get("verdict")} for r in mine],
             "person": person, "voices": len(recs)}
+
+
+def _judged(project: Any, groups: list[dict[str, Any]], build: str) -> list[dict[str, Any]]:
+    """Each item to test with the tester's verdict in this build (kernel/signal_try_verdict.py, FR-SGA1)."""
+    from kernel import signal_try_verdict as tv
+
+    return [g | {"items": [i | {"verdict": tv.latest(project, i["ref"], build)} for i in g["items"]]} for g in groups]
+
+
+def _counts(groups: list[dict[str, Any]]) -> dict[str, int]:
+    said = [(i.get("verdict") or {}).get("verdict") for g in groups for i in g["items"]]
+    return {"confirmed": said.count("confirmed"), "reopened": said.count("reopened")}
 
 
 def _row(r: dict[str, Any]) -> dict[str, Any]:

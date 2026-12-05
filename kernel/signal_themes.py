@@ -8,8 +8,9 @@ connected source's last read, kernel/signal_sources.py, and the reports testers 
 2. else shared words: a record joins the first theme it shares two or more significant words with, else starts
    one; the theme is named after its most common words: ``shared words: boat, dock``.
 
-Each theme says how many are open (a record whose source keeps no status counts as open, and says so), how many
-there are in all, their kinds, a 12-week trend, who said them (people or the running system) and the change made
+Each theme says how many are open (kernel/finding_state.py), how many say no status (a play-test note keeps none),
+how many are **undecided** (open or with no status: what is left to act on, which ranks themes and decides whether a
+change can be made from one; never "all fixed" while any is left), how many there are in all, their kinds, a 12-week trend, who said them (people or the running system) and the change made
 from it. ``to_change`` makes one change card from a theme (``change.submit`` and the change's triage by rule),
 signed by the person, naming every signal it covers; when people said them the change's voice is the end user's,
 so the Square's End users test lane counts it. A record marked noise leaves every count, with who said so and why.
@@ -23,6 +24,7 @@ import re
 from collections import Counter
 from typing import Any
 
+from kernel import finding_state
 from kernel import signal_sources as ss
 from kernel.store import updating_json
 
@@ -33,23 +35,36 @@ _SLUG = re.compile(r"[^a-z0-9]+")
 
 
 def store(project: Any) -> dict[str, Any]:
-    return project.read(FILE, None) or {"changes": {}, "noise": {}}
+    """The changes made from themes and the noise marks; a theme's name, merge and noise as people set them
+    (kernel/signal_theme_edits.py)."""
+    return {"changes": {}, "noise": {}, "names": {}, "merged": {}, "noise_themes": {}} | (project.read(FILE, None)
+                                                                                          or {})
 
 
-def records(project: Any, *, with_noise: bool = False) -> list[dict[str, Any]]:
+def records(project: Any, *, with_noise: bool = False, marked: bool = True) -> list[dict[str, Any]]:
     """Every collected signal of the project, each with its ref (``<source>:<id>``), source, family and whether its
-    source is stopped; the Try it reports with the ref ``tryit:<card>``."""
+    source is stopped; the Try it reports with the ref ``tryit:<card>``; the needs held on the Square about it
+    (``held:S-<n>``); those moved here from another project (``moved:<pid>/<ref>``), less those moved away.
+    ``marked``: as people marked them (a
+    reopened one reads open, kernel/signal_marks.py); without noise, a theme marked noise leaves too."""
     from kernel import signal_adapters as sa
+    from kernel import signal_inbox, signal_marks, signal_move, signal_record, signal_theme_edits
 
     kept, noise = ss.kept(project), store(project)["noise"]
     out = []
     for s in ss.sources(project):
-        for r in (kept.get(s["id"]) or {}).get("records") or []:
+        rows = (signal_inbox.live(project, s) if s.get("adapter") == "inbox"   # push-fed: as kept now (SIG1-AC-15)
+                else (kept.get(s["id"]) or {}).get("records") or [])
+        for r in rows:
             out.append(r | {"ref": f"{s['id']}:{r['id']}", "source": s["id"], "family": s["family"],
                             "stopped": s.get("state") == "stopped", "label": s["label"]})
     out += [r | {"ref": f"tryit:{r['id']}", "source": "tryit", "family": "testers", "stopped": False,
                  "label": "the reports testers filed on Try it"} for r in sa.tryit(project)]
-    return out if with_noise else [r for r in out if r["ref"] not in noise]
+    out += signal_record.held_records(project.factory, project)   # needs held on the Square with it (FR-SIG1-AC-10)
+    out = signal_move.applied(project, out)   # moved out to another project, or in from one (FR-SIG1-AC-14)
+    out = signal_marks.apply(project, out) if marked else out   # told, reopened, the tester's verdict (FR-SGA1)
+    return out if with_noise else signal_theme_edits.unnoised(project, [r for r in out if r["ref"] not in noise],
+                                                                         _keys)
 
 
 def slug(text: str) -> str:
@@ -100,18 +115,40 @@ def weeks(now: str, n: int = WEEKS) -> list[dt.date]:
     return [this - dt.timedelta(weeks=i) for i in range(n - 1, -1, -1)]
 
 
-def _open_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The records still open: a source that keeps no status counts as open (said so on the theme)."""
-    return [r for r in rows if r.get("status") in ("open", None)]
+def undecided(r: dict[str, Any]) -> bool:
+    """Left to act on: open by the one rule (kernel/finding_state.py), or saying no status (a play-test note says
+    none, yet it is what was heard); never one fixed, closed or won't fix."""
+    return finding_state.is_open(r) or finding_state.said_none(r)
+
+
+def _undecided(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What a change from a theme covers: its undecided records."""
+    return [r for r in rows if undecided(r)]
+
+
+def left_said(open_n: int, no_status: int) -> str:
+    """What is left to act on, in words: "2 open, 3 with no status", "4 with no status", "all fixed or closed"."""
+    parts = ([f"{open_n} open"] if open_n else []) + ([f"{no_status} with no status"] if no_status else [])
+    return ", ".join(parts) or "all fixed or closed"
+
+
+def rank(t: dict[str, Any]) -> tuple[int, int, str]:
+    """Themes in order: the most left to act on first, then the largest, then by name."""
+    return -t["undecided"], -t["total"], str(t["label"])
+
+
+def _counts(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """A theme's counts: open, with no status, undecided (the two together), in words, in all and fixed."""
+    open_n, none = sum(1 for r in rows if finding_state.is_open(r)), sum(1 for r in rows if finding_state.said_none(r))
+    return {"open": open_n, "no_status": none, "undecided": open_n + none, "left": left_said(open_n, none),
+            "total": len(rows), "fixed": sum(1 for r in rows if r.get("status") in ("fixed", "closed"))}
 
 
 def _theme(key: str, label: str, reason: str, rows: list[dict[str, Any]], cols: list[dt.date],
            change: dict[str, Any] | None) -> dict[str, Any]:
     at = Counter(week_of(r.get("at")) for r in rows)
-    rows = sorted(rows, key=lambda r: (r.get("status") not in ("open", None), str(r.get("at") or "")))
-    return {"key": key, "label": label, "by": key.split(":")[0], "reason": reason, "open": len(_open_rows(rows)),
-            "total": len(rows), "fixed": sum(1 for r in rows if r.get("status") in ("fixed", "closed")),
-            "no_status": sum(1 for r in rows if r.get("status") is None),
+    rows = sorted(rows, key=lambda r: (not undecided(r), str(r.get("at") or "")))
+    return {"key": key, "label": label, "by": key.split(":")[0], "reason": reason, **_counts(rows),
             "kinds": dict(Counter(str(r.get("kind") or "said") for r in rows).most_common(5)),
             "voices": dict(Counter(r.get("voice") or "unknown" for r in rows)),
             "weeks": [at.get(c, 0) for c in cols], "families": sorted({r["family"] for r in rows}),
@@ -119,14 +156,17 @@ def _theme(key: str, label: str, reason: str, rows: list[dict[str, Any]], cols: 
 
 
 def themes(project: Any, now: str, recs: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """The project's themes, the most open first; each with the change made from it, when one was."""
+    """The project's themes, the most left to act on first; each with the change made from it, when one was."""
     from kernel.canon import Canon
 
+    from kernel import signal_theme_edits
+
     recs = records(project) if recs is None else recs
-    keys, made = _keys(recs), store(project)["changes"]
+    doc = store(project)
+    keys, made = signal_theme_edits.apply(_keys(recs), doc), doc["changes"]   # renamed, merged, noise (FR-SGA1)
     by: dict[str, list[dict[str, Any]]] = {}
     named: dict[str, tuple[str, str]] = {}
-    for r in recs:
+    for r in (r for r in recs if r["ref"] in keys):
         key, label, reason = keys[r["ref"]]
         by.setdefault(key, []).append(r)
         named[key] = (label, reason)
@@ -136,18 +176,19 @@ def themes(project: Any, now: str, recs: list[dict[str, Any]] | None = None) -> 
         if key in made:
             try:
                 card = canon.get_card(made[key]["card"])
+                joined = list(made[key].get("joined") or [])   # signals that arrived after it was made (FR-SGA1)
                 change = {"card": card["id"], "state": card["state"], "title": card["title"], "at": made[key]["at"],
-                          "refs": list(made[key].get("refs") or [])}
+                          "refs": list(made[key].get("refs") or []), "joined": len(joined), "joined_list": joined}
             except KeyError:
                 change = None
         out.append(_theme(key, *named[key], rows, cols, change))
-    return sorted(out, key=lambda t: (-t["open"], -t["total"], t["label"]))
+    return sorted(out, key=rank)
 
 
 def _text(t: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     said = "\n".join(f"- {r['text'][:200]} ({r['ref']})" for r in rows[:8])
     more = f"\n... and {len(rows) - 8} more on the Square" if len(rows) > 8 else ""
-    return (f"[theme: {t['label']}] {t['open']} open of {t['total']} signals ({t['reason']}) say:\n{said}{more}")
+    return (f"[theme: {t['label']}] {t['left']} of {t['total']} signals ({t['reason']}) say:\n{said}{more}")
 
 
 def _changeable(t: dict[str, Any] | None, project: Any, key: str) -> dict[str, Any]:
@@ -155,7 +196,7 @@ def _changeable(t: dict[str, Any] | None, project: Any, key: str) -> dict[str, A
         raise ss.SignalRefused(f"no theme {key!r} on {project.pid} now: its signals may be fixed or marked noise")
     if t["change"] and t["change"]["state"] == "open":
         raise ss.SignalRefused(f"{t['change']['card']} covers this theme already")
-    if not t["open"]:
+    if not t["undecided"]:
         raise ss.SignalRefused(f"every signal of {t['label']} is fixed or closed already: nothing is left to change")
     return t
 
@@ -170,7 +211,7 @@ def to_change(factory: Any, project: Any, key: str, *, person: str, persona: str
     t = _changeable(next((x for x in themes(project, factory.clock.stamp(), recs) if x["key"] == key), None),
                     project, key)
     rows = [r for r in recs if r["ref"] in set(t["refs"])]
-    open_rows = _open_rows(rows)
+    open_rows = _undecided(rows)
     card = submit(project, persona=persona, person=person.strip(), text=_text(t, open_rows))
     people = sum(1 for r in open_rows if r.get("voice") == "person") * 2 >= len(open_rows)
     with Canon(project).edit_card(card["id"]) as c:
@@ -200,4 +241,5 @@ def mark_noise(factory: Any, project: Any, ref: str, *, person: str, persona: st
     return {"signal": ref, "verdict": "noise", "why": why}
 
 
-__all__ = ["FILE", "mark_noise", "records", "slug", "store", "themes", "to_change", "week_of", "weeks"]
+__all__ = ["FILE", "left_said", "mark_noise", "rank", "records", "slug", "store", "themes", "to_change", "undecided",
+           "week_of", "weeks"]

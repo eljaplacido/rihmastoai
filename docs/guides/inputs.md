@@ -441,3 +441,10 @@ Every intake writes the same trace (D-0017), whatever the kind of input:
   listed, not read: save it as text or in a newer format to have it read.
 - The panel reads at most 40,000 characters of the request; the reading reads all of it, and the
   facts beyond the cut are still given.
+
+<!-- >>> conn -->
+**Test it first.** Beside Folder or git address and Where it runs today, **Test connection** says whether the folder
+can be read, whether the repository answers (and its default branch), or whether the site is up, before the scan. A
+private repository reads Needs a fix with the steps. See [Test connection wherever a connection is
+typed](machines-and-asks.md#test-connection-wherever-a-connection-is-typed).
+<!-- <<< conn -->

@@ -34,6 +34,15 @@ flowchart TB
     autonomy["Autonomy cap and posture"]
     health["Checks, automations, self-healing"]
     existing["Adopt, attach, assess, align"]
+    scan["Scan this project<br/>feeds the Board"]
+    swarm["Agent swarm<br/>lanes, nudges, mailbox"]
+    feedback["Your feedback<br/>tracked and closed to commit"]
+    connect["Connect and<br/>Test connection"]
+    teams["Teams and scope<br/>what applies where"]
+    machines["Machines, official copy<br/>and cross-machine asks"]
+    devlive["Development now<br/>every machine live"]
+    cloud["Cloud agents &<br/>Agent reviews"]
+    stage8["Stage 8 & Model versions<br/>maintain, evolve, causal"]
   end
 
   subgraph data["Data layer: files in the factory home"]
@@ -45,9 +54,11 @@ flowchart TB
 
   subgraph knowledge["Knowledge layer: read models"]
     graph["Knowledge graph"]
-    context["Context packs"]
-    insights["Insights and Review"]
+    context["Context packs &<br/>Kept answers"]
+    insights["Insights, Review &<br/>Insights from elsewhere"]
     structure["Structure map"]
+    board["Development board<br/>organic work"]
+    alerts["Sync alerts &<br/>Following deployments"]
   end
 
   subgraph agents["Agent layer"]
@@ -71,6 +82,10 @@ flowchart TB
   others --> models
   deliver --> roads
   roads -- "probes, feedback, incidents" --> operate
+  scan -- "reads folders, git, agent sessions" --> board
+  swarm -- "nudges over hooks and MCP" --> mcp
+  machines -. "asks over SSH" .-> others
+  feedback -. "fixed in commit X" .-> ask
 ```
 
 ## The layers
@@ -98,7 +113,9 @@ person.
   (`kernel/spec.py`), the contract compiled with no model and pinned by its hash (`kernel/compile.py`),
   the plan and the holdouts (`kernel/plan.py`, `kernel/holdouts.py`, `kernel/custody.py`), builder
   cells (`kernel/dispatch.py`, `kernel/lanes.py`), the gate (`kernel/gate.py`), delivery on paved
-  roads (`kernel/deliver.py`, `kernel/roads*.py`) and operation (`kernel/operate.py`). The change loop
+  roads (`kernel/deliver.py`, `kernel/roads*.py`), operation (`kernel/operate.py`),
+  and Stage 8 maintain and evolve with model versions (`kernel/stage8.py`, `kernel/model_versions.py`,
+  `kernel/canary_cs.py`). The change loop
   (`kernel/change.py`) sends feedback, incidents and drift back to the step they belong to.
 - **People decide.** Inbox cards (`kernel/canon.py`) wait for a named person with a persona that may
   decide them. Access is solo by default (`kernel/solo.py`), a team when you need one
@@ -106,12 +123,26 @@ person.
 - **How far it goes alone.** The autonomy cap and delegation (`kernel/autonomy.py`,
   `kernel/delegation.py`), the autopilot in a sandbox (`kernel/autopilot.py`) and postures from
   prototype to regulated (`kernel/posture*.py`).
-- **Keeping it healthy.** Checks (`kernel/checks/`), automations with guards and a circuit breaker
+- **Keeping it healthy.** Checks (`kernel/checks/`), **following existing deployments** read-only via `gh`,
+  HTTP or SSH (`kernel/deploy_follow.py`), and the Health page by cause, each failing or
+  unmeasured check with what it means and its one fix (`kernel/health_causes.py`), automations with guards and a circuit breaker
   (`kernel/automations*.py`), incidents and self-healing remedies (`kernel/incidents.py`,
-  `kernel/heal_*.py`), Review (`kernel/review*.py`) and a recorded console (`kernel/console*.py`).
+  `kernel/heal_*.py`), **agent reviews and audits** (`kernel/agent_review.py`), Review (`kernel/review*.py`),
+  and a recorded console (`kernel/console*.py`).
 - **Existing repositories.** Adopt (`kernel/adopt*.py`) or attach (`kernel/attach.py`), assess
-  (`kernel/assess*.py`), align the repository's own specs and tests (`kernel/alignment*.py`), and
-  watch the upstream.
+  (`kernel/assess*.py`), align the repository's own specs and tests (`kernel/alignment*.py`), triage
+  the alignment items (`kernel/alignment_triage.py`), and watch the upstream.
+- **Scan this project and the Board.** One signed scan (`kernel/project_scan.py`) reads the main folder
+  and every part, git activity, the project's own task lists, epics and owners, and the coding-agent
+  sessions' to-dos, without writing into the project's folders, and feeds the organic Development board
+  (`kernel/devboard.py`, `cockpit/static/organicboard.js`).
+- **Teams and scope.** Teams own projects (`kernel/teams.py`), and every setting says where it applies:
+  platform-wide, a team or this project (`kernel/scope_table.py`).
+- **Your feedback, tracked.** A report from any view or from Ask Rihma is tracked from received to
+  being fixed, fixed in a named commit, and closed as running here (`kernel/feedback_loop.py`,
+  `kernel/feedback_loop_chat.py`, `kernel/feedback_close.py`), and a coding agent working on Rihmasto sees the open ones over MCP.
+- **Kept answers for cold and warm opens.** Per-project read models (`kernel/kept_answers.py`) are warmed on
+  cockpit start (`cockpit/warm.py`) and served with when each answer was measured.
 
 ### The data layer
 
@@ -143,8 +174,9 @@ layer at any time.
   ([guide](guides/knowledge-graph.md), [design and ontology](knowledge-graph.md)).
 - **Context packs** (`kernel/context_*.py`, `kernel/agent_context*.py`): what each Rihma agent is given
   right now, part by part, with what was compressed or left out and why, and the compression audit.
-- **Insights and Review** (`kernel/insights/`, `kernel/review*.py`): health, security, QA, governance
-  and usage counted from the records; anything with nothing behind it reads **not measured**, never zero.
+- **Insights and Review** (`kernel/insights/`, `kernel/review*.py`, `kernel/insight_import/`,
+  `kernel/agentobs/intake_source.py`): health, security, QA, governance, imported insights from elsewhere, and
+  usage counted from the records; anything with nothing behind it reads **not measured**, never zero.
 - **The structure map** (`kernel/repo_structure.py`, `kernel/repo_specs.py`, `kernel/repo_suites.py`):
   an existing repository's own specs (spec-kit, Kiro, BMAD, Gherkin), ADRs, API contracts and tests,
   found by rule, which alignment then proposes for the contract.
@@ -175,6 +207,27 @@ layer at any time.
 - **Your coding agent as the model.** With no API key, Claude Code, Codex or OpenCode can answer the
   text roles on your own login. Each call is recorded in Rihmasto's ledger as run by that agent, with no
   Gnomon audit trail ([guide](guides/harness-models.md)).
+
+### Agents at work: the swarm, machines and connections
+
+- **The agent swarm** (`kernel/swarm.py`, `kernel/swarm_tracker.py`, `cockpit/swarm_routes.py`): every
+  coding-agent session on a project (Claude Code, Cursor, Codex) is a lane beside people, Rihma's agents
+  and pipelines, with what it is doing and whether it can hear a nudge. Agent activity shows the same
+  across every project.
+- **Nudges and the mailbox** (`kernel/nudge.py`, `kernel/swarm_reach.py`): a person's question or
+  instruction to an agent is kept in the project's mailbox with its delivery, reaches a running Claude
+  Code session through its hooks, and can be withdrawn until it is delivered.
+- **Connect** (`kernel/ide_connect.py`, `kernel/connect_view.py`, `cockpit/connect_routes.py`): connects
+  Claude Code or Cursor to a project in a person's name, and IT's Integrations and data view of what is
+  connected and what each project needs, each connection with **Test**.
+- **Machines, official copies and asks** (`kernel/machines.py`, `kernel/machine_copy.py`,
+  `kernel/devlive.py`, `kernel/cloud_agents.py`, `kernel/asks.py`, `kernel/reach.py`,
+  `kernel/conn_test.py`, `kernel/conn_policy.py`): the computers where official copies, live development
+  sessions, and agents live, cloud-agent pull requests on GitHub, how each target is reached (SSH, HTTPS,
+  `gh` or by hand), asks carried to their agents, and read-only **Test connection** beside every typed
+  connection. Beyond one machine: [scaling](guides/scaling.md).
+- **Sync alerts** (`kernel/agent_drift.py`, `cockpit/static/alerts_bell.js`): drift between IDE work,
+  CI, health and deployment, investigated by rule and listed in the top bar's bell.
 
 ### Destinations
 

@@ -25,9 +25,11 @@ from typing import Any
 
 from kernel import agent_skills, journey_chat, model_usage, rule_propose, vocab_say
 from kernel import agentops_chat as agentops_q
+from kernel import ask_clueless as clueless_q  # never clueless: what Rihma can answer, the next step (FR-ASK1)
 from kernel import ask_records as records_q  # a state question, from its record before the map (FR-ASK1)
 from kernel import ask_state as state_q
 from kernel import assistant_chain as chain_q  # the by-rule answerers tried first
+from kernel import assistant_chain_projects as projects_q  # readiness, tabs, evidence, where, Cynefin
 from kernel import assistant_help as help_q
 from kernel import assistant_status as status_q
 from kernel import assistant_work as work_q
@@ -163,7 +165,8 @@ def _ui_rules(ui: dict | None) -> str:
             f"each op {{\"op\": one of {json.dumps(list(LAYOUT_OPS))}, \"widget\": a widget type from "
             f"{json.dumps(ui.get('widgets') or [])}}}, and with resize or add a size from {json.dumps(list(SIZES))}, "
             f"with set_view a view from {json.dumps(list(VIEWS))}, with move a 0-based position 'to', with "
-            "set_filter a filter object of plain values. Name the widget by its type, not by its id in the layout. "
+            "set_filter (or add, for the widget it adds) a filter object of plain values. Later ops on a widget "
+            "type just added act on that new widget. Name the widget by its type, not by its id in the layout. "
             f"Propose 'theme' with args {{\"settings\": {{...}}}} from {json.dumps(THEME)} and font_scale "
             f"{FONT_SCALE[0]} to {FONT_SCALE[1]}, for example {{\"settings\": {{\"accent\": \"teal\", \"density\": "
             "\"compact\"}}. To make a chat for a website, propose 'create_embed' with kind 'feedback' or 'need' "
@@ -388,11 +391,11 @@ def _offered(factory: Any, project: Any, persona: str, question: str, raw: Any, 
     return proposals, dropped, unasked
 
 
-def _fallback(question: str, project: Any, exc: Exception, hidden: Collection[str] = ()) -> dict:
+def _fallback(question: str, project: Any, exc: Exception, hidden: Collection[str] = (), factory: Any = None,
+              persona: str | None = None) -> dict:
     out = from_map(question, project, hidden=hidden)
-    if not out.get("matches") and not out.get("navigate"):   # nothing on the map matched: no unrelated view (FR-NVL3)
-        out["answer"] = ("I could not answer that just now: the model gave nothing I could use. Ask again in a moment, "
-                         "or check Models setup.")
+    if project is None and factory is not None and not out.get("matches"):   # what Rihma can answer (FR-ASK1-AC-40)
+        out = clueless_q.answer(factory, question, persona, None)
     out["navigate"] = out.get("navigate") or {"route": "#/models", "control": "models_open"}   # never a dead end
     out["note"] = (f"the assistant's model was busy for {LANE_WAIT:.0f} seconds with another question; this answer "
                    "comes from the cockpit map. Ask again in a moment" if isinstance(exc, LockHeld) else
@@ -421,6 +424,13 @@ def _from_map_for(question: str, project: Any, hidden: Collection[str], persona:
                     factory=factory, persona=persona)
 
 
+def _by_rule_first(factory: Any, question: str, project: Any, persona: str, view: Any, holding: Any,
+                   person: Any) -> dict | None:
+    """Readiness and kin first (kernel/assistant_chain_projects.py, FR-RDY1), then the chain's by-rule answers."""
+    return (projects_q.first(factory, question, project, persona)
+            or chain_q.first(factory, question, project, persona, view, holding, person))
+
+
 @vocab_say.in_words_of      # an answer from the map names a kind of record in the project's words (FR-TM6)
 def ask(factory: Any, question: str, *, persona: str, project_id: str | None = None, view: str | None = None,
         ui: dict | None = None, model: Model | None = None, person: str | None = None,
@@ -435,7 +445,7 @@ def ask(factory: Any, question: str, *, persona: str, project_id: str | None = N
     from kernel.modules import hidden_ids
 
     project, about = status_q.resolve(factory, question, project_id, persona)   # a pasted link names the project
-    about = about or chain_q.first(factory, question, project, persona, view, holding)   # kernel/assistant_chain.py
+    about = about or _by_rule_first(factory, question, project, persona, view, holding, person)   # by rule, first
     hidden = hidden_ids(project if project is not None else factory)   # the map of what is enabled there
     about = about or chain_q.by_area(factory, project, question, view, persona, person)
     about = work_q.by_rule(factory, project, question, about, person=person, hidden=hidden)   # model or not
@@ -465,7 +475,7 @@ def ask(factory: Any, question: str, *, persona: str, project_id: str | None = N
         if not isinstance(raw, dict):
             raise ModelError("the answer is not a JSON object")
     except (ModelError, OSError, RuntimeError, ValueError) as exc:   # LockHeld is a RuntimeError
-        return _fallback(question, project, exc, hidden)
+        return _fallback(question, project, exc, hidden, factory, persona)
     return _answered(factory, project, persona, question, raw, snap, ui, hidden)
 
 
@@ -478,7 +488,8 @@ def _answered(factory: Any, project: Any, persona: str, question: str, raw: dict
     nav, dropped = take_me_there(raw.get("navigate"), dropped, {**views, **controls})
     answer, note = honest(str(raw.get("answer") or "").strip(), proposals, dropped)
     if not answer and not proposals:          # nothing usable once checked: the map's answer, with the way on (FR-NVL3)
-        return _fallback(question, project, ModelError("its answer said nothing usable once checked"), hidden)
+        return _fallback(question, project, ModelError("its answer said nothing usable once checked"), hidden,
+                         factory, persona)
     sources = [str(s) for s in raw.get("sources") or [] if isinstance(s, (str, int)) and str(s).strip()]
     held = known(factory, project, snap) | set(views) | set(controls)   # a view or control of the map is a source too
     out = {"answer": answer, "navigate": _checked_nav(nav, factory, project, hidden), "propose": proposals,

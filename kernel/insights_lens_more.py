@@ -175,6 +175,9 @@ def q_reach(ctx: Any) -> dict[str, Any]:
                 action=L._fix_action(L.first_fix(ctx, ("swarm",))), figure={"value": len(bad), "of": len(rows)})
 
 
-QUESTIONS_MORE = {"play": q_play, "open_issues": q_open, "build": q_build, "tokens": q_tokens, "reach": q_reach}
+from kernel.insights_since import q_since  # noqa: E402  (what changed since the last assessment, FR-INS2-AC-7)
+
+QUESTIONS_MORE = {"play": q_play, "open_issues": q_open, "build": q_build, "tokens": q_tokens, "reach": q_reach,
+                  "since": q_since}
 
 __all__ = ["QUESTIONS_MORE"]

@@ -62,7 +62,8 @@ def _recommended_check(f: dict[str, Any]) -> str:
 def _checks(project: Project, f: dict[str, Any]) -> Item:
     on = f["checks"]
     if on:
-        return _item("checks", "Checks and Health", "set_up", f"{len(on)} check(s) enabled: {', '.join(on[:4])}",
+        return _item("checks", "Checks and Health", "set_up",
+                     f"{len(on)} check{'s' * (len(on) != 1)} enabled: {', '.join(on[:4])}",
                      _open("Open its checks", "checks", "health_run"))
     if not (f["repository"] or f["built"] or f["releases"]):
         return _item("checks", "Checks and Health", "not_applicable",
@@ -106,61 +107,6 @@ def _alignment(project: Project, kinds: set[str]) -> Item:
                  _do("Read the repository for alignment"))
 
 
-def _insights(project: Project) -> Item:
-    from kernel.modules import shown
-
-    on = shown(project, "views", "insights") and shown(project, "views", "review")
-    return _item("insights_review", "Insights and Review", "set_up" if on else "offered",
-                 "its activity is counted in Insights and shown in Review since you last looked" if on
-                 else "a module that shows them is off for this project",
-                 _open("Open Review", "review", "review_mark") if on else _open("Open Modules", None, "modules",
-                                                                                 "settings"))
-
-
-def _agents(project: Project, f: dict[str, Any], kinds: set[str]) -> Item:
-    if not (f["repository"] or f["built"]):
-        return _item("ai_tools", "AI tools, IDE hand-off and the agent channel", "not_applicable",
-                     "there is no code to work on from an IDE yet: it opens once the first build is in")
-    used = kinds & {"workspace_opened", "workspace_launched", "agent_handoff", "channel_posted"}
-    if used:
-        return _item("ai_tools", "AI tools, IDE hand-off and the agent channel", "set_up",
-                     "agents work on it: " + ", ".join(sorted(used)), _open("Open the agent channel", "agents",
-                                                                            "channel_post"))
-    return _item("ai_tools", "AI tools, IDE hand-off and the agent channel", "offered",
-                 "work on it from your IDE or hand a task to a coding agent; their questions come back here",
-                 _open("Work on it from your IDE", "overview", "ide_setup"))
-
-
-def _posture(project: Project) -> Item:
-    chosen = project.meta.get("posture")
-    if chosen:
-        return _item("posture", "Posture", "set_up", f"{chosen.get('name') or 'chosen'}: it sets how strict the "
-                     "gates and the evidence are", _open("Change the posture", "overview", "posture"))
-    return _item("posture", "Posture", "offered", "no posture chosen: prototype, balanced, production or regulated "
-                 "sets how strict its gates and evidence are", _open("Choose a posture", "overview", "posture"))
-
-
-def _outputs(project: Project) -> Item:
-    from kernel.outputs import chosen
-
-    picked = chosen(project)
-    if picked:
-        return _item("outputs", "Outputs", "set_up", "chosen: " + ", ".join(picked[:5]),
-                     _open("Open its outputs", "outputs", "build_outputs"))
-    return _item("outputs", "Outputs", "offered", "choose what each audience receives (a report, a deck, the docs)",
-                 _open("Choose the outputs", "outputs", "choose_outputs"))
-
-
-def _optional(iid: str, label: str) -> Item:
-    from kernel.copilot_catalog import has
-
-    found = next((m for m in OPTIONAL[iid] if has(m)), None)
-    if found is None:
-        return _item(iid, label, "not_applicable", "this build does not have it yet")
-    return _item(iid, label, "offered", OPTIONAL_SAID[iid],     # what it does, never a module's id (FR-SWO1)
-                 _open(f"Open {label}", OPTIONAL_VIEW.get(iid, "overview"), None))
-
-
 def checklist(factory: Factory, pid: str) -> dict[str, Any]:
     """The project's checklist: every feature that applies, its state and its one-click action. Writes nothing."""
     project = factory.project(pid)
@@ -168,10 +114,12 @@ def checklist(factory: Factory, pid: str) -> dict[str, Any]:
         raise ValueError("Rihma's own proposals have no set-up of their own")
     f = suggest.facts(project)
     kinds = suggest._kinds(project)
-    items = [_checks(project, f), _automations(factory, project), _alignment(project, kinds), _insights(project),
-             _agents(project, f, kinds), _posture(project), _outputs(project),
-             _optional("destinations", "Destinations"), _optional("agent_observability", "Agent observability"),
-             _optional("gnomon_audits", "Gnomon audits")]
+    items = [_checks(project, f), _automations(factory, project), _alignment(project, kinds),
+             *_more.items(factory, project, f, kinds)]   # the other seven, each by one click (FR-SET1-AC-13)
+    for i in items:                      # who may do a one-click step (None: its own path alone decides)
+        if i["state"] == "offered" and (i["action"] or {}).get("kind") == "do":
+            who = _more.setters(project, i["id"])
+            i["may"] = list(who) if who is not None else None
     counts = {s: sum(1 for i in items if i["state"] == s) for s in STATES}
     return {"project": project.pid, "title": f["title"], "items": items, "counts": counts,
             "done": counts["offered"] == 0, "line": _line(counts)}
@@ -217,6 +165,11 @@ def _align(factory: Factory, project: Project, person: str, persona: str,
 
 DOERS: dict[str, Callable[[Factory, Project, str, str, str | None], dict[str, Any]]] = {
     "checks": _enable_check, "automations": _accept_named, "alignment": _align}
+# The other seven (SET1-AC-13). Imported first, kernel/project_setup_more.py is still loading here: it adds its own
+# when it is done, so either import order leaves every doer here.
+from kernel import project_setup_more as _more  # noqa: E402
+
+DOERS.update(getattr(_more, "DOERS", {}))
 
 
 def do(factory: Factory, pid: str, item: str, *, person: str, persona: str,

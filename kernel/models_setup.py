@@ -429,6 +429,13 @@ def _answer_text(raw: bytes) -> str:
 
 
 def probe_role(role: str, *, environ: dict[str, str] | None = None, timeout: float = TEST_TIMEOUT) -> dict[str, Any]:
+    """The Test; a failed one carries its cause and fix by rule (kernel/model_diagnose.py, FR-MDL1-AC-11)."""
+    from kernel.model_diagnose import for_role
+    got = _probe_role(role, environ=environ, timeout=timeout)
+    return got if got.get("ok") else {**got, "diagnosis": for_role(role, got, environ=environ)}
+
+
+def _probe_role(role: str, *, environ: dict[str, str] | None = None, timeout: float = TEST_TIMEOUT) -> dict[str, Any]:
     """Send the role's endpoint a tiny prompt and say how long it took, or what went wrong. Records nothing."""
     routing = _role_routing(role)
     tested = hs.probe(role, routing)          # a harness: a tiny prompt through it (FR-HMD1)

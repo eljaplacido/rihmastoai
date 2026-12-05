@@ -203,7 +203,8 @@ class OutputsUiTest(unittest.TestCase):
         b.click("#status .toast .icon-btn", what="Dismiss on the warning")      # narrow, it can cover the next card
         b.wait("!document.querySelector('#status .toast')", "the warning dismissed")
         b.click('[data-key="out-build:mcp_server"]', what="Build on the MCP server's card")
-        b.wait("(document.querySelector('#status') || {}).textContent.includes('Planned')", "the reason it is planned")
+        b.wait("(document.querySelector('#status') || {}).textContent.includes('Choose it first')",
+               "the reason it waits")
         self.assertEqual(len(webhook.ledger().records()), records)          # nothing was asked of the kernel
         self.check()
 

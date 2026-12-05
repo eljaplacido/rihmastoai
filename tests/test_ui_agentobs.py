@@ -102,7 +102,7 @@ class UiAgentObsTest(unittest.TestCase):
         self.assertEqual(p.ledger().of_kind("agentobs_mapped")[-1]["event"]["payload"]["person"], DEV)
         text = b.eval("document.querySelector('.obs-view').textContent")
         for said in ("5 sessions", "Claude Code 3", "2 files", "Chain intact", "derived-on-load", "s-opencode-1",
-                     "50%", "npm run cockpit -- install --project"):
+                     "50%", "Report from this repository", "rihmasto ide connect"):
             self.assertIn(said, text)
         links = b.eval("[...document.querySelectorAll('.obs-view a[target=_blank]')].map((a) => a.href)")
         self.assertTrue(links and all(h.startswith(self.hub.url) for h in links), links)
@@ -165,7 +165,7 @@ class UiAgentObsTest(unittest.TestCase):
         said = b.wait("(document.querySelector('.obs-view .obs-grid') || document.querySelector('.obs-view .empty') || {}).textContent",
                       "the view")
         self.assertNotIn("switch persona", said)
-        self.assertIn("no address is set", b.eval("document.querySelector('.obs-view').textContent"))
+        self.assertIn("Read from Rihmasto's intake", b.eval("document.querySelector('.obs-view').textContent"))
         self.assertIn("agent_sessions", b.eval(TABS))
         self.step("the hub's address in Settings")
         b.eval("location.hash = '#/settings'; true")

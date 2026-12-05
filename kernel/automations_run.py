@@ -40,7 +40,7 @@ REQUESTS = "requests.json"
 MAX_QUEUE = 200
 REPO_POLL = 300            # seconds between two looks at a repository
 _ID_KEYS = ("id", "card", "kind", "verdict", "state", "release", "task", "signal", "source", "ref", "branch",
-            "environment", "head", "upstream", "new_commits", "round", "stage")
+            "environment", "head", "upstream", "new_commits", "round", "stage", "check")
 FAILED = ("failed", "refused")
 
 
@@ -245,7 +245,7 @@ def _repo(factory: Factory, a: dict[str, Any], s: dict[str, Any], now: dt.dateti
     for project in au.projects_in(factory, a["scope"]):
         try:
             branch, head = acts.repo_head(project, a["trigger"].get("branch"), fetch=fetch)
-        except (ValueError, LookupError, OSError):
+        except (ValueError, LookupError, OSError, RuntimeError):
             continue                       # not a repository, or the branch is not there: nothing to poll
         before = heads.get(project.pid)
         heads[project.pid] = head

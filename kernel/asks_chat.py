@@ -49,6 +49,14 @@ NOT_A_NAME = {"windows", "linux", "macos", "mac", "runner", "reached", "ssh", "a
 PRONOUNS = {"this", "it", "that", "the", "its", "where", "which", "from", "here", "there", "my", "our", "a", "an"}
 REMOVE = re.compile(r"\b(?:remove|delete)\s+(?:the\s+)?machine\s+(?P<name>[a-z0-9][\w.-]*)", re.I)
 GENERIC_AGENT = {"the", "an", "a", "my", "agent", "coding"}
+# "Add the runner label build-box to the machine it runs on" (the map's runner band), "... to laptop", "... on this
+# computer", "which machine runs the runner label build-box?": where a self-hosted runner label runs (FR-AUM1)
+_LABEL = r"(?P<label>[a-z0-9][\w.-]{0,40})"
+RUNNER_LABEL = re.compile(r"\b(?:add|put|give)\s+(?:the\s+)?(?:ci\s+)?runner\s+label\s+" + _LABEL + r"\s+(?:to|on)\s+"
+                          r"(?:the\s+)?(?:(?:machine|computer|pc)\s+)?(?P<name>[a-z0-9][\w.-]*)", re.I)
+WHICH_RUNNER = re.compile(r"\b(?:which|what)\s+(?:machine|computer)\s+(?:runs|carries|has)\s+(?:the\s+)?(?:ci\s+)?"
+                          r"(?:(?:self-hosted\s+)?runner\s+(?:labell?ed\s+|label\s+)?|label\s+)" + _LABEL, re.I)
+THIS = {"this", "here", "my"}
 
 
 def _out(answer: str, *, propose: list[dict[str, Any]] | None = None, nav: dict[str, Any] | None = None,
@@ -182,6 +190,68 @@ def _machine_remove(factory: Any, m: re.Match[str], persona: str) -> dict[str, A
                 propose=[prop], nav={"route": "#/settings", "control": "machines_page"})
 
 
+def _label_prop(m: dict[str, Any], label: str, persona: str, why: str) -> dict[str, Any]:
+    """machine_add on a listed machine: only its labels change, the label added beside those it carries."""
+    labels = [*(m.get("labels") or []), label]
+    return {"action": "machine_add", "why": why, "persona": persona, "project": None,
+            "args": {"name": m["name"], "labels": labels}}
+
+
+def _this_prop(factory: Any, project: Any, persona: str, label: str, host: str) -> list[dict[str, Any]]:
+    """This computer, not listed yet, added with the label: the CI runner proposal kernel/connect_chat.py makes for
+    the project whose workflow names it, else the machine added by hand."""
+    from kernel import connect_chat
+
+    made = [p for p in connect_chat.runner_here(factory, project, persona, label).get("propose") or []
+            if p.get("action") == "act"]
+    return made or [{"action": "machine_add", "why": f"This computer ({host}) runs the runner {label}.",
+                     "persona": persona, "project": None, "args": {"name": host, "reach": "hand", "labels": [label]}}]
+
+
+def _runner_label(factory: Any, project: Any, label: str, name: str | None, persona: str) -> dict[str, Any]:
+    """Where a self-hosted runner label runs: the machine that carries it, or the label proposed for the machine
+    named (its other labels kept), or for each listed machine and this computer when none is named."""
+    from kernel import project_origin
+
+    label, rows = label.lower(), machines.listed(factory)
+    has = next((m for m in rows if label in (m.get("labels") or [])), None)
+    if has is not None:
+        return _out(f"The runner label {label} is already carried by {has['name']} (reached {has['reach']}): what "
+                    f"runs on it is placed there. To move it, remove the label from {has['name']} first.", nav=MACHINES)
+    here = project_origin.this_machine(rows)
+    mine = machines.get(factory, here["machine"]) if here.get("machine") else None
+    word = (name or "").lower()
+    if word in THIS:
+        props = [_label_prop(mine, label, persona, f"This computer ({mine['name']}) runs the runner {label}.")] \
+            if mine else _this_prop(factory, project, persona, label, here["host"])
+        return _out(f"I'll add the runner label {label} to this computer ({here['host']}). Confirm it, signed with "
+                    "your name.", propose=props, nav=MACHINES)
+    named = machines.get(factory, word) if word and word not in PRONOUNS else None
+    if named is not None:
+        return _out(f"I'll add the runner label {label} to {named['name']}, keeping the labels it has. Confirm it, "
+                    "signed with your name.", propose=[_label_prop(named, label, persona, f"{named['name']} runs the "
+                                                                   f"runner {label}.")], nav=MACHINES)
+    return _label_choices(factory, project, persona, label, word if word not in PRONOUNS else "", here, mine)
+
+
+MACHINES = {"route": "#/settings", "control": "machines_page"}
+
+
+def _label_choices(factory: Any, project: Any, persona: str, label: str, word: str, here: dict[str, Any],
+                   mine: dict[str, Any] | None) -> dict[str, Any]:
+    """No machine named: the label proposed for each listed machine (this computer first, three at most), and for
+    this computer when it is not listed yet."""
+    rows = machines.listed(factory)
+    first = ([mine] if mine else []) + [m for m in rows if m["name"] != (mine or {}).get("name")]
+    props = [_label_prop(m, label, persona, f"{m['name']} runs the runner {label}.") for m in first[:3]]
+    props += [] if mine else _this_prop(factory, project, persona, label, here["host"])
+    names = [m["name"] for m in first[:3]] + ([] if mine else ["this computer"])
+    missing = f"No machine named {word} is in your list. " if word else ""
+    return _out(f"{missing}No machine in your list carries the runner label {label}. Which one runs it? Confirm the "
+                f"one it runs on ({', '.join(names)}): the label is added beside its others, signed, and the map "
+                "places that runner's jobs there.", propose=props, nav=MACHINES)
+
+
 def _machine_named(factory: Any, project: Any, word: str) -> str | None:
     """The registered machine a word names; "machine" is the open project's own (its code's origin), else the only
     one registered. None when the word names no machine."""
@@ -210,6 +280,8 @@ RULES: tuple[tuple[re.Pattern[str], Any], ...] = (
     (ANSWER, lambda f, p, m, who: _answer(p, m, who)),
     (WITHDRAW, lambda f, p, m, who: _withdraw(p, m, who)),
     (ASK, _ask),
+    (RUNNER_LABEL, lambda f, p, m, who: _runner_label(f, p, m.group("label"), m.group("name"), who)),
+    (WHICH_RUNNER, lambda f, p, m, who: _runner_label(f, p, m.group("label"), None, who)),
     (REMOVE, lambda f, p, m, who: _machine_remove(f, m, who)),
     (ADD, lambda f, p, m, who: _machine_add(f, m, who)),
     (WAITING, lambda f, p, m, who: _waiting(f)),

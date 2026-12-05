@@ -41,6 +41,23 @@ function testLine(st) {
     st.preset ? [" · ", chip("accent", "sparkles", "Preset: " + st.preset.label.replace(/ \(.*\)$/, ""))] : st.plan ? [" · ", chip("neutral", "coins", st.plan)] : null);
 }
 
+/* A failed Test's cause and fix, by rule (kernel/model_diagnose.py, FR-MDL1-AC-11): what went wrong said plainly, the
+   steps, and Apply the fix, which opens Change filled with the corrected base URL or model and tests again once saved.
+   Ask Rihma does the same in the chat ("fix the analyst's model"). For every project on this machine. */
+function fixBlock(r, diag) {
+  if (!diag || !diag.cause) return null;
+  const p = diag.proposal;
+  const apply = p ? button("Apply the fix", { icon: "check", kind: "small primary", key: "mdl-fix:" + r.role, "data-control": "models_fix",
+    onclick: () => openSet(Object.assign({}, r, { base_url: p.base_url || r.base_url, model: p.model || r.model }), { retest: true }) }) : null;
+  const askIt = button("Ask Rihma", { icon: "sparkles", kind: "small quiet", key: "mdl-fix-ask:" + r.role, "data-control": "assistant",
+    onclick: () => import("./assistant.js").then((m) => { m.openAssistant(); m.send("Fix the " + r.label.toLowerCase() + "'s model endpoint"); }) });
+  return h("div", { class: "mdl-fix note warning", "data-control": "models_fix", "data-key": "mdl-fix-box:" + r.role, "data-cause": diag.cause },
+    icon("alert"), h("div", null, h("p", { class: "small" }, h("b", null, "Why: "), diag.said),
+      (diag.fix || []).length ? h("ol", { class: "small" }, diag.fix.map((step) => h("li", null, step))) : null,
+      p ? h("p", { class: "small muted" }, "The fix: " + Object.keys(p).map((k) => k.replace("_", " ") + " " + p[k]).join(", ") + ". Applies to every project on this machine.") : null,
+      h("div", { class: "btns" }, apply, askIt)));
+}
+
 function roleRow(r) {
   const st = READY[r.readiness.state] || READY.unknown;
   const status = HOME.view && HOME.view.status ? Object.assign({ role: r.role }, HOME.view.status.roles[r.role] || {}) : null;
@@ -56,6 +73,9 @@ function roleRow(r) {
       got.kept = { ok: got.ok, latency_ms: got.latency_ms, error: out.error, at: got.at, by: got.person };
       fill(result, out.ok ? chip("good", "check-circle", "Answered in " + out.latency_ms + " ms") : chip("critical", "x-circle", "Failed"),
         " ", out.ok ? (out.reply ? "It said: " + out.reply : "") : out.error);
+      const was = document.querySelector('[data-key="mdl-fix-box:' + r.role + '"]');
+      if (was) was.remove();
+      if (!out.ok && out.diagnosis) result.after(fixBlock(r, out.diagnosis));
       const last = document.querySelector('[data-key="mdl-last:' + r.role + '"]');
       if (last && got.kept) last.replaceWith(testLine({ role: r.role, state: got.kept.ok ? "answered" : "failed", test: got.kept,
         said: got.kept.ok ? "answered in " + got.kept.latency_ms + " ms" : "failed its last Test: " + (got.kept.error || "no answer"),
@@ -83,7 +103,7 @@ function roleRow(r) {
         h("span", { class: "mono" }, r.harness ? r.harness.label + " on this machine" : r.host || "(no host)"), r.fallback ? h("span", null, "fallback " + r.fallback.model + " at " + (r.fallback.host || "?")) : null),
       h("div", { class: "mdl-chips" }, chip(r.local ? "info" : "accent", r.local ? "server" : "globe", r.local ? "Local" : "Hosted"),
         harnessChip(r), r.harness ? null : keyChip(r.key), chip(st[0], st[1], st[2], { tip: r.readiness.why }), r.set_here ? chip("accent", "edit", "Set on this machine") : chip("neutral", "package", "Default", { tip: "The routing Rihmasto ships with" })),
-      testLine(status), result),
+      testLine(status), result, status && status.state === "failed" && status.test ? fixBlock(r, status.test.diagnosis) : null),
     h("div", { class: "mdl-tools" }, test, change, back));
 }
 
@@ -103,7 +123,7 @@ function keyPart(r) {
     set: (p) => { env.value = p.key_env || ""; how = p.key_env ? "env" : "none"; seg.querySelectorAll(".seg-b").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.key === "mdl-key-how:" + how))); show(); } };
 }
 
-function openSet(r) {
+function openSet(r, opts) {
   const presets = (HOME.view && HOME.view.presets) || [];
   const preset = h("select", { id: "mdl-preset", "data-control": "models_preset", "aria-label": "Start from a preset" },
     h("option", { value: "" }, "Keep what is there"), presets.map((p) => h("option", { value: p.id }, p.label)));
@@ -144,6 +164,10 @@ function openSet(r) {
         out.role.note ? "warning" : "good");
       HOME.at = 0;
       await renderModels(S.seq);
+      if (opts && opts.retest) {      // Apply the fix: test again at once, so the row says whether it answers now
+        const again = document.querySelector('[data-key="mdl-test:' + r.role + '"]');
+        if (again) again.click();
+      }
     });
   });
   openModal("The " + r.label.toLowerCase() + "'s model", form, { icon: "cpu", wide: true });
@@ -220,7 +244,10 @@ function pricedCard(u) {
     const out = h("input", { type: "number", min: "0", step: "0.01", class: "input small mdl-price", "aria-label": "Output price per million tokens of " + m.model, placeholder: "output" });
     const box = h("span", { class: "itd-rot" }, inp, out, h("span", { class: "small muted" }, u.currency + " per million tokens"));
     box.append(button("Save the price", { icon: "check", kind: "small", key: "mdl-price-save:" + m.model, "data-control": "agent_ops_price",
-      onclick: () => setPrice({ model: m.model, input: inp.value, output: out.value }, box, m.model + " is priced: its runs have a cost from now on.") }));
+      onclick: () => {
+        if (!inp.value.trim() || !out.value.trim()) { say("Enter both input and output prices first.", "warning"); inp.focus(); return; }
+        setPrice({ model: m.model, input: inp.value, output: out.value }, box, m.model + " is priced: its runs have a cost from now on.");
+      } }));
     return box;
   };
   const rows = u.models.map((m) => {

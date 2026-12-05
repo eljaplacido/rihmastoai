@@ -60,6 +60,22 @@ def _ci_read(project: Any, row: dict[str, Any]) -> tuple[str, dict[str, Any], li
     return project.pid, {"check": row["check"], "repo": slug}, _results(project.pid)
 
 
+def _ci(project: Any, row: dict[str, Any], buckets: dict[str, list[Any]]) -> None:
+    """CI not read: the repository followed from its folder; else the one GitHub shows by the project's name, as
+    read in the last few minutes (kernel/checks/ci_repo_match.py; never a call to GitHub from here)."""
+    got = _ci_read(project, row)
+    if got:
+        buckets["ci"].append(got)
+        return
+    from kernel.checks import ci_repo_match
+
+    found = ci_repo_match.matches(project, look=False)
+    if found.get("proposed"):
+        buckets["match"].append((project.pid, {"check": row["check"], "repo": found["proposed"]},
+                                 [f"projects/{project.pid}/checks.json", f"projects/{project.pid}/ledger.jsonl "
+                                  "(check_repo_set)"]))
+
+
 def _runner(project: Any) -> tuple[str, dict[str, Any], list[str]] | None:
     from kernel import runner_record
 
@@ -87,8 +103,8 @@ def _collect(project: Any, buckets: dict[str, list[Any]]) -> None:
     for row in hc.project_rows(project):
         cid = (row.get("cause") or {}).get("id")
         pid = project.pid
-        if cid == "ci_repo_unknown" and (got := _ci_read(project, row)):
-            buckets["ci"].append(got)
+        if cid == "ci_repo_unknown":
+            _ci(project, row, buckets)
         elif cid == "secrets_unjudged":
             buckets["rejudge"].append((pid, {"check": row["check"]}, _results(pid)))
         elif row["kind"] == "tests" and cid in ("tests_wrong_folder", "tests_none_found", "tests_none_ran",
@@ -109,7 +125,7 @@ def _collect(project: Any, buckets: dict[str, list[Any]]) -> None:
 
 def provide(factory: Any, project: Any = None) -> list[kfixes.Fix]:
     """Health's fixes now, on one project or on every project."""
-    buckets: dict[str, list[Any]] = {"ci": [], "rejudge": [], "runner": [], "rerun": [], "never": []}
+    buckets: dict[str, list[Any]] = {"ci": [], "match": [], "rejudge": [], "runner": [], "rerun": [], "never": []}
     for p in [project] if project is not None else list(factory.projects()):
         if p.pid.startswith("_"):
             continue
@@ -124,6 +140,11 @@ def provide(factory: Any, project: Any = None) -> list[kfixes.Fix]:
              said=f"the automatic checks of {len(buckets['ci'])} project(s) are not read; Rihma found where each is on "
                   f"GitHub ({slugs}{', ...' if len(buckets['ci']) > 3 else ''}) by following its folder",
              priority="P2", cause="ci_repo_unknown"),
+        _fix("health.ci.match", "ci_repo_match", "Read the automatic checks from the repository with its name",
+             "set_ci_repo", buckets["match"], said="no GitHub repository is followed from the folder of "
+             f"{len(buckets['match'])} project(s); Rihma found "
+             + ", ".join(sorted(a["repo"] for _, a, _ in buckets["match"])[:3]) + " by its name", priority="P2",
+             cause="ci_repo_unknown"),
         _fix("health.tests.runner", "use_project_runner", "Run the tests the way the project itself does",
              "map_runner", buckets["runner"], said="the tests ran from the project's top folder and no test ran; the "
              "project's own automatic checks name the folder and command", priority="P2", cause="tests_wrong_folder"),
@@ -161,12 +182,15 @@ kfixes.register(AREA, provide)
 
 # -- the Explain drawer ------------------------------------------------------------------------------------------
 
-def _repo_said(project: Any, kind: str) -> dict[str, Any] | None:
-    """For CI: the GitHub repository Rihma finds behind the project now, or why there is none."""
+def _repo_said(project: Any, kind: str, key: str | None = None) -> dict[str, Any] | None:
+    """For CI: the repository named on the check, else the GitHub repository Rihma finds behind the project now."""
     if kind != "ci":
         return None
+    from kernel.checks.ci_repo_match import _configured
     from kernel.checks.repo_of import repo_of
 
+    if named := _configured(project, key):
+        return {"slug": named, "source": "named in this check's settings"}
     try:
         return repo_of(project)
     except (OSError, ValueError, KeyError) as exc:
@@ -209,8 +233,21 @@ def _runner_said(project: Any, kind: str) -> dict[str, Any] | None:
     return {"words": rec["words"], "roots": rec["roots"], "proposal": runner_record.proposal(project)}
 
 
+def _value_rows(hits: dict[str, Any]) -> list[dict[str, Any]]:
+    """One row per value with its copies (a line repeated in each copy of a part is one value to look at), without
+    the raw hits again."""
+    return [{k: v for k, v in g.items() if k != "hits"} for g in hits.get("groups") or []]
+
+
 def explain(project: Any, key: str) -> dict[str, Any]:
-    """One check of a project in depth: meaning, realness, blast radius, hits by file, roots, how it ran, fixes."""
+    """One check of a project in depth: meaning, realness, blast radius, hits by file, roots, how it ran, fixes; each
+    file with its IDE link and folder, and what is left out of the scan (kernel/check_exclude.py)."""
+    from kernel import check_exclude
+
+    return check_exclude.enrich(project, _explain(project, key))
+
+
+def _explain(project: Any, key: str) -> dict[str, Any]:
     from kernel.checks import catalogue
     from kernel.checks import secret_hits as sh
     from kernel.checks import store as cstore
@@ -229,10 +266,20 @@ def explain(project: Any, key: str) -> dict[str, Any]:
             "state": row["state"], "verdict": row.get("verdict"),
             "summary": last.get("summary"), "evidence": last.get("evidence") or [], "cause": row.get("cause"),
             "judged": row.get("judged"), "files": hits.get("files") or [], "coverage": last.get("coverage"),
+            "groups": _value_rows(hits),
             "blast": _blast(project, row, hits), "runner": _runner_said(project, row["kind"]), "how": _how(last),
-            "runs": last.get("runs") or [], "repo": _repo_said(project, row["kind"]),
+            "runs": last.get("runs") or [], "repo": _repo_said(project, row["kind"], key),
             "fixes": [f.as_dict() for f in fixes if project.pid in f.projects and fits(f, project.pid, key)],
-            "trend": _trend(project, key) if entry else []}
+            "trend": _trend(project, key) if entry else [], "imported": last.get("imported")} | _more(project, row)
+
+
+def _more(project: Any, row: dict[str, Any]) -> dict[str, Any]:
+    """What Explain shows beside (FR-HLT2): each file's IDE link and folder, what is left out of the scan, the
+    rotations started, and how the check would be handed to a coding agent."""
+    from kernel import secret_rotation
+
+    return {"rotations": secret_rotation.listed(project) if row["kind"] == "secrets" else [],
+            "handoff": row["state"] not in ("ok", "gap")}
 
 
 def _trend(project: Any, key: str) -> list[dict[str, Any]]:

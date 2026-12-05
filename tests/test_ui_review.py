@@ -112,7 +112,7 @@ class UiReviewTest(unittest.TestCase):
         self.assertEqual(b.eval("document.querySelector('#view-title').textContent"), "Review · all projects")   # FR-UXO1
         self.assertTrue(b.eval("document.querySelector('.page-head .lede').textContent")
                         .startswith("Since you last looked: 2 shipped, 1 waiting on you"))
-        self.assertEqual(b.eval("[...document.querySelectorAll('.rv-group')].map((g) => g.dataset.group).join()"),
+        self.assertEqual(b.eval("[...document.querySelectorAll('.rv-group[data-group]')].map((g) => g.dataset.group).join()"),
                          "waiting,wrong,decided,shipped,ide,agents,cost")   # From agents: the channel
         self.assertTrue(b.eval(SELECTED).endswith("/card/C-0001"))
         self.assertIn("fake-builder", b.eval("document.querySelector('.rv-group[data-group=\"shipped\"]').textContent"))

@@ -457,9 +457,9 @@ class Lane:
 class Lanes:
     """The pool. A lease is the lane's lock: one holder at a time (FR-F5)."""
 
-    def __init__(self, root: Path | None = None, size: int | None = None):
-        self.root = Path(root or lanes_root())
-        self.size = size if size is not None else int(os.environ.get("GF_LANES_SIZE", "3"))
+    def __init__(self, root: Path | None = None, size: int | None = None, project: str | None = None):
+        self.root = Path(root or lanes_root())   # F1: the size follows capacity where applied is in force for project
+        self.size = size if size is not None else __import__("kernel.yield_sched", fromlist=["x"]).pool_size(project)
 
     def paths(self) -> list[Path]:
         return [self.root / f"lane-{i}" for i in range(1, self.size + 1)]
@@ -476,24 +476,23 @@ class Lanes:
 
     @contextmanager
     def lease(self, holder: str, *, lane: str | None = None, wait: float = 0, poll: float = 5):
-        """Hold one lane. With ``wait`` > 0, a holder that finds every lane taken waits (up to
-        ``wait`` seconds) for one to come free instead of failing; a lane is never shared."""
+        """Hold one lane (and a shared quota slot when configured), waiting up to ``wait`` seconds."""
         import time
+
+        from kernel import shared_quota
 
         candidates = [self.root / lane] if lane else self.paths()
         deadline = time.monotonic() + max(0.0, wait)
-        path, lock = self._try(candidates)
-        while path is None and time.monotonic() < deadline:
-            time.sleep(min(poll, max(0.0, deadline - time.monotonic())))
-            path, lock = self._try(candidates)
+        path, lock, quota = shared_quota.lease_with(lambda: self._try(candidates), holder, deadline, poll)
         if path is None:
             raise LockHeld(f"no free lane among {[p.name for p in candidates]} for {holder}")
         lease_file = path.parent / f".{path.name}.lease.json"
         try:
-            # The holder's process and when it took the lane: a reader can tell a holder that died
-            # (its lock is free again) and the trails an earlier holder left in the lane.
             write_json(lease_file, {"holder": holder, "pid": os.getpid(), "since": time.time()})
             yield Lane(path)
         finally:
             write_json(lease_file, {"holder": None})
-            lock.__exit__(None, None, None)
+            try:
+                quota.__exit__(None, None, None)
+            finally:
+                lock.__exit__(None, None, None)

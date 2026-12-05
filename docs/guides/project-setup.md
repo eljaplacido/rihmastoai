@@ -14,17 +14,21 @@ to it, with its state (`kernel/project_setup.py`).
 | Checks and Health | a check is enabled on it | enables the test suite check (a stated test command), else the secret scan, daily |
 | Watching and automations | a suggested automation is set up | sets up the first [suggested automation](automations.md#suggested-for-a-project) |
 | Alignment with its own specs and tests | its repository was read | reads the repository for [alignment](alignment.md) |
-| Insights and Review | the modules that show them are on | opens [Review](review.md), or Settings, Modules |
-| AI tools, IDE hand-off and the agent channel | agents worked on it (a workspace, a hand-off, a channel post) | opens Work on it from your IDE |
-| Posture | a posture is chosen | opens the Posture dialog, with its preview |
-| Outputs | outputs are chosen | opens Outputs |
-| Destinations, agent observability, Gnomon audits | the build has them | opens the project |
+| Insights and Review | the modules that show them are on | turns on the module that shows them for this project (Settings, Modules is where it changes) |
+| AI tools, IDE hand-off and the agent channel | agents worked on it (a workspace, a hand-off, a channel post) | connects Claude Code (or Cursor when Claude Code is not on this machine) in the project's folder, live; a folder not on this machine says so and opens Work on it from your IDE |
+| Posture | a posture is chosen | applies the posture recommended for its kind of work; the item's why shows what it does now and later before the click; a persona that chooses no posture is refused |
+| Outputs | outputs are chosen | chooses the outputs proposed for its audiences |
+| Destinations | its files say where it runs, or its destinations were checked | reads where it runs and checks its destinations, as the Destinations view's Check does |
+| Agent observability | the project is mapped to the agent hub | maps it to the hub's id read from its repository (a catalog annotation, the git remote, else the folder's name) |
+| Gnomon audits | one of Gnomon's checks is on, or an eval ran | enables Gnomon's security audit daily |
 
 Each item is **set up**, **offered** (with its one click), or **not applicable** with why: a project made
 from an idea has no repository to align and no code for an IDE yet, and a part this build does not have
 says so. A one click goes through the feature's own signed path (`check_enabled`, `automation_set`,
-`alignment_scanned`), so the records are the same as by hand; an item that is chosen with judgement (the
-posture, the outputs) opens its own dialog instead. The card stays on top of the Overview while anything
+`alignment_scanned`, `modules_set`, `ide_connected`, `posture_changed`, `outputs_chosen`,
+`destinations_checked`, `agentobs_mapped`), so the records are the same as by hand, and each keeps its
+own persona rules (`kernel/project_setup_more.py`, FR-SET1-AC-13). "Set up this project" in Ask Rihma
+proposes the same steps. The card stays on top of the Overview while anything
 is offered, which is right after a project is fed in.
 
 On the command line:

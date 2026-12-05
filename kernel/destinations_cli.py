@@ -6,7 +6,8 @@
 
 Ask Rihma answers "where is this running?" (and "where is it published?", "missä tämä pyörii?") from the same
 model, with Take me there to the project's Destinations, and proposes delivering or publishing there: a
-proposal only opens the view, where the person presses Deliver, Promote or Publish, signed.
+proposal only opens the view, where the person presses Deliver, Promote or Publish, signed. "where does it live?"
+alone asks where its code lives: the official copy's (kernel/machine_copy_chat.py), never taken here.
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ from kernel.canon import DecisionRefused
 from kernel.people import PERSONAS, is_person
 
 DELIVERERS = ("developer", "it", "operations", "product_owner", "business_owner")
-WHERE = re.compile(r"\bwhere\s+(?:is|are|does|do|did|has)\s+(?:this|it|the\s+(?:capability|product|app|service))\b"
+WHERE = re.compile(r"\bwhere\s+(?!(?:does|do)\s+(?:this|it|the\s+\w+)\s+live\s*[?.!]*\s*$)"   # code: the official copy
+                   r"(?:is|are|does|do|did|has)\s+(?:this|it|the\s+(?:capability|product|app|service))\b"
                    r"[^?.!]*\b(running|runs|run|deployed|hosted|live|published|used|go|gone)\b"
                    r"|\bdestinations?\b|\bwhat runs where\b|\bdeployed anywhere\b"
                    r"|\bis\s+(?:this|it|the\s+(?:capability|product|app|service|site))\s+(?:deployed|live|hosted|"
@@ -29,7 +31,8 @@ WHERE = re.compile(r"\bwhere\s+(?:is|are|does|do|did|has)\s+(?:this|it|the\s+(?:
                    r"|\bmissä\b[^?.!]*\b(pyörii|ajossa|julkaistu|käytössä|tuotannossa)\b", re.I)
 # Asked to do it: "deliver this to test", "please publish it", "voitko julkaista tämän".
 DO = re.compile(r"^\s*(?:(?:please|hey|rihma|ok|can you|could you|would you|voitko|voisitko)[,\s]+)*"
-                r"(deliver|promote|publish|deploy|ship|julkaise|julkaista|toimita|toimittaa)\b", re.I)
+                r"(deliver|promote|publish|deploy|ship|julkaise|julkaista|toimita|toimittaa)\b"
+                r"(?!\s+(?:the\s+)?model\b)", re.I)   # promoting a model version is the model register's (FR-MLO1)
 
 
 # -- the command line -----------------------------------------------------------------------------------
@@ -138,6 +141,8 @@ def _line(d: dict[str, Any]) -> str:
         said += f", {last}"
     if d.get("url"):
         said += f" at {d['url']}"
+    if d.get("kind") == "followed":   # its deployed commit's age and drift (FR-DPL3)
+        said += __import__("kernel.deploy_view", fromlist=["chat_more"]).chat_more(d)
     if d["state"] == "failing":
         said += f" ({(d.get('health') or {}).get('why') or d.get('note')})"
     return said

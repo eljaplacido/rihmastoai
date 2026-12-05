@@ -392,7 +392,10 @@ class FeedbackFromCommitsTest(_Home):
         one = feedback_loop.report(self.factory, words="Health says nothing useful", **WHO)
         two = feedback_loop.report(self.factory, words="The vault is at C:\\dev\vault", **WHO)   # \v: a control char
         self.assertEqual(two["words"], "The vault is at C:\\dev\\vault")      # said as the escape it came from
-        with mock.patch.object(feedback_loop, "REPO_ROOT", code):
+        from kernel.kept_answers import head
+
+        with mock.patch.object(feedback_loop, "REPO_ROOT", code), \
+                mock.patch.object(feedback_loop, "STARTED", head(code)):     # the cockpit started on this code
             feedback_commits._cache.clear()
             rows = {r["id"]: r for r in feedback_loop.items(self.factory)}
             self.assertEqual(rows[one["id"]]["state"], "fixed")

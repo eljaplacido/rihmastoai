@@ -32,6 +32,7 @@ import gnomon_posture_fakes  # noqa: E402  (the signed `rihmasto gnomon-posture`
 import itops_fixture  # noqa: E402  (the signed `rihmasto itops` commands, FR-ITO1)
 import decide_fakes  # noqa: E402  (what waits on a decision, batches on Jobs, FR-DEC1)
 import observe_fakes  # noqa: E402  (where the sharer is, for guests following, FR-SHR1)
+import board_fakes  # noqa: E402  (the organic board's own work, FR-OBD1)
 import test_brief_ln as ln  # noqa: E402  (its FactoryApiTest builds the world every write route acts on)
 import test_cockpit  # noqa: E402
 from access_fakes import Provider, segment  # noqa: E402
@@ -475,6 +476,7 @@ class EveryWriteRouteTest(EnforcedCockpitCase):
                 *team_fakes.preview_rows(w),                                        # records nothing (FR-TM1)
                 observe_fakes.presence_row(w),                         # in memory: records nothing (FR-SHR1)
                 decide_fakes.cancel_row(w),                            # stop a running batch (FR-DEC1)
+                board_fakes.prefs_row(w),                  # a person's lane choices: outside every ledger (OBD1)
                 *self.scan_writes(src)]
 
     def scan_writes(self, src: Path) -> list:
@@ -499,7 +501,12 @@ class EveryWriteRouteTest(EnforcedCockpitCase):
         every_write = {name for method, _, name in cockpit.ROUTES if method in ("POST", "PUT")}
         takes_no_person = {"post_link", "post_profile_propose", "post_posture_preview"}   # record nothing, sign nothing
         takes_no_person.add("post_people_test_token")              # a token's test records nothing (FR-PPL1)
-        takes_no_person.add("post_reach")                          # Test connection records nothing (FR-RCH1)
+        takes_no_person.add("post_reach_address_test")             # the address's Test records nothing (FR-RMT1)
+        takes_no_person |= {"post_gnomon_latest_check", "post_scope_reach"}   # they read: no one signs (FR-TM3)
+        takes_no_person |= __import__("ask_fakes").RECORD_NOTHING   # Test connection records nothing (FR-RCH1, FR-RCH2)
+        # >>> smc: a text checked against the records reads and keeps nothing: no one signs it (FR-CAU1)
+        takes_no_person |= {"post_claim_check"}
+        # <<< smc
         # Settings > People and access: with IT's access file in force IT's file governs people, so each is refused
         # whoever signs it (tests/test_people.py, FR-PPL1).
         people = {r[0] for r in ln.FactoryApiTest.people_writes(w)}
@@ -538,8 +545,11 @@ class EveryWriteRouteTest(EnforcedCockpitCase):
                         "post_automation_dry_run", "post_source_scan", "post_source_scan_cancel",
                         "post_pick_recent", "post_pick_cancel", "put_graph_prefs",
                         "post_automation_compose", "post_enforcement_preview", "post_structure_preview",
-                        "post_observe_presence", "post_teams_preview", "post_vocabulary_preview"):
+                        "post_observe_presence", "post_teams_preview", "post_vocabulary_preview",
+                        "post_team_settings_preview", "put_board_prefs"):
                 continue                     # kept outside every ledger: a preview or a Test records nothing
+            if name == "post_devlive_report":   # an agent's step: this computer's development buffer, no ledger
+                continue
             self.assertTrue(any(e.get("identity") == IDA for e in added), (name, added))
         for p in self.factory.projects():
             self.assertTrue(p.ledger().verify().intact, p.pid)
@@ -687,6 +697,7 @@ def cli_writes(pid: str, tmp: Path) -> dict:
         **setup_cli_writes(pid),
         **itops_fixture.cli_writes(pid),     # the IT check set turned on, an assessment (FR-ITO1)
         **gnomon_posture_fakes.cli_writes(pid),   # a Gnomon posture suggestion filed (FR-GNP1)
+        **board_fakes.cli_writes(pid),   # a card moved on the Board, and back (FR-OBD1)
         # a project's own sources (kernel/native_cli.py, FR-SRC1): mapping, reading, importing and running are signed
         **{f"sources {sub}": ["sources", sub, pid, *rest, *who, "--persona", "developer"] for sub, rest in (
             ("map", ["--key", "requirements:rules/*"]), ("change", ["SRC-1", "--every", "daily"]),
@@ -712,6 +723,60 @@ def cli_writes(pid: str, tmp: Path) -> dict:
         "asks answer": ["asks", "answer", pid, "AK-0001", "--text", "yes", *who, "--persona", "it"],
         "asks withdraw": ["asks", "withdraw", pid, "AK-0001", *who, "--persona", "it"],
         "asks link": ["asks", "link", pid, "AK-0001", *who, "--persona", "it"],
+        # The build areas of 2026-12-02 (C17): each area's signed commands, often
+        # **__import__("<key>_fakes").cli_writes(pid, tmp),
+        # >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+        **__import__("mch_fakes").cli_writes(pid, tmp),   # official-copy read and set
+        # <<< mch
+
+        # >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+        **__import__("devlive_fakes").cli_writes(pid, tmp),   # rihmasto devlive reading|token-*|import|map|forget
+        # <<< dev
+
+        # >>> run: following existing deployments (FR-DPL1..3)
+        **__import__("run_fakes").cli_writes(pid, tmp),   # follow, stop following, read now (FR-DPL3)
+        # <<< run
+
+        # >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+        **__import__("cld_fakes").cli_writes(pid, tmp),
+        # <<< cld
+
+        # >>> ins: insights from elsewhere (FR-INS3, FR-INS4)
+        **__import__("ins_fakes").cli_writes(pid, tmp),
+        # <<< ins
+
+        # >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+        **__import__("agent_review_fakes").cli_writes(pid, tmp),   # agent reviews (FR-ARV1, FR-ARV2)
+        # <<< rev
+
+        # >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+        # <<< conn
+
+        # >>> agent-connect-hooks: pause, resume, re-run a lane (FR-SWM2)
+        **__import__("agent_connect_fakes").cli_writes(pid, tmp),   # rihmasto swarm pause|unpause|resume|rerun
+        # <<< agent-connect-hooks
+        # >>> w5-agent-delivery-asks: work and asks delivered to agents where they are (FR-XAG2, FR-RMN1, FR-SWM2)
+        **__import__("delivery_fakes").cli_writes(pid, tmp),   # rihmasto agent-delivery ...
+        # <<< w5-agent-delivery-asks
+        # >>> w5-board: epics accepted, reopened and own-linked on the command line (FR-S2-AC-7)
+        **{f"epics {sub}": ["epics", sub, pid, *rest, *who, "--persona", "product_owner"] for sub, rest in (
+            ("accept", ["E-1", "--reason", "r"]), ("reopen", ["E-1"]), ("own-link", ["CHECKOUT"]))},
+        # <<< w5-board
+        # >>> pru: readiness, what each project should have, and Cynefin as advice (FR-RDY1-AC-4, FR-CYN1)
+        **__import__("pru_fakes").cli_writes(pid, tmp),   # readiness expect|undo, cynefin confirm
+        # <<< pru
+        # >>> data-review-charts-walkthrough: a store budget set, a folder map read again (FR-DAT2)
+        **__import__("w5_fakes").cli_writes(pid, tmp),
+        # <<< data-review-charts-walkthrough
+        # >>> w5-gft: governance, feedback and teams (FR-TCL1)
+        **__import__("gft_fakes").cli_writes(pid, tmp),   # a team's settings set and undone, the address set
+        # <<< w5-gft
+        # >>> insights-capacity: rihmasto insights causes-resolve, signed (CO-7)
+        **__import__("insights_capacity_fakes").cli_writes(pid, tmp),
+        # <<< insights-capacity
+        # >>> smc: stage 8, model versions and the causal layer (FR-STG8, FR-MLO1..3, FR-CAU1, FR-CAU2, FR-SCH1)
+        **__import__("smc_fakes").cli_writes(pid, tmp),   # rihmasto maintain enter|retire, model-version ...
+        # <<< smc
     }
 
 

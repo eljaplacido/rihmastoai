@@ -22,6 +22,10 @@ import { openDrawer } from "./tracedrawer.js";
 import { matrix, table as gridTable } from "./scorecard.js";
 import { confirmFix } from "./fixes.js";
 import { openTrail } from "./data_view.js";
+// >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+import { testAll } from "./conntest.js";
+import { webhookSourcesCard } from "./feedback_sources.js";   // webhook sources, IT's, in the cockpit (FR-SIG1-AC-16)
+// <<< conn
 
 const TONE = { failing: "critical", look: "warning", not_measured: "nm", gap: "gap", ok: "good", na: "neutral",
   unavailable: "neutral", suggested: "suggested" };
@@ -48,8 +52,8 @@ export function writtenLine(x) {
 async function post(path, body, again) {
   if (!needPerson()) return null;
   const out = await api("POST", path, Object.assign({}, body, signed()));
-  say(out.said || "Done.", out.ok === false ? "warning" : "good");
   if (again) await again();
+  say(out.said || "Done.", out.ok === false ? "warning" : "good");
   return out;
 }
 
@@ -98,7 +102,7 @@ export function openConnection(x, o) {
       onclick: (e, dr) => act(null, async () => { const out = await post("/api/connect/disconnect", testBody(x, o), o.again); if (out) dr.close(); }) });
   }
   if (w.record) actions.push({ label: "Open its record", icon: "layers", key: "cn-dr:" + x.id, control: "record_trail", onclick: () => openTrail(w.ledger, w.record) });
-  if (x.open) actions.push({ label: "Open where it is set", icon: "arrow-right", href: x.open, key: "cn-do:" + x.id });
+  if (x.open) actions.push({ label: x.kind === "signal" ? "Open on the Square" : "Open where it is set", icon: "arrow-right", href: x.open, key: "cn-do:" + x.id });
   openDrawer({ title: x.label, icon: "plug", sub: (o.kinds || {})[x.kind] || x.kind,
     state: { tone: (TESTED[x.tested] || ["neutral"])[0], icon: (TESTED[x.tested] || [null, "pulse"])[1], text: (TESTED[x.tested] || [0, 0, x.tested])[2] },
     what: [x.note, x.missing.length ? "To do: " + x.missing[0] : null].filter(Boolean).join(". "),
@@ -259,7 +263,16 @@ export function needsSection(view, o0) {
     h("details", { class: "dv-twin" }, h("summary", null, "As a table"), gridTable(g))),
     card({ title: "Needed first", icon: "sparkles", id: "cn-needs", dataId: "cn-needs", info: "What is needed and not there, the most serious first, grouped by what fixes it. Fix it applies Rihma's fix on your confirmation; one only a person can do says how." },
       view.mode === "audit" ? h("p", { class: "note" }, icon("eye"), h("span", null, "Audit only: Rihma traces what is missing and offers no fix. Switch to Apply above to have the fixes offered.")) : null,
-      needs)];
+      needs),
+    // >>> conn: what is typed for the project that the inventory above does not test, each tested here (FR-RCH3)
+    o.project ? card({ title: "Also typed for this project", icon: "plug", id: "cn-typed", dataId: "cn-typed",
+      info: "Its upstream when it is not on GitHub, where it runs, its checks' addresses and endpoints, and the folders it is made of. Each test is read-only; the value is read on this computer, never sent from the page." },
+    testAll(o.project)) : null,
+    // <<< conn
+    // >>> square-signals-tools: the doorbells other systems ring, platform-wide, bound per project (FR-SIG1-AC-16)
+    o.project ? null : webhookSourcesCard(),
+    // <<< square-signals-tools
+  ];
 }
 
 // -- Settings' lead card --------------------------------------------------------------------------------------------

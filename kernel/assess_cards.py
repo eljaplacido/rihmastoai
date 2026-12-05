@@ -175,6 +175,7 @@ def view(project: Any) -> dict[str, Any]:
            "latest": overlay(project, latest), "problem": problem, "filed": filed(project), "runner": runner(project),
            "suite": suite_latest.latest(project)}
     out |= {"priority": ranked(out)}        # which open findings to fix first, and why (by rule)
+    out["matrix"] = __import__("kernel.assess_matrix", fromlist=["of"]).of(out["latest"])   # severity x lens (ITR1)
     return out | {"headline": headline(out)}     # what is worth acting on now, and what is probably noise (FR-ASP1)
 
 

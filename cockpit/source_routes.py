@@ -128,7 +128,8 @@ class SourceRoutes:
 
     def _scan_result(self, path: Path, exclude: list[str], take: str, progress: kmaterial.Progress) -> dict[str, Any]:
         root = kgit.is_repo_root(path)
-        git = root or kgit.git(path, "rev-parse", "--git-dir") is not None
+        git = root or kgit.held_by_git(path)          # a folder its repository ignores is no git repository
+        ignored = not git and kgit.ignored_in_repo(path)
         head = kgit.head(path) if root else None
         changes = kgit.working_changes(path) if root else {"uncommitted": 0, "untracked": 0}
         # The last commit, or the working copy as git sees it (what .gitignore keeps out is never taken).
@@ -139,8 +140,9 @@ class SourceRoutes:
         ws = None if git else kgit.workspace(path)
         workspace_seen(self.factory, ws)            # each repository adopted already says so (FR-RPJ1)
         code = kmaterial.has_code(mp)
-        return {"map": mp, "git": git, "code": code, "head": head, "take": "commit" if head and take == "commit"
-                else "working_copy" if root and head else "folder", "changes": changes, "origin": origin, "workspace": ws,
+        return {"map": mp, "git": git, "ignored": ignored, "code": code, "head": head,
+                "take": "commit" if head and take == "commit" else "working_copy" if root and head else "folder",
+                "changes": changes, "origin": origin, "workspace": ws,
                 "adopted_as": adopted_as(self.factory, path, origin),
                 "usage": guess_usage(mp, int(commits) if commits and commits.strip().isdigit() else 0),
                 "send_to": kconfidential.send_to("analyst"),

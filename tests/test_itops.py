@@ -268,12 +268,13 @@ class CheckSetTest(ItOpsCase):
     def test_FR_ITO1_AC_2_apply_turns_on_the_set_with_its_schedules_and_run_runs_the_infrastructure_ones(self):
         itops.set_types(self.project, ["database"], person=IT[0], persona=IT[1])
         out = itops.apply(self.project, person=IT[0], persona=IT[1])
-        self.assertEqual(sorted(out["enabled"]), ["database", "dns"])
+        self.assertEqual(sorted(out["enabled"]), ["database", "dns", "replication"])     # replication: ITO1-AC-9
         enabled = cstore.enabled(self.project)
         self.assertEqual((enabled["database"]["every"], enabled["dns"]["every"]), ("1d", "1h"))
         ran = itops.run(self.project, person=IT[0], persona=IT[1])
-        self.assertEqual({r["check"]: r["verdict"] for r in ran["ran"]}, {"database": "passed", "dns": "passed"})
-        self.assertEqual(ran["set"]["line"], "2 of 2 IT checks enabled")
+        self.assertEqual({r["check"]: r["verdict"] for r in ran["ran"]}, {"database": "passed", "dns": "passed",
+                                                                           "replication": "not measured"})
+        self.assertEqual(ran["set"]["line"], "3 of 3 IT checks enabled")
         with self.assertRaises(DecisionRefused):
             itops.apply(self.project, person=IT[0], persona="stakeholder")
 

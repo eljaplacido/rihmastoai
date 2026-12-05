@@ -1,7 +1,7 @@
 """An adopted project's code read from its origin, not only from the folder it was adopted from (FR-RPJ1).
 
-A project is often adopted from a clone on this computer whose own origin is elsewhere: a folder on a GPU machine
-over ssh (``gpu-box:work/agents``) or a hosted repository. Nothing updates that clone, so reading only it would
+A project is often adopted from a clone on this computer whose own origin is elsewhere: a folder on another machine
+over ssh (``buildbox:work/agents``) or a hosted repository. Nothing updates that clone, so reading only it would
 never see the commits made where the work happens. Here, by rule:
 
 - **refresh**: Rihmasto's own mirror (``repo.git``) fetches the origin too, read-only (a fetch-only remote whose

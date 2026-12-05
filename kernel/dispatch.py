@@ -218,7 +218,7 @@ def build_task(project, task_id: str, *, lanes: Lanes | None = None, max_rounds:
     from kernel.safestop import paused, stop_here
 
     contract = _contract(project)
-    lanes = lanes or Lanes()
+    lanes = lanes or Lanes(project=project.pid)
     runners.require_local(project, builder=cell_runner is None, verifier=verifier_runner is None)  # confidential
     why = runners.refusal(project, builder=cell_runner is None, verifier=verifier_runner is None)
     if why:

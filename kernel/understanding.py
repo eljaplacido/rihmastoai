@@ -189,10 +189,13 @@ def _business(project: Any, u: dict[str, Any], failed: list[dict[str, Any]], ass
     """The goal, what is agreed and the serious risks to it; before an assessment the risks are not assessed yet."""
     goal = _goal(project)
     severe = [f for f in failed if f.get("severity") in ("critical", "high")]
+    from kernel.understanding_roles import goal_impact  # measured from the track's figures (FR-UND1)
+
     return {"goal": goal, "intent": project.meta.get("intent"), "agreed": u.get("contract"),
             "risks": [f"{f.get('title')} ({f.get('severity')})" for f in severe][:5], "assessed": assessed,
             "impact": None if goal else ("no business goal or impact is stated yet: set the goal so progress and "
-                                         "findings can be judged against it")}
+                                         "findings can be judged against it"),
+            "impact_measured": goal_impact(project, failed, assessed, goal)}
 
 
 ASKS = ("what is this project", "what's this project", "what is the project", "describe this project",

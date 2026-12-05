@@ -12,7 +12,9 @@ step from the records, never assumed:
 4. **shipped**: whether the fix is in the line it ships from: the project's upstream main as last fetched (Rihmasto's
    own: the main line of the code this cockpit runs);
 5. **running**: Rihmasto's own fixes, whether this cockpit runs them (``git merge-base --is-ancestor``); a product's,
-   not measured unless something records which commit runs where it is used, and said so.
+   not measured unless something records which commit runs where it is used, and said so;
+6. **told**: whether the person who reported it was told (kernel/signal_marks.py ``told_step``, FR-SGA1): a person's
+   mark, the tester's verdict on Try it or GitHub's own notice; said as its own clause, apart from running.
 
 Every step is ``ok``, ``look`` (taken but not done), ``failing``, ``not_measured`` (with why) or ``waiting``, so a
 missing link is visible, never a silent gap. Git runs read-only with a time limit.
@@ -23,7 +25,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-STEPS = (("reported", "Reported"), ("fix", "Fix commit"), ("ci", "CI"), ("shipped", "Shipped"), ("running", "Running"))
+STEPS = (("reported", "Reported"), ("fix", "Fix commit"), ("ci", "CI"), ("shipped", "Shipped"), ("running", "Running"),
+         ("told", "Told"))
 
 
 def _git(repo: Path, *args: str) -> tuple[int, str]:
@@ -148,15 +151,16 @@ def _own_ref(repo: Path) -> str | None:
 
 
 def stages(project: Any, rec: dict[str, Any], *, own: bool = False, git: Reader | None = None) -> list[dict[str, Any]]:
-    """The five steps of one record (see the module's docstring). ``git``: a Reader shared by a page's records
+    """The six steps of one record (see the module's docstring). ``git``: a Reader shared by a page's records
     (``reader``), so their commits and lines are read once."""
     from kernel.signal_adapters import commit_id
+    from kernel.signal_marks import told_step
 
     out = [_step("reported", "ok", f"said{' by ' + rec['who'] if rec.get('who') else ''}"
                  f"{' in ' + rec['path'] if rec.get('path') else ''}", at=rec.get("at"))]
     sha = commit_id(rec.get("fixed_commit"))
     if not sha:
-        return _worded(out + _unfixed(rec), rec)
+        return _worded(out + _unfixed(rec), rec) + [told_step(project, rec, own=own)]
     git = git if git is not None else reader(project, own)
     c = git.commit(sha)
     out.append(_step("fix", "ok", f"{sha[:9]}: {c['subject']}" if c else f"{sha[:9]} (not in the code Rihmasto holds)",
@@ -165,7 +169,7 @@ def stages(project: Any, rec: dict[str, Any], *, own: bool = False, git: Reader 
     out.append(_ci(project, git, full) if project is not None else _step("ci", "not_measured", "no project"))
     out.append(_shipped(project, git, full, own, c is not None))
     out.append(_running(git, full, own))
-    return _worded(out, rec)
+    return _worded(out, rec) + [told_step(project, rec, own=own)]
 
 
 def reader(project: Any, own: bool = False, records: list[dict[str, Any]] | None = None) -> Reader:
@@ -192,7 +196,7 @@ def _unfixed(rec: dict[str, Any]) -> list[dict[str, Any]]:
 # Each step in a business owner's words: its name (``LABEL_PLAIN``) and its answer (``plain``), by its step and
 # state; ``label`` and ``said`` keep the technical ones.
 LABEL_PLAIN = {"reported": "Reported", "fix": "Fixed in the code", "ci": "Automatic checks",
-               "shipped": "In the main version", "running": "Running"}
+               "shipped": "In the main version", "running": "Running", "told": "Said back"}
 PLAIN = {("fix", "ok"): "done", ("fix", "look"): "closed, with no fix named",
          ("ci", "ok"): "passed on the fix", ("ci", "failing"): "failed on the fix", ("ci", "look"): "still running",
          ("ci", "not_measured"): "not read: Rihmasto does not read this project's automatic checks yet (Health says "
@@ -249,14 +253,17 @@ def _running(git: Reader, sha: str, own: bool) -> dict[str, Any]:
 
 
 def summary(steps: list[dict[str, Any]]) -> str:
-    """The furthest step reached, in words."""
+    """The furthest step reached, in words; whether the reporter was told is its own clause, after it."""
+    loop = [s for s in steps if s["id"] != "told"]
+    told = next((s for s in steps if s["id"] == "told"), None)
     reached = "reported"
-    for s in steps:
+    for s in loop:
         if s["state"] != "ok":
             break
         reached = s["label"].lower()
-    nxt = next((s for s in steps if s["state"] != "ok"), None)
-    return f"reached {reached}" + (f"; next: {nxt['label'].lower()} ({nxt['said']})" if nxt else "; running")
+    nxt = next((s for s in loop if s["state"] != "ok"), None)
+    out = f"reached {reached}" + (f"; next: {nxt['label'].lower()} ({nxt['said']})" if nxt else "; running")
+    return out + (f"; told: {told['said']}" if told else "")
 
 
 __all__ = ["STEPS", "Reader", "commit", "holds", "reader", "stages", "summary"]

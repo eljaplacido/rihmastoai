@@ -1,7 +1,7 @@
 """Health: where each project stands, how long it has gone without a step, what failed, and whether what runs answers.
 
 - **State** is each project's one state (kernel/project_state.py, FR-PST1: the header, Track and Ask read it too; on
-  track, at risk, off track, with each reason) and the pipeline's stage.
+  track, at risk, off track or not measured, never on track, with each reason) and the pipeline's stage.
 - **Idle time** is how long ago a project's ledger last recorded a step, for a project that is not paused.
 - **Failures** are the ledger's failure records in the window: an endpoint that failed (``apparatus_failure``), a
   release that stopped, a probe that failed, a run that could not be ingested, a refused scan or sync.
@@ -28,7 +28,7 @@ FAILURE_KINDS = {"apparatus_failure": "endpoint failed", "release_failed": "rele
                  "embed_triage_failed": "embed triage failed", "merge_rejected": "merge rejected"}
 CHECK_KINDS = ("check_ran",)
 IDLE_HOURS = 48
-STATE_WORDS = {"on_track": "On track", "at_risk": "At risk", "off_track": "Off track"}
+STATE_WORDS = {"on_track": "On track", "at_risk": "At risk", "off_track": "Off track", "not_measured": "Not measured"}
 NO_PROJECT = "no project in this scope yet"
 Row = dict[str, Any]
 
@@ -95,12 +95,16 @@ def _context(scope: Scope) -> Row:
 
 def _t_risk(c: Row) -> Row:
     risky, states = c["risky"], c["states"]
-    line = "Every project is on track."
+    on = c["counts"].get("on_track", 0)
+    unmeasured = len(states) - on - len(risky)          # not measured is never said as on track (FR-PST1-AC-7)
+    line = "Every project is on track." if not unmeasured else (f"{on} on track, " if on else "") + (
+        f"{count(unmeasured, 'project')} not measured yet (no measured plan or check); none at risk.")
     if risky:
         r = risky[0]
         why = r["reasons"][0] if r["reasons"] else "see its health"
         line = f"{c['scope'].title(r['project'])} is {STATE_WORDS[r['status']].lower()}: {why}."
-    status = "good" if not risky else "critical" if c["counts"].get("off_track") else "warning"
+    status = ("good" if not unmeasured else None) if not risky else \
+        "critical" if c["counts"].get("off_track") else "warning"
     href = f"#/p/{risky[0]['project'].pid}/overview" if risky else None
     return tile("at_risk", "At risk or off track", len(risky) if states else None,
                 sub=f"of {count(len(states), 'project')}", basis="kernel.project_state per project: the one "
@@ -186,7 +190,8 @@ def _charts(c: Row, tiles: list[Row]) -> list[Row]:
               rows=state_rows,
               series=[{"key": "on_track", "label": "On track", "status": "good"},
                       {"key": "at_risk", "label": "At risk", "status": "warning"},
-                      {"key": "off_track", "label": "Off track", "status": "critical"}],
+                      {"key": "off_track", "label": "Off track", "status": "critical"},
+                      {"key": "not_measured", "label": "Not measured", "hatch": True}],
               basis="kernel.project_state per project: the one state", line=tiles[0]["line"], why=NO_PROJECT,
               how="create a project"),
         chart("stages", "Projects by stage", "bars", unit="projects", rows=stage_rows,

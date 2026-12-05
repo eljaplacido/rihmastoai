@@ -1,9 +1,9 @@
-/* Agent sessions: what the IDE agents did in a project's repository (kernel/agentobs, FR-OBS1).
+/* Agent sessions: what the IDE agents did in a project's repository (kernel/agentobs, FR-OBS1, FR-OBS2).
    An opt-in module (Settings, Modules), a view for developers and IT. Everything is read through the cockpit's
-   own API from the team's agent observability hub when the view opens; nothing is kept unless a person records
-   a snapshot. Each section is measured, or says "not measured" with why and how, never a zero. Every link into
-   the hub opens the hub's own page for the detail. Rihmasto installs nothing: the hub's command to instrument a
-   repository is shown for the person to run in their own shell. */
+   own API when the view opens: from Rihmasto's own intake (attributed by folder, no mapping) unless IT set an
+   external agent observability service. Nothing is kept unless a person records a snapshot. Each section is
+   measured, or says "not measured" with why and how, never a zero. Rihmasto writes nothing into a repository: its
+   own setup steps (Connect it, OpenTelemetry to the intake, the relay) are shown for the person to take. */
 
 import { S, h, fill, icon, chip, api, enc, card, button, say, plural, signed, needPerson, act, empty, num, pct, ago,
   AuthError, nav, mayAct, everything } from "./core.js";
@@ -22,8 +22,9 @@ const KIND = { read: ["Read", SERIES(1)], edit: ["Edit", SERIES(2)], run: ["Run"
 
 function hubLink(url, label, key) {
   if (!url) return null;
+  if (url.charAt(0) === "#") return h("a", { class: "btn small quiet", href: url, "data-key": key }, icon("activity"), h("span", { class: "lbl" }, "Development now"));
   return h("a", { class: "btn small quiet", href: url, target: "_blank", rel: "noopener noreferrer", "data-key": key },
-    icon("external"), h("span", { class: "lbl" }, label || "Open in the hub"));
+    icon("external"), h("span", { class: "lbl" }, label || "Open in the service"));
 }
 
 async function copyText(text) {
@@ -36,9 +37,11 @@ function nmBlock(sec) {
 }
 
 function section(title, ic, id, sec, ui, draw, info) {
+  const partial = sec && sec.measured && sec.summary_not_measured
+    ? h("p", { class: "small muted" }, chip("nm", "dashed", "Not measured"), " ", sec.summary_not_measured + ".") : null;
   return card({ title, icon: ic, id: "obs-" + id, cls: "obs-card", dataId: "obs_" + id, info,
-    tools: [sec && sec.measured ? hubLink(ui, "Detail in the hub", "obs-hub:" + id) : null] },
-  sec && sec.measured ? draw(sec) : nmBlock(sec || { why: "nothing was read", how: "" }));
+    tools: [sec && sec.measured ? hubLink(ui, "Detail in the service", "obs-hub:" + id) : null] },
+  sec && sec.measured ? [draw(sec), partial] : nmBlock(sec || { why: "nothing was read", how: "" }));
 }
 
 // -- the sections ---------------------------------------------------------------------------------------
@@ -141,22 +144,25 @@ function mapCard(pid, d, again) {
   may ? null : h("p", { class: "small muted" }, icon("user"), " A developer or IT maps the project."));
 }
 
-function instrumentCard(inst) {
+function instrumentCard(inst, pid) {
   if (!inst || !inst.applies) return null;
-  const rows = inst.commands.map((c, i) => h("li", { class: "obs-cmd" }, h("span", { class: "small" }, c.label),
+  const rows = (inst.steps || []).map((c, i) => h("li", { class: "obs-cmd" }, h("span", { class: "small" }, c.label),
     h("div", { class: "obs-cmd-row" }, h("code", { class: "obs-cmd-t" }, c.command),
       button("Copy", { icon: "copy", kind: "small quiet", key: "obs-copy:" + i, aria: "Copy: " + c.label, onclick: () => copyText(c.command) }))));
-  return card({ title: "Instrument the repository", icon: "terminal", id: "obs-instrument", cls: "obs-card",
-    info: "The hub's own command writes its hooks into the repository, from your shell. Rihmasto installs nothing and never writes into your repository." },
-  h("p", null, inst.instrumented ? [chip("good", "check-circle", "Hooks found"), " for " + inst.harnesses.map(harness).join(", ") + " (" + inst.files.join(", ") + ")."]
-    : [chip("nm", "dashed", "No hooks found"), " in " + inst.read_from + "."]),
-  h("p", { class: "small muted" }, "Looked at by " + inst.by + ". Run these in the hub's checkout:"), h("ol", { class: "plain obs-cmds" }, rows));
+  const marks = inst.markers || [];
+  return card({ title: "Report from this repository", icon: "terminal", id: "obs-instrument", cls: "obs-card", dataId: "agent_observability_hooks",
+    info: "Whether the repository reports its agents' steps, read from generic markers: Rihmasto's live hooks, an OpenTelemetry exporter in the agent's project settings, and the file names IT lists. Rihmasto never writes into your repository." },
+  h("p", null, marks.length ? [chip("good", "check-circle", "Reports"), " " + marks.map((m) => m.kind + " (" + m.file + ")").join(", ") + "."]
+    : [chip("nm", "dashed", "No marker found"), " in " + inst.read_from + "."]),
+  h("p", { class: "small muted" }, "Looked at by " + inst.by + ". Rihmasto's own steps:"), h("ol", { class: "plain obs-cmds" }, rows),
+  h("p", { class: "small" }, h("a", { href: "#/p/" + enc(pid) + "/devlive", "data-key": "obs:devlive" }, "Development now: issue a relay token, Report from any tool")));
 }
 
-function hubChip(hub) {
-  if (!hub || !hub.configured) return chip("nm", "dashed", "No hub set");
-  if (hub.reachable === false) return chip("warning", "alert", "Hub not answering");
-  return chip("good", "check-circle", "Hub answers · " + (hub.where || "local"));
+function hubChip(hub, d) {
+  if (d && d.source === "intake") return chip("good", "check-circle", "Read from Rihmasto's intake · attributed by folder");
+  if (!hub || !hub.configured) return chip("nm", "dashed", "No source set");
+  if (hub.reachable === false) return chip("warning", "alert", "Service not answering");
+  return chip("good", "check-circle", "External service answers · " + (hub.where || "local"));
 }
 
 // -- the view --------------------------------------------------------------------------------------------
@@ -164,7 +170,7 @@ function hubChip(hub) {
 export function viewAgentSessions(p) {
   const pid = p.meta.id;
   const box = h("div", { class: "obs-view" }, h("div", { class: "q" }, h("h2", { id: "view-title", tabindex: "-1" }, "Agent sessions"),
-    h("p", null, "What the IDE agents did in this project's repository, read from your agent observability hub.")), h("p", { class: "muted" }, "Reading the hub…"));
+    h("p", null, "What the IDE agents did in this project's repository, read from Rihmasto's intake or the service IT set.")), h("p", { class: "muted" }, "Reading agent sessions…"));
   const sess = sessionsCard(pid);   // read from this computer's session files: shown whether or not the hub is on
   const again = () => draw(box, pid, sess).catch((e) => { if (!(e instanceof AuthError)) fill(box, sess, empty("alert", e.message)); });
   again();
@@ -176,41 +182,42 @@ async function draw(box, pid, sess) {
   if (!box.isConnected) return;
   const again = () => draw(box, pid, sess);
   const head = h("div", { class: "q" }, h("h2", { id: "view-title", tabindex: "-1" }, "Agent sessions"),
-    h("p", null, "What the IDE agents (Claude Code, Cursor, OpenCode) did in this project's repository: metadata only, never a prompt, a response or a line of source."));
+    h("p", null, "What the IDE agents did in this project's repository: metadata only, never a prompt, a response or a line of source."));
   if (!d.applies) { fill(box, head, sess, empty("user", "The Agent sessions view is for developers and IT: switch persona in the person menu to see it.")); return; }
-  if (!d.module_on) { fill(box, head, sess, empty("layers", "The team's own agent observability hub is not turned on for this project: the sessions above are read from this computer.", h("a", { class: "btn primary", href: "#/settings" }, icon("settings"), h("span", { class: "lbl" }, "Settings, Modules")))); return; }
+  if (!d.module_on) { fill(box, head, sess, empty("layers", "Agent observability is not turned on for this project: the sessions above are read from this computer.", h("a", { class: "btn primary", href: "#/settings" }, icon("settings"), h("span", { class: "lbl" }, "Settings, Modules")))); return; }
   const hub = d.hub || {};
   const sec = d.sections || {};
   const ui = hub.ui || null;
-  const snap = button("Record what the hub shows", { icon: "check", kind: "small", key: "obs:snapshot", "data-control": "agent_sessions_snapshot",
+  const snap = button("Record what it shows", { icon: "check", kind: "small", key: "obs:snapshot", "data-control": "agent_sessions_snapshot",
     disabled: !mayAct(d.mappers) || !(sec.sessions && sec.sessions.measured) || null,
     onclick: () => act(snap.parentNode, async () => {
       if (!needPerson()) return;
       const out = await api("POST", "/api/projects/" + enc(pid) + "/agent-sessions/snapshot", signed());
       say("Recorded in the project's ledger" + (out.snapshot.new.length ? ": new " + out.snapshot.new.join(", ").replace(/_/g, " ") : "") + ".", "good");
     }) });
-  const bar = h("div", { class: "btns obs-bar" }, hubChip(hub), hub.chain_attests ? chip("neutral", "shield", "Chain: " + hub.chain_attests) : null,
-    hubLink(ui, "Open the project in the hub", "obs-hub:project"), snap,
-    hub.configured ? null : h("a", { class: "btn small", href: "#/settings", "data-key": "obs:settings" }, icon("settings"), h("span", { class: "lbl" }, "Set the hub's address")));
+  const bar = h("div", { class: "btns obs-bar" }, hubChip(hub, d), hub.chain_attests ? chip("neutral", "shield", "Chain: " + hub.chain_attests) : null,
+    hubLink(ui, "Open the project in the service", "obs-hub:project"), snap,
+    hub.configured ? null : h("a", { class: "btn small quiet", href: "#/settings", "data-key": "obs:settings" }, icon("settings"), h("span", { class: "lbl" }, "Agent observability settings")));
   fill(box, head, sess, bar, hub.error ? h("p", { class: "note warning" }, icon("alert"), h("span", null, hub.error)) : null,
-    hub.configured && hub.reachable ? mapCard(pid, d, again) : null,
+    d.source === "intake" ? h("p", { class: "small muted obs-source" }, d.attributed || "Attributed by folder.") : null,
+    d.source !== "intake" && hub.configured && hub.reachable ? mapCard(pid, d, again) : null,
     h("div", { class: "obs-grid" },
       section("Sessions by harness", "activity", "sessions", sec.sessions, ui, (s) => sessionsBody(s, d.sessions || []),
-        "Each session the hub recorded, by the harness that ran it and the day it started."),
+        "Each session recorded, by the harness that ran it and the day it started."),
       section("Rework hotspots", "refresh", "rework", sec.rework, ui, reworkBody, "The files the IDE agents edited most; reads are not rework."),
       section("Failures and recovery", "alert", "failures", sec.failures, ui, failuresBody,
         "A failure is recovered when the same tool later succeeds on the same file in that session."),
       section("Contract read before edit", "file-check", "governance", sec.governance, ui, governanceBody,
         "Governance coherence: sessions that read the project's contract or AGENTS.md before they edited code."),
       section("Session trajectories", "timeline", "trajectory", sec.trajectory, ui, trajectoryBody,
-        "How the sessions moved: reading, editing, running, failing. The hub classifies the steps; the strips show the most recent ones."),
-      section("The hub's hash chain", "shield", "chain", sec.chain, ui, chainBody,
-        "Whether the hub's ledger still hashes to what it claimed, and what that verdict attests.")),
-    instrumentCard(d.instrumentation));
+        "How the sessions moved: reading, editing, running, failing, from each step reported. The strips show the most recent ones."),
+      section("Hash chain", "shield", "chain", sec.chain, ui, chainBody,
+        "Whether the source's records still hash to what it claimed, and what that verdict attests. Rihmasto's intake is a working buffer: no chain.")),
+    instrumentCard(d.instrumentation, pid));
   if (nav.refreshShell) nav.refreshShell();
 }
 
-// -- Settings: the hub's address (IT) ---------------------------------------------------------------------
+// -- Settings: agent observability (IT, platform-wide) -----------------------------------------------------
 
 export function agentObsSettingsCard() {
   const holder = h("div", { class: "obs-settings-holder" });
@@ -222,30 +229,37 @@ export function agentObsSettingsCard() {
 function settingsCard(s, holder) {
   const cur = s.settings || {};
   const url = h("input", { id: "obs-url", value: cur.url || "", placeholder: s.default_url, autocomplete: "off", spellcheck: "false", "data-key": "obs:url" });
-  const tokenEnv = h("input", { id: "obs-token", value: cur.token_env || "", placeholder: "COCKPIT_HUB_TOKEN (only if your hub needs one)", autocomplete: "off", spellcheck: "false", "data-key": "obs:token" });
+  const tokenEnv = h("input", { id: "obs-token", value: cur.token_env || "", placeholder: (s.token_env_example || "AGENTOBS_TOKEN") + " (only if the service needs one)", autocomplete: "off", spellcheck: "false", "data-key": "obs:token" });
   const priv = h("input", { type: "checkbox", id: "obs-private", checked: !!cur.private, "data-key": "obs:private" });
   const hosted = h("input", { type: "checkbox", id: "obs-hosted", checked: !!cur.hosted_consent, "data-key": "obs:hosted" });
+  const markers = h("input", { id: "obs-markers", value: (cur.markers || []).join(", "), placeholder: ".agent/report.json, tools/telemetry.yml", autocomplete: "off", spellcheck: "false", "data-key": "obs:markers" });
+  const annotation = h("input", { id: "obs-annotation", value: cur.annotation || "", placeholder: s.default_annotation || "rihmasto.dev/project", autocomplete: "off", spellcheck: "false", "data-key": "obs:annotation" });
+  const note = h("textarea", { id: "obs-note", rows: 2, maxlength: 300, placeholder: "How a team connects to your external service (shown with the setup steps)", "data-key": "obs:note" }, cur.note || "");
   const may = mayAct(s.setters);
   const status = h("p", { class: "small", role: "status", "aria-live": "polite" });
-  const save = button("Save the hub's address", { icon: "check", kind: "small primary", key: "obs:save", "data-control": "agent_observability_settings", disabled: !may || null,
+  const save = button("Save agent observability settings", { icon: "check", kind: "small primary", key: "obs:save", "data-control": "agent_observability_settings", disabled: !may || null,
     onclick: () => act(save.parentNode, async () => {
       if (!needPerson()) return;
-      const out = await api("PUT", "/api/agent-observability", Object.assign({ url: url.value.trim(), token_env: tokenEnv.value.trim(), private: priv.checked, hosted: hosted.checked }, signed()));
-      say(out.settings.url ? "The hub is set: " + out.settings.url + " (" + out.settings.where + "), signed and recorded." : "The hub's address is removed.", "good");
+      const out = await api("PUT", "/api/agent-observability", Object.assign({ url: url.value.trim(), token_env: tokenEnv.value.trim(), private: priv.checked, hosted: hosted.checked,
+        markers: markers.value.split(",").map((x) => x.trim()).filter(Boolean), annotation: annotation.value.trim(), note: note.value.trim() }, signed()));
+      say((out.settings.url ? "The external service is set: " + out.settings.url + " (" + out.settings.where + ")" : "Rihmasto's own intake is read") + "; markers, annotation and note saved, platform-wide, signed and recorded.", "good");
       fill(holder, settingsCard(out, holder));
     }) });
   const test = button("Does it answer?", { icon: "pulse", kind: "small quiet", key: "obs:test", onclick: () => act(test.parentNode, async () => {
     const out = await api("GET", "/api/agent-observability?check=1");
-    fill(status, out.hub ? (out.hub.reachable ? [chip("good", "check-circle", "Answers"), " chain: " + (out.hub.chain_attests || "not said")] : [chip("warning", "alert", "No answer"), " " + out.hub.error]) : "Save an address first.");
+    fill(status, out.hub ? (out.hub.reachable ? [chip("good", "check-circle", "Answers"), " chain: " + (out.hub.chain_attests || "not said")] : [chip("warning", "alert", "No answer"), " " + out.hub.error]) : "No external address: Rihmasto's own intake is read.");
   }) });
   return card({ title: "Agent observability", icon: "bot", id: "obs-settings", cls: "obs-card",
-    info: "The address of your agent observability hub, the one your IDE agents' hooks report to. A loopback or private address is read at once; a hosted one only with your explicit consent. A token is named by its environment variable, never typed here." },
-  h("p", { class: "small" }, cur.url ? "Reading " + cur.url + " (" + cur.where + "), set by " + cur.set_by + "." : "No address yet. The hub serves " + s.default_url + " by default."),
-  h("div", { class: "field" }, h("label", { for: "obs-url" }, "Hub address"), url),
+    info: "Platform-wide, set by IT. With no address, Agent sessions reads Rihmasto's own intake (OpenTelemetry, the relay, rihma_dev_report), attributed by folder. An external service's address: a loopback or private one is read at once; a hosted one only with your explicit consent. A token is named by its environment variable, never typed here." },
+  h("p", { class: "small" }, chip("neutral", "globe", "Platform-wide: every project"), " ", cur.url ? "Reading " + cur.url + " (" + cur.where + "), set by " + cur.set_by + "." : "No external address: Rihmasto's own intake is read."),
+  h("div", { class: "field" }, h("label", { for: "obs-url" }, "External service address (optional)"), url),
   h("div", { class: "field" }, h("label", { for: "obs-token" }, "Token's environment variable"), tokenEnv),
   h("div", { class: "set-row" }, h("label", { class: "chk-l", for: "obs-private" }, priv, " It is on our own network")),
-  h("div", { class: "set-row" }, h("label", { class: "chk-l", for: "obs-hosted" }, hosted, " I consent to a hosted hub (https): its records leave our network")),
-  h("div", { class: "btns" }, save, test, may ? null : h("span", { class: "muted small" }, icon("user"), " IT sets the hub's address.")), status);
+  h("div", { class: "set-row" }, h("label", { class: "chk-l", for: "obs-hosted" }, hosted, " I consent to a hosted service (https): its records leave our network")),
+  h("div", { class: "field" }, h("label", { for: "obs-markers" }, "Marker file names (platform-wide, comma separated)"), markers),
+  h("div", { class: "field" }, h("label", { for: "obs-annotation" }, "Catalog annotation key (platform-wide)"), annotation),
+  h("div", { class: "field" }, h("label", { for: "obs-note" }, "IT's setup note for the external service (platform-wide)"), note),
+  h("div", { class: "btns" }, save, test, may ? null : h("span", { class: "muted small" }, icon("user"), " IT sets these.")), status);
 }
 
 // -- the AI tools card, and Ask Rihma's proposals ---------------------------------------------------------
@@ -270,21 +284,26 @@ export function obsToolsGroup(pid, obs) {
       say("Agent observability is on for this project, signed and recorded.", "good");
       if (nav.rerender) await nav.rerender();
     }) }) : null;
-  return h("div", { class: "ait-group", "data-control": "agent_observability_hooks" }, h("h4", null, icon("activity"), "Agent observability hub"),
-    h("p", { class: "small" }, inst.instrumented ? "Its hooks are in the repository for " + inst.harnesses.map(harness).join(", ") + ": " + inst.files.join(", ") + "."
-      : "No hooks of the agent observability hub in the repository."),
+  return h("div", { class: "ait-group", "data-control": "agent_observability_hooks" }, h("h4", null, icon("activity"), "Agent observability"),
+    h("p", { class: "small" }, inst.instrumented ? "The repository reports its agents' steps: " + (inst.markers || []).map((m) => m.kind).join(", ") + " (" + inst.files.join(", ") + ")."
+      : "No marker in the repository says it reports its agents' steps."),
     obs.suggest ? h("p", { class: "small muted" }, "Agent sessions would show what the IDE agents do here: " + obs.why + ".") : null,
     obs.on ? h("a", { href: "#/p/" + enc(pid) + "/agent_sessions", class: "small" }, "Open Agent sessions") : offer);
 }
 
-export const OBS_WORDS = { agentobs_enable: ["Turn on Agent observability", "activity"], agentobs_map: ["Map to the hub's project", "link"] };
+export const OBS_WORDS = { agentobs_enable: ["Turn on Agent observability", "activity"], agentobs_map: ["Map to the service's project", "link"],
+  agentobs_settings: ["Set agent observability's markers, annotation and note", "settings"] };
 export const OBS_DESCRIBE = {
   agentobs_enable: (a) => ["For project " + a.project + ": the Agent sessions view for developers and IT"],
-  agentobs_map: (a) => ["Project " + a.project + " to hub project " + a.hub_project],
+  agentobs_map: (a) => ["Project " + a.project + " to the service's project " + a.hub_project],
+  agentobs_settings: (a) => ["Platform-wide, signed by IT: " + Object.entries(a).map(([k, v]) => k + " " + (Array.isArray(v) ? v.join(", ") : v)).join("; ")],
 };
 export function obsCalls(a, pid) {
+  const keep = {};
+  ["markers", "annotation", "note"].forEach((k) => { if (a[k] !== undefined) keep[k] = a[k]; });
   return {
     agentobs_enable: () => enableAgentObs(a.project || pid),
     agentobs_map: () => api("POST", "/api/projects/" + enc(a.project || pid) + "/agent-sessions/map", Object.assign({ hub_project: a.hub_project, how: "suggested" }, signed())),
+    agentobs_settings: () => api("PUT", "/api/agent-observability", Object.assign(keep, signed())),
   };
 }

@@ -138,6 +138,15 @@ AREAS["context"] = "kernel.agent_rules_score"   # FR-AGR1
 # >>> govern: governance and delivery, now vs should per area (FR-GOV1)
 AREAS["govern"] = "kernel.govern_scorecard"
 # <<< govern
+# >>> deployments: where it already runs, followed (FR-DPL2)
+AREAS["deployments"] = "kernel.deploy_score"
+# <<< deployments
+# >>> agent-connect-hooks: every coding agent's reach, who works now, stuck, cost and where (FR-SWM2)
+AREAS["swarm"] = "kernel.scorecard_swarm_more"   # wraps kernel/scorecard_swarm.py's columns, adds its own
+# <<< agent-connect-hooks
+# >>> readiness: each area now against what the project should have (FR-RDY1-AC-3)
+AREAS["readiness"] = "kernel.readiness_score"
+# <<< readiness
 
 _REGISTERED: dict[str, Provider] = {}
 _LOADED: set[str] = set()

@@ -69,3 +69,62 @@
   .dv-bar-b { grid-template-columns: minmax(0, 1fr) auto; }
   .dv-bar-b .dv-track { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Why a card matters for the person reading it (FR-DAT1-AC-9): the third line of every card's lede. */
+.dv-why { margin: 0; color: var(--text-2); font-size: var(--fs-sm); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.dv-why .ic { flex: none; }
+
+/* What each agent knows (context_reach.js, FR-CTX2-AC-1): kinds x packs, a list under 600px. */
+.kr-wrap { overflow-x: auto; min-width: 0; max-width: 100%; }
+.kr-grid { display: grid; gap: 2px; min-width: max-content; }
+.kr-row { display: grid; align-items: center; gap: 4px; padding: 2px 4px; border-radius: var(--r-sm); }
+.kr-row.kr-hl, .kr-li.kr-hl { background: var(--accent-subtle); outline: 1px solid var(--accent-border); }
+.kr-head { align-items: end; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.kr-corner { font-size: var(--fs-sm); color: var(--text-2); }
+.kr-p { display: grid; gap: 3px; justify-items: center; text-align: center; font-size: var(--fs-xs); color: var(--text-2); min-width: 0; }
+.kr-pl { overflow-wrap: anywhere; }
+.kr-meter { width: 3.5rem; height: 6px; }
+.kr-nb { font-size: var(--fs-xs); }
+.kr-k { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+.kr-k small { font-size: var(--fs-xs); }
+.kr-cell { justify-self: center; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-2); cursor: pointer; }
+.kr-cell .ic { width: 14px; height: 14px; }
+.kr-cell:hover, .kr-cell:focus-visible { border-color: var(--accent-border); background: var(--hover); }
+.kr-cell.s-given { color: var(--good-mark); border-color: var(--good-mark); }
+.kr-cell.s-cut { color: var(--warning-mark); border-color: var(--warning-mark); }
+.kr-cell.s-held { color: var(--surface); background: var(--warning-mark); border-color: var(--warning-mark); }
+.kr-cell.s-none, .kr-cell.s-unbuilt { border-style: dashed; color: var(--neutral-mark); }
+.kr-cell.s-tool { color: var(--series-1); }
+.kr-cell.s-na { border-color: transparent; background: none; cursor: default; }
+.kr-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--neutral-mark); }
+.kr-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: var(--s2); font-size: var(--fs-sm); color: var(--text-2); }
+.kr-lg { display: inline-flex; align-items: center; gap: 4px; }
+.kr-lg .kr-cell { cursor: default; }
+.kr-list { display: none; gap: var(--s2); }
+.kr-li { padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; overflow-wrap: anywhere; }
+.kr-li p { margin: 4px 0 0; }
+
+/* Freshness lanes (context_lanes.js, FR-CTX2-AC-2) and reading depth (context_depth.js, FR-CTX2-AC-3). */
+.cl-chart { min-width: 0; overflow-x: auto; }
+.cl-chip { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; max-width: 16rem; text-align: left; }
+.cl-chip .chip { white-space: normal; }
+.cl-text { display: none; gap: 6px; }
+.cl-tr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.cl-records { margin-top: var(--s3); display: grid; gap: var(--s2); }
+.cd-segs { display: grid; gap: 4px; margin: var(--s2) 0; }
+.cd-segs .dv-row { padding: 4px 10px; }
+.cd-files { max-height: 60vh; overflow-y: auto; }
+.cd-file { overflow-wrap: anywhere; }
+.segp[data-seg] { cursor: pointer; }
+
+/* What each project's agents know (data_coverage.js, FR-CTX2-AC-4). */
+.cv-controls { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; margin: 0 0 var(--s2); }
+.cv-arch { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); }
+
+@media (max-width: 600px) {
+  .kr-wrap { display: none; }
+  .kr-list { display: grid; }
+  .cl-chart { display: none; }
+  .cl-text { display: grid; }
+}

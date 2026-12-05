@@ -1,0 +1,6 @@
+{
+  "_comment": "The images the live acid test runs (tools/live_acid.py up). Each is pulled by digest only: the person who runs the test fills each digest (docker buildx imagetools inspect <image>:<tag>, the index digest) and records it on the run sheet. An image without a digest is refused.",
+  "keycloak": {"image": "quay.io/keycloak/keycloak", "tag": "26.0", "digest": ""},
+  "oauth2-proxy": {"image": "quay.io/oauth2-proxy/oauth2-proxy", "tag": "v7.7.1", "digest": ""},
+  "postgres": {"image": "docker.io/library/postgres", "tag": "16", "digest": ""}
+}

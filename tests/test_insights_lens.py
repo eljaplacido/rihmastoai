@@ -103,6 +103,9 @@ class NowVsShouldTest(Base):
         areas = {a["area"]: a for a in m["areas"]}
         self.assertEqual(areas["insights"]["href"], "#/insights")
         self.assertEqual(sum(areas["insights"]["counts"].values()), 2)
+        # by perspective across the projects, the lens's first; the area aggregate above stays as By area
+        self.assertEqual([c["key"] for c in m["matrix"]["columns"]][:2], ["infra", "cicd"])
+        self.assertEqual({r["label"] for r in m["matrix"]["rows"]}, {fx.TITLE, fx.PLAIN})
 
 
 class InfraTest(Base):

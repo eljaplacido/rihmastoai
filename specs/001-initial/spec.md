@@ -1,11 +1,11 @@
-# Gnomon Factory — Functional Specification
+# Rihmasto — Functional Specification
 
 **Cynefin Classification:** Complex (85% confidence)
 **Version:** 1.0
 
 ## Executive Summary
 
-Gnomon Factory is an antifragile solution factory designed to transform approved requirements into verified production software while growing stronger from every failure it understands. It operates as an independent system with Gnomon (version 0.6.5) as its sole runtime dependency, ensuring no code or runtime dependency on earlier factory projects. The system takes approved requirements in, develops solutions through testing and production, and loops back when end-user feedback arrives. It is built on a constitution of deterministic governance, evidence over claims, and artifact-based coordination, where models decide how work is done but deterministic code decides whether a result takes effect.
+Rihmasto (formerly Gnomon Factory) is an antifragile solution factory designed to transform approved requirements into verified production software while growing stronger from every failure it understands. It operates as an independent system with Gnomon (version 0.6.5) as its sole runtime dependency, ensuring no code or runtime dependency on earlier factory projects. The system takes approved requirements in, develops solutions through testing and production, and loops back when end-user feedback arrives. It is built on a constitution of deterministic governance, evidence over claims, and artifact-based coordination, where models decide how work is done but deterministic code decides whether a result takes effect.
 
 ## Functional Requirements
 
@@ -412,7 +412,7 @@ The contract changes only through an amendment signed in the Inbox. The kernel t
 ### FR-O8. Self-Application
 **Priority:** High
 
-The chain applies to Gnomon Factory itself. Its own specs are compiled into its own contract and .gnomon/ surface, and its development runs under them from the first milestone.
+The chain applies to Rihmasto itself. Its own specs are compiled into its own contract and .gnomon/ surface, and its development runs under them from the first milestone.
 
 
 ## Non-Functional Requirements

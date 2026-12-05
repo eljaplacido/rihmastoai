@@ -64,6 +64,7 @@ from kernel.custody import custody_safe
 from kernel.enforcement_guard import at_deploy
 from kernel.filelock import locked
 from kernel.lanes import _git
+from kernel.progress_jobs import say
 from kernel.roads import PavedRoads, Road, RoadError, slot_state, validate_package
 from kernel.store import MATURITIES, Project, read_json, write_json
 
@@ -336,15 +337,20 @@ class _Delivery:
         rel = self.rel
         rel["state"], rel["waiting_on"] = "running", None
         rel.pop("blocked", None)
+        say("deliver", "checking the paved roads")    # each step on stderr: the job's live progress (FR-PRG1)
         roads = self.check_roads()
         if roads == "ready":  # each declared integration bound on its road and approved by IT (FR-DS2)
             roads = integration_bind.check(self)
         if roads != "ready":
+            say("deliver", f"roads {roads}")
             return summary(rel)
         for step in rel["plan"]:
             if self.outcome(step) in CONTINUES:
+                say("deliver", f"already passed {step}")     # in an earlier job of this release
                 continue
+            say("deliver", f"running {step}")
             outcome = self.run_step(step)
+            say("deliver", f"{step} {outcome['outcome']}")  # the command exits 0 however the step ended
             self.record(step, outcome)
             if outcome["outcome"] == "waiting":
                 return self.wait(step, outcome)

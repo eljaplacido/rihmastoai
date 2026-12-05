@@ -229,21 +229,11 @@ def approved(factory: Any, project: Any, persona: str, q: str) -> dict[str, Any]
 
 
 def owners(factory: Any, project: Any, persona: str, q: str) -> dict[str, Any]:
-    from kernel import project_scan
+    """Who owns what, from the latest scan's CODEOWNERS rules, owner files and items (FR-STA1-AC-20): names, never
+    a raw record."""
+    from kernel import structure_signals_chat
 
-    doc = project_scan.latest(project)
-    if doc is None:
-        return _out(f"{_title(project)} was never scanned, so its owners are not read. Next: scan it (\"scan this "
-                    "project\"): CODEOWNERS, team folders and each item's owner are read.",
-                    f"#/p/{project.pid}/overview", "project_scan")
-    found = (doc.get("structure") or {}).get("owners") or []
-    if not found:
-        return _out(f"No owner is recorded for {_title(project)}: the scan found no CODEOWNERS and no owner on any "
-                    "item. Next: add a CODEOWNERS file, or name an owner on its epics.", f"#/p/{project.pid}/board",
-                    "dev_filters")
-    names = ", ".join(str(o.get("owner") or o.get("name") or o)[:40] for o in found[:6])
-    return _out(f"{_title(project)}'s owners, as its own files name them: {names}.", f"#/p/{project.pid}/board",
-                "dev_filters")
+    return structure_signals_chat.owners(factory, project, persona, q)
 
 
 def incidents(factory: Any, project: Any, persona: str, q: str) -> dict[str, Any]:

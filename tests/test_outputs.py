@@ -141,7 +141,7 @@ class ChoosingTest(DemoCase):
         rows = {r["target"]: r for r in out["outputs"]}
         self.assertEqual(rows["report"]["state"], "built")
         self.assertEqual(rows["mcp_server"]["state"], "not built")
-        self.assertIn("planned", rows["mcp_server"]["why"])
+        self.assertIn("no release yet", rows["mcp_server"]["why"])   # the MCP package needs a release (FR-OUT8)
         recorded = self.kinds(access, "output_built")[before:]
         self.assertEqual([(r["target"], r["state"], r["by"], r["persona"]) for r in recorded],
                          [("mcp_server", "not built", "demo-dev", "developer"), ("report", "built", "demo-dev", "developer")])

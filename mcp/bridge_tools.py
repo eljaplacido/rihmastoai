@@ -34,136 +34,98 @@ def _items(text: str | None) -> list[str]:
 def register(ns: dict[str, Any]) -> None:
     """Add the bridge's tools to the server's table and their handlers to its class (``ns``: the server's globals)."""
     p, pid_arg = ns["_p"], ns["PID_ARG"]
-    agent_args = {"agent": p("Your name as an agent, for example claude-code, codex or cursor (default: agent).",
-                             required=False, limit=41),
-                  "harness": p("Optional: the harness and version, for example 'claude-code 2.1'.", required=False,
-                               limit=80)}
-    thread = {"thread": p("Optional: a thread of the channel (default: main).", required=False, limit=41)}
+    agent_args = {"agent": p("Agent name (default: agent).", required=False, limit=41),
+                  "harness": p("Harness and version.", required=False, limit=80)}
+    thread = {"thread": p("Thread (default: main).", required=False, limit=41)}
     T = ns["TOOLS"]
     T.update({
         "rihma_next": {"title": "What the project waits for", "read": True, "params": {"pid": pid_arg},
-                       "description": "What a project waits for, who can act, and the actions that move it forward, "
-                                      "each with its cockpit control and command line."},
+                       "description": "What a project waits for, who can act, and next actions with controls and CLI."},
         "rihma_plan": {"title": "The plan", "read": True, "params": {"pid": pid_arg},
-                       "description": "A project's spec in short, its contract's requirements with each criterion's "
-                                      "given, when and then, and its tasks with their state."},
+                       "description": "Project spec, contract requirements/criteria, and tasks with states."},
         "rihma_questions": {"title": "Open questions", "read": True, "params": {"pid": pid_arg},
-                            "description": "The open questions and assumptions. People answer them; "
-                                           "rihma_propose_answer suggests an answer for a person to confirm."},
+                            "description": "Open questions and assumptions; use rihma_propose_answer to suggest one."},
         "rihma_handoff": {"title": "Hand-off brief", "read": True,
-                          "params": {"pid": pid_arg, "change": p("Optional: a change card, such as C-0004.",
-                                                                 required=False, limit=12),
-                                     "to": p("Which agent the brief is for.", required=False, limit=16,
-                                             enum=list(bridge.AGENTS))},
-                          "description": "The project's hand-off brief for a coding agent: the goal or the change, the "
-                                         "criteria, open questions, the plan, findings, failed gates and checks, the "
-                                         "conventions, how to run the tests and how to report back."},
+                          "params": {"pid": pid_arg,
+                                     "change": p("Change, task or review id.", required=False, limit=12),
+                                     "to": p("Target agent.", required=False, limit=16, enum=list(bridge.AGENTS))},
+                          "description": "Hand-off brief: goal/change, criteria, plan, findings, failed gates, "
+                                         "tests, how to report."},
         "rihma_feedback": {"title": "Feedback since", "read": True,
-                           "params": {"pid": pid_arg, "since": p("Optional: a time, such as 2026-11-24T10:00:00Z.",
-                                                                 required=False, limit=32)},
-                           "description": "Review feedback, failed gates and checks, change cards, settled proposals "
-                                          "and people's messages in the channel, since a time."},
-        "rihma_insights": {"title": "Insights", "read": True, "params": {"pid": pid_arg},
-                           "description": "The project's key figures per dimension (health, drift, QA...), when "
-                                          "Insights is in this Rihmasto."},
+                           "params": {"pid": pid_arg, "since": p("ISO timestamp.", required=False, limit=32)},
+                           "description": "Review feedback, failed gates/checks, change cards, and channel "
+                                          "messages since a time."},
+        "rihma_insights": {"title": "Insights", "read": True,
+                           "params": {"pid": pid_arg, "persona": p("Persona lens.", required=False, limit=32)},
+                           "description": "Key figures per dimension and a persona lens with next actions."},
         "rihma_alignment": {"title": "Alignment gaps", "read": True, "params": {"pid": pid_arg},
-                            "description": "The open gaps between the repository and the contract, when repository "
-                                           "alignment is in this Rihmasto."},
+                            "description": "Open gaps between repository and contract."},
         "rihma_health": {"title": "Health checks", "read": True, "params": {"pid": pid_arg},
-                         "description": "The project's checks and the ones failing, when checks are in this Rihmasto."},
+                         "description": "Project health checks and failures."},
         "rihma_channel_read": {"title": "Read the agent channel", "read": True,
-                               "params": {"pid": pid_arg, "since": p("Optional: after this message id (M-0007) or "
-                                                                     "time.", required=False, limit=32), **thread},
-                               "description": "The project's agent channel: people, Rihma's agents, coding agents and "
-                                              "results, oldest first, with what each message refers to; "
-                                              "asked_agents lists the questions put to coding agents that wait "
-                                              "for an answer."},
+                               "params": {"pid": pid_arg,
+                                          "since": p("After message id or time.", required=False, limit=32),
+                                          **thread},
+                               "description": "Project agent channel (oldest first) and asked_agents "
+                                              "waiting for answers."},
         "rihma_progress": {"title": "Post progress", "read": False,
-                           "params": {"pid": pid_arg, "text": p("What you did, in plain words.", limit=8000),
-                                      "files": p("Optional: files you touched, comma separated.", required=False,
-                                                 limit=4000),
-                                      "criteria": p("Optional: criteria you believe you addressed, comma separated.",
-                                                    required=False, limit=2000),
-                                      "commit": p("Optional: the commit.", required=False, limit=64),
-                                      **agent_args, **thread},
-                           "description": "Post your progress to the project's timeline and agent channel, signed as "
-                                          "you for this server's operator. It decides nothing."},
+                           "params": {"pid": pid_arg, "text": p("What you did.", limit=8000),
+                                      "files": p("Touched files, comma-separated.", required=False, limit=4000),
+                                      "criteria": p("Addressed criteria, comma-separated.", required=False, limit=2000),
+                                      "commit": p("Commit SHA.", required=False, limit=64), **agent_args, **thread},
+                           "description": "Post progress to timeline and agent channel, signed for operator; "
+                                          "decides nothing."},
         "rihma_propose_answer": {"title": "Propose an answer", "read": False,
-                                 "params": {"pid": pid_arg,
-                                            "question": p("The open question, such as Q-002.", limit=12),
-                                            "text": p("The answer you suggest.", limit=4000), **agent_args, **thread},
-                                 "description": "Suggest an answer to an open question. It becomes a proposal in the "
-                                                "channel that a person confirms or rejects; it is never an answer by "
-                                                "itself."},
+                                 "params": {"pid": pid_arg, "question": p("Question id (e.g. Q-002).", limit=12),
+                                            "text": p("Suggested answer.", limit=4000), **agent_args, **thread},
+                                 "description": "Suggest an answer to an open question for a person to confirm "
+                                                "or reject."},
         "rihma_request_gate": {"title": "Request the gate", "read": False,
-                               "params": {"pid": pid_arg, "head": p("Optional: the commit to check (default: the "
-                                                                    "branch head).", required=False, limit=64),
-                                          "check": p("Optional: an enabled check to run instead.", required=False,
-                                                     limit=64), **agent_args, **thread},
-                               "description": "Ask the gate to check a commit of an attached repository (or an enabled "
-                                              "check to run). The result posts itself into the agent channel."},
-        "rihma_channel_post": {"title": "Post in the agent channel", "read": False,
-                               "params": {"pid": pid_arg, "text": p("The message. Name @analyst or @verifier to ask "
-                                                                    "Rihma.", limit=8000),
-                                          "kind": p("What it is.", required=False, limit=16,
-                                                    enum=["question", "answer", "progress", "feedback", "plan",
-                                                          "note"]),
-                                          "criteria": p("Optional: criteria it refers to, comma separated.",
-                                                        required=False, limit=2000),
-                                          "commit": p("Optional: a commit it refers to.", required=False, limit=64),
-                                          "reply_to": p("Optional: the message you answer, such as M-0012 (a "
-                                                        "question put to you: rihma_channel_read's asked_agents).",
-                                                        required=False, limit=12),
+                               "params": {"pid": pid_arg,
+                                          "head": p("Commit SHA (default: HEAD).", required=False, limit=64),
+                                          "check": p("Enabled check name.", required=False, limit=64),
                                           **agent_args, **thread},
-                               "description": "Post a message in the project's agent channel, signed as you for this "
-                                              "server's operator. A question naming @analyst or @verifier is answered "
-                                              "by a Rihma agent; answer a question put to you with kind answer and "
-                                              "reply_to."},
+                               "description": "Ask the gate to check a commit or run an enabled check; "
+                                              "posts result to channel."},
+        "rihma_channel_post": {"title": "Post in the agent channel", "read": False,
+                               "params": {"pid": pid_arg,
+                                          "text": p("Message; @analyst/@verifier asks Rihma.", limit=8000),
+                                          "kind": p("Kind.", required=False, limit=16,
+                                                    enum=["question", "answer", "progress", "feedback",
+                                                          "plan", "note"]),
+                                          "criteria": p("Criteria, comma-separated.", required=False, limit=2000),
+                                          "commit": p("Commit.", required=False, limit=64),
+                                          "reply_to": p("Message id answered.", required=False, limit=12),
+                                          **agent_args, **thread},
+                               "description": "Post in agent channel, signed for operator. Reply with "
+                                              "kind=answer and reply_to."},
         "rihma_ask_rihma": {"title": "Ask Rihma", "read": False,
-                            "params": {"pid": pid_arg, "question": p("Your question, for example 'what does "
-                                                                     "FR-X-AC-2 mean?' or 'why did the gate fail?'",
-                                                                     limit=4000),
-                                       "commit": p("Optional: a commit the question is about.", required=False,
-                                                   limit=64), **agent_args, **thread},
-                            "description": "Ask a Rihma agent in the project's channel. It answers from the records "
-                                           "(criteria, the gate, the next step, open questions) with its sources, "
-                                           "then by the same rules as the cockpit's Ask Rihma (where something is, "
-                                           "how to do it, what waits on you), or through a model when one is set up "
-                                           "for Rihma's agents."},
+                            "params": {"pid": pid_arg, "question": p("Question.", limit=4000),
+                                       "commit": p("Commit.", required=False, limit=64), **agent_args, **thread},
+                            "description": "Ask a Rihma agent in the channel. Answers from records, by the same rules "
+                                           "as the cockpit's Ask Rihma, or via a model when configured."},
         "rihma_request_action": {"title": "Request a human check before an action", "read": False,
-                                 "params": {"pid": pid_arg,
-                                            "action": p("The risky or external command/action you want to run.",
-                                                        limit=1200),
-                                            "risk": p("Risk level.", required=False, limit=16,
+                                 "params": {"pid": pid_arg, "action": p("Risky/external action.", limit=1200),
+                                            "risk": p("Risk.", required=False, limit=16,
                                                       enum=["low", "medium", "high", "critical"]),
-                                            "rollback": p("How to undo it if needed.", required=False, limit=400),
-                                            "target": p("System, path, or service affected.", required=False,
-                                                        limit=240), **agent_args},
-                                 "description": "Queue a risky or external agent action for a human to review, edit, "
-                                                "or reject in the cockpit before executing it. Poll "
-                                                "rihma_action_status for the signed human verdict."},
+                                            "rollback": p("How to undo.", required=False, limit=400),
+                                            "target": p("Affected target.", required=False, limit=240), **agent_args},
+                                 "description": "Queue a risky action for human review/edit/reject; "
+                                                "poll rihma_action_status."},
         "rihma_feedback_open": {"title": "Open feedback on Rihmasto", "read": True, "params": {},
-                                "description": "What people reported about Rihmasto itself that is not fixed yet, and "
-                                               "what is fixed but not running here: the feedback loop (FR-FBL1). "
-                                               "Work on Rihmasto's own repository takes these first."},
+                                "description": "Open feedback on Rihmasto itself and fixes not yet running here "
+                                               "(FR-FBL1)."},
         "rihma_feedback_fixed": {"title": "Report progress on feedback", "read": False,
-                                 "params": {"pid": pid_arg,
-                                            "id": p("The feedback, such as FB-0012.", limit=12),
-                                            "state": p("Where it stands.", limit=16, enum=["being fixed", "fixed"]),
-                                            "commit": p("The commit that fixes it (needed for fixed).",
-                                                        required=False, limit=64),
-                                            "summary": p("What changed, in plain words.", required=False,
-                                                         limit=600), **agent_args},
-                                 "description": "Say you took a piece of feedback on Rihmasto, or fixed it in a "
-                                                "commit. The person who reported it sees it in Your feedback, and "
-                                                "whether the fix runs in their cockpit yet. pid is the Rihmasto "
-                                                "project."},
+                                 "params": {"pid": pid_arg, "id": p("Feedback id (FB-0012).", limit=12),
+                                            "state": p("State.", limit=16, enum=["being fixed", "fixed"]),
+                                            "commit": p("Fixing commit.", required=False, limit=64),
+                                            "summary": p("Summary.", required=False, limit=600), **agent_args},
+                                 "description": "Mark Rihmasto feedback as being fixed or fixed in a commit."},
         "rihma_action_status": {"title": "Check pending action status", "read": True,
                                 "params": {"pid": pid_arg,
-                                           "request_id": p("Optional: the action request id (ACT-0001).",
-                                                           required=False, limit=16)},
-                                "description": "Read pending or decided human-gated agent action requests and any "
-                                               "edited command returned by the reviewer."},
+                                           "request_id": p("Request id (ACT-0001).", required=False, limit=16)},
+                                "description": "Read pending or decided human-gated action requests and "
+                                               "edited commands."},
     })
     ns["WRITE_ROUTES"].update({n: "post_channel" for n in ("rihma_progress", "rihma_propose_answer",
                                                           "rihma_request_gate", "rihma_channel_post",
@@ -227,9 +189,16 @@ def _handlers(ns: dict[str, Any]) -> dict[str, Any]:
     def feedback(self, pid: str, since: str | None = None) -> dict:
         return writes.feedback(self._project(pid), since)
 
-    def insights(self, pid: str) -> dict:
+    def insights(self, pid: str, persona: str | None = None) -> dict:
+        from kernel import (
+            insights_agent,  # a persona's lens for the agent (FR-INS2-AC-11)
+        )
+
         self._project(pid)
-        return {"project": pid, "insights": optional(bridge.insights(self.kernel_factory, pid), "Insights")}
+        raw = bridge.insights(self.kernel_factory, pid)
+        lens = (insights_agent.for_agent(self.kernel_factory, pid, persona or self.persona)
+                if raw is not None else optional(None, "Insights"))
+        return {"project": pid, "insights": optional(raw, "Insights"), "lens": lens}
 
     def alignment(self, pid: str) -> dict:
         return {"project": pid, "gaps": optional(bridge.alignment_gaps(self._project(pid)), "Repository alignment")}

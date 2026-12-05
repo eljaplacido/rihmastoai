@@ -337,7 +337,7 @@ class CliTest(Walking):
             self.assertIn(said, out)
         self.assertIn("adopt: running its own tests once for a baseline", err)
         project = next(p for p in self.factory.projects() if p.pid != FACTORY_PID)
-        self.assertEqual((project.meta["intent"], project.meta["stage"]), ("maintain", 5))
+        self.assertEqual((project.meta["intent"], project.meta["stage"]), ("maintain", 8))
         code, out, _ = self.run_cli(["walkthrough", "tour", "--person", P, "--persona", R], ["1", "/quit"])
         self.assertIn("Left WT-", out)
         wid = out.rsplit("--resume ", 1)[1].split(".")[0].strip()
@@ -346,7 +346,8 @@ class CliTest(Walking):
         self.assertEqual((code, wk.get(self.factory, wid)["state"]), (0, "cancelled"))
         code, out, _ = self.run_cli(["walkthrough", "list"], [])
         self.assertEqual([w["name"] for w in json.loads(out)["walkthroughs"]],
-                         ["plug_in", "documents", "new_idea", "model", "tour"])
+                         ["plug_in", "documents", "new_idea", "model", "tour", "agents", "automations", "data",
+                          "health", "graph", "project", "square"])      # the area tours last (FR-WLK2)
 
     def test_FR_WLK1_AC_10_after_the_adoption_plug_in_offers_open_alignment_and_the_ai_tools_card(self):
         repo = code_folder(self.tmp / "orders", repo=False)

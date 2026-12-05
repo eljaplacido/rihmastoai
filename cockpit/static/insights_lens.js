@@ -7,8 +7,10 @@
    Under the questions:
      - the tester's play-test map (playtest.js) and IT's and the developer's "What runs where" (one row per part
        its files say it runs: provider, environments, whether a check watches it, what to change);
-     - "Now vs should": every area's own scorecard across projects (or one project), the lens's columns first,
-       each cell opening the drill drawer with its reason, records and fix; per area a bar of how projects stand.
+     - the lens's fix queue (fixqueue.js), and for the business owner, product owner and compliance the judgement
+       quality card at the head (judgement_card.js);
+     - "Now vs should" by perspective (insights_matrix.js), the lens's first; under "By area" every area's own
+       scorecard, each cell opening the drill drawer with its reason, records and fix; per area a bar of projects.
    The seven dimension tabs stay under "All figures". Classes only (insights.css), no inline styles. */
 
 import { S, h, fill, icon, api, button, chip, enc, AuthError, plural } from "./core.js";
@@ -18,11 +20,14 @@ import { openDrawer } from "./tracedrawer.js";
 import { confirmFix } from "./fixes.js";
 import { playtestSection, recordDialog } from "./playtest.js";
 import { TONE, cellDrawer, setUpForMe, areasOf, areaList, ask } from "./nowshould.js";
+import { perspectiveMatrix } from "./insights_matrix.js";
+import { judgementCard, JUDGEMENT_LENSES } from "./judgement_card.js";   // producer, judges, decider (FR-JDG1)
+import { fixQueuePanel } from "./fixqueue.js";   // the lens's fix queue, ranked by impact (FR-FIX1-AC-9)
 
-export const LENSES = [["business_owner", "Business owner"], ["developer", "Developer"], ["it", "IT and admin"],
-  ["end_user", "Tester"], ["ai_architect", "AI architect"]];
-const LENS_OF = { product_owner: "business_owner", concept_evaluator: "business_owner", stakeholder: "business_owner",
-  operations: "it", compliance: "it" };
+export const LENSES = [["business_owner", "Business owner"], ["product_owner", "Product owner"], ["developer", "Developer"],
+  ["it", "IT and admin"], ["operations", "Operations"], ["compliance", "Compliance"], ["end_user", "Tester"],
+  ["ai_architect", "AI architect"]];   // eight lenses (FR-INS2-AC-9)
+const LENS_OF = { concept_evaluator: "business_owner", stakeholder: "business_owner" };
 const STATE_ICON = { failing: "x-circle", look: "eye", not_measured: "dashed", gap: "plus", suggested: "sparkles",
   ok: "check-circle", na: "info", unavailable: "key", paused: "pause" };
 
@@ -97,7 +102,8 @@ function actionButton(q, pid, repaint) {
 
 function questionCard(q, ctx) {
   const st = q.state || "ok";
-  return h("article", { class: "card lq st-" + (TONE[st] || "neutral"), "data-question": q.id, "aria-labelledby": "lq-h-" + q.id },
+  return h("article", Object.assign({ class: "card lq st-" + (TONE[st] || "neutral"), "data-question": q.id, "aria-labelledby": "lq-h-" + q.id },
+    q.id === "since" ? { "data-control": "insights_since" } : {}),
     h("header", { class: "lq-head" }, h("span", { class: "lq-ic", "aria-hidden": "true" }, icon(STATE_ICON[st] || "info")),
       h("h3", { class: "lq-q", id: "lq-h-" + q.id }, q.question), figureOf(q.figure)),
     h("p", { class: "lq-a", "data-ud": "" }, q.answer),
@@ -148,12 +154,12 @@ function nowVsShould(m, ctx) {
   const again = ctx.repaint;
   return h("section", { class: "card lq-nvs", "aria-labelledby": "lq-nvs-h", "data-control": "insights_cell" },
     h("header", { class: "card-head" }, h("h3", { class: "card-t", id: "lq-nvs-h" }, icon("gauge"), " Now vs should"),
-      h("span", { class: "card-tools small muted" }, "each area's own reading; the " + m.title.toLowerCase() + " columns first")),
-    ctx.pid ? null : areaList(areasOf(grid)),
-    matrix(grid, { control: "insights_cell", title: ctx.pid ? "Area" : "Project",
-      rowHref: (r) => "#/p/" + enc(r.project) + "/insights",
-      onCell: (c, r, col) => api("GET", "/api/fixes" + (ctx.pid ? "?project=" + enc(ctx.pid) : "")).then((fx) => cellDrawer(c, r, col, fx.fixes || [], again))
-        .catch(() => cellDrawer(c, r, col, [], again)) }));
+      h("span", { class: "card-tools small muted" }, "by perspective; the " + m.title.toLowerCase() + "'s first")),
+    perspectiveMatrix(m.matrix, ctx),
+    h("details", { class: "lq-byarea" }, h("summary", null, "By area: each area's own reading"), ctx.pid ? null : areaList(areasOf(grid)),
+      matrix(grid, { control: "insights_cell", title: ctx.pid ? "Area" : "Project", rowHref: (r) => "#/p/" + enc(r.project) + "/insights",
+        onCell: (c, r, col) => api("GET", "/api/fixes" + (ctx.pid ? "?project=" + enc(ctx.pid) : "")).then((fx) => cellDrawer(c, r, col, fx.fixes || [], again))
+          .catch(() => cellDrawer(c, r, col, [], again)) })));
 }
 
 /* The lens bar and everything under it, drawn into `box`; `pid` fixes the scope to one project. */
@@ -186,7 +192,9 @@ export async function drawLens(box, pid, opts) {
   const infra = (m.lens === "it" || m.lens === "developer") && pid;
   fill(box, h("div", { class: "lq-bar" }, bar, setup),
     h("p", { class: "lq-lede" }, h("b", null, m.title + (pid ? " · " + title : " · every project") + ": "), m.line + "."),
+    JUDGEMENT_LENSES.includes(m.lens) ? judgementCard(pid) : null,
     h("div", { class: "lq-grid" }, m.questions.map((q) => questionCard(q, ctx))),
+    fixQueuePanel(pid, m.lens),
     tester ? playtestSection(pid) : null, infra ? infraSection(pid) : null,
     nowVsShould(m, ctx));
   return m;

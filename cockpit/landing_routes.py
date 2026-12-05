@@ -94,7 +94,14 @@ class LandingRoutes:
     def get_start_here(self, pid: str, query: dict[str, Any] | None = None, **_: object) -> Reply:
         project = self._project(pid)
         jobs = [{k: v for k, v in j.items() if k != "_raw"} for j in self._jobs(pid)] if pid != "_factory" else []
-        return 200, start_here.panel(project, person=self._reader(query or {}), jobs=jobs)
+        from kernel.start_here_chat import unclaimed_nudge   # folders no project claims, as Ask Rihma says (CO-4)
+
+        try:
+            nudge = unclaimed_nudge(self.factory)
+        except Exception:  # noqa: BLE001 - the nudge is extra: an unreadable machine never takes the panel down
+            nudge = None
+        panel = start_here.panel(project, person=self._reader(query or {}), jobs=jobs)
+        return 200, panel | {"also": [nudge] if nudge else []}
 
     def get_wip(self, pid: str, query: dict[str, Any] | None = None, **_: object) -> Reply:
         fresh = str((query or {}).get("fresh") or "") in ("1", "true")    # Refresh: read again, not the cached one

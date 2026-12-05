@@ -320,7 +320,7 @@ class AdoptTest(FactoryTestCase):
         p = adopt(self.factory, "Legacy loans", source=str(src), intent="maintain", person="Aino",
                   persona="developer", which=lambda name: None)
         meta = p.meta
-        self.assertEqual((meta["source_kind"], meta["intent"], meta["stage"]), ("adopted", "maintain", 5))
+        self.assertEqual((meta["source_kind"], meta["intent"], meta["stage"]), ("adopted", "maintain", 8))
         self.assertTrue(meta.get("profile"))                                         # proposed by rule
         chosen = [r["event"]["payload"] for r in p.ledger().of_kind("profile_chosen")]
         self.assertEqual(chosen[-1]["basis"]["by"], "rule")
@@ -484,7 +484,7 @@ class AdoptTest(FactoryTestCase):
             code = main(["--home", str(self.tmp / "home"), "adopt", "Legacy loans", "--source", str(src),
                          "--intent", "maintain", "--person", "Aino", "--persona", "developer"])
         out = json.loads(buf.getvalue())
-        self.assertEqual((code, out["stage"], out["characterisation"]["verdict"]), (0, 5, "passed"))
+        self.assertEqual((code, out["stage"], out["characterisation"]["verdict"]), (0, 8, "passed"))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             main(["--home", str(self.tmp / "home"), "sync", out["project"]])

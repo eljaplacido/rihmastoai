@@ -12,6 +12,10 @@
       overlap. A fixed number of steps with a cooling factor, so it ends, and ends the same.
    3. Each cluster's hull is the padded convex hull of its records (a circle for one or two), drawn behind them.
    Links between clusters do not move anything: they are drawn as bundles over the settled places.
+   4. (FR-GRV3) A node may carry its own radius ``r`` (a cluster bubble, graph_bubbles.js): its cluster's circle and
+      hull make room for it. ``fixed`` ({node id: [x, y]}, the nodes a person dragged into place) keeps those nodes
+      where they were put; the others of their cluster step aside, and the hull is drawn around them all. The same
+      view with the same pins gives the same picture.
 
    Pure geometry: no DOM, no styles. */
 
@@ -121,15 +125,18 @@ function hullPath(points, cx, cy, pad) {
   return { path: "M" + out.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" L") + " Z", r };
 }
 
-export function clusterLayout(nodes, edges, clusters) {
+export function clusterLayout(nodes, edges, clusters, fixed) {
   const members = new Map();
+  const own = new Map();
   nodes.forEach((n) => {
     const c = n.cluster || "none";
     if (!members.has(c)) members.set(c, []);
     members.get(c).push(n.id);
+    if (n.r) own.set(c, Math.max(own.get(c) || 0, n.r));
   });
   const known = new Map((clusters || []).map((c) => [c.id, c]));
-  const groups = [...members.entries()].map(([id, ids]) => ({ id, ids: ids.sort(), r: radiusOf(ids.length), info: known.get(id) || null }))
+  const groups = [...members.entries()].map(([id, ids]) => ({ id, ids: ids.sort(), r: Math.max(radiusOf(ids.length), (own.get(id) || 0) + 26),
+    pad: Math.max(18, (own.get(id) || 0) + 10), info: known.get(id) || null }))
     .sort((a, b) => b.ids.length - a.ids.length || a.id.localeCompare(b.id));
   pack(groups);
   const of = new Map();
@@ -140,7 +147,7 @@ export function clusterLayout(nodes, edges, clusters) {
     const inside = edges.filter((e) => of.get(e.from) === g.id && of.get(e.to) === g.id);
     const P = settle(g.ids, inside, g);
     P.forEach((p) => pos.set(p.id, { x: p.x, y: p.y, c: g.id }));
-    const hp = hullPath(P.map((p) => [p.x, p.y]), g.cx, g.cy, 18);
+    const hp = hullPath(P.map((p) => [p.x, p.y]), g.cx, g.cy, g.pad);
     hulls.set(g.id, { cx: g.cx, cy: g.cy, r: hp.r, path: hp.path, size: g.ids.length, info: g.info });
   });
   let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
@@ -149,7 +156,37 @@ export function clusterLayout(nodes, edges, clusters) {
   const dx = 60 - x0; const dy = 40 - y0;      // everything moved to positive space, with a margin for labels
   pos.forEach((p) => { p.x += dx; p.y += dy; });
   hulls.forEach((hl) => { hl.cx += dx; hl.cy += dy; hl.path = shift(hl.path, dx, dy); });
-  return { pos, hulls, of, width: x1 - x0 + 160, height: y1 - y0 + 80 };
+  const out = { pos, hulls, of, width: x1 - x0 + 160, height: y1 - y0 + 80 };
+  return fixed && Object.keys(fixed).length ? pinned(out, groups, fixed) : out;
+}
+
+// The nodes a person put in place stay there; the others of their cluster step aside; the hulls are drawn again.
+function pinned(L, groups, fixed) {
+  const touched = new Set();
+  Object.entries(fixed).forEach(([id, at]) => {
+    const p = L.pos.get(id);
+    if (!p || !Array.isArray(at) || !isFinite(at[0]) || !isFinite(at[1])) return;
+    p.x = at[0]; p.y = at[1]; p.fixed = true;
+    touched.add(p.c);
+  });
+  groups.filter((g) => touched.has(g.id)).forEach((g) => {
+    const P = g.ids.map((id) => L.pos.get(id));
+    for (let round = 0; round < 3; round++) {
+      P.filter((p) => !p.fixed).forEach((p) => {
+        P.filter((q) => q.fixed).forEach((q) => {
+          const dx = p.x - q.x; const dy = p.y - q.y; const d = Math.hypot(dx, dy);
+          if (d >= 22) return;
+          const ux = d ? dx / d : 1; const uy = d ? dy / d : 0;
+          p.x = q.x + ux * 22; p.y = q.y + uy * 22;
+        });
+      });
+    }
+    const hl = L.hulls.get(g.id);
+    const hp = hullPath(P.map((p) => [p.x, p.y]), hl.cx, hl.cy, g.pad);
+    hl.path = hp.path; hl.r = hp.r;
+  });
+  L.pos.forEach((p) => { L.width = Math.max(L.width, p.x + 100); L.height = Math.max(L.height, p.y + 60); });
+  return L;
 }
 
 function shift(path, dx, dy) {

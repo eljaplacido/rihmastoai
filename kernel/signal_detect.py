@@ -175,6 +175,17 @@ def tree(project: Any) -> Tree | None:
     return t
 
 
+def forget(project: Any) -> None:
+    """Forget what is kept about one project (Look again, FR-SIG1-AC-12): its revision, and the finds of its
+    repository's revisions, so a place committed since is found on the next read."""
+    key = str(project.path("."))
+    with _lock:
+        got = _revisions.pop(key, None)
+        repo = str(got[1][0]) if got and got[1] else None
+        for k in [k for k in _found if k[0] == repo]:
+            _found.pop(k, None)
+
+
 def clear() -> None:
     """Forget the trees and finds kept (a test, or after a sync)."""
     with _lock:
@@ -278,10 +289,13 @@ def _family(people: list[dict[str, Any]], key: str | None, tracker: bool) -> str
 
 def _open(objs: list[dict[str, Any]]) -> int:
     """How many are still open, counted as the reader counts them once collected (kernel/signal_adapters.py
-    ``status_of``): any word that is not done or won't fix is open (a tracker's ``ready`` or ``blocked`` too)."""
+    ``status_of``) by the one rule (kernel/finding_state.py): a tracker's ``ready`` or ``blocked`` is open, a word
+    the Board puts in Done is not, and a record with no status is not counted as open."""
+    from kernel import finding_state
     from kernel.signal_adapters import STATUS_KEYS, status_of
 
-    return sum(1 for o in objs if status_of(next((o[k] for k in STATUS_KEYS if o.get(k)), None)) in ("open", None))
+    return sum(1 for o in objs
+               if finding_state.is_open({"status": status_of(next((o[k] for k in STATUS_KEYS if o.get(k)), None))}))
 
 
 def _records_file(rel: str, text: str) -> dict[str, Any] | None:
@@ -392,10 +406,12 @@ def _text_finds(t: Tree) -> list[dict[str, Any]]:
 def _chat(kind: str, what: str, rel: str) -> dict[str, Any]:
     if kind == "telegram":
         return proposal("telegram", "chat", "telegram", what, rel, how="needs_it",
-                        why=f"{rel} links to {what}. Rihmasto reads a Telegram group once IT names the bot's token "
-                            "and the group (Settings, Telegram); it never sets a secret itself.",
-                        steps=["Set TELEGRAM_BOT_TOKEN in the cockpit's environment (IT)",
-                               "Settings, Telegram: name the group's chat id"])
+                        why=f"{rel} links to {what}. Rihmasto reads it as this project's feedback chat once IT names "
+                            "the bot's token (platform-wide) and the group's chat id (this project); it never sets a "
+                            "secret itself.",
+                        steps=["Settings, Telegram: IT names the bot token's variable and sets it in the cockpit's "
+                               "environment (platform-wide)",
+                               "This find, Read this Telegram group: IT names the group's chat id (this project)"])
     return proposal("discord", "chat", "discord", what, rel, how="no_connector",
                     why=f"{rel} links to {what}; Rihmasto has no reader for Discord yet.")
 
@@ -409,7 +425,8 @@ def _form(rel: str, text: str) -> dict[str, Any]:
                     why=f"{rel} declares the form {form}; its host mails each report. Rihmasto can take them once IT "
                         "adds an outgoing webhook to a Rihmasto doorbell, and you decide that a doorbell may keep a "
                         "report's text (today a doorbell keeps ids only).",
-                    steps=["rihmasto hooks add --scheme standard --secret-env FORM_WEBHOOK_SECRET (IT)",
+                    steps=["This find, Add the doorbell: IT names its id and the secret's variable, e.g. "
+                           "FORM_WEBHOOK_SECRET (this project)",
                            "Point the form host's outgoing webhook at the doorbell's address (IT)"])
 
 
@@ -428,5 +445,5 @@ def tree_finds(project: Any) -> tuple[Tree | None, list[dict[str, Any]]]:
     return t, found
 
 
-__all__ = ["FAMILIES", "HOW", "Tree", "jsonl", "latest", "proposal", "records_of", "revision", "tree",
+__all__ = ["FAMILIES", "HOW", "Tree", "forget", "jsonl", "latest", "proposal", "records_of", "revision", "tree",
            "tree_finds", "voice", "who_key"]

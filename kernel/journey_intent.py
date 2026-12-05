@@ -31,9 +31,10 @@ _WORDS = (
     "olemassa oleva olevan olevaa nykyinen projekti projektin projektia koodi järjestelmä sovellus seuraavaksi "
     "opasta ohjaa perehdytä alkuun aloitan aloittaa aloitus käyttöönotto automaatio automaatiot dokumentit "
     "määrittely julkaisu julkaise tuotantoon malli mallin kehitysympäristö "
+    "seuraava askel vaihe kannattaa pitäisi pitäis tehdä tehdään "
     # common words kept as they are, so none is read as a known word it looks like
     "start begin where there which about would could should their these those thing things doing going status "
-    "state stuck plain please today right write wrote build built rules check checks")
+    "state stuck plain please today right write wrote build built rules check checks board boards")
 VOCAB = tuple(_WORDS.split())
 _KNOWN = frozenset(VOCAB)
 
@@ -48,11 +49,20 @@ HOW = (r"\bhow (do|can|should|would|could) (i|we)\b", r"\bhow to\b", r"\bwhat ar
 # the model's to answer, so the bare form counts only in a short question.
 BARE_NEXT = re.compile(r"^\W*(so |ok |okay |and )?what (should|do|can|must) (i|we) do\W*$"
                        r"|^\W*(help|help me|i need help|can you help( me)?|apua|auta minua)\W*$")   # a guide
-NEXT = (r"\bwhat (should|do|can|must) (i|we) do (now|next)\b(?!.{0,30}\b(with|to|about|for)\b)",
+_PROBLEM = r"(?!.{0,30}\b(with|to|about|for)\b)"     # "what to do next with the failing build" is the model's
+_FI_NOW = r"(nyt|seuraavaksi|seuraavaks|tehdä|sitten)"    # spoken Finnish ends on these, never on a problem named
+NEXT = (rf"\bwhat (should|do|can|must) (i|we) do (now|next)\b{_PROBLEM}",
         r"\bwhat( i|')?s next\b", r"\bwhat is next\b", r"\bwhat next\b", r"\bwhat now\b", r"\bnow what\b",
         r"\bnext (best )?steps?\b", r"\bwhere do (i|we) go from here\b", r"\bwhat( is|'s) left\b",
         r"\bwhat remains\b", r"\bmitä (teen |tehdään |nyt |)?seuraavaksi\b",
-        r"\bmitä nyt\b", r"\bseuraava (askel|vaihe)\b", r"\bmitä on jäljellä\b", r"\bmitä minun pitäisi tehdä\b")
+        r"\bmitä nyt\b", r"\bseuraava (askel|vaihe)( nyt| sitten)?\W*$", r"\bmitä on jäljellä\b",
+        r"\bmitä minun pitäisi tehdä\b",
+        # typos, short forms and spoken Finnish ("whta next", "next?", "mitäs nyt", "mitä mun pitäis tehdä")
+        rf"\bwhat (shall|to) (i |we )?do next\b{_PROBLEM}", r"^\W*next\W*$",
+        rf"\b(wh?at|wht|whta|waht)\s+(is\s+)?(next|nxt)\b{_PROBLEM}",
+        r"\bmit[aä]s? (nyt|seuraavaksi|seuraavaks)( (tehdään|teen|sitten))?\W*$",
+        rf"\bmit[aä] (mä |mun |minun |me |meidän )?(teen|tehdään|pitäis\w*|kannattaa\w*)( {_FI_NOW}){{1,3}}\W*$",
+        r"^\W*seuraavaksi\W*$", r"\bmikä on seuraava( askel| vaihe)?\W*$")
 START = (r"\bget(ting)? started\b", r"\b(where|how) (do|should|can) (i|we) (start|begin)\b", r"\bfirst steps?\b",
          r"\bnew here\b", r"\bshow me around\b", r"\bmistä (aloitan|aloittaa|lähden)\b", r"\bpääsen alkuun\b",
          r"\balkuun\b", r"\baloitus\b", r"\bwhere to start\b", r"\bhow to start\b", r"\bjust installed\b")

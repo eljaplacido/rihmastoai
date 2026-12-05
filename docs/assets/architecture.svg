@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 960" width="1200" height="960" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1172" width="1200" height="1172" role="img" aria-labelledby="t d">
   <title id="t">Rihmasto architecture</title>
-  <desc id="d">People and agents reach Rihmasto through the cockpit, Ask Rihma, the command line, the MCP server and doorbells. The Rihmasto kernel, standard-library Python with no model in it, runs the chain from material and intake to spec, hashed contract, plan, builder cells, gate, delivery and operation, with people deciding in the Inbox. It writes the data layer, files in the factory home with a hash-chained ledger, which the knowledge layer reads. Every model call goes through the Gnomon harness, which runs the Rihma agents against local or hosted models; other harnesses are opt-in and checked after the run. Releases go only to paved roads IT configured; feedback comes back through the change loop.</desc>
+  <desc id="d">People and agents reach Rihmasto through the cockpit, Ask Rihma, the command line, the MCP server and doorbells. The Rihmasto kernel, standard-library Python with no model in it, runs the chain from material and intake to spec, hashed contract, plan, builder cells, gate, delivery and operation, with people deciding in the Inbox. Beside it, a project scan feeds the Board, the agent swarm carries nudges to coding-agent sessions, Connect and Test connection reach IDE agents and other machines, teams and scope say what applies where, and every piece of feedback is tracked until it is fixed in a named commit. The kernel writes the data layer, files in the factory home with a hash-chained ledger, which the knowledge layer reads. Every model call goes through the Gnomon harness, which runs the Rihma agents against local or hosted models; other harnesses are opt-in and checked after the run. Releases go only to paved roads IT configured; feedback comes back through the change loop.</desc>
   <style>
     svg { --bg:#ffffff; --ink:#1f2328; --muted:#59636e; --band:#f6f8fa; --line:#d0d7de; --arrow:#59636e;
           --k-f:#ddf4ff; --k-s:#0969da; --g-f:#ffffff; --n-f:#fbefff; --n-s:#8250df; --d-f:#fff8c5; --d-s:#9a6700;
@@ -38,7 +38,7 @@
     </marker>
   </defs>
 
-  <rect class="bg" x="0" y="0" width="1200" height="960" rx="12"/>
+  <rect class="bg" x="0" y="0" width="1200" height="1172" rx="12"/>
   <text class="title" x="24" y="38">Rihmasto: how the parts relate</text>
   <text class="hs" x="24" y="60">Models propose. The kernel decides by rule. People own intent and policy. Every step lands in a hash-chained ledger.</text>
 
@@ -142,82 +142,133 @@
   <text class="s" x="956" y="424">their own specs and tests,</text>
   <text class="s" x="956" y="440">watch upstream drift</text>
 
+  <!-- B2. Working beside your agents -->
+  <path class="ar" d="M600,484 L600,506"/>
+  <rect class="band" x="16" y="508" width="1168" height="188" rx="10"/>
+  <text class="h" x="30" y="532">Working beside your agents</text>
+  <text class="hs" x="250" y="532">the organic work, the agents doing it, and what comes back</text>
+  <rect class="k" x="30" y="544" width="184" height="66" rx="8"/>
+  <text class="b" x="42" y="566">Scan, then the Board</text>
+  <text class="s" x="42" y="584">folders, git, task lists</text>
+  <text class="s" x="42" y="600">and agent to-dos, read only</text>
+  <rect class="k" x="222" y="544" width="184" height="66" rx="8"/>
+  <text class="b" x="234" y="566">Agent swarm</text>
+  <text class="s" x="234" y="584">each session is a lane;</text>
+  <text class="s" x="234" y="600">nudges via a mailbox</text>
+  <rect class="k" x="414" y="544" width="184" height="66" rx="8"/>
+  <text class="b" x="426" y="566">Connect, Test</text>
+  <text class="s" x="426" y="584">IDE agents in your name,</text>
+  <text class="s" x="426" y="600">what each project needs</text>
+  <rect class="k" x="606" y="544" width="184" height="66" rx="8"/>
+  <text class="b" x="618" y="566">Machines and asks</text>
+  <text class="s" x="618" y="584">agents on other machines</text>
+  <text class="s" x="618" y="600">via SSH, HTTPS or by hand</text>
+  <rect class="k" x="798" y="544" width="184" height="66" rx="8"/>
+  <text class="b" x="810" y="566">Teams and scope</text>
+  <text class="s" x="810" y="584">platform, team or project;</text>
+  <text class="s" x="810" y="600">sync alerts in the bell</text>
+  <rect class="k" x="990" y="544" width="180" height="66" rx="8"/>
+  <text class="b" x="1002" y="566">Your feedback</text>
+  <text class="s" x="1002" y="584">tracked to the commit</text>
+  <text class="s" x="1002" y="600">that fixed it, live here</text>
+
+  <rect class="k" x="30" y="620" width="220" height="62" rx="8"/>
+  <text class="b" x="42" y="642">Development now</text>
+  <text class="s" x="42" y="660">live sessions across machines</text>
+  <text class="s" x="42" y="674">plus official SSH copies</text>
+  <rect class="k" x="260" y="620" width="220" height="62" rx="8"/>
+  <text class="b" x="272" y="642">Cloud agents &amp; reviews</text>
+  <text class="s" x="272" y="660">remote PRs via gh;</text>
+  <text class="s" x="272" y="674">ranked agent findings</text>
+  <rect class="k" x="490" y="620" width="220" height="62" rx="8"/>
+  <text class="b" x="502" y="642">Following deployments</text>
+  <text class="s" x="502" y="660">read-only gh, URL and SSH</text>
+  <text class="s" x="502" y="674">drift &amp; health checks</text>
+  <rect class="k" x="720" y="620" width="220" height="62" rx="8"/>
+  <text class="b" x="732" y="642">Insights from elsewhere</text>
+  <text class="s" x="732" y="660">folders, sftp, git, https,</text>
+  <text class="s" x="732" y="674">intake push &amp; vetting</text>
+  <rect class="k" x="950" y="620" width="220" height="62" rx="8"/>
+  <text class="b" x="962" y="642">Stage 8 &amp; model versions</text>
+  <text class="s" x="962" y="660">maintain, eval gate, rollback,</text>
+  <text class="s" x="962" y="674">canary &amp; causal checks</text>
+
   <!-- C. Knowledge and data -->
-  <path class="ar" d="M300,484 L300,506"/>
-  <path class="ar" d="M900,484 L900,506"/>
-  <text class="al" x="912" y="500">appends every transition</text>
-  <text class="al" x="312" y="500">reads the records, writes nothing</text>
+  <path class="ar" d="M300,698 L300,718"/>
+  <path class="ar" d="M900,698 L900,718"/>
+  <text class="al" x="912" y="712">appends every transition</text>
+  <text class="al" x="312" y="712">reads the records, writes nothing</text>
 
-  <rect class="band" x="16" y="508" width="574" height="164" rx="10"/>
-  <text class="h" x="30" y="532">Knowledge layer</text>
-  <text class="hs" x="160" y="532">read models, rebuilt from the records</text>
-  <rect class="n" x="30" y="546" width="268" height="54" rx="8"/>
-  <text class="b" x="44" y="568">Knowledge graph</text>
-  <text class="s" x="44" y="586">requirement to test to release, typed</text>
-  <rect class="n" x="310" y="546" width="268" height="54" rx="8"/>
-  <text class="b" x="324" y="568">Context packs</text>
-  <text class="s" x="324" y="586">what each agent is given, and why</text>
-  <rect class="n" x="30" y="608" width="268" height="54" rx="8"/>
-  <text class="b" x="44" y="630">Insights and Review</text>
-  <text class="s" x="44" y="648">counted, or "not measured"</text>
-  <rect class="n" x="310" y="608" width="268" height="54" rx="8"/>
-  <text class="b" x="324" y="630">Structure map</text>
-  <text class="s" x="324" y="648">a repo's own specs, ADRs, tests</text>
+  <rect class="band" x="16" y="720" width="574" height="164" rx="10"/>
+  <text class="h" x="30" y="744">Knowledge layer</text>
+  <text class="hs" x="160" y="744">read models, rebuilt from the records</text>
+  <rect class="n" x="30" y="758" width="268" height="54" rx="8"/>
+  <text class="b" x="44" y="780">Knowledge graph</text>
+  <text class="s" x="44" y="798">requirement to test to release, typed</text>
+  <rect class="n" x="310" y="758" width="268" height="54" rx="8"/>
+  <text class="b" x="324" y="780">Context packs &amp; kept answers</text>
+  <text class="s" x="324" y="798">what each agent is given, warmed</text>
+  <rect class="n" x="30" y="820" width="268" height="54" rx="8"/>
+  <text class="b" x="44" y="842">Insights and Review</text>
+  <text class="s" x="44" y="860">counted, or "not measured"</text>
+  <rect class="n" x="310" y="820" width="268" height="54" rx="8"/>
+  <text class="b" x="324" y="842">Structure map</text>
+  <text class="s" x="324" y="860">a repo's own specs, ADRs, tests</text>
 
-  <rect class="band" x="610" y="508" width="574" height="164" rx="10"/>
-  <text class="h" x="624" y="532">Data layer</text>
-  <text class="hs" x="712" y="532">plain files in the factory home; no database</text>
-  <rect class="d" x="624" y="546" width="268" height="54" rx="8"/>
-  <text class="b" x="638" y="568">Ledger (ledger.jsonl)</text>
-  <text class="s" x="638" y="586">hash-chained, append-only</text>
-  <rect class="d" x="904" y="546" width="268" height="54" rx="8"/>
-  <text class="b" x="918" y="568">Canon, spec, contract</text>
-  <text class="s" x="918" y="586">answers, assumptions, decisions</text>
-  <rect class="d" x="624" y="608" width="268" height="54" rx="8"/>
-  <text class="b" x="638" y="630">repo.git and lanes</text>
-  <text class="s" x="638" y="648">the product, cells' work trees</text>
-  <rect class="d" x="904" y="608" width="268" height="54" rx="8"/>
-  <text class="b" x="918" y="630">Holdout custody</text>
-  <text class="s" x="918" y="648">outside every builder's reach</text>
+  <rect class="band" x="610" y="720" width="574" height="164" rx="10"/>
+  <text class="h" x="624" y="744">Data layer</text>
+  <text class="hs" x="712" y="744">plain files in the factory home; no database</text>
+  <rect class="d" x="624" y="758" width="268" height="54" rx="8"/>
+  <text class="b" x="638" y="780">Ledger (ledger.jsonl)</text>
+  <text class="s" x="638" y="798">hash-chained, append-only</text>
+  <rect class="d" x="904" y="758" width="268" height="54" rx="8"/>
+  <text class="b" x="918" y="780">Canon, spec, contract</text>
+  <text class="s" x="918" y="798">answers, assumptions, decisions</text>
+  <rect class="d" x="624" y="820" width="268" height="54" rx="8"/>
+  <text class="b" x="638" y="842">repo.git and lanes</text>
+  <text class="s" x="638" y="860">the product, cells' work trees</text>
+  <rect class="d" x="904" y="820" width="268" height="54" rx="8"/>
+  <text class="b" x="918" y="842">Holdout custody</text>
+  <text class="s" x="918" y="860">outside every builder's reach</text>
 
   <!-- D. Agent layer -->
-  <path class="ar" d="M600,672 L600,700"/>
-  <text class="al" x="612" y="692">every model call goes through Gnomon</text>
+  <path class="ar" d="M600,884 L600,912"/>
+  <text class="al" x="612" y="904">every model call goes through Gnomon</text>
 
-  <rect class="band" x="16" y="702" width="1168" height="148" rx="10"/>
-  <text class="h" x="30" y="726">Agent layer</text>
-  <rect class="a" x="30" y="738" width="560" height="100" rx="8"/>
-  <text class="b" x="44" y="760">Gnomon harness: the glue</text>
-  <text class="s" x="44" y="779">roles and tools, write scope, sandbox, trust dial, audit trail, enforced during the run</text>
-  <text class="s" x="44" y="797">runs the Rihma agents: analyst, holdout author, builder,</text>
-  <text class="s" x="44" y="813">verifier (always another model family), assistant</text>
-  <text class="s" x="44" y="829">any harness, any model, under one structure of specs, contracts and tests</text>
-  <rect class="a" x="604" y="738" width="270" height="100" rx="8"/>
-  <text class="b" x="618" y="760">Models</text>
-  <text class="s" x="618" y="779">any OpenAI-compatible endpoint,</text>
-  <text class="s" x="618" y="797">local (llama.cpp, vLLM) or hosted,</text>
-  <text class="s" x="618" y="813">or your coding agent's own login</text>
-  <rect class="a" x="888" y="738" width="282" height="100" rx="8"/>
-  <text class="b" x="902" y="760">Other harnesses (opt-in)</text>
-  <text class="s" x="902" y="779">Claude Code, Codex, OpenCode</text>
-  <text class="s" x="902" y="797">or a command IT approved run cells;</text>
-  <text class="s" x="902" y="813">rules checked after the run</text>
-  <path class="ar" d="M590,788 L602,788"/>
-  <path class="ar" d="M886,788 L876,788"/>
+  <rect class="band" x="16" y="914" width="1168" height="148" rx="10"/>
+  <text class="h" x="30" y="938">Agent layer</text>
+  <rect class="a" x="30" y="950" width="560" height="100" rx="8"/>
+  <text class="b" x="44" y="972">Gnomon harness: the glue</text>
+  <text class="s" x="44" y="991">roles and tools, write scope, sandbox, trust dial, audit trail, enforced during the run</text>
+  <text class="s" x="44" y="1009">runs the Rihma agents: analyst, holdout author, builder,</text>
+  <text class="s" x="44" y="1025">verifier (always another model family), assistant</text>
+  <text class="s" x="44" y="1041">any harness, any model, under one structure of specs, contracts and tests</text>
+  <rect class="a" x="604" y="950" width="270" height="100" rx="8"/>
+  <text class="b" x="618" y="972">Models</text>
+  <text class="s" x="618" y="991">any OpenAI-compatible endpoint,</text>
+  <text class="s" x="618" y="1009">local (llama.cpp, vLLM) or hosted,</text>
+  <text class="s" x="618" y="1025">or your coding agent's own login</text>
+  <rect class="a" x="888" y="950" width="282" height="100" rx="8"/>
+  <text class="b" x="902" y="972">Other harnesses (opt-in)</text>
+  <text class="s" x="902" y="991">Claude Code, Codex, OpenCode</text>
+  <text class="s" x="902" y="1009">or a command IT approved run cells;</text>
+  <text class="s" x="902" y="1025">rules checked after the run</text>
+  <path class="ar" d="M590,1000 L602,1000"/>
+  <path class="ar" d="M886,1000 L876,1000"/>
 
   <!-- E. Destinations -->
-  <path class="ar" d="M1176,287 L1190,287 L1190,880 L1176,880"/>
-  <rect class="band" x="16" y="862" width="1160" height="86" rx="10"/>
-  <text class="h" x="30" y="886">Destinations</text>
-  <text class="hs" x="140" y="886">paved roads IT configured; outputs per audience</text>
-  <rect class="e" x="30" y="898" width="214" height="40" rx="8"/>
-  <text class="b" x="44" y="923">Local preview: runs for real</text>
-  <rect class="e" x="256" y="898" width="214" height="40" rx="8"/>
-  <text class="b" x="270" y="923">Docker: stand-ins only</text>
-  <rect class="e" x="482" y="898" width="214" height="40" rx="8"/>
-  <text class="b" x="496" y="923">Cloud Run: stand-ins only</text>
-  <rect class="e" x="708" y="898" width="214" height="40" rx="8"/>
-  <text class="b" x="722" y="923">Azure: preview</text>
-  <rect class="e" x="934" y="898" width="230" height="40" rx="8"/>
-  <text class="b" x="948" y="923">Web app, OpenAPI, packs</text>
+  <path class="ar" d="M1176,287 L1190,287 L1190,1092 L1176,1092"/>
+  <rect class="band" x="16" y="1074" width="1160" height="86" rx="10"/>
+  <text class="h" x="30" y="1098">Destinations</text>
+  <text class="hs" x="140" y="1098">paved roads IT configured; outputs per audience</text>
+  <rect class="e" x="30" y="1110" width="214" height="40" rx="8"/>
+  <text class="b" x="44" y="1135">Local preview: runs for real</text>
+  <rect class="e" x="256" y="1110" width="214" height="40" rx="8"/>
+  <text class="b" x="270" y="1135">Docker: stand-ins only</text>
+  <rect class="e" x="482" y="1110" width="214" height="40" rx="8"/>
+  <text class="b" x="496" y="1135">Cloud Run: stand-ins only</text>
+  <rect class="e" x="708" y="1110" width="214" height="40" rx="8"/>
+  <text class="b" x="722" y="1135">Azure: preview</text>
+  <rect class="e" x="934" y="1110" width="230" height="40" rx="8"/>
+  <text class="b" x="948" y="1135">Web app, OpenAPI, packs</text>
 </svg>

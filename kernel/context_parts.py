@@ -42,7 +42,8 @@ ECONOMY: dict[str, tuple[int, str]] = {
     "goal": (4_000, "the project's facts, what this Rihmasto has and the rule-based plan"),
     "channel": (2_000, "the contract's requirements, what the project waits for, the open items and the question"),
     "handoff": (6_000, "a coding agent's brief: the goal, the criteria, the open items, the plan and the feedback"),
-    "mcp": (6_000, "the tool list a coding agent reads at the start of a session, and one tool's answer"),
+    "mcp": (10_000, "the tool list a coding agent reads at the start of a session (51 tools once every build area "
+                    "registers its own, about 40,000 characters), and one tool's answer"),
 }
 # Each MCP tool's answer and each command's JSON, in estimated tokens: one answer an agent reads in a turn.
 OUTPUT_BUDGET = 2_000

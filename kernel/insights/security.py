@@ -4,7 +4,9 @@
   what each ``security_scan`` found by level.
 - **Gate blocks** are the ledger's ``security_gate`` records whose verdict failed.
 - **Secrets** are open findings whose rule names a secret, credential, password, key or token (the red team's
-  secret scan, kernel/redteam/secretscan.py, or any scanner's).
+  secret scan, kernel/redteam/secretscan.py, or any scanner's). A project with no SARIF scan is read from Health's
+  own secret scan (kernel/insights_facts.py ``security``: the hits confirmed real or that need a look), and its
+  assessment's other security findings count as open findings, each with its source. With neither, not measured.
 - **The red team** is Rihmasto's own static and agentic layers, ingested as SARIF (``Rihmasto red team (...)``).
 - **Confidential work** is a project kept on local models (kernel/confidential.py): refusals of a hosted call
   (``confidential_refused``) and roles worked by rule because their endpoint is hosted (``confidential_by_rule``).
@@ -47,6 +49,7 @@ def _context(scope: Scope) -> Row:
     scanned = [p for p in scope.projects if scans(p)]
     found = _findings(scope)
     return {"scope": scope, "scanned": scanned, "findings": found, "open": [f for f in found if f["state"] == "open"],
+            "health": _health(scope, scanned),
             "blocks": [pl for _, _, pl, _ in scope.events("security_gate") if pl.get("verdict") == "failed"],
             "gates": sum(1 for _ in scope.events("security_gate")),
             "scan_events": [(t, pl) for _, t, pl, _ in scope.events("security_scan")],
@@ -55,15 +58,43 @@ def _context(scope: Scope) -> Row:
             "by_rule": sum(1 for _ in scope.events("confidential_by_rule"))}
 
 
-def _t_open(c: Row) -> Row:
-    op = c["open"]
+def _health(scope: Scope, scanned: list[Any]) -> list[Row]:
+    """Each project with no SARIF scan that Health's secret scan or an assessment measured."""
+    rows = (_health_facts(p) for p in scope.projects if p not in scanned)
+    return [x for x in rows if x is not None]
+
+
+def _health_facts(p: Any) -> Row | None:
+    """A project with no SARIF scan, as Health and its latest assessment read its security (None: neither ran)."""
+    from kernel.insights_facts import latest_assessment, security
+
+    try:
+        facts, assessed = security(p), latest_assessment(p) is not None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return dict(facts, assessed=assessed) if facts["measured"] or assessed else None
+
+
+def _open_said(op: list[Row], other: int) -> tuple[str, str, int]:
+    """The open findings' line and status; the assessment's findings are said with their source."""
     errors = sum(1 for f in op if f.get("level") == "error")
     verb = "blocks" if errors == 1 else "block"
     line = (f"{count(errors, 'open error')} {verb} a landing; {count(len(op), 'finding')} open in all." if errors
             else f"No open error; {count(len(op), 'finding')} open at lower levels." if op else "No open finding.")
-    return tile("open_findings", "Open findings", len(op) if c["scanned"] else None, sub=f"{errors} at error",
-                basis="each tool's latest scan per scope (kernel/security.findings)",
-                status="critical" if errors else "warning" if op else "good", line=line, why=NO_SCAN, how=HOW_SCAN)
+    if other:
+        line += f" {count(other, 'security finding')} from the assessment of a project with no SARIF scan."
+    return line, "critical" if errors else "warning" if op or other else "good", errors
+
+
+def _t_open(c: Row) -> Row:
+    assessed = [x for x in c["health"] if x["assessed"]]
+    other = sum(x["other_count"] for x in assessed)
+    line, status, errors = _open_said(c["open"], other)
+    return tile("open_findings", "Open findings", len(c["open"]) + other if c["scanned"] or assessed else None,
+                sub=f"{errors} at error" + (f", {other} from the assessment" if other else ""),
+                basis="each tool's latest scan per scope (kernel/security.findings)" + (
+                    "; without a SARIF scan, the assessment's other security findings" if assessed else ""),
+                status=status, line=line, why=NO_SCAN, how=HOW_SCAN)
 
 
 def _t_blocks(c: Row) -> Row:
@@ -76,15 +107,29 @@ def _t_blocks(c: Row) -> Row:
                 how="the gate runs before every landing on staging or production, and where a posture requires a scan")
 
 
-def _t_secrets(c: Row) -> Row:
-    hits = [f for f in c["open"] if SECRET.search(str(f.get("rule") or ""))]
-    line = "No open finding names a secret."
+def _secrets_said(hits: list[Row], kept: list[Row]) -> tuple[int, str, str | None]:
+    """How many secrets to weigh, the line, and where to weigh them: a SARIF finding first, else Health's scan."""
+    weigh = [x for x in kept if x["tally"]["real"] + x["tally"]["look"]]
+    n = len(hits) + sum(x["tally"]["real"] + x["tally"]["look"] for x in weigh)
     if hits:
         verb = "names" if len(hits) == 1 else "name"
-        line = f"{count(len(hits), 'open finding')} {verb} a secret; the first is {hits[0]['id']} ({hits[0].get('rule')})."
-    return tile("secret_hits", "Secret findings", len(hits) if c["scanned"] else None, line=line,
-                basis="open findings whose rule names a secret, credential, password, key or token",
-                status="critical" if hits else "good", why=NO_SCAN, how=HOW_SCAN)
+        return n, (f"{count(len(hits), 'open finding')} {verb} a secret; the first is {hits[0]['id']} "
+                   f"({hits[0].get('rule')})."), None
+    if weigh:
+        return n, f"{count(n, 'secret hit')} to weigh: {weigh[0]['said']} ({weigh[0]['source']}).", weigh[0]["href"]
+    return n, "No open finding names a secret.", None
+
+
+def _t_secrets(c: Row) -> Row:
+    hits = [f for f in c["open"] if SECRET.search(str(f.get("rule") or ""))]
+    kept = [x for x in c["health"] if x["measured"]]                  # Health's secret scan, where no SARIF is
+    n, line, href = _secrets_said(hits, kept)
+    return tile("secret_hits", "Secret findings", n if c["scanned"] or kept else None, line=line,
+                basis="open findings whose rule names a secret, credential, password, key or token" + (
+                    "; without a SARIF scan, Health's secret scan (hits confirmed real or that need a look)"
+                    if kept else ""),
+                sub=", ".join(dict.fromkeys(str(x["source"]) for x in kept)) or None, href=href,
+                status="critical" if n else "good", why=NO_SCAN, how=HOW_SCAN)
 
 
 def _t_redteam(c: Row) -> Row:

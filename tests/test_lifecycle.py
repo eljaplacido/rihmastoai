@@ -30,7 +30,13 @@ from kernel.adopt import probe as probe_adopted  # noqa: E402
 from kernel.canon import Canon  # noqa: E402
 from kernel.change import apply_change, submit, triage  # noqa: E402
 from kernel.dashboard import catalogue, catalogue_state  # noqa: E402
-from kernel.deliver import NO_TWIN, deliver, in_production, latest_release, release_reach  # noqa: E402
+from kernel.deliver import (  # noqa: E402
+    NO_TWIN,
+    deliver,
+    in_production,
+    latest_release,
+    release_reach,
+)
 from kernel.lanes import Lanes  # noqa: E402
 from kernel.observations import observe  # noqa: E402
 from kernel.pipeline import adopted_state, advance, tick  # noqa: E402
@@ -356,7 +362,8 @@ class AdoptedPipelineTest(FactoryTestCase):
         for intent in ("maintain", "improve"):
             p = self.adopt(intent)
             out = advance(p, model=model())
-            self.assertEqual((out["state"], out["stage"], out["intent"]), ("waiting", 5, intent), out)
+            self.assertEqual((out["state"], out["stage"], out["intent"]),
+                             ("waiting", 8 if intent == "maintain" else 5, intent), out)
             self.assertEqual(out["waiting_for"], ["a change", "a workspace submission", "a person"])
             self.assertNotIn("intake", out["why"])
             self.assertEqual(out["waiting_on"], [])

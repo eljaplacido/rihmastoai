@@ -1,4 +1,4 @@
-# Traceability Matrix — Gnomon Factory
+# Traceability Matrix — Rihmasto
 
 **Coverage:** 84/92 requirements covered (91%); 0 orphan citations; 0 untraced tasks
 

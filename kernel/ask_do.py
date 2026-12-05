@@ -52,7 +52,9 @@ CONSOLE = re.compile(r"\b(?:console|terminal|shell)\b", re.I)
 ALIASES = {"secret scan": "secrets", "secrets": "secrets", "tests": "tests", "test suite": "tests", "test check":
            "tests", "the tests": "tests", "ci": "ci", "pipeline": "ci", "dependency": "dependencies",
            "dependencies": "dependencies", "licence": "licences", "license": "licences", "sbom": "sbom",
-           "probe": "probe", "testit": "tests", "testejä": "tests", "salaisuudet": "secrets"}
+           "probe": "probe", "testit": "tests", "testejä": "tests", "testi": "tests", "salaisuudet": "secrets",
+           "salaisuusskannaus": "secrets", "salaisuusskannauksen": "secrets", "riippuvuudet": "dependencies",
+           "lisenssit": "licences"}
 
 
 def named_checks(question: str) -> list[str]:
@@ -338,6 +340,20 @@ RULES: tuple[tuple[re.Pattern[str] | None, Any], ...] = (
 )
 
 
+def _across(factory: Any, q: str, project: Any, persona: str, asked: bool) -> dict[str, Any] | None:
+    """Across projects: an automation is drafted "for every project", to confirm; a request to act with no project
+    open is answered for the project it is about (kernel/ask_do_across.py, SW-ask-5); else Rihmasto's own cards, or
+    a project the words name."""
+    from kernel import ask_do_across
+
+    if not asked and _automating(q):
+        drafted = automation(factory, q, None, persona)
+        if drafted is not None:      # "the automatic checks from GitHub" names no automation: a request, read on
+            return drafted
+    got = ask_do_across.answer(factory, q, persona) if not asked and project is None else None
+    return got if got is not None else more.answer(factory, q, project, persona)
+
+
 def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str, Any] | None:
     """The do-request's answer by rule, or None when the words are not one of these."""
     from kernel.learn import FACTORY_PID
@@ -345,9 +361,8 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
     q = " ".join(str(question or "").rsplit("\n\nNow: ", 1)[-1].split())
     here = None if project is None or project.pid == FACTORY_PID else project
     asked = not q or q.startswith("[UI focus") or ASKING.match(q) is not None or ELSEWHERE.match(q) is not None
-    if here is None:     # across projects: an automation is drafted "for every project", to confirm
-        return automation(factory, q, None, persona) if not asked and _automating(q) else \
-            more.answer(factory, q, project, persona)      # Rihmasto's own cards, or a project the words name
+    if here is None:
+        return _across(factory, q, project, persona, asked)
     if not asked:
         for pattern, handle in RULES:
             got = handle(factory, q, project, persona) if pattern is None or pattern.search(q) else None

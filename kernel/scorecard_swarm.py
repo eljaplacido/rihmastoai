@@ -3,10 +3,11 @@ agent that works on a project hear a nudge, and did what was sent arrive?
 
 Columns, for every project (Rihmasto's own records have none):
 
-- **Claude Code** and **Cursor**: ok when the tool's sessions there hear a nudge live (Claude Code) or when it reads
-  the channel (Cursor, which takes no hook); needs a look when sessions were seen and cannot hear (the cell names
-  how many and why); suggested when the tool is on this computer and none of its sessions ran in the project's
-  folders yet (connect it before the next one); unavailable when the project's folders are not on this computer;
+- **Claude Code** and **Cursor**: ok when the tool's sessions there hear a nudge live (or, for Cursor, when it reads
+  the channel and ``.cursor/hooks.json`` is tracked by git so hooks cannot be added); needs a look when sessions were
+  seen and cannot hear (the cell names how many and why); suggested when the tool is on this computer and none of its
+  sessions ran in the project's folders yet (connect it before the next one); unavailable when the project's folders
+  are not on this computer;
 - **Nudges**: needs a look when a nudge waited past its stall time undelivered, else ok;
 - **Hand-offs**: needs a look when a copied hand-off was not picked up by any agent, else ok.
 
@@ -49,8 +50,15 @@ def _absent(found: dict[str, Any], word: str) -> dict[str, Any]:
     return {"state": "unavailable", "sessions": [], "folder": None, "why": why}
 
 
+def _cursor_hooks_tracked(folder: str) -> bool:
+    from kernel import cursor_hooks
+
+    return bool(folder) and cursor_hooks.path(folder).is_file() and cursor_hooks.tracked(folder)
+
+
 def _judged(tool: str, word: str, mine: list[dict[str, Any]], folder: str, reach: dict[str, Any]) -> dict[str, Any]:
-    good = reach["level"] == "live" or (tool == "cursor" and reach["level"] == "on_read")
+    good = reach["level"] == "live" or (tool == "cursor" and reach["level"] == "on_read"
+                                        and _cursor_hooks_tracked(folder))
     if mine:
         state, why = ("ok" if good else "look"), (f"{plural(len(mine), word + ' session')} seen; the best "
                                                    f"{reach['word'].lower()}: {reach['said']}")
@@ -121,7 +129,8 @@ def _writes(tool: str, folder: str) -> list[str]:
     if tool == "claude":
         return [f"{folder}/.claude/settings.local.json (Rihmasto's hooks; git ignores this file)",
                 f"Claude Code's own local setting for {folder} (Rihmasto's server)"]
-    return ["~/.cursor/mcp.json (Rihmasto's server, in your own Cursor settings)"]
+    return ["~/.cursor/mcp.json (Rihmasto's server, in your own Cursor settings)",
+            f"{folder}/.cursor/hooks.json (kept out of git by .git/info/exclude)"]
 
 
 def provide(factory: Any, project: Any = None) -> list[fixes.Fix]:

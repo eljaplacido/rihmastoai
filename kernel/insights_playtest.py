@@ -32,6 +32,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
 from typing import Any
 
+from kernel import finding_state
 from kernel.work_structures import plural
 
 KIND = "playtest_recorded"
@@ -71,7 +72,7 @@ def _requirement_groups(project: Any) -> tuple[dict[str, dict[str, Any]], list[d
         if len(g["sample"]) < 3:
             g["sample"].append({"ref": r.get("ref"), "said": str(r.get("statement") or r.get("title") or "")[:240],
                                 "line": r.get("line")})
-    open_ = [f for f in read.get("findings") or [] if str(f.get("status") or "").lower() == "open"]
+    open_ = finding_state.open_of(read.get("findings"))      # the one rule every view keeps (M-251)
     return groups, open_, read.get("at")
 
 
@@ -319,6 +320,7 @@ def view(project: Any) -> dict[str, Any]:
             _cache[project.pid] = (time.monotonic(), stamp, out)
         out = dict(out)
     out["signals"] = signals(project.factory, project)
+    __import__("kernel.playtest_issue").playtest_issue.annotate(project, out)   # issues reported per part (AC-10)
     out["said"] = said(out)
     return out
 

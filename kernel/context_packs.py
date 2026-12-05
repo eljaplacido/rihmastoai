@@ -275,13 +275,26 @@ def restored(factory: Any, project: Any, persona: str | None = None) -> Any:
     return audit
 
 
+def served(factory: Any, project: Any, persona: str | None = None) -> Any:
+    """``kept``'s packs for a page that must not wait on a build (FR-PRF1): once any pack of the project is kept, the
+    newest kept (the persona's own, else the persona-less ones) is served stale while the packs are built again in
+    the background, after a write to the project (SW-perf-6) and on a persona's first look (SW-perf-2) too. Built
+    now only when nothing of the project is kept."""
+    from kernel import kept_answers
+
+    home = str(factory.home)
+    return _KEPT.serve((home, project.pid, persona), kept_answers.project_mark(project),
+                       lambda: _every(factory, project, persona),
+                       also=((home, project.pid, None),) if persona is not None else ())
+
+
 def rows(factory: Any, project: Any, *, persona: str | None = None) -> tuple[list[dict[str, Any]], str, bool]:
     """The context map's packs, one row each, with when they were built and whether they are being built again;
     right after a restart, the sizes last measured (``restored``; SW-perf-2: the first context map waited 4 to
-    16 s while every project's packs were built)."""
+    16 s while every project's packs were built); once any are kept, never built while the page waits (``served``)."""
     audit = restored(factory, project, persona)
     if audit is None:
-        got = kept(factory, project, persona=persona)
+        got = served(factory, project, persona)
         return ([p if "unavailable" in p else cp.summary(p) for p in copy.deepcopy(got.value)], got.measured_at,
                 got.stale)
     order = {pid: i for i, pid in enumerate(PACKS)}

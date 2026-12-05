@@ -5,7 +5,9 @@
 
      governPanel(pid, area)   one area of one project: the mode, the items (now, should, state), drill, fix, ask
      tracePanel(pid)          the delivery trace: report, fix, CI run, release, deploy target, running
-     ledgerPanel(pid)         the record of events, filterable, each record opening what it signed; the anchors
+     ledgerPanel(pid)         the record of events, filterable (also by the kind of actor), its activity by day,
+                              each record opening what it signed; the anchors. A deep link lands on its filters
+                              or its record: #/p/<pid>/ledger?kind=..&who=..&q=..&actor=..&seq=N, or .../ledger/L-N
      catalogueSection()       per project: in use, in a pilot or proposed, with the reason, its proof and a fix
      renderGovern(seq)        the page: every project by area, the platform's modes, Rihma's governance fixes
 
@@ -15,6 +17,7 @@ import { S, h, fill, icon, chip, api, enc, button, say, signed, needPerson, mayA
 import { pick, datum, localDateTime } from "./words.js";
 import { cell as stateCell, matrix, STATES } from "./scorecard.js";
 import { openDrawer } from "./tracedrawer.js";
+import { columns, SERIES } from "./charts.js";
 import { confirmFix, fixesPanel } from "./fixes.js";
 
 // The areas in each reader's words: [plain, technical].
@@ -22,6 +25,11 @@ export const AREA_WORDS = {
   assessment: ["Code review", "Assessment"], itops: ["IT checks", "IT checks"], posture: ["AI agent safety", "Gnomon safety"],
   enforcement: ["How strict each stage is", "Enforcement"], delivery: ["From report to running", "Releases and destinations"],
   ledger: ["Record of events", "Ledger and evidence"], catalogue: ["What we have", "Catalogue"],
+  hitl: ["Who must answer", "People in the loop"],
+  // seven more areas, each from its scorecard (kernel/govern_areas_more.py, FR-GVA1)
+  health: ["Health", "Health"], data: ["What agents read", "Data and context"], square: ["Where users are heard", "Square"],
+  insights: ["Runs and play-tests", "Insights"], graph: ["Knowledge", "Knowledge graph"], board: ["The work as it is", "Board and status"],
+  agent_rules: ["Agents' rules", "Agents' rules"],
 };
 const HOP_WORDS = { report: ["Report", "Report"], commit: ["The fix", "Fix commit"], ci: ["Automatic checks", "CI run"],
   release: ["Release", "Release"], target: ["Where it goes", "Deploy target"], running: ["Running", "Running"] };
@@ -234,30 +242,69 @@ function anchorsCard(pid, d, after) {
     h("div", { class: "btns" }, go));
 }
 
+// Who acted, by kind (kernel/devtrace.py actor): the ledger's actor filter.
+const ACTOR_WORDS = { person: "People", agent: "Agents", rihma: "Rihma", automation: "Automations", system: "Rihmasto itself" };
+
+// What a deep link asks of the ledger: its filters from the hash's query, and the record to land on from ?seq=N or
+// the focus .../ledger/L-N (the route keeps only the path; the query is the view's own, as on Context).
+function ledgerLink() {
+  const [path, query] = (location.hash || "").split("?");
+  const q = new URLSearchParams(query || "");
+  const f = { kind: "", who: "", q: "", actor: "", before: null, seq: null };
+  for (const k of ["kind", "who", "q", "actor"]) f[k] = (q.get(k) || "").slice(0, 80);
+  const tail = path.replace(/^#\/?/, "").split("/")[3] || "";
+  const seq = q.get("seq") || (/^L-\d+$/.test(tail) ? tail.slice(2) : "");
+  if (/^\d{1,9}$/.test(seq)) f.seq = Number(seq);
+  return f;
+}
+
+// The records matched, by day (the last 30 days to the newest): a day with no time is said apart, never a zero.
+function activityStrip(d) {
+  const days = d.days || [];
+  if (!days.length && !d.undated) return null;
+  return h("div", { class: "gv-activity", "data-control": "ledger_activity" },
+    h("h4", null, icon("bar-chart"), " ", pick("Activity by day", "Records per day")),
+    days.length ? columns({ series: [{ key: "n", label: "records", color: SERIES(1) }], height: 80, maxLabels: 6,
+      rows: days.map((x) => ({ label: x.day, short: x.day.slice(5), values: { n: x.count } })) }) : null,
+    d.undated_said ? h("p", { class: "muted small" }, d.undated_said) : null);
+}
+
 export function ledgerPanel(pid, opts) {
   const o = opts || {};
-  const f = { kind: "", who: "", q: "", before: null };
+  const f = ledgerLink();
+  let landed = false;
   const box = h("section", { class: "panel gv-ledger", "data-panel": "govern:ledger", "aria-labelledby": "gv-led-h" },
     h("p", { class: "muted small", "aria-busy": "true" }, "Reading the record of events…"));
+  const again = () => { f.before = null; f.seq = null; paint(); };
   const paint = () => {
-    const qs = ["limit=" + (o.limit || 40)].concat(["kind", "who", "q"].filter((k) => f[k]).map((k) => k + "=" + enc(f[k])), f.before !== null ? ["before=" + f.before] : []);
+    const qs = ["limit=" + (o.limit || 40)].concat(["kind", "who", "q", "actor"].filter((k) => f[k]).map((k) => k + "=" + enc(f[k])),
+      f.before !== null ? ["before=" + f.before] : [], f.seq !== null ? ["seq=" + f.seq] : []);
     return api("GET", "/api/projects/" + enc(pid) + "/govern/ledger?" + qs.join("&")).then((d) => {
       const kindSel = h("select", { "aria-label": "Kind of record", "data-key": "gv-led-kind" }, h("option", { value: "" }, "Every kind"),
         d.kinds.map((k) => h("option", { value: k.kind, selected: k.kind === f.kind }, k.kind.replace(/_/g, " ") + " (" + k.count + ")")));
       const whoSel = h("select", { "aria-label": "Who acted", "data-key": "gv-led-who" }, h("option", { value: "" }, "Everyone"),
         d.people.map((p) => h("option", { value: p.name, selected: p.name === f.who }, p.name + " (" + p.count + ")")));
+      const actorSel = h("select", { "aria-label": "Kind of actor", "data-key": "gv-led-actor", "data-control": "ledger_activity" },
+        h("option", { value: "" }, "Every kind of actor"),
+        (d.actors || []).map((a) => h("option", { value: a.kind, selected: a.kind === f.actor }, (ACTOR_WORDS[a.kind] || a.kind) + " (" + a.count + ")")));
       const q = h("input", { type: "search", value: f.q, placeholder: "Words in a record", "aria-label": "Words in a record", "data-key": "gv-led-q" });
-      kindSel.addEventListener("change", () => { f.kind = kindSel.value; f.before = null; paint(); });
-      whoSel.addEventListener("change", () => { f.who = whoSel.value; f.before = null; paint(); });
-      q.addEventListener("change", () => { f.q = q.value.trim(); f.before = null; paint(); });
+      kindSel.addEventListener("change", () => { f.kind = kindSel.value; again(); });
+      whoSel.addEventListener("change", () => { f.who = whoSel.value; again(); });
+      actorSel.addEventListener("change", () => { f.actor = actorSel.value; again(); });
+      q.addEventListener("change", () => { f.q = q.value.trim(); again(); });
       const last = d.rows.length ? d.rows[d.rows.length - 1].seq : null;
+      const focus = d.focus === null || d.focus === undefined ? null : d.focus;
       fill(box, h("div", { class: "gv-head" }, h("h3", { id: "gv-led-h" }, icon("layers"), " ", pick("Every recorded event", "Ledger records")),
         h("span", { class: "muted small" }, d.matched + " of " + d.records + " match")),
       o.anchors === false ? null : anchorsCard(pid, d, paint),
-      h("div", { class: "filters" }, kindSel, whoSel, q),
+      h("div", { class: "filters" }, kindSel, whoSel, actorSel, q),
+      activityStrip(d),
+      f.seq !== null && focus === null ? h("p", { class: "note small" }, icon("info"),
+        h("span", null, "L-" + f.seq + " is not among the records these filters match.")) : null,
       d.rows.length ? h("div", { class: "tbl" }, h("table", { class: "gv-led-t" },
         h("thead", null, h("tr", null, ["No.", "What happened", "Who acted", "When", "What it names", pick("Locked in", "Anchored")].map((t) => h("th", { scope: "col" }, t)))),
-        h("tbody", null, d.rows.map((r) => h("tr", { "data-key": "gv-led:" + r.seq },
+        h("tbody", null, d.rows.map((r) => h("tr", { "data-key": "gv-led:" + r.seq, "data-id": r.ref || "L-" + r.seq,
+          class: r.seq === focus ? "focused" : null, "aria-current": r.seq === focus ? "true" : null },
           h("td", { class: "num" }, h("button", { type: "button", class: "dv-link mono", "data-control": "record_trail", "aria-label": "Open record " + r.ref,
             onclick: () => openRecord(pid, r.ref) }, r.ref)),
           h("td", null, datum(r.what || r.kind)),
@@ -269,8 +316,13 @@ export function ledgerPanel(pid, opts) {
           h("td", null, r.anchored ? icon("check-circle") : h("span", { class: "muted small" }, "not yet")))))))
         : h("p", { class: "muted small" }, "No record matches these filters."),
       last !== null && d.more ? h("div", { class: "btns" },
-        button("Older records", { icon: "chevron-down", kind: "small", key: "gv-led-older", onclick: () => { f.before = last; paint(); } })) : null,
-      f.before !== null ? h("div", { class: "btns" }, button("Newest records", { icon: "refresh", kind: "small quiet", key: "gv-led-newest", onclick: () => { f.before = null; paint(); } })) : null);
+        button("Older records", { icon: "chevron-down", kind: "small", key: "gv-led-older", onclick: () => { f.before = last; f.seq = null; paint(); } })) : null,
+      f.before !== null || f.seq !== null ? h("div", { class: "btns" }, button("Newest records", { icon: "refresh", kind: "small quiet", key: "gv-led-newest", onclick: again })) : null);
+      if (focus !== null && !landed) {      // a deep link lands on its record once, never again on a later page
+        landed = true;
+        const row = box.querySelector('tr[data-id="L-' + focus + '"]');
+        if (row) { row.setAttribute("tabindex", "-1"); row.scrollIntoView({ block: "center" }); row.focus({ preventScroll: true }); }
+      }
     }).catch((e) => { if (!(e instanceof AuthError)) fill(box, h("p", { class: "note warning" }, icon("alert"), h("span", null, e.message))); });
   };
   paint();
@@ -293,7 +345,7 @@ function openCell(row, key) {
     return { state: { tone: TONE[a.state], icon: ICON[a.state], text: stateWord(a.state) }, what: a.said,
       body: () => h("div", null, modeSwitch(pid, a, out.mode_words || {}, out.setters, again),
         h("ul", { class: "plain gv-items" }, a.items.map((it) => itemRow(pid, a, it, out.fixes || {}, again)))),
-      actions: [{ label: "Open " + areaWord(key), icon: "arrow-right", href: key === "catalogue" ? "#/catalogue" : "#/p/" + enc(pid) + "/" + a.view, key: "gvc-open" }] };
+      actions: [{ label: "Open " + areaWord(key), icon: "arrow-right", href: key === "catalogue" ? "#/catalogue" : key === "square" ? "#/square?project=" + enc(pid) : "#/p/" + enc(pid) + "/" + a.view, key: "gvc-open" }] };
   } });
 }
 

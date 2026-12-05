@@ -522,7 +522,7 @@ class StatusFixTest(GateFixCase):
 
     def test_FR_T1_AC_5_an_open_incident_puts_the_project_at_risk(self):
         p = self.compiled()
-        self.assertEqual(health(p)["status"], "on_track")
+        self.assertEqual(health(p)["status"], "not_measured")     # no check enabled: never on track (FR-PST1-AC-7)
         card = Canon(p).card("incident", "Probe failing in production for release 1", blocking=True)
         h = health(p)
         self.assertEqual(h["status"], "at_risk")

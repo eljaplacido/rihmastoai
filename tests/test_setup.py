@@ -186,8 +186,9 @@ class SetupTest(Shapes):
                          ("offered", "offered"))
         self.assertEqual(r["gnomon_audits"]["action"]["view"], "gnomon_posture")
         self.assertEqual(r["checks"]["action"]["kind"], "do")
-        self.assertEqual(r["posture"]["action"], {"kind": "open", "label": "Choose a posture", "view": "overview",
-                                                  "page": None, "control": "posture"})
+        # the posture recommended for its kind of work is one click too (FR-SET1-AC-13, kernel/project_setup_more.py)
+        self.assertEqual(r["posture"]["action"], {"kind": "do", "label": "Apply the production posture",
+                                                  "posture": "production"})
         for item in ("checks", "alignment", "automations"):
             out = setup.do(self.factory, repo.pid, item, **AINO)
             self.assertEqual({i["id"]: i["state"] for i in out["checklist"]["items"]}[item] in ("set_up", "offered"),
@@ -200,7 +201,7 @@ class SetupTest(Shapes):
         with self.assertRaises(ValueError):
             setup.do(self.factory, repo.pid, "checks", **AINO)                     # set up already: not offered
         with self.assertRaises(ValueError):
-            setup.do(self.factory, idea.pid, "posture", **AINO)                    # chosen in its own dialog
+            setup.do(self.factory, idea.pid, "posture", **AINO)                    # a developer chooses no posture
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertEqual(main(["--home", str(self.factory.home), "setup", idea.pid]), 0)

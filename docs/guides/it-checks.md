@@ -3,7 +3,7 @@
 What IT keeps an eye on for each project, and why: the typical infrastructure checks for apps, databases,
 networks, integrations, scheduled jobs, models and agents, proposed per project from what it runs. It is FR-ITO1;
 the code is `kernel/checks/infra.py`, `kernel/checks/infra_data.py`, `kernel/checks/infra_ai.py`,
-`kernel/checks/infra_targets.py`, `kernel/itops.py` (check sets), `kernel/itops_evals.py` (eval sets),
+`kernel/checks/infra_ops.py`, `kernel/checks/infra_targets.py`, `kernel/itops.py` (check sets), `kernel/itops_evals.py` (eval sets),
 `kernel/itops_assess.py` (any assessment), `kernel/itops_suggest.py`, `kernel/itops_heal.py`,
 `kernel/itops_chat.py` and `kernel/itops_cli.py`, with `cockpit/itops_routes.py` and `cockpit/static/itops.js`.
 
@@ -36,6 +36,9 @@ where the project runs, and the endpoints IT bound for its declared data integra
 | `job` | each scheduled automation ran on time and without failures in a row; the scheduled checks' duration trend; the output is fresh | `output`, `max_age_hours` |
 | `ml` | the latest result of each Gnomon eval set that ran, and its drift against the runs before | `evals`, `drift_pct` |
 | `agent` | the agents' tool-error rate, cost per run and refusals, from their run records | `window`, `max_tool_error_pct`, `max_refusal_pct`, `max_cost_per_run` |
+| `uptime` | availability percentage from the history of enabled `app`, `probe` and `destinations` checks over a window; not measured below `min_runs` | `window_days`, `min_runs`, `fail_pct`, `warn_pct` |
+| `error_rate` | application error-rate percentage from a declared JSON or Prometheus `metrics_url`; not measured with no URL | `metrics_url`, `max_error_pct` |
+| `replication` | database replica protocol handshakes (PostgreSQL/MySQL) and optional lag from a JSON or Prometheus `status_url`; lag is not measured with handshake only | `replicas`, `kind`, `status_url`, `max_lag_s` |
 
 What a check never does: it sends no credential and signs in nowhere. A PostgreSQL or MySQL database is asked its
 protocol's first round trip (PostgreSQL's SSL request, MySQL's greeting), so a query and the storage size there are
@@ -45,14 +48,14 @@ not measured, and the check says so. The reference connector of the kind is name
 
 | Solution type | Its checks |
 | --- | --- |
-| Web service | app, tls, dns, destinations, dependencies |
+| Web service | app, uptime, error_rate, tls, dns, destinations, dependencies |
 | Scheduled job or pipeline | job, executions, dependencies |
 | Integration | integration, dns, tls |
-| Database-backed | database, dns |
+| Database-backed | database, replication, dns |
 | ML pipeline | ml, job |
 | Agent or assistant | agent, ml, gnomon_security |
 | Game or content | tests, dependencies |
-| Mobile app | app, tls, dependencies |
+| Mobile app | app, uptime, error_rate, tls, dependencies |
 | Library or command-line tool | tests, dependencies, licences |
 | Documents only | none: it runs nothing, so there is no infrastructure to check |
 

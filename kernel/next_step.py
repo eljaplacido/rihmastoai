@@ -401,7 +401,8 @@ def _paused_automations(project: Project) -> list[dict[str, Any]]:
 
 def _runner_waiting(project: Project) -> list[dict[str, Any]]:
     """A cell runner chosen for this project, or for every project, that waits on IT's card in the factory's Inbox
-    (kernel/runners/choice.py): IT approves or declines it on the Runners page. Until then Gnomon runs the cells."""
+    (kernel/runners/choice.py): IT approves or declines it on the Harnesses page (#/runners). Until then Gnomon runs
+    the cells."""
     from kernel.learn import factory_project
 
     fp = factory_project(project.factory, False)
@@ -426,7 +427,12 @@ def next_step(project: Project, *, last: dict[str, Any] | None = None, running: 
     out = _next_step(project, last=last, running=running, last_started=last_started)
     if out["state"] == "archived":
         return out
-    more = _paused_automations(project) + _runner_waiting(project) + next_actions(project)
+    asked = _asked(project) if out["state"] != "ready" else []   # a question put to a person waits in every state
+    if asked and str(out.get("waits_for") or "").startswith("nothing"):      # never "nothing" while it waits
+        said = asked[0]["label"]
+        out = dict(out, waits_for=said[:1].lower() + said[1:] + "; " + out["waits_for"].split(":", 1)[-1].strip())
+    more = asked + _paused_automations(project) + _runner_waiting(project) + next_actions(project)
+    more += __import__("kernel.notify_setup", fromlist=["next_actions"]).next_actions(project)   # FR-NOT1-AC-1
     return dict(out, actions=out["actions"] + more) if more else out
 
 

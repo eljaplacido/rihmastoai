@@ -66,6 +66,26 @@ def _caused(project: Project, row: dict[str, Any], entry: dict[str, Any]) -> dic
     return out | {"standing": standing(out)}
 
 
+def _health_impact(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the checks' recent runs and standing mean (kernel/chart_impact.py): not measured is never failing."""
+    from kernel.chart_impact import NOT_ENOUGH
+
+    c = counts(rows)
+    measured = c["passed"] + c["failed"] + c[LOOK]
+    nm = c["not measured"] + c["not run yet"]
+    if not measured:
+        return {"said": f"Nothing measured ({nm} not measured or not run yet): {NOT_ENOUGH}.", "tone": "nm",
+                "fix": None}
+    tail = f" ({nm} not measured)" if nm else ""
+    if c["failed"]:
+        return {"said": f"{c['failed']} of {measured} measured checks failing{tail}. Look at the real failures first.",
+                "tone": "warning", "fix": None}
+    if c[LOOK]:
+        return {"said": f"{c[LOOK]} of {measured} measured checks need a look, none failing{tail}.",
+                "tone": "warning", "fix": None}
+    return {"said": f"All {measured} measured checks passing{tail}.", "tone": "good", "fix": None}
+
+
 def project_health(project: Project) -> dict[str, Any]:
     from kernel.checks.recommend import for_project
 
@@ -73,7 +93,8 @@ def project_health(project: Project) -> dict[str, Any]:
     rows = [_caused(project, _row(project, key, entry), entry) for key, entry in sorted(on.items())]
     failing = [r["label"] for r in rows if standing(r) == "failed"]
     return {"project": project.pid, "title": project.meta.get("title"), "checks": rows, "counts": counts(rows),
-            "failing": failing, "line": line(rows), "catalogue": public(), "recommended": for_project(project, on)}
+            "failing": failing, "line": line(rows), "impact": _health_impact(rows), "catalogue": public(),
+            "recommended": for_project(project, on)}
 
 
 def _said(n: int, what: str, labels: list[str]) -> str:
@@ -109,7 +130,8 @@ def factory_health(factory: Factory) -> dict[str, Any]:
     causes = health_causes.board(factory)
     head = health_causes.headline(causes)
     return {"projects": projects, "counts": counts(rows), "failing": failing, "catalogue": public(),
-            "causes": causes, "headline": head, "line": head["line"] if rows else line(rows)}
+            "causes": causes, "headline": head, "line": head["line"] if rows else line(rows),
+            "impact": _health_impact(rows)}
 
 
 def next_action(project: Project) -> dict[str, Any] | None:

@@ -114,3 +114,19 @@ goes to; **Deliver to test** and **Promote to production** start the delivery fr
   configure the road, and sign `gcloud` in on the deploying host ([gcp.md](gcp.md)).
 - **Not built:** injecting secret values into local or docker products, traffic splitting by
   weight, and reading an Azure or Cloud Run product's traffic log (shadow reports "not measured" there).
+
+## The pipeline rail, from the records (FR-ITR1)
+
+A project's Releases view draws five stops from code to production on **Where it deploys**, each read from what
+Rihmasto keeps, never a fixed state:
+
+| Stop | Read from | Says |
+|---|---|---|
+| Code & Board | the working copy (uncommitted files, commits not pushed) and the open cards | ok, or look when work waits |
+| Health & checks | the enabled checks and each one's latest verdict | failing when one fails; not measured when none is enabled or none has run |
+| Local preview | the run command stated for the Console and its last run | not set up, ok, or failing |
+| Staging | the road for staging (ready or what is missing) and the last release that landed there | ok, look, failing or not set up |
+| Production | the same, and the open incidents | ok, look, failing or not set up |
+
+A stop that cannot be read says not measured with why, drawn dashed, never as fine. Press a stop to open where it is
+fixed. Ask Rihma: "where is it stuck?" or "what blocks the deploy?" lists the stops and names the first to look at.

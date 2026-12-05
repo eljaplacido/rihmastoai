@@ -64,12 +64,14 @@ CATALOG: dict[str, str] = {
     "pack_versioned": "pack.versioned", "observation": "observation.recorded",
     "hook_received": "hook.received", "connector_enabled": "connector.enabled",
     "connector_stopped": "connector.stopped", "connector_disabled": "connector.disabled",
+    # a live sync alert raised and cleared (kernel/sync_alert_push.py, FR-SYN1): ids only, pushed as any event
+    "sync_alert_raised": "sync.alert_raised", "sync_alert_cleared": "sync.alert_cleared",
 }
 CARD_EVENTS = ("card.opened", "card.decided")
 _CARD_ID_KEY = {"card_opened": "id", "card_closed": "id", "decision": "card"}
 # Payload keys whose id-like values an event keeps (a person's name is never one of them).
 ID_KEYS = ("id", "card", "kind", "verdict", "state", "release", "task", "signal", "concept", "environment",
-           "stage", "finding", "embed", "trigger", "system", "source", "delegation")
+           "stage", "finding", "embed", "trigger", "system", "source", "delegation", "category", "severity")
 # Holdout scenario fields that describe the scenario, not what it sends or expects.
 _SCENARIO_META = ("criterion", "kind", "author_role")
 

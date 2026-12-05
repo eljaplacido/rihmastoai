@@ -122,9 +122,9 @@ A person accepts it before it applies (`rihma learn`). The ledgers also give eac
 record: cells run, first-round pass rate, escalations, rounds to pass. That is the evidence a
 routing change rests on; Rihma never re-routes on its own.
 
-## The seven stages
+## The eight stages
 
-The chain maps onto seven stages, grouped in four bands for people who do not think in stages:
+The chain maps onto eight stages, grouped in four bands for people who do not think in stages:
 
 | Band | Stage | What happens | Who decides |
 |---|---|---|---|
@@ -135,6 +135,9 @@ The chain maps onto seven stages, grouped in four bands for people who do not th
 | Deliver | 5 Build and verify | cells, gates, repairs, escalations | the gate, then people on escalation |
 | Deliver | 6 User validation | staging, holdouts, end users testing | the business |
 | Run | 7 Deploy and measure | paved roads, IT's gate, shadow, canary, probes | IT, then the canary rule |
+| Run | 8 Maintain and evolve | in service: incidents, updates, changes through the change loop, retiring | the first passing production probe after a promotion (by rule), or a person; retiring is a person's |
+
+A promotion to production lands at stage 7. The first production probe round that passes on that release moves the project to stage 8 by rule (or a person moves it, signed, saying why); a project adopted to be maintained starts there. In stage 8 every change still goes round the change loop and is measured before it ships, and a new release lands at 7 again until it is measured. See [guides/project-status.md](guides/project-status.md#maintain-and-evolve-stage-8).
 
 [factory-overview.md](factory-overview.md) has the full table: inputs, outputs and the gate check
 of each stage.

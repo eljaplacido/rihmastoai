@@ -25,14 +25,15 @@ from typing import Any
 
 from kernel import native_detect as nd
 from kernel import native_readers as nr
+from kernel import native_report as nrp
 from kernel import native_tests as nt
 
 FILE = "native_sources.json"
 READ = "native_read.json"
 KINDS = {"requirements": "Requirements and criteria", "findings": "Findings", "tasks": "Tasks",
          "results": "Test results", "tests": "Test roots and commands"}
-ADAPTERS = {"requirements": ("records",), "findings": ("jsonl", "records"), "tasks": ("markdown",),
-            "results": ("results",), "tests": ("command",)}
+ADAPTERS = {"requirements": ("records",), "findings": ("jsonl", "records"), "tasks": ("markdown", "records"),
+            "results": ("results", "report_table"), "tests": ("command",)}   # FR-SRP1: tasks lists, report tables
 FIELDS = ("id", "title", "statement", "criteria", "test", "status", "severity", "where")
 EVERY = ("commit", "daily", "weekly", "manual")
 EVERY_SAID = {"commit": "on every new commit", "daily": "daily", "weekly": "weekly", "manual": "when asked"}
@@ -43,8 +44,9 @@ _GLOB = re.compile(r"[A-Za-z0-9_.*?/@+ -]{1,200}\Z")
 _KEY = re.compile(r"[A-Za-z0-9_.-]{1,80}\Z")
 SCOPE = {"project": "Project-specific: which files are this project's requirements, findings, tasks and test results, "
                     "and how often they are read again",
-         "platform": "Platform-wide: the adapters (JSON and YAML records, JSONL findings, markdown tables and "
-                     "checklists, JUnit, TAP and JSON results) and the old-plan rule (a planning document "
+         "platform": "Platform-wide: the adapters (JSON and YAML records and task lists, JSONL findings, markdown "
+                     "tables and checklists, JUnit, TAP and JSON results, a report's verdict table) and the old-plan "
+                     "rule (a planning document "
                      f"{nd.STALE_DAYS} days older than the code's newest commit, with {nd.STALE_COMMITS} commits "
                      "since) are the same for every project"}
 
@@ -181,7 +183,7 @@ def _clean(spec: dict[str, Any]) -> dict[str, Any]:
     kind = spec.get("kind")
     if kind not in KINDS:
         raise ValueError(f"kind is one of {', '.join(KINDS)}")
-    adapter = spec.get("adapter") or ADAPTERS[kind][0]
+    adapter = spec.get("adapter") or nrp.adapter_for(kind, str(spec.get("glob") or "")) or ADAPTERS[kind][0]
     if adapter not in ADAPTERS[kind]:
         raise ValueError(f"{kind} is read with {' or '.join(ADAPTERS[kind])}")
     glob = str(spec.get("glob") or "")
@@ -210,7 +212,8 @@ def _schedule(project: Any, every: str, person: str, persona: str) -> dict[str, 
            "trigger": {"kind": "schedule", **when}, "action": {"kind": "watch", "what": "sources"},
            "scope": {"kind": "project", "project": project.pid}}
     try:
-        return {"automation": au.add(project.factory, raw, person=person, persona=persona)["id"]}
+        return {"automation": au.add(project.factory, raw, person=person, persona=persona,
+                                     origin={"via": "sources", "project": project.pid})["id"]}
     except (au.AutomationRefused, ValueError, LookupError, PermissionError) as exc:
         return {"automation": None, "why": f"not scheduled ({str(exc)[:200]}): read again by hand or on a new commit"}
 
@@ -301,8 +304,8 @@ def _parse(s: dict[str, Any], text: str, rel: str, date: int | None) -> list[dic
         return [{"id": r["ref"], "title": r["title"], "severity": "not said", "status": r["status"] or "not said",
                  "where": None, "path": rel, "line": r["line"]} for r in nr.records(text, rel, s["mapping"])]
     if s["kind"] == "tasks":
-        return nr.markdown_tasks(text, rel)
-    res = nr.results(text)
+        return nrp.task_records(text, rel, s["mapping"]) if s["adapter"] == "records" else nr.markdown_tasks(text, rel)
+    res = nrp.report_table(text, rel) if s["adapter"] == "report_table" else nr.results(text)
     return [{"path": rel, "format": res["format"], "counts": res["counts"], "cases": res["cases"][:MAX_KEPT],
              "date": date}]
 

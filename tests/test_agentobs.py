@@ -1,6 +1,6 @@
-"""Agent observability (FR-OBS1): the IDE agents' sessions, read from the team's own hub, per project.
+"""Agent observability (FR-OBS1): the IDE agents' sessions, read from an external service IT sets, per project.
 
-Every hub here is tests/agentobs_hub_stub.py on 127.0.0.1, answering as the hub's documented `/v1` contract does.
+Every service here is tests/agentobs_hub_stub.py on 127.0.0.1, answering as the `/v1` read contract does.
 Nothing reaches any other address. Skipped without git (a repository is attached).
 """
 
@@ -48,18 +48,21 @@ def tree(root: Path) -> dict:
 
 def make_repo(tmp: Path, *, hooks: bool = True, catalog: str | None = None,
               remote: str = "git@github.com:acme/checkout.git") -> Path:
-    """A repository: the hub's hooks for Claude Code and OpenCode by name, and a git remote."""
+    """A repository: generic markers (an OpenTelemetry exporter in Claude Code's and Codex's project settings), and a
+    git remote."""
     folder = tmp / "checkout"
     (folder / "src").mkdir(parents=True, exist_ok=True)
     (folder / "src" / "total.ts").write_text("export const total = 1;\n", encoding="utf-8")
     (folder / "AGENTS.md").write_text("# Conventions\n", encoding="utf-8")
     if hooks:
-        for rel in (".claude/hooks/cockpit-hook.cmd", ".opencode/plugins/cockpit.js"):
+        exporter = {"env": {"OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "https://rihmasto.example.com/i/v1/logs"}}
+        for rel, text in ((".claude/settings.json", json.dumps(exporter)),
+                          (".codex/config.toml", '[otel]\nexporter = "otlp-http"')):
             (folder / rel).parent.mkdir(parents=True, exist_ok=True)
-            (folder / rel).write_text("hook\n", encoding="utf-8")
+            (folder / rel).write_text(text + "\n", encoding="utf-8")
     if catalog:
         (folder / "catalog-info.yaml").write_text(
-            "metadata:\n  annotations:\n    cockpit.io/project-id: " + catalog + "\n", encoding="utf-8")
+            "metadata:\n  annotations:\n    rihmasto.dev/project: " + catalog + "\n", encoding="utf-8")
     git(folder, "init", "-q", "-b", "main")
     git(folder, "remote", "add", "origin", remote)
     git(folder, "add", "-A")
@@ -138,13 +141,13 @@ class ModuleAndSettingsTest(ObsCase):
         for url, private, where in (("http://127.0.0.1:8787", False, "loopback"), (lan, False,
                                     "private"), ("http://hub.tail1234.ts.net:8787", True, "declared")):
             s = agentobs.set_settings(self.factory, url=url, person=IT, persona="it", private=private,
-                                      token_env="COCKPIT_HUB_TOKEN")
+                                      token_env="AGENTOBS_TOKEN")
             self.assertEqual((s["url"], s["where"], s["hosted_consent"]), (url, where, None))
         s = agentobs.set_settings(self.factory, url="https://hub.example.com", person=IT, persona="it", hosted=True)
         self.assertEqual((s["where"], s["hosted_consent"]["by"]), ("hosted", IT))
         recs = [r["event"]["payload"] for r in factory_project(self.factory).ledger().of_kind("agentobs_settings_set")]
         self.assertEqual([r["where"] for r in recs], ["loopback", "private", "declared", "hosted"])
-        self.assertEqual(recs[0]["token_env"], "COCKPIT_HUB_TOKEN")
+        self.assertEqual(recs[0]["token_env"], "AGENTOBS_TOKEN")
         code, _, err = self.cli("agentobs", "settings", "--url", "https://other.example.com", "--person", IT,
                                 "--persona", "it")
         self.assertEqual(code, 2)
@@ -177,8 +180,8 @@ class MappingAndViewTest(ObsCase):
     def test_FR_OBS1_AC_4_the_view_reads_the_hub_by_its_contract_and_only_for_developers_and_it(self):
         p, _ = self.attached()
         self.on(p)
-        with HubStub() as stub, mock.patch.dict(os.environ, {"COCKPIT_HUB_TOKEN": "tok-for-the-test"}):
-            agentobs.set_settings(self.factory, url=stub.url, person=IT, persona="it", token_env="COCKPIT_HUB_TOKEN")
+        with HubStub() as stub, mock.patch.dict(os.environ, {"AGENTOBS_TOKEN": "tok-for-the-test"}):
+            agentobs.set_settings(self.factory, url=stub.url, person=IT, persona="it", token_env="AGENTOBS_TOKEN")
             mapping.map_project(p, PROJECT, person=DEV, persona="developer")
             v = build(self.factory, p, persona="developer")
             self.assertTrue(stub.requests)
@@ -233,7 +236,8 @@ class MappingAndViewTest(ObsCase):
             v = build(self.factory, p, persona="it")
             how = v["sections"]["rework"]["how"]
             self.assertIn("no project acme/nowhere", v["sections"]["rework"]["why"])
-            self.assertIn("npm run cockpit -- install --project " + str(folder.resolve()), how)
+            self.assertIn("rihmasto ide connect " + p.pid + " --folder " + str(folder.resolve()), how)
+            self.assertIn("Report from any tool", how)
             self.assertFalse(v["instrumentation"]["instrumented"])
             mapping.map_project(p, EMPTY, person=DEV, persona="developer")
             v = build(self.factory, p, persona="it")
@@ -323,11 +327,11 @@ class SnapshotAndFeedsTest(ObsCase):
     def test_FR_OBS1_AC_8_an_attached_repository_carrying_the_hubs_hooks_is_seen_by_name_and_offered(self):
         p, folder = self.attached()
         seen = p.ledger().of_kind("agentobs_instrumentation_seen")
-        self.assertEqual(seen[-1]["event"]["payload"]["harnesses"], ["claude-code", "opencode"])
+        self.assertEqual(seen[-1]["event"]["payload"]["harnesses"], ["claude-code", "codex"])
         inst = mapping.instrumentation(p)
         self.assertEqual((inst["instrumented"], inst["files"]),
-                         (True, [".claude/hooks/cockpit-hook.cmd", ".opencode/plugins/cockpit.js"]))
-        self.assertIn("names only", inst["by"])
+                         (True, [".claude/settings.json", ".codex/config.toml"]))
+        self.assertIn("names and one settings file's keys only", inst["by"])
         offer = feeds.catalogue_entry(self.factory, p)
         self.assertEqual((offer["suggest"], offer["on"]), (True, False))
         self.on(p)
@@ -419,7 +423,8 @@ class RoutesTest(CockpitTestCase):
         self.assertFalse(self.call("GET", base)[1]["applies"])                  # a persona named alone is kept
         status, out, _ = self.call("GET", base + "&as_needed=1")
         self.assertEqual((status, out["applies"], out["persona"]), (200, True, "developer"), out)
-        self.assertIn("no address is set", json.dumps(out["sections"]))         # not measured, and says why
+        self.assertEqual(out["source"], "intake")                               # no address: Rihmasto's intake
+        self.assertIn("no session of this project reached the intake", json.dumps(out["sections"]))
         with HubStub() as stub:
             status, out, _ = self.call("PUT", "/api/agent-observability", {"url": stub.url, "person": IT,
                                                                            "persona": "business_owner",

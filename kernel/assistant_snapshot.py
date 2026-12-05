@@ -90,7 +90,17 @@ def _project_part(project: Any, persona: str | None) -> dict:
         "assumptions": [{"id": a["id"], "text": a["text"][:160], "due": a.get("due")} for a in assumed],
         "decided_cards": [_card(c, persona) for c in reversed([c for c in cards if c["state"] != "open"][-8:])],
         "releases": [_release(r) for r in releases(project)], "agents": _agents(project),
-        **_live_part(project)}
+        **_knowledge_part(project), **_live_part(project)}
+
+
+def _knowledge_part(project: Any) -> dict[str, Any]:
+    """Notes a person gave Ask Rihma for this project (kernel/context_knowledge.py, FR-CTX1-AC-9)."""
+    if project.pid == FACTORY_PID:
+        return {}
+    from kernel import context_knowledge as ck
+
+    rows = [{k: n[k] for k in ("id", "term", "text", "source")} for n in ck.given(project, "assistant")]
+    return {"knowledge": rows} if rows else {}
 
 
 def _live_part(project: Any) -> dict[str, Any]:
@@ -193,6 +203,9 @@ def _insights(factory: Any, project: Any, snap: dict) -> None:
     try:
         if project is not None and not project.pid.startswith("_"):
             snap["project"]["insights"] = summary(factory, pid=project.pid)
+            from kernel.insight_import import view  # insights from elsewhere: counts only (FR-INS3)
+
+            snap["project"]["insights_in"] = view.snapshot(factory, project)
         elif project is None:
             snap["factory"]["insights"] = summary(factory)
     except Exception:  # noqa: BLE001 - the assistant answers without them rather than not at all
@@ -211,7 +224,8 @@ SHED_ITEMS: tuple[tuple[str, str, str, int | None], ...] = (
     ("project", "decided_cards", "decided cards", None), ("project", "releases", "releases", None),
     ("project", "assumptions", "open assumptions", None), ("project", "tasks", "tasks", None),
     ("project", "open_questions", "open questions", 6), ("project", "open_cards", "open cards", 10),
-    ("project", "recent_commits", "recent commits", 8), ("project", "channel_recent", "recent channel posts", 8))
+    ("project", "recent_commits", "recent commits", 8), ("project", "channel_recent", "recent channel posts", 8),
+    ("project", "knowledge", "notes given to Ask Rihma", None))
 # Then whole sections, if the lists were not enough.
 _SHED_SECTIONS = (("factory", "insights", "the factory's insights"), ("project", "insights", "the project's insights"),
                   ("project", "live", "the project's live run"), ("factory", "capabilities", "the catalogue"),

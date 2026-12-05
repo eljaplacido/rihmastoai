@@ -23,14 +23,72 @@ KINDS = ("action", "op", "walk", "goal", "chat", "open")
 SAMPLE = {"pid": "loans-0a1b2c", "item": "checks", "suggestion": "nightly_gate", "automation_id": "AU-001",
           "check": "secrets", "proposal": "OPT-0123456789",   # an Agent operations proposal (FR-AOP1)
           "source": "SRC-1",   # a project's own source (FR-SRC1)
-          "epic": "E-1"}   # an epic (FR-S2)
+          "epic": "E-1",   # an epic (FR-S2)
+          "group": "cause.ci_failing",   # the open incidents of one cause (FR-HEAL1-AC-14)
+          "code": "CHECKOUT",   # a project's own epic, by its own code (FR-S2-AC-4)
+          # what was only Take me there (FR-SET1-AC-11): the ids its routes take; "builder" is also a role of
+          # Models setup (FR-MDL1)
+          "stage": "3", "delegation": "DL-1", "embed": "E-1", "role": "builder", "message": "M-1",
+          "eval_finding": "F-0123456789", "cleanup": "CU-1", "feedback_proposal": "FP-0001", "remedy": "RM-0001",
+          "incident": "I-0001", "fix": "F-0001", "user": "U-1",
+          "feedback": "FB-0001"}   # an item of Rihmasto's own feedback loop (FR-FBL1)
+# Each build area adds the path values its operations name in its own block: SAMPLE.update({...}).
+# >>> mch: projects on several machines (FR-MCH1, FR-MCH2)
+# <<< mch
+
+# >>> dev: development as it happens (FR-DEV3, FR-DEV4, FR-OBS2)
+# <<< dev
+
+# >>> run: following existing deployments (FR-DPL1..3)
+SAMPLE.update({"name": "web-prod"})   # a followed deployment
+# <<< run
+
+# >>> cld: cloud and remote agents' outputs (FR-CLD1, FR-CLD2)
+# <<< cld
+
+# >>> ins: insights from elsewhere (FR-INS3, FR-INS4)
+SAMPLE.update({"feed": "IF-1"})
+# <<< ins
+
+# >>> square-signals-tools: webhook sources in the cockpit (FR-SIG1-AC-16)
+SAMPLE.update({"hook": "tracker"})
+# <<< square-signals-tools
+
+# >>> rev: agent reviews and the brief's test command (FR-ARV1, FR-ARV2, FR-BTC1)
+# <<< rev
+
+# >>> conn: Test connection everywhere (FR-RCH2, FR-RCH3)
+# <<< conn
+
+# >>> agent-connect-hooks: pause, resume, re-run, set up, connect any agent; held decisions (FR-SWM2, FR-QRM1)
+SAMPLE.update({"card": "C-001"})   # a card endorsed from a viewpoint (endorse_card)
+# <<< agent-connect-hooks
+# >>> w5-agent-delivery-asks: work and asks delivered to agents where they are (FR-XAG2)
+SAMPLE.update({"id": "XQ-0a1b2c"})   # an inbox token revoked (kernel/ask_inbox_chat.py revoke_ask_inbox)
+# <<< w5-agent-delivery-asks
+# >>> context-knowledge-graph: knowledge given to agents (FR-CTX1-AC-9)
+SAMPLE.update({"note": "K-1"})
+# <<< context-knowledge-graph
+# >>> w5-gft: governance, feedback and teams (FR-ITR1)
+SAMPLE.update({"reply": "M-0001"})   # a Telegram reply proposed as an ask's answer
+# <<< w5-gft
+# >>> insights-capacity: endorse a decision from a viewpoint (FR-JDG1)
+SAMPLE.update({"card": "C-0001"})
+# <<< insights-capacity
+# >>> w5-aia: the first notification channel (FR-NOT1)
+SAMPLE.update({"subscription": "SUB-001"})   # a relay subscription, tested
+# <<< w5-aia
+# >>> smc: stage 8, model versions and the causal layer (FR-STG8, FR-MLO1..3, FR-CAU1, FR-CAU2, FR-SCH1)
+SAMPLE.update({"version": "2"})   # a model version (kernel/model_versions.py)
+# <<< smc
 
 
 def walkthroughs() -> set:
     from kernel.walkthrough_adopt import FLOWS as ADOPT
+    from kernel.walkthrough_areas_more import FLOWS as AREAS  # the area tours (FR-WLK2)
     from kernel.walkthrough_more import FLOWS as MORE
 
-    return set(ADOPT) | set(MORE)
+    return set(ADOPT) | set(MORE) | set(AREAS)
 
 
 def signed_commands() -> set:

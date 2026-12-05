@@ -57,6 +57,7 @@ STAGES = {
     5: "build and verify",
     6: "user validation",
     7: "deploy and measure",
+    8: "maintain and evolve",   # in service: changes come through the change loop (FR-STG8, D-0021)
 }
 
 

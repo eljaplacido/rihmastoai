@@ -84,7 +84,7 @@ function describeOps(ops) {
     const t = widgetTitle(o.widget);
     if (o.op === "resize") return "Make " + t + " " + (SIZE_WORD[o.size] || o.size);
     if (o.op === "set_view") return "Show " + t + " as a " + o.view;
-    if (o.op === "add") return "Add " + t;
+    if (o.op === "add") return "Add " + t + (o.filter && o.filter.name ? ": " + o.filter.name : "");
     if (o.op === "remove") return "Remove " + t;
     if (o.op === "move") return "Move " + t + " to place " + (Number(o.to) + 1);
     if (o.op === "set_filter") return "Filter " + t + " by " + Object.entries(o.filter || {}).map(([k, v]) => k + " " + v).join(", ");
@@ -125,7 +125,7 @@ function describe(p) {
     case "resume": return ["Let the paused project continue"];
     case "report_change": return ["“" + a.text + "”"];
     case "comment": return ["On " + a.target_kind + " " + a.target_id + ": “" + a.text + "”"];
-    case "open": return [a.route];
+    case "open": return [a.control ? controlLabel(a.control) + " (" + a.route + ")" : a.route];
     case "act": return [a.summary || a.op];
     case "run_eval": return ["The Gnomon " + a.eval + " audit, as a job: its log streams on the Jobs page"];
     case "report_incident": return ["“" + a.text + "”"];
@@ -252,11 +252,11 @@ async function takeThere(nv) {
   if (go) location.hash = nv.route;
   if (phone()) closeAssistant(true);   // the drawer covers the page
   if (!nv.control) {
-    if (go) await waitFor(() => $("#main") && $("#main").dataset.loaded !== "0", 3000);
+    if (go) await waitFor(() => $("#main") && $("#main").dataset.loaded !== "0", 12000);
     focusPage();
     return;
   }
-  if (!el) el = await waitFor(() => visibleControl(nv.control), go ? 3000 : 600);
+  if (!el) el = await waitFor(() => visibleControl(nv.control), go ? 12000 : 1200);
   if (el && underDrawer(el)) closeAssistant(true);
   if (!el) {
     const there = $('[data-control="' + CSS.escape(nv.control) + '"]');
@@ -322,7 +322,14 @@ async function confirm(p, item, key) {
     }
     return;
   }
-  if (p.action === "open") { p.state = "done"; save(key); if (phone()) closeAssistant(true); location.hash = a.route; return; }
+  if (p.action === "open") {
+    p.state = "done";
+    save(key);
+    if (a.control) { await takeThere({ route: a.route, control: a.control }); return; }
+    if (phone()) closeAssistant(true);
+    location.hash = a.route;
+    return;
+  }
   if (p.action === "create_embed") {
     const before = ((await api("GET", "/api/embeds")).embeds || []).map((e) => e.id);
     p.state = "opened";
@@ -553,12 +560,10 @@ function linkifyAnswer(text, pid) {
   return out.length ? out : [s];
 }
 
+// Only what is measured: the seconds waited. No stage or percentage is claimed, since the server reports none (FR-PRG1).
 function thinkingText(item) {
   const s = Math.max(0, Math.round((Date.now() - (item.started || Date.now())) / 1000));
-  if (s < 3) return "Reading live project context (25%)";
-  if (s < 7) return "Checking commits, agent activity & findings (55% · " + s + " s)";
-  if (s < 15) return "Analyzing impact & recommendation (80% · " + s + " s)";
-  return "Finalizing AI answer (92% · " + s + " s, models can take up to a minute)";
+  return "Waiting for the answer, " + s + " s" + (s >= 15 ? " (a model can take up to a minute)" : "");
 }
 function bubble(item, idx, key) {
   const av = () => h("span", { class: "bot-av" }, icon("bot"));

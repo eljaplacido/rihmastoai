@@ -88,9 +88,10 @@ def _traced(pid: str, f: dict[str, Any], fired: dict[str, Any]) -> Cell:
         return Cell("not_measured", why="no requirement in force and no project rule to trace yet",
                     evidence_href=_graph(pid))
     if untested:
+        ask = fired.get("untested") or {}
         return Cell("look", count=untested, label=f"{testable - untested} of {testable}",
                     why=f"{untested} of {testable} that can be tested have no test",
-                    evidence_href=href(pid, "graph", issues="1"))
+                    evidence_href=href(pid, "graph", issues="1"), fix=FID("untested") if ask.get("op") else None)
     return Cell("ok", count=testable, label=f"{testable} of {testable}",
                 why=f"all {testable} that can be tested are tested", evidence_href=_graph(pid))
 
@@ -102,6 +103,9 @@ def _own_rules(pid: str, f: dict[str, Any], fired: dict[str, Any]) -> Cell:
     if "sources_unread" in fired:
         return Cell("gap", why=fired["sources_unread"]["said"], evidence_href=href(pid, "overview"),
                     fix=FID("sources_unread"))
+    if "sources_unmapped" in fired:
+        return Cell("gap", why=fired["sources_unmapped"]["said"], evidence_href=href(pid, "overview"),
+                    fix=FID("sources_unmapped"))
     if f["adopted"]:
         return Cell("suggested", why="its own sources are not mapped yet: the Overview's sources panel proposes them, "
                                      "or ask Rihma where it keeps its requirements",

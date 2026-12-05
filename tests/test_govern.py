@@ -27,6 +27,7 @@ from kernel import govern_chat, govern_ledger, govern_scorecard, govern_trace  #
 from kernel.canon import DecisionRefused  # noqa: E402
 
 AINO = "Aino Example"
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def item(rows, key):
@@ -361,6 +362,141 @@ class ReviewFindingsTest(FactoryTestCase):
         means = g.mode(self.factory, p, "enforcement")["means"]
         self.assertNotIn("; What", means)
         self.assertRegex(means, r"^\d+ of \d+ levels review or hold\. What is not")
+
+
+class LedgerActivityTest(FactoryTestCase):
+    """M-211, M-244: the ledger's activity by day and by kind of actor, and a deep link lands on its record."""
+
+    @staticmethod
+    def counted(p):
+        """The records by day, the undated ones, and by kind of actor, counted here from the ledger itself."""
+        from collections import Counter
+
+        from kernel.run_events import normalise
+
+        evs = [e for e in (normalise(r, p.pid) for r in p.ledger().records()) if e is not None]
+        days = Counter(str(e["ended"])[:10] for e in evs if e.get("ended"))
+        actors = Counter(str((e["who"] or {}).get("kind") or "system") for e in evs)
+        return dict(days), len(evs) - sum(days.values()), dict(actors)
+
+    def test_FR_GOV1_AC_9_activity_by_day_and_actor_kind_match_the_records_and_seq_lands_on_the_record(self):
+        p = adopted(self)
+        self.factory.clock.advance(days=2)
+        p.log("note_added", {"person": AINO, "persona": "developer", "text": "a later day"})
+        self.factory.clock.advance(days=1)
+        p.log("note_added", {"person": AINO, "persona": "developer", "text": "and another"})
+        by_day, undated, by_actor = self.counted(p)
+        out = govern_ledger.rows(p, limit=500)
+        self.assertEqual({d["day"]: d["count"] for d in out["days"] if d["count"]}, by_day)
+        self.assertGreaterEqual(len(by_day), 3)
+        self.assertEqual(out["undated"], undated)
+        self.assertEqual({a["kind"]: a["count"] for a in out["actors"]}, by_actor)
+        people = govern_ledger.rows(p, actor="person", limit=500)
+        self.assertEqual(people["matched"], by_actor["person"])
+        self.assertTrue(people["rows"] and all(r["who"]["kind"] == "person" for r in people["rows"]))
+        self.assertEqual(people["filter"]["actor"], "person")
+        # a deep link to record 1 (?seq=1 or /L-1) pages to it, however many records are newer
+        at = govern_ledger.rows(p, seq=1, limit=3)
+        self.assertEqual((at["focus"], at["rows"][0]["seq"], at["rows"][0]["ref"]), (1, 1, "L-1"))
+        self.assertIsNone(govern_ledger.rows(p, limit=3).get("focus"))
+
+    def test_FR_GOV1_AC_9_the_ledger_items_link_to_the_record_they_rest_on(self):
+        p = adopted(self)
+        led = g.items(self.factory, p, "ledger", fresh=True)
+        head = len(p.ledger().records()) - 1
+        self.assertEqual(item(led, "chain")["href"], f"#/p/{p.pid}/ledger?seq={head}")
+        self.assertIn("kind=ledger_anchored", item(led, "anchored")["href"])
+        self.assertIn("kind=ledger_anchored", item(led, "witness")["href"])
+
+    def test_FR_GOV1_AC_9_the_ledger_activity_and_every_governance_control_are_in_the_ui_map(self):
+        """UI and chat parity: Ask Rihma and the parity map can point at every control the governance views carry,
+        the ledger's activity strip and kind-of-actor filter among them; the governance areas are named in full."""
+        import re
+
+        ui = json.loads((ROOT / "cockpit" / "ui_map.json").read_text(encoding="utf-8"))
+        controls = {c["id"]: c for c in ui["controls"]}
+        js = (ROOT / "cockpit" / "static" / "govern.js").read_text(encoding="utf-8")
+        used = set(re.findall(r'"data-control":\s*"([a-z0-9_]+)"', js))
+        self.assertIn("ledger_activity", used)
+        self.assertEqual(sorted(used - set(controls)), [])
+        act = controls["ledger_activity"]
+        self.assertIn("Ledger", act["where"])
+        for words in ("per day", "kind of actor", "?seq=", "/L-"):
+            self.assertIn(words, act["does"])
+        self.assertTrue({"ledger activity", "who acted", "link to a ledger record"} <= set(act["synonyms"]))
+        views = {v["id"]: v for v in ui["views"]}
+        for meta in g.AREAS.values():
+            self.assertIn(meta["title"].lower(), views["govern_all"]["purpose"].lower(), meta["title"])
+            self.assertIn(meta["title"].lower(), controls["govern_mode"]["where"].lower(), meta["title"])
+        self.assertIn("people in the loop", views["govern_all"]["synonyms"])
+        from kernel.assistant import ask
+
+        p = adopted(self)
+        for question in ("Where do I filter the ledger by kind of actor?", "Where do I see the records per day in the ledger?"):
+            out = ask(self.factory, question, persona="compliance", project_id=p.pid)
+            self.assertEqual(out["navigate"], {"route": f"#/p/{p.pid}/ledger", "control": "ledger_activity"}, question)
+
+
+class HitlAreaTest(FactoryTestCase):
+    """M-244: People in the loop is a governance area: who must answer answers in time, at the level the stages
+    need."""
+
+    def test_FR_GOV1_AC_1_people_in_the_loop_says_late_required_answers_advised_families_and_not_measured(self):
+        from kernel import enforcement as ke
+        from kernel import hitl
+
+        self.assertIn("hitl", g.AREAS)
+        self.assertEqual((g.AREAS["hitl"]["title"], g.AREAS["hitl"]["view"]), ("People in the loop", "loop"))
+        p = adopted(self)
+        none = g.items(self.factory, p, "hitl", fresh=True)
+        self.assertEqual([r["state"] for r in none], ["not_measured"])         # nothing set: never a zero
+        ke.set_levels(self.factory, p, preset="split", person=AINO, persona="compliance", reason="stages")
+        gaps = [r for r in g.items(self.factory, p, "hitl", fresh=True) if r["state"] == "gap"]
+        self.assertEqual(sorted(r["fix_args"]["family"] for r in gaps), sorted(hitl.CHECK_FAMILIES))
+        self.assertTrue(all(r["fix"] == f"govern.hitl.{r['fix_args']['family']}"
+                            and r["fix_args"]["level"] == "require" for r in gaps))
+        for fam in hitl.CHECK_FAMILIES:
+            hitl.set_level(p, fam, "require", person=AINO, persona="compliance")
+        hitl.ask(p, text="May we keep the loan history for five years?", kind="decision", family="legal",
+                 options=["Yes", "No"], to_persona="compliance", person=AINO, persona="developer")
+        rows = g.items(self.factory, p, "hitl", fresh=True)
+        self.assertFalse([r for r in rows if r["state"] == "gap"])
+        self.assertEqual(item(rows, "answers:legal")["state"], "ok")           # asked just now: in time
+        self.factory.clock.advance(hours=30)
+        late = item(g.items(self.factory, p, "hitl", fresh=True), "answers:legal")
+        self.assertEqual(late["state"], "look")
+        self.assertIn("compliance", late["now"])
+        self.assertEqual(late["href"], f"#/p/{p.pid}/loop")
+        self.factory.clock.advance(hours=60)
+        self.assertEqual(item(g.items(self.factory, p, "hitl", fresh=True), "answers:legal")["state"], "failing")
+        for r in g.items(self.factory, p, "hitl", fresh=True):
+            self.assertTrue(r["now"] and r["should"] and r["why"], r)
+        grid = scorecard.grid(self.factory, "govern")
+        self.assertIn("hitl", [c["key"] for c in grid["columns"]])
+        self.assertEqual(govern_chat._area_named("who must answer here?"), "hitl")
+        self.assertEqual(govern_chat._area_named("is the hitl enforced?"), "hitl")
+        self.assertEqual(govern_chat._area_named("audit people in the loop"), "hitl")
+
+    def test_FR_GOV1_AC_5_each_family_left_at_advise_has_its_own_require_fix(self):
+        """Every gap row's fix requires that row's family: several families advised on one project never share one
+        fix whose arguments name only the last of them."""
+        from kernel import enforcement as ke
+        from kernel import hitl
+
+        p = adopted(self)
+        ke.set_levels(self.factory, p, preset="split", person=AINO, persona="compliance", reason="stages")
+        fx = {f["id"]: f for f in fixes_hub.suggest(self.factory, p) if f["area"] == "govern"}
+        rows = [r for r in g.items(self.factory, p, "hitl", fresh=True) if r["state"] == "gap"]
+        self.assertEqual(len(rows), len(hitl.CHECK_FAMILIES))
+        served = govern_scorecard.resolve(self.factory, p, rows)
+        for r in rows:
+            fam = r["key"].split(":", 1)[1]
+            with self.subTest(row=r["key"]):
+                self.assertEqual(r["fix"], f"govern.hitl.{fam}")
+                self.assertIn(r["fix"], fx)
+                self.assertEqual(served[r["fix"]]["op"], "hitl_enforce")
+                self.assertEqual(served[r["fix"]]["args"][p.pid], {"family": fam, "level": "require"})
+                self.assertIn(fam, r["why"])
 
 
 class RoutesTest(CockpitTestCase):

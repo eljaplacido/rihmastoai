@@ -3,8 +3,9 @@
 
      What this means     the cause in plain words, and whether it is real (a real failure, needs a look, a setup gap
                          Rihma can fix, or judged not real)
-     Is it real?         for the secret scan: the hits by realness (a bar) and by file, each file with the rule's
-                         reason; tick files and mark them fixtures (with why) or confirm them real, signed
+     Is it real?         for the secret scan: the hits by realness (a bar) and one row per value with its copies (a
+                         line repeated in each copy of a part is one value), then the files judged not secret, each
+                         with the rule's reason; tick rows and mark them fixtures (with why) or confirm them real
      How far it reaches  the GitHub repository and who shares it, where the hits sit, a confidential project
      The fix             the fixes that fit (Rihma applies them on one confirmation), Run again, Ask Rihma
      How it ran          when, where, by whom, the folder and the repository read, the CI runs it saw
@@ -18,6 +19,8 @@ import { openDrawer } from "./tracedrawer.js";
 import { segbar, STATUS_MARK } from "./charts.js";
 import { confirmFix } from "./fixes.js";
 import { openAssistant, send as askRihma } from "./assistant.js";
+import { coverageSection, leaveOut } from "./health_coverage.js";   // what the scan read, every file skipped (FR-SCV1)
+import { moreSections, ideLink, handoffAction } from "./health_explain_more.js";   // exclusions, CI, hand-off (FR-HLT2)
 
 const TONE_ICON = { critical: "x-circle", warning: "eye", nm: "dashed", good: "check-circle", neutral: "info" };
 const REAL_TONE = { real: "critical", look: "warning", noise: "good" };
@@ -43,36 +46,69 @@ function realBar(t) {
   ] });
 }
 
+function fileRow(f) {
+  const box = h("input", { type: "checkbox", class: "hx-pick", value: f.file, "aria-label": "Choose " + f.file,
+    checked: f.realness === "look" || null });
+  return h("li", { class: "hx-file r-" + f.realness, "data-key": "hx-file:" + f.file },
+    h("label", { class: "hx-file-h" }, box, chip(REAL_TONE[f.realness] || "neutral", TONE_ICON[REAL_TONE[f.realness]] || null, f.said),
+      h("code", { class: "mono" }, f.file + (f.lines && f.lines.length ? ":" + f.lines.slice(0, 4).join(",") : "")),
+      h("span", { class: "muted small" }, " " + plural(f.count, "hit"))), ideLink(f),
+    h("p", { class: "small hx-why" }, f.reason || ""));
+}
+
+// One row per value (a line repeated in each copy of a part is one value), its copies listed; ticking it ticks
+// every file it is in, so one mark covers all its copies.
+function groupRow(g) {
+  const files = g.files || [g.file];
+  const box = h("input", { type: "checkbox", class: "hx-pick", value: g.file, "data-files": JSON.stringify(files),
+    "aria-label": "Choose " + g.file + (files.length > 1 ? " and its copies" : ""),
+    checked: g.realness === "look" || null });
+  return h("li", { class: "hx-file r-" + g.realness, "data-key": "hx-group:" + g.file + ":" + (g.line || "") },
+    h("label", { class: "hx-file-h" }, box, chip(REAL_TONE[g.realness] || "neutral", TONE_ICON[REAL_TONE[g.realness]] || null, g.said),
+      h("code", { class: "mono" }, g.file + (g.line ? ":" + g.line : "")),
+      h("span", { class: "muted small" }, files.length > 1 ? " one value in " + plural(files.length, "file") : "")), ideLink(g),
+    files.length > 1 ? h("p", { class: "small hx-copies" }, "Copies: " + files.slice(1, 6).join(", ") + (files.length > 6 ? " and " + (files.length - 6) + " more" : "")) : null,
+    h("p", { class: "small hx-why" }, g.reason || ""));
+}
+
+function hitFolders(d, again) {
+  const covered = new Set(((d.coverage && d.coverage.folders) || []).map((f) => f.folder));
+  const active = new Set((d.excluded || []).filter((r) => r.state === "active").map((r) => r.path));
+  const folders = Array.from(new Set((d.files || []).map((f) => f.folder).filter(Boolean)))
+    .filter((folder) => !covered.has(folder) && !active.has(folder) && !active.has(folder + "/**"));
+  if (!folders.length) return null;
+  return h("ul", { class: "plain small hx-hit-folders", "data-key": "hx-hit-folders" },
+    folders.map((folder) => h("li", { class: "hx-cov-folder", "data-key": "hx-hit-folder:" + folder },
+      h("code", { class: "mono" }, folder + "/"), " ", leaveOut(d, folder, again))));
+}
+
 function marks(d, again) {
   const files = d.files || [];
   if (!files.length) return null;
-  const rows = files.map((f) => {
-    const box = h("input", { type: "checkbox", class: "hx-pick", value: f.file, "aria-label": "Choose " + f.file,
-      checked: f.realness === "look" || null });
-    return h("li", { class: "hx-file r-" + f.realness, "data-key": "hx-file:" + f.file },
-      h("label", { class: "hx-file-h" }, box, chip(REAL_TONE[f.realness] || "neutral", TONE_ICON[REAL_TONE[f.realness]] || null, f.said),
-        h("code", { class: "mono" }, f.file + (f.lines && f.lines.length ? ":" + f.lines.slice(0, 4).join(",") : "")),
-        h("span", { class: "muted small" }, " " + plural(f.count, "hit"))),
-      h("p", { class: "small hx-why" }, f.reason || ""));
-  });
+  const groups = d.groups || [];
+  const rows = groups.length ? groups.map(groupRow).concat(files.filter((f) => f.realness === "noise").map(fileRow)) : files.map(fileRow);
   const reason = h("input", { id: "hx-reason", class: "hx-reason", autocomplete: "off", placeholder: "Why these are fixtures (kept with the mark)" });
   const send = async (verdict) => {
     if (!needPerson()) return;
-    const chosen = Array.from(document.querySelectorAll(".hx-pick")).filter((x) => x.checked).map((x) => x.value);
+    const picked = Array.from(document.querySelectorAll(".hx-pick")).filter((x) => x.checked);
+    const chosen = Array.from(new Set(picked.flatMap((x) => (x.dataset.files ? JSON.parse(x.dataset.files) : [x.value]))));
     if (!chosen.length) { say("Tick the files first.", "warning"); return; }
     try {
       const out = await api("POST", "/api/projects/" + enc(d.project) + "/checks/secrets/marks",
         Object.assign({ files: chosen, verdict, reason: reason.value.trim() }, signed()));
-      say(plural(chosen.length, "file") + (verdict === "fixture" ? " marked fixtures" : " confirmed real") + ". Now: " + out.said + ".", "good");
+      const rot = (out.rotation || []).map((r) => r.card + " (" + r.file + ")").join(", ");   // a rotation filed (FR-HLT2)
+      say(plural(chosen.length, "file") + (verdict === "fixture" ? " marked fixtures" : " confirmed real") + ". Now: " + out.said + "."
+        + (rot ? " Rotation started: " + rot + "." : ""), "good");
       again();
     } catch (e) { say("Not marked: " + e.message, "warning"); }
   };
-  return sec("Is it real? The hits by file", "shield", realBar(d.judged),
+  return sec(groups.length ? "Is it real? Each value and its copies" : "Is it real? The hits by file", "shield", realBar(d.judged),
     h("ul", { class: "plain hx-files" }, rows),
+    hitFolders(d, again),
     h("div", { class: "field" }, h("label", { for: "hx-reason" }, "Reason (needed to mark fixtures)"), reason),
-    h("div", { class: "btns" },
-      button("Mark ticked as fixtures", { icon: "check", kind: "small primary", key: "hx-fixture", "data-control": "health_secret_mark", onclick: () => send("fixture") }),
-      button("Confirm ticked real", { icon: "alert", kind: "small", key: "hx-real", "data-control": "health_secret_mark", onclick: () => send("real") })),
+    h("div", { class: "btns", "data-control": "health_secret_mark" },
+      button("Mark ticked as fixtures", { icon: "check", kind: "small primary", key: "hx-fixture", "data-control": "health_mark_fixture", onclick: () => send("fixture") }),
+      button("Confirm ticked real", { icon: "alert", kind: "small", key: "hx-real", "data-control": "health_confirm_real", onclick: () => send("real") })),
     h("p", { class: "muted small" }, "A mark covers only the lines marked; a value added later is judged again. The Assessment page reads the same marks."));
 }
 
@@ -112,12 +148,12 @@ function how(d) {
 
 function body(d, again) {
   const c = d.cause || {};
-  return h("div", { class: "hx" },
+  return h("div", { class: "hx", "data-control": "health_explain" },
     d.summary ? h("p", { class: "hx-sum" }, d.summary) : null,
     c.id ? sec("What to do", "sparkles", h("p", null, c.fix),
       c.platform ? h("p", { class: "muted small" }, "This is a gap in how Rihmasto measures, not a fault in the project.") : null) : null,
     (d.blast || []).length ? sec("How far it reaches", "globe", h("div", { class: "mdl-chips" }, d.blast.map((b) => chip("neutral", null, b)))) : null,
-    marks(d, again), runner(d), repoRead(d), ciRuns(d), how(d));
+    marks(d, again), ...moreSections(d, again), coverageSection(d, again), runner(d), repoRead(d), ciRuns(d), how(d));
 }
 
 function actions(d, again) {
@@ -134,6 +170,8 @@ function actions(d, again) {
       } catch (e) { say("Not run: " + e.message, "warning"); }
     } });
   }
+  const hand = handoffAction(d);
+  if (hand) out.push(hand);
   out.push({ label: "Ask Rihma", icon: "message-square", kind: "small", key: "hx-ask", onclick: () => {
     openAssistant();
     askRihma("Why is " + d.check + " " + (STATE_WORD[d.state] || d.state) + " on this project, is it real, and what should I do?");

@@ -195,3 +195,35 @@
   .gv-mapbox .gv-svg { height: 460px; }
   .gv-groupby { flex-basis: 100%; }
 }
+
+/* cluster bubbles, pinned nodes and the widget's strip (FR-GRV3): a bubble is its cluster's slot at low opacity with
+   its count, ringed by four arcs in the status marks (tested, untested, contradictions, nothing to test) and a dashed
+   ring when something is missing; a pinned node wears a pin; the widget's strip is compact */
+.gv-bubble { fill-opacity: .22; stroke-width: 1.5; stroke-opacity: .7; }
+.gv-bubble.c-0 { fill: var(--neutral-mark); stroke: var(--neutral-mark); }
+.gv-bubble.c-1 { fill: var(--series-1); stroke: var(--series-1); } .gv-bubble.c-2 { fill: var(--series-2); stroke: var(--series-2); }
+.gv-bubble.c-3 { fill: var(--series-3); stroke: var(--series-3); } .gv-bubble.c-4 { fill: var(--series-4); stroke: var(--series-4); }
+.gv-bubble.c-5 { fill: var(--series-5); stroke: var(--series-5); } .gv-bubble.c-6 { fill: var(--series-6); stroke: var(--series-6); }
+.gv-bubble.c-7 { fill: var(--series-7); stroke: var(--series-7); }
+.gv-arc { fill: none; stroke-width: 4; stroke-linecap: butt; }
+.gv-arc.good { stroke: var(--good-mark); } .gv-arc.warning { stroke: var(--warning-mark); }
+.gv-arc.critical { stroke: var(--critical-mark); } .gv-arc.neutral { stroke: var(--neutral-mark); }
+.gv-arc.nm { stroke: var(--border-strong); stroke-dasharray: 2 3; }
+.gv-bubble-ghost { fill: none; stroke: var(--text-3); stroke-width: 1.4; stroke-dasharray: 3 3; }
+.gv-bubble-n { fill: var(--text); font-size: 13px; font-weight: 700; font-family: inherit; pointer-events: none; font-variant-numeric: tabular-nums; }
+.gv-n.gv-bub:focus-visible .gv-hit, .gv-n.gv-bub:hover .gv-hit { stroke: var(--accent); stroke-width: 2; }
+.gv-pin { fill: var(--text-2); stroke: var(--surface); stroke-width: 1; pointer-events: none; }
+.gv-n.gv-pinned .gv-hit { stroke: var(--border-strong); stroke-dasharray: 2 2; }
+.gv-bub-note { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.gv-bub-btns { margin-top: 2px; }
+.gc-compact { padding: 0; border: 0; box-shadow: none; background: transparent; }
+.gc-compact .gc-tbl { max-height: none; }
+.gv-widget .gc-strip p { font-size: var(--fs-sm); }
+
+/* A selection on the map (graph_lasso.js, FR-GRV2-AC-9): the rectangle Shift and drag draws, the picked nodes (a
+   thicker ring, and the bar's count: never colour alone) and the selection bar. */
+.gv-lasso { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.gv-lasso.off, .gv-selbar.off, .gv-selbar .btn.off { display: none; }
+.gv-n.picked .gv-hit { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 3 2; }
+.gv-selbar { position: absolute; left: 8px; bottom: 8px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: calc(100% - 16px); padding: 4px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); }
+.gv-sel-n { font-weight: 600; margin-right: 4px; }

@@ -72,7 +72,7 @@ class StatusTest(FactoryTestCase):
     def test_FR_T1_AC_5_health_names_its_reasons_and_forecasts_from_history(self):
         p = self.compiled()
         h = health(p)
-        self.assertEqual(h["status"], "on_track")
+        self.assertEqual(h["status"], "not_measured")             # no check enabled: never on track (FR-PST1-AC-7)
         self.assertIn("not measured", h["forecast"]["basis"])
         self.assertIsNone(h["forecast"]["eta_minutes"])
         lanes = Lanes(self.tmp / "lanes", size=1)

@@ -48,6 +48,7 @@ from kernel.checks import ENABLERS as CHECK_ENABLERS
 from kernel.checks.store import check_of
 from kernel.data_stores import CLEANERS
 from kernel.delegation import delegations
+from kernel.demo_home import RETIRERS as DEMO_RETIRERS
 from kernel.destinations_cli import DELIVERERS
 from kernel.epics import DECIDERS as EPIC_WRITERS
 from kernel.itdata_actions import CHECKERS as ITD_CHECKERS   # integrations and data (FR-ITD1)
@@ -183,12 +184,15 @@ NEEDS: dict[str, Needs] = {
                                       "post_automation_pause", "post_automation_resume", "post_automation_remove",
                                       "post_automation_run", "post_automation_dry_run")},
     # folders, adoption and an adopted project's own commands
-    "post_adopt": _fixed(READERS), "post_source_preview": _fixed(READERS), "post_source_scan": _fixed(READERS),
+    "post_adopt": lambda f, g, body: (("developer", "it") if str(body.get("source") or "").strip().startswith(
+        "machine:") else READERS),   # from another machine: a developer or IT (C14, kernel/machine_source.py)
+    "post_source_preview": _fixed(READERS), "post_source_scan": _fixed(READERS),
     "post_source_scan_cancel": _fixed(READERS),
     "post_source_root": _fixed(("it", *READERS[:3])), "post_source_root_remove": _fixed(("it", *READERS[:3])),
     "post_baseline_stated": _fixed(adopt_stated.RUNNERS),
     # checks, the console and Gnomon's audits (code that runs is the console's personas')
     "post_check_enable": _check, "post_check_disable": _check, "post_check_run": _check, "post_checks_enable": _check,
+    "post_check_pause": _check, "post_check_resume": _check,
     "post_console_run": _console, "post_console_stop": _console, "post_console_terminal": _console,
     "put_console_settings": _fixed(kconsole.SETTERS),
     "post_eval_run": _eval, "post_role_evals_run": _fixed(role_evals.ENABLERS),
@@ -229,7 +233,7 @@ NEEDS["post_parts"] = _fixed(("developer", "it", "product_owner", "business_owne
 # The stable line's writes (merged): each signed with the persona its own kernel rule needs.
 
 NEEDS.update({
-    "post_data_apply": _fixed(CLEANERS), "post_data_cleanup": HELD, "post_destinations_check": _fixed(DELIVERERS),
+    "post_data_apply": _fixed(CLEANERS), "post_data_cleanup": HELD, "post_demo_retire": _fixed(DEMO_RETIRERS), "post_destinations_check": _fixed(DELIVERERS),
     "post_destinations_deliver": _fixed(DELIVERERS), "post_publish": _fixed(PUBLISHERS),
     "post_project_archive": _fixed(ARCHIVERS), "post_project_restore": _fixed(ARCHIVERS),
     "post_project_remove": _fixed(ARCHIVERS), "post_project_setup": HELD,
@@ -416,6 +420,10 @@ NEEDS["put_models_preset"] = IT_ONLY   # as put_model: Models setup is IT's, or 
 # <<< status
 # >>> fixes: fixes and batch apply (F2)
 NEEDS["post_fixes_apply"] = HELD   # signed once by any persona; each project's own route checks its own (FR-FIX1)
+NEEDS["post_fixes_dismiss"] = HELD   # as apply: each project's own dismiss route checks its own (FR-FIX1)
+# related projects (FR-AUM1): joining sets the shared watch, so the personas a watch allows; a dismissal any persona
+NEEDS.update({"post_project_group_join": _fixed(tuple(kau.ACTIONS["watch"]["personas"])),
+              "post_project_group_dismiss": HELD})
 # <<< fixes
 # >>> decide: what waits on a decision, and batches on Jobs
 # Rihma's proposals: signed once, each item then signed with the persona it needs among those held (FR-DEC1); a stop
@@ -435,3 +443,59 @@ NEEDS["post_agent_rules_record"] = HELD   # any persona: it reads the code and w
 NEEDS["post_govern_mode"] = _fixed(("business_owner", "it", "compliance", "developer"))   # as kernel/govern.py SETTERS
 NEEDS["post_ledger_anchor"] = _fixed(("compliance", "it", "developer", "operations", "business_owner"))   # ANCHORERS
 # <<< govern
+# >>> insights-capacity: play-test issues, capacity and shared quotas (FR-INS2-AC-10, FR-F1, FR-QTA1)
+NEEDS["post_playtest_issue"] = NEEDS["post_playtest"]   # an issue found in play: whoever records a play-test
+NEEDS.update({"post_capacity_mode": IT_ONLY, "post_capacity_quota": IT_ONLY})   # capacity is IT's, or one person's
+# <<< insights-capacity
+# >>> heal-causes: incidents resolved by cause (FR-HEAL1-AC-14)
+NEEDS["post_incidents_cause_resolve"] = HELD   # as post_incident_resolve: any persona held resolves, signed once
+# <<< heal-causes
+# >>> epics-roles-devbrief: one linked work hierarchy (FR-S2-AC-4..6)
+# Accepting or reopening an epic and linking a project's own epic: a product owner or business owner.
+NEEDS.update({"post_epic_accept": _fixed(EPIC_WRITERS), "post_epic_reopen": _fixed(EPIC_WRITERS),
+              "post_epic_own_link": _fixed(EPIC_WRITERS)})
+# <<< epics-roles-devbrief
+# >>> teams-remote-access: a team's own settings (FR-TM8), the address others use (FR-RMT1)
+# A team's settings are IT's in a team and the person's working alone (kernel/team_settings.py setters); the address
+# others use is the developer's or IT's working alone, IT's in a team (kernel/cockpit_address.py editors); its Test
+# records nothing.
+def _team_settings_setters(factory: Any, groups: dict[str, str], body: dict[str, Any]) -> tuple[str, ...]:
+    from kernel import team_settings
+
+    return tuple(team_settings.setters(factory))
+
+
+def _address_editors(factory: Any, groups: dict[str, str], body: dict[str, Any]) -> tuple[str, ...]:
+    from kernel import cockpit_address
+
+    return tuple(cockpit_address.editors(factory))
+
+
+NEEDS.update({name: _team_settings_setters for name in (
+    "post_team_settings_preview", "post_team_settings", "post_team_settings_undo")})
+NEEDS["post_reach_address"] = _address_editors
+NEEDS["post_reach_address_test"] = _address_editors     # another address than the saved one is theirs to test
+# <<< teams-remote-access
+# >>> platform-models-folders-integrations: Gnomon's latest, a change's reach, folders no project claims, detected
+# integrations (FR-TM3-AC-9/10, FR-PRT1-AC-4, FR-ITD1-AC-9)
+NEEDS.update({"post_gnomon_latest_check": HELD, "post_scope_reach": HELD})   # they read: any persona held
+NEEDS["post_unclaimed_dismiss"] = _fixed(("developer", "it", "product_owner", "business_owner"))   # as post_parts
+NEEDS.update({n: _fixed(("developer", "product_owner", "it")) for n in (   # code vs plan: as declaring on it
+    "post_integration_detected_declare", "post_integration_detected_dismiss")})
+# <<< platform-models-folders-integrations
+# >>> board: the organic board's own work (FR-OBD1)
+# A card moved or taken back, the scan's proposals decided or restored, the session hooks set and a person's own lane
+# choices: any persona held, as the scan itself (each writes only Rihmasto's own records, signed).
+NEEDS.update({name: HELD for name in ("post_board_move", "post_board_unmove", "post_scan_proposals",
+                                      "post_scan_proposals_restore", "post_scan_accept", "put_board_hooks",
+                                      "put_board_prefs")})
+# <<< board
+# >>> square-signals-feedback: acting on the Square's signals and themes, a tester's verdict (FR-SGA1)
+# Any persona held marks a signal told, reopened or not noise, edits a theme, makes changes from every open theme (anyone
+# files a change) and gives a verdict on a fix in a build; each writes Rihmasto's own records only.
+NEEDS.update({name: HELD for name in ("post_signal_told", "post_signal_reopen", "post_signal_unmark",
+                                      "post_signal_theme_rename", "post_signal_theme_merge", "post_signal_theme_noise",
+                                      "post_signal_themes_change_all", "post_try_verdict")})
+# <<< square-signals-feedback
+# The build areas' NEEDS (C18), each area's in its own block of cockpit/solo_routes_areas.py.
+NEEDS.update(__import__("cockpit.solo_routes_areas", fromlist=["NEEDS"]).NEEDS)

@@ -124,18 +124,41 @@ def read(project: Any) -> dict[str, Any]:
         return {"at": None, "hits": [], "coverage": {}, "tally": tally([]), "files": []}
     hits = with_marks(project, [h for h in kept.get("hits") or [] if isinstance(h, dict)])
     return {"at": kept.get("at"), "hits": hits, "coverage": kept.get("coverage") or {}, "tally": tally(hits),
-            "files": files(hits)}
+            "files": files(hits), "groups": groups(hits)}
+
+
+def _value_of(h: dict[str, Any]) -> str:
+    """One value's key across copies: its line's fingerprint (the same line text), else its own place."""
+    return str(h.get("line_mark") or f"{h.get('file')}:{h.get('line')}")
 
 
 def tally(hits: list[dict[str, Any]]) -> dict[str, int]:
-    """How many hits are real, need a look, and were judged not secret (by rule and by a person)."""
+    """How many hits are real, need a look, and were judged not secret (by rule and by a person); and how many
+    distinct values are real or need a look (a line repeated in each copy of a part counted once)."""
     out = {r: 0 for r in REALNESS} | {"by_rule": 0, "by_person": 0, "total": len(hits)}
+    seen: dict[str, set[str]] = {"real": set(), "look": set()}
     for h in hits:
         r = realness(h)
         out[r] += 1
         if r == "noise":
             out["by_person" if h.get("by") == "person" else "by_rule"] += 1
-    return out
+        else:
+            seen[r].add(_value_of(h))
+    return out | {"real_distinct": len(seen["real"]), "look_distinct": len(seen["look"])}
+
+
+def groups(hits: list[dict[str, Any]], limit: int = MAX_FILES) -> list[dict[str, Any]]:
+    """The real and look hits grouped by value (the same line text in several files, such as a part's copies), worst
+    first, then the most copies: each with its count, its files and the first hit's place and reason."""
+    by: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for h in hits:
+        r = realness(h)
+        if r != "noise":
+            by.setdefault((r, _value_of(h)), []).append(h)
+    rows = [{"realness": r, "said": REALNESS_WORDS[r], "line_mark": mark, "count": len(hs),
+             "files": sorted({str(h.get("file")) for h in hs}), "file": hs[0].get("file"), "line": hs[0].get("line"),
+             "rule": hs[0].get("rule"), "reason": hs[0].get("reason"), "hits": hs} for (r, mark), hs in by.items()]
+    return sorted(rows, key=lambda g: (REALNESS.index(g["realness"]), -g["count"], str(g["file"])))[:limit]
 
 
 def files(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -154,17 +177,26 @@ def files(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def said(t: dict[str, int]) -> str:
-    """The tally in words: '1 needs a look, 9 judged not secret (8 by rule, 1 by a person)'."""
+    """The tally in words: '1 needs a look, 9 judged not secret (8 by rule, 1 by a person)'; a value repeated in
+    copies is said once: '851 need a look (37 distinct values, the rest repeats in copies)'."""
     parts = []
     if t.get("real"):
-        parts.append(f"{t['real']} confirmed real")
+        parts.append(f"{t['real']} confirmed real" + _repeats(t["real"], t.get("real_distinct")))
     if t.get("look"):
-        parts.append(f"{t['look']} need{'s' if t['look'] == 1 else ''} a look")
+        need = "needs" if t["look"] == 1 else "need"
+        parts.append(f"{t['look']} {need} a look" + _repeats(t["look"], t.get("look_distinct")))
     if t.get("noise"):
         how = [f"{t['by_rule']} by rule" if t.get("by_rule") else "", f"{t['by_person']} by a person"
                if t.get("by_person") else ""]
         parts.append(f"{t['noise']} judged not secret ({', '.join(x for x in how if x)})")
     return ", ".join(parts) or "no hit"
+
+
+def _repeats(n: int, distinct: int | None) -> str:
+    """' (37 distinct values, the rest repeats in copies)' when copies repeat a value; else nothing."""
+    if not distinct or distinct >= n:
+        return ""
+    return f" ({distinct} distinct value{'s' if distinct != 1 else ''}, the rest repeats in copies)"
 
 
 def _may_mark(person: str, persona: str, verdict: str, reason: str | None) -> str:
@@ -206,7 +238,17 @@ def mark(project: Any, file_list: list[str], verdict: str, *, person: str, perso
         project.log("assessment_secret_marked", {"file": rel, "mark": verdict, "reason": why, "person": person,
                                                  "persona": persona, "hits": len(hs), "from": "health"})
     now = read(project)
-    return {"marked": wanted, "verdict": verdict, "tally": now["tally"], "said": said(now["tally"])}
+    return {"marked": wanted, "verdict": verdict, "tally": now["tally"], "said": said(now["tally"])} | _rotation(
+        project, wanted, verdict, person, persona)
+
+
+def _rotation(project: Any, files: list[str], verdict: str, person: str, persona: str) -> dict[str, Any]:
+    """Confirming a value real starts its rotation, a change per file (kernel/secret_rotation.py, FR-HLT2)."""
+    if verdict != "real":
+        return {}
+    from kernel import secret_rotation
+
+    return {"rotation": secret_rotation.start(project, files, person=person, persona=persona, via="health")}
 
 
 def coverage_of(reason: str) -> dict[str, Any]:
@@ -229,5 +271,5 @@ def age_days(at: str | None) -> int | None:
     return max(0, (dt.datetime.now(dt.UTC) - then).days)
 
 
-__all__ = ["HITS", "MarkRefused", "REALNESS", "REALNESS_WORDS", "coverage_of", "files", "judge", "judge_one", "keep",
-           "mark", "read", "realness", "said", "tally", "with_marks"]
+__all__ = ["HITS", "MarkRefused", "REALNESS", "REALNESS_WORDS", "coverage_of", "files", "groups", "judge", "judge_one",
+           "keep", "mark", "read", "realness", "said", "tally", "with_marks"]

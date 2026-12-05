@@ -85,16 +85,24 @@ def who(kind: str, pl: dict[str, Any]) -> dict[str, Any]:
             "persona": w.get("persona"), "harness": w.get("harness"), "role": w.get("role")}
 
 
-def _events(project: Any, window: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-    since = _since(project, window)
+def events(project: Any, since: str | None = None,
+           until: str | None = None) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """The project's ledger records from ``since`` (inclusive) to ``until`` (exclusive), oldest first, each as
+    ``({"seq", "kind", "at"}, payload)``; a bound left out is open. Ask Rihma's ledger answers read these
+    (kernel/data_ledger_chat.py)."""
     out = []
     for record in project.ledger().records():
         ev = (record.get("event") if isinstance(record, dict) else None) or {}
         pl = said if isinstance(said := ev.get("payload"), dict) else {}
-        if not ev.get("kind") or (since and str(ev.get("at") or "") < since):
+        at = str(ev.get("at") or "")
+        if not ev.get("kind") or (since and at < since) or (until and at >= until):
             continue
         out.append(({"seq": record.get("seq"), "kind": ev["kind"], "at": ev.get("at")}, pl))
     return out
+
+
+def _events(project: Any, window: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    return events(project, _since(project, window))
 
 
 def _kind_word(kind: str) -> str:
@@ -160,4 +168,4 @@ def records(project: Any, key: str, window: str = "7d", limit: int = MAX_RECORDS
             "count": len(rows), "records": rows[:limit], "file": "ledger.jsonl"}
 
 
-__all__ = ["WINDOWS", "actors", "records", "who"]
+__all__ = ["WINDOWS", "actors", "events", "records", "who"]

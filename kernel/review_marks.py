@@ -124,11 +124,16 @@ def done(factory: Any, *, person: str, persona: str, project: str | None = None,
     target = factory.project(project) if project else factory_project(factory, create=False)
     require(target if target is not None else Project(factory, FACTORY_PID), person, persona)
     heads = heads_of(factory, project)          # taken first: a record that lands meanwhile shows next time
-    seen = review(factory, person=person, persona=persona, project=project, since=since, jobs=jobs, diffs=False)
+    seen = review(factory, person=person, persona=persona, project=project, since=since, jobs=jobs, diffs=False,
+                  moves=False)
+    from kernel.review_scorecard import snapshot  # the scorecard as seen, compared next time (FR-REV2-AC-1)
+
+    card = snapshot(factory, project)
     target = target or factory_project(factory)
     counts = dict(seen["counts"])
     rec = target.log("review_done", {"scope": project or "all", "since": seen["since"], "until": seen["until"],
-                                     "counts": counts, "heads": heads, "person": person, "persona": persona})
+                                     "counts": counts, "heads": heads, "scorecard": card, "person": person,
+                                     "persona": persona})
     return {"scope": project or "all", "since": seen["since"], "until": seen["until"], "counts": counts,
             "headline": seen["headline"], "seq": rec["seq"], "ledger": target.pid, "person": person,
             "persona": persona}

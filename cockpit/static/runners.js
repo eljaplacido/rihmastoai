@@ -1,4 +1,4 @@
-/* Settings > Runners (kernel/runners, D-0019): which harness runs the factory's cells. Gnomon is the default and the
+/* Settings > Harnesses (kernel/runners, D-0019; the route stays #/runners): which harness runs the factory's cells. Gnomon is the default and the
    reference: it enforces the rules during a run. Another harness (Claude Code, Codex, OpenCode or a command a team
    names) is opt-in: IT approves it on a card with its version pinned, and every rule is checked after its runs. The
    page never shows "checked after the run" as Gnomon's in-run assurance. The project line lives in Project settings. */
@@ -37,17 +37,17 @@ function appliesCard(scope, a) {
 
 function lookList(look) {
   if (!look) return h("p", { class: "muted small", id: "rn-look-none" }, pick("Check finds which AI tools are installed on this computer, and their versions.",
-    "Check looks for each runner on this machine and asks its version."));
+    "Check looks for each harness on this machine and asks its version."));
   return h("div", null,
-    h("ul", { class: "emb-list rn-list", "aria-label": "Runners on this machine" }, look.runners.map((r) =>
+    h("ul", { class: "emb-list rn-list", "aria-label": "Harnesses on this machine" }, look.runners.map((r) =>
       h("li", { class: "rn-row", "data-key": "rn-found:" + r.id },
         h("div", { class: "rn-main" }, h("b", null, r.label), " ", h("span", { class: "muted small" }, r.about)),
         h("div", { class: "rn-chips" }, r.detected.found ? chip("good", "check-circle", "Found " + (r.detected.version || ""))
           : chip("warning", "alert", "Not found", { tip: r.detected.why }), assuranceChip(r)),
         r.detected.found ? null : h("p", { class: "muted small rn-why" }, r.detected.why)))),
     h("p", { class: "muted small", "data-key": "rn-docker" }, icon(look.docker.available ? "check-circle" : "alert"),
-      look.docker.available ? " Docker " + look.docker.version + " answers: a runner can run in the docker sandbox."
-        : " " + look.docker.why + ": a runner set to the docker sandbox does not run here."));
+      look.docker.available ? " Docker " + look.docker.version + " answers: a harness can run in the docker sandbox."
+        : " " + look.docker.why + ": a harness set to the docker sandbox does not run here."));
 }
 
 function decideButtons(c) {
@@ -57,7 +57,7 @@ function decideButtons(c) {
     if (!needPerson()) return;
     act($("#rn-choices"), async () => {
       await api("POST", "/api/projects/" + enc(PAGE.data.cards_project) + "/cards/" + enc(c.card) + "/decide",
-        Object.assign({ verdict, reason: verdict === "approve" ? "approved in Settings > Runners" : "declined in Settings > Runners" }, signed()));
+        Object.assign({ verdict, reason: verdict === "approve" ? "approved in Settings > Harnesses" : "declined in Settings > Harnesses" }, signed()));
       say(c.card + (verdict === "approve" ? " approved: " + c.runner + " " + c.version + " runs the " + c.role + " from now on." : " declined."), "good");
       await renderRunners(S.seq);
     });
@@ -110,14 +110,14 @@ function openChoose() {
   sandbox.addEventListener("change", sync);
   sync();
   const form = h("form", { class: "np-form", novalidate: true },
-    h("p", { class: "note" }, icon("shield"), h("span", null, "Gnomon applies at once. Another runner waits on a card IT decides, with its version pinned; "
+    h("p", { class: "note" }, icon("shield"), h("span", null, "Gnomon applies at once. Another harness waits on a card IT decides, with its version pinned; "
       + "its rounds are checked after the run, never enforced during it.")),
     h("div", { class: "row2" }, field("rn-scope", "For", scope), h("div", { class: "field" }, h("label", null, "Role"), roleSeg)),
-    field("rn-runner", "Runner", runner),
+    field("rn-runner", "Harness", runner),
     h("div", { class: "row2" }, field("rn-version", "Version to pin (empty: the one found here)", version), field("rn-model", "Model (optional)", model)),
     field("rn-family", "Model family (the verifier's must differ from the builder's)", family),
     commandF, field("rn-sandbox", "Sandbox", sandbox), imageF, field("rn-reason", "Reason (recorded with your name)", reason),
-    h("div", { class: "btns" }, h("button", { type: "submit", class: "btn primary", "data-control": "runners_set", "data-key": "rn-save" }, icon("check"), "Choose this runner")));
+    h("div", { class: "btns" }, h("button", { type: "submit", class: "btn primary", "data-control": "runners_set", "data-key": "rn-save" }, icon("check"), "Choose this harness")));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     if (!needPerson()) return;
@@ -130,28 +130,28 @@ function openChoose() {
       await renderRunners(S.seq);
     });
   });
-  openModal("Choose a runner", form, { icon: "layers", wide: true });
+  openModal(pick("Choose a coding agent", "Choose a harness"), form, { icon: "layers", wide: true });
 }
 
 export async function renderRunners(seq) {
   const main = $("#main");
   const r = S.route || {};
   PAGE.project = r.id || null;
-  const done = skeleton(main, "the runners");
+  const done = skeleton(main, "the harnesses");
   let data;
   try { data = await api("GET", "/api/runners" + (PAGE.project ? "?project=" + enc(PAGE.project) : "")); } finally { done(); }
   if (seq !== S.seq) return;
   PAGE.data = data;
-  document.title = "Runners · Rihmasto";
+  document.title = "Harnesses · Rihmasto";
   const lookBox = h("div", { id: "rn-look", "aria-live": "polite" }, lookList(PAGE.look));
-  const check = button("Check", { icon: "refresh", kind: "small", "data-control": "runners_check", key: "rn-check", aria: "Look for each runner on this machine" });
+  const check = button("Check", { icon: "refresh", kind: "small", "data-control": "runners_check", key: "rn-check", aria: "Look for each harness on this machine" });
   check.addEventListener("click", () => act(check.parentNode, async () => {
     PAGE.look = await api("GET", "/api/runners?check=1");
     fill(lookBox, lookList(PAGE.look));
   }));
-  const choose = button("Choose a runner", { icon: "layers", kind: "small primary", "data-control": "runners_set", key: "rn-choose", onclick: openChoose });
+  const choose = button(pick("Choose a coding agent", "Choose a harness"), { icon: "layers", kind: "small primary", "data-control": "runners_set", key: "rn-choose", onclick: openChoose });
   fill(main,
-    pageHead("Runners", pick("Which AI tool writes the code: Gnomon (the default; its rules are enforced while it works). Another tool (such as Claude Code) "
+    pageHead("Harnesses", pick("Which AI tool writes the code: Gnomon (the default; its rules are enforced while it works). Another tool (such as Claude Code) "
       + "is opt-in, approved by IT with its version fixed. The details below are for IT.",
     "Which harness runs the factory's cells. Gnomon is the default and the reference; another harness is opt-in, approved by IT on a card with its version pinned."), { icon: "layers" }),
     h("p", { class: "note" }, icon("shield"), h("span", null, h("b", null, "Two levels of assurance. "), pick(
@@ -170,14 +170,14 @@ export async function renderRunners(seq) {
       : h("p", { class: "muted small" }, "No choice yet: Gnomon runs both roles.")));
 }
 
-// Project settings' runner line: what runs this project's builder and verifier, and where to change it.
+// Project settings' harness line: what runs this project's builder and verifier, and where to change it.
 export async function projectRunnerLine(box, pid) {
   let data;
-  try { data = await api("GET", "/api/runners?project=" + enc(pid)); } catch (e) { fill(box, h("span", { class: "muted small" }, "The runners could not be read.")); return; }
+  try { data = await api("GET", "/api/runners?project=" + enc(pid)); } catch (e) { fill(box, h("span", { class: "muted small" }, "The harnesses could not be read.")); return; }
   if (!box.isConnected) return;
   const a = data.applies[pid];
   fill(box, h("div", { class: "rn-line" }, ["builder", "verifier"].map((r) => h("span", { class: "rn-line-role", "data-key": "ps-runner:" + r },
     h("b", null, ROLE_LABEL[r] + ": "), a[r].label + (a[r].version ? " " + a[r].version : "") + " ", assuranceChip(a[r]))),
   h("a", { href: "#/runners/" + enc(pid), class: "btn small", "data-control": "project_runner", "data-key": "ps-runners" }, icon("layers"),
-    h("span", { class: "lbl" }, "Change in Settings > Runners"))));
+    h("span", { class: "lbl" }, "Change in Settings > Harnesses"))));
 }

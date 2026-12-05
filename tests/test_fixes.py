@@ -153,7 +153,8 @@ class ChatTest(FactoryTestCase):
         first, second = out["propose"]
         self.assertEqual(first["args"]["op"], "apply_fixes")
         self.assertEqual(first["args"]["call"], {"method": "POST", "path": "/api/fixes/apply",
-                                                 "body": {"fixes": ["test-area.tags"], "projects": [a.pid, b.pid]}})
+                                                 "body": {"fixes": ["test-area.tags"], "projects": [a.pid, b.pid],
+                                                          "background": True}})
         self.assertEqual(second["args"]["projects"], [b.pid])            # a critical fix: one project, on its own
         self.assertIn("critical", second["args"]["summary"])
         self.assertIsNone(assistant_ops.check(self.factory, None, "developer", dict(first["args"])))

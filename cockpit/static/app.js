@@ -43,6 +43,7 @@ import { renderDecide } from "./triage.js";   // decision triage across projects
 import { renderShare } from "./share.js";   // observer links (FR-SHR1)
 import { renderFeedback } from "./feedback_loop.js";   // your feedback, tracked until fixed (FR-FBL1)
 import { renderGovern } from "./govern.js";   // governance and delivery, now vs should (FR-GOV1)
+import { renderDevlive } from "./devlive.js";   // Development now on every machine (FR-DEV3)
 import { followRoute } from "./observe_follow.js";   // following, while sharing (FR-SHR1)
 import { renderRunLog } from "./runlog.js";   // a run's whole log at #/jobs/<id> (FR-LND1)
 import { wireInspectAsk } from "./inspect_ask.js";   // universal Point & Ask UI highlighter
@@ -337,6 +338,9 @@ const PAGE_ROUTE = { home: "#/home", square: "#/square", catalogue: "#/catalogue
 PAGE_ROUTE.health_all = "#/health";
 NAV_ORDER.push("agents_all");                       // Agent activity across every project (agents.js, FR-CHN1)
 PAGE_ROUTE.agents_all = "#/agents";
+NAV_ORDER.push("devlive_all");                      // Development now on every machine (devlive.js, FR-DEV3)
+PAGE_ROUTE.devlive_all = "#/devlive";
+PAGES.devlive_all = { label: "Development now", icon: "activity" };
 NAV_ORDER.push("data_all");                         // Data and context, factory-wide (context.js, FR-CTX1)
 PAGE_ROUTE.data_all = "#/data";
 NAV_ORDER.push("graph_all");                        // the Knowledge graph across projects (graph.js, FR-GRV1)
@@ -582,6 +586,7 @@ function parseRoute() {
   const name = { inbox: "inbox_all", insights: "insights_all", automations: "automations_all",
     health: "health_all", review: "review_all", agents: "agents_all", data: "data_all",
     graph: "graph_all", incidents: "incidents_all", agentops: "agentops_all", govern: "govern_all" }[parts[0]] || parts[0];
+  if (name === "devlive") return { name: "devlive_all" };       // Development now on every machine (FR-DEV3)
   if (name === "shape") return { name, id: parts[1] || null };   // a conversation: #/shape/SH-001
   if (name === "runners") return { name, id: parts[1] || null }; // a project's runners: #/runners/<pid>
   if (name === "jobs") return { name, id: parts[1] || null };    // a run's whole log: #/jobs/<id> (FR-LND1)
@@ -605,6 +610,7 @@ RENDER.agentops_all = renderAgentOps;
 RENDER.share = renderShare;   // observer links (FR-SHR1)
 RENDER.feedback = () => { fill($("#main"), renderFeedback()); };   // your feedback (FR-FBL1): the page, drawn in main
 RENDER.govern_all = renderGovern;   // governance and delivery (FR-GOV1)
+RENDER.devlive_all = renderDevlive;   // Development now on every machine (FR-DEV3)
 RENDER.jobs = (seq) => (S.route && S.route.id ? renderRunLog(seq, S.route.id) : renderJobs(seq));   // FR-LND1
 void PAGE_ROUTES;
 

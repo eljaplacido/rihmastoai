@@ -5,7 +5,7 @@ Before Rihmasto is used on company projects, every use case and every mode must 
 does, what must happen, what proves it, and its state as measured.
 
 **Built:** the matrix on this page and its offline cells in [tests/acceptance/](../tests/acceptance/),
-which CI runs with the rest of the suite. **Planned:** the live acid test on the GPU box (its plan
+which CI runs with the rest of the suite. **Planned:** the live acid test on a machine with a local model server (optional; its plan
 is [at the end](#the-live-acid-test); no live run has happened yet), and the cells of features other
 streams are building (postures, the multi-perspective assessment, verified tokens at the cockpit).
 
@@ -273,14 +273,24 @@ fixes belong to the streams that own the code.
 
 ## The live acid test
 
-The same rows with real models, on the GPU box ([D-0012](../decisions/D-0012-test-paved-road-gpu-box.md)),
+The same rows with real models, on a machine with a local model server (optional, [D-0012](../decisions/D-0012-test-paved-road-gpu-box.md)),
 by test personas only (`test-owner`, `test-product`, `test-it`, `test-dev`, `test-compliance`),
 never in the owner's name. Hosted models take the public inputs (every row here, and the public
 brownfield project); the local model takes anything from the owner's own code. Keycloak,
 oauth2-proxy and PostgreSQL run as disposable containers published on 127.0.0.1 only, pulled by
 digest and removed after the run. Nothing on this page has run live yet.
 
+The harness is [tools/live_acid.py](../tools/live_acid.py) with its files in [docs/live/](live/README.md):
+`plan` is L0's checklist, `up idp|postgres` and `down` print the exact docker commands (images by digest from
+`docs/live/images.json`, refused without one; run only with `--run`), `realm` imports
+`docs/live/keycloak-realm.json` with the passwords and the client secret from environment variables, `idp-setup`
+writes a throwaway home's `access.json` and `jwks.json` from the realm, and `sheet` writes the run sheet outside the
+repository. L7's checks are `tests/test_live_idp.py` (skipped unless `RIHMA_LIVE_IDP=1` and every address is
+loopback) and its browser part `tests/test_ui_live_idp.py`; L8's is `tests/test_connectors_live.py`.
+
 ### Before the first run (L0)
+
+`python tools/live_acid.py plan` says each of these ready or missing, in order.
 
 1. On the box: `rihmasto doctor` passes (Python, git, Gnomon, docker, the lanes, the model keys).
 2. `kernel/routing.local.json` routes every role, with the verifier and the holdout author on a
@@ -383,3 +393,51 @@ names anything private:
 - the Gnomon runs, their tokens, and the cost, or "not measured" with the reason;
 - the cell's state (passes, fails or not measured) and what differed from the offline cell. The
   state on this page changes only with a run sheet behind it.
+
+## The write sweep
+
+The matrix shows what Rihmasto builds; the write sweep (`tools/write_sweep.py`, FR-SWP1) shows that every
+write the cockpit offers lands. It presses every Ask Rihma operation (`kernel/assistant_ops.py`, the same
+operations a page's Confirm carries out, and `rihma_act` for those on its allow-list) on a copy of a home, offline:
+
+- **A copy, never the home.** The home is copied into a new temporary folder first; the sweep refuses to
+  work in the original or anywhere under the live home (the one `RIHMASTO_HOME`, `RIHMA_HOME` or
+  `GNOMONFACTORY_HOME` names). Paths into the original inside the copy's project files point at the copy;
+  a project folder outside the copy is never written. The places the cockpit writes outside a home (the
+  lanes root of its git working copies, `GF_LANES` else `~/gf-lanes`; stored keys; the coding agents' home)
+  point at a folder beside the copy for the whole sweep (`tools/write_sweep_outside.py`), and the sweep
+  refuses to start when that folder is not inside the temporary folder. An operation or a Set up step that
+  reaches this machine's own programs or a service (connecting an IDE, checking the destinations) is not
+  pressed. Jobs are recorded and never run.
+- **Every operation, signed and read back.** With every module turned on in the copy, each operation gets
+  real arguments read from the copy's records (`tools/write_sweep_args.py`, `tools/write_sweep_table.py`),
+  is checked as Confirm is, and is called through its route signed by the test person `Sweep Tester` and
+  the first persona its check allows. It must answer 2xx, leave a ledger record naming that person and
+  persona, and change what its GET reads. One it cannot press says why, in one of four closed reasons:
+  nothing to act on, it reaches outside this machine, it runs a program of this machine outside the copy,
+  or the project's folder is outside the copy. Each record an operation acts on is read from its own kernel
+  reader (`tools/write_sweep_records.py`); a resolver that fails is reported as failed, never as nothing to
+  act on, and tests/test_write_sweep.py holds the exact set not pressed on the demo home.
+- **Both directions.** Ask Rihma is asked for each operation in its control's own words and must propose
+  the same operation to the same route.
+- **Every view.** Each view of the map is read: content, or nothing where `words.js` has its empty state,
+  never a raw error.
+
+It writes `write-sweep.json` (one row per operation and view, with a summary) and `write-sweep.md`, and
+exits 1 when an operation failed, a write was unsigned or a view answered with an error.
+
+### Run it on a copy of your home
+
+Your home is only read, but run it while nothing writes to the home, so the copy is consistent (stop the
+cockpit, or run it from a backup):
+
+```
+python tools/write_sweep.py --home <your Rihmasto home> --out ./sweep-report
+```
+
+Add `--keep` to keep the swept copy for a look in its own cockpit (`python -m cockpit.server --home <the copy>`);
+without it the copy is removed after the report is written. On the demo home it presses 104 of the 142
+operations with none failing, and reads all 67 views (tests/test_write_sweep.py runs it on every change).
+The first sweep found seven operations Ask Rihma offered to a persona whose route then refused them, and an
+operation whose call could not succeed (Build the chosen outputs sent no targets); both are fixed: those
+operations are offered only to the personas their routes take, and the build sends the chosen outputs.

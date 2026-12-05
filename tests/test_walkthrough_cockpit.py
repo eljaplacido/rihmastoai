@@ -141,7 +141,7 @@ class GovernedTest(WalkCockpitCase):
         status, body, _ = self.call("POST", "/api/walkthroughs", {"name": "plug_in", **WHO})
         self.assertEqual(status, 409, body)
         listed = self.call("GET", "/api/walkthroughs?person=Aino%20Example")[1]
-        self.assertEqual((listed["yours"]["id"], len(listed["walkthroughs"])), (w["id"], 5))
+        self.assertEqual((listed["yours"]["id"], len(listed["walkthroughs"])), (w["id"], 12))
         out = self.post(f"/api/walkthroughs/{w['id']}/cancel", {})["walkthrough"]
         self.assertEqual(out["state"], "cancelled")
         self.assertIsNone(self.call("GET", "/api/walkthroughs?person=Aino%20Example")[1]["yours"])

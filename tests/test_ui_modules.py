@@ -145,7 +145,7 @@ class UiModulesTest(unittest.TestCase):
         self.assertEqual(b.eval("document.querySelector('#pc-name').textContent"), PERSON)   # the name shows at once
         self.assertEqual(self.nav_pages(),   # Review first (core), then the rest, each once; the graph and data: core
                          ["#/review", "#/home", "#/projects", "#/inbox", "#/jobs", "#/automations", "#/health",
-                          "#/agents", "#/data", "#/graph", "#/connections", "#/incidents", "#/decide",
+                          "#/agents", "#/devlive", "#/data", "#/graph", "#/connections", "#/incidents", "#/decide",
                           "#/agentops", "#/share", "#/feedback", "#/govern"])
         rec = self.records()[-1]
         self.assertEqual((rec["preset"], rec["by"], rec["persona"], rec["reason"]),
@@ -192,7 +192,7 @@ class UiModulesTest(unittest.TestCase):
         b.wait("!!document.querySelector('#grid .widget')", "the dashboard")
         self.assertEqual(self.nav_pages(),   # Review first (core), then the rest, each once; the graph and data: core
                          ["#/review", "#/home", "#/projects", "#/inbox", "#/jobs", "#/automations", "#/health",
-                          "#/agents", "#/data", "#/graph", "#/connections", "#/incidents", "#/decide",
+                          "#/agents", "#/devlive", "#/data", "#/graph", "#/connections", "#/incidents", "#/decide",
                           "#/agentops", "#/share", "#/feedback", "#/govern"])
         self.assertFalse(b.eval("!!document.querySelector('#bottombar a[href=\"#/square\"]')"))
         types = b.eval("[...document.querySelectorAll('#grid .widget')].map((w) => w.dataset.type)")

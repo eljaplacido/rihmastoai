@@ -30,17 +30,22 @@ PERSONAS: dict[str, tuple[str, ...]] = {
     "origin": ("business_owner", "product_owner"), "repository": ("developer", "it"),
     "structure": ("developer", "ai_architect"), "own_plans": ("product_owner", "developer"),
     "assessment": ("developer", "compliance"), "ledger": ("compliance", "operations", "it"),
+    "material": ("developer", "ai_architect"), "conventions": ("ai_architect", "developer"),
 }
 WRITES = {
     "repository": ["repo.git (the upstream fetched again; main is not moved)", "adopted.json (last sync)"],
     "structure": ["alignment/scan.json"], "own_plans": ["native_read.json"],
     "assessment": ["assessments/AS-<n>.json"],
+    "material": ["material.json", "material.md"], "conventions": ["agent_context.json"],   # FR-DAT2-AC-1
 }
 TITLES = {
     "repository": ("Sync their code from where it lives", "Sync its code for the first time"),
     "structure": ("Read what their code holds again", "Read what their code holds"),
     "own_plans": ("Read their own plans again", "Read their own plans"),
     "assessment": ("Assess their code again", "Assess their code for the first time"),
+    # taken once: offered only when the code moved on since they were read (kernel/data_reread.py, FR-DAT2-AC-1)
+    "material": ("Read their folder map again", "Read their folder map"),
+    "conventions": ("Read their AI tool rules again", "Read their AI tool rules"),
 }
 
 

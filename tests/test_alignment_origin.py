@@ -138,16 +138,17 @@ class TriageTest(Aligned):
         t = v["triage"]
         # what the current tests check is current, however old its file; 2 conventions may be real risks (FR-ORG2)
         self.assertEqual((t["to_decide"], t["project"], t["convention"], t["risk"], t["stale"], t["current"],
-                          t["weak"]), (39, 26, 11, 2, 6, 20, 0))
-        self.assertEqual(t["said"], "39 to decide: 26 taken from your project (6 may be from an old plan), 13 by "
+                          t["weak"]), (45, 32, 11, 2, 6, 26, 0))      # with its 6 context items (FR-CAP1)
+        self.assertEqual(t["said"], "45 to decide: 32 taken from your project (6 may be from an old plan), 13 by "
                                     "Rihmasto's convention (2 may be a real risk).")
         advice = {a.get("about") or a["do"]: a["text"] for a in t["advice"]}
         self.assertIn("Leave the 11 items of Rihmasto's convention for now", advice["defer_convention"])
         self.assertIn("the 1 test that traces to no requirement close once your project's own tests are mapped",
                       advice["defer_convention"])
         self.assertIn("may describe an old plan: reject them, or wait for the current plan", advice["reject_stale"])
-        self.assertIn("Accept the 20 items from current sources (5 criteria, 5 tests trace, 4 requirements, 3 tasks, "
-                      "2 decisions, 1 API contracts)", advice["accept_current"])
+        self.assertIn("Accept the 26 items from current sources (6 context (ci, infrastructure, ide, channels), "
+                      "5 criteria, 5 tests trace, 4 requirements, 3 tasks, 2 decisions, 1 API contracts)",
+                      advice["accept_current"])
         acts = {a["do"]: a for a in t["actions"]}
         self.assertEqual(sorted(acts), ["accept_current", "defer_convention", "reject_stale"])
         self.assertTrue(all("Your repository is never written" in a["impact"] for a in acts.values()))
@@ -199,7 +200,7 @@ class ChatAndCliTest(Aligned):
         out = assistant.ask(self.factory, "What should I do with these?", persona=DEV, project_id=self.p.pid,
                             view="align")
         self.assertEqual((out["by"], out["navigate"]["route"]), ("rule", f"#/p/{self.p.pid}/align"))
-        self.assertIn("39 to decide: 26 taken from your project", out["answer"])
+        self.assertIn("45 to decide: 32 taken from your project", out["answer"])
         self.assertIn("Leave the 11 items of Rihmasto's convention", out["answer"])
         calls = [p["args"]["call"] for p in out["propose"]]
         self.assertEqual([c["body"]["do"] for c in calls], ["reject_stale", "defer_convention", "accept_current"])

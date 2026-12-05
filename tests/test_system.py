@@ -537,7 +537,8 @@ class IdeaToReleaseStory(unittest.TestCase):
         accepted = next(s for s in rel["steps"] if s["step"] == "owner_acceptance")
         self.assertEqual((accepted["outcome"], accepted["native"]["person"]), ("passed", OWNER))
         self.assertEqual(now(p), {"state": "done", "line": "Release 1 is live (demo).", "since": self.clock.stamp()})
-        self.assertEqual(health(p)["status"], "on_track", health(p)["reasons"])
+        # nothing at risk; with no Health check enabled it is not measured, never on track (FR-PST1-AC-7)
+        self.assertEqual(health(p)["status"], "not_measured", health(p)["reasons"])
         self.assertEqual(queue(self.factory)["count"], 0)
 
         # The capability pack: version 1.0.0, pinned by hash, valid because every criterion holds.
@@ -663,8 +664,9 @@ class IdeaToReleaseStory(unittest.TestCase):
         self.assertNotEqual(pack["pinned"]["product_revision"], cls.facts["pack"]["pinned"]["product_revision"])
         self.assertTrue(pack["acceptance"]["valid"], pack["acceptance"]["not_valid_because"])
         self.assertEqual([h["version"] for h in p.read("packs.json")], ["1.0.0", "1.1.0"])
-        # The approval that went stale was given again for the new release: the project is on track.
-        self.assertEqual(health(p)["status"], "on_track", health(p)["reasons"])
+        # The approval that went stale was given again for the new release: nothing holds it at risk (with no Health
+        # check enabled it is not measured, never on track: FR-PST1-AC-7).
+        self.assertEqual(health(p)["status"], "not_measured", health(p)["reasons"])
 
     # -- the tests ---------------------------------------------------------------------------------
 
@@ -721,7 +723,14 @@ class DeliverySquareStory(SystemCase):
     def test_FR_O8_AC_4_s3_two_signals_become_a_change_and_a_validated_pilot_that_waits_for_its_plan(self):
         from kernel.dashboard import catalogue
         from kernel.learn import factory_project
-        from kernel.signals import apply_concepts, edit_concept, receive, signals, square, triage
+        from kernel.signals import (
+            apply_concepts,
+            edit_concept,
+            receive,
+            signals,
+            square,
+            triage,
+        )
 
         f, m = self.factory, story_model()
         tools = f.new_project("Tool library", mode="assume", maturity="demo")
@@ -732,7 +741,7 @@ class DeliverySquareStory(SystemCase):
                      source="#makerspace", person=MEMBER, persona="end_user")
         s2 = receive(f, "Warehouse staff need a way to report damaged pallets from their phones.", channel="feed",
                      source="service desk export")
-        self.assertEqual(square(f)["signals"], {"new": 2, "total": 2})
+        self.assertEqual(square(f)["signals"], {"new": 2, "total": 2, "projects": {}})
 
         # The first is about the tool library: it becomes a change there, raised by the member.
         out = triage(f, s1["id"], model=m)
@@ -1050,7 +1059,8 @@ class FoundInAlignment(SystemCase):
         three = canon.card("approval", "Accept the demo of release 3", refs={"release": 3, "requirements": reqs})
         canon.decide(three["id"], "approve", person=OWNER, persona="business_owner")
         self.assertEqual(stale_ones(), [])                                           # the later release's acceptance
-        self.assertEqual(health(p)["status"], "on_track", health(p)["reasons"])
+        # no longer at risk; with no plan nor check measured it is not measured, never on track (FR-PST1-AC-7)
+        self.assertEqual(health(p)["status"], "not_measured", health(p)["reasons"])
 
 
 class FoundOnAFailingHoldout(SystemCase):

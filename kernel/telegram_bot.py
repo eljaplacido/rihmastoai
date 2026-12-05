@@ -5,7 +5,9 @@ group ``chat_id``, and a webhook secret environment variable (``$TELEGRAM_WEBHOO
 - ``send_message`` pushes formatted review prompts (``/o/`` live view + ``/r/`` signed answer link) straight
   into a Telegram group.
 - ``ingest_webhook`` verifies ``X-Telegram-Bot-Api-Secret-Token`` with constant-time comparison and routes
-  group feedback back into the project's People in the loop / agent channel with full Telegram attribution.
+  group feedback back into the project's People in the loop / agent channel with full Telegram attribution; a
+  message from the project's own feedback chat (kernel/telegram_feedback.py) is also kept, masked, in its signal
+  inbox, so the Square collects it (FR-SIG1-AC-15).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from kernel.people import is_person
 
 WEBHOOK_PREFIX = "/t/webhook/"
 _CHAT_ID = re.compile(r"-?\d{5,20}\Z")
-_ASK_ID = re.compile(r"\b(A-\d{1,6}|ASK-\d{1,6})\b", re.I)
+_ASK_ID = re.compile(r"\b(HQ-\d{3,6}|AK-\d{4,6})\b", re.I)   # a people-in-the-loop ask or an agent ask (FR-ITR1)
 PostFn = Callable[[str, bytes, dict[str, str]], tuple[int, str]]
 
 
@@ -109,7 +111,9 @@ def send_message(factory: Any, text: str, *, environ: Mapping[str, str] | None =
         clean = str(exc).replace(token, f"<${cfg['token_env']}>")
         return {"ok": False, "outcome": "failed", "said": f"Telegram send failed: {clean[:180]}"}
     ok = 200 <= status < 300
+    mid = re.search(r'"message_id"\s*:\s*(\d+)', _body or "") if ok else None   # kept for replies (FR-ITR1)
     return {"ok": ok, "status": status, "outcome": "delivered" if ok else "failed",
+            "message_id": int(mid.group(1)) if mid else None,
             "said": "Sent directly to your Telegram group." if ok else f"Telegram API returned HTTP {status}."}
 
 
@@ -131,13 +135,32 @@ def ingest_webhook(factory: Any, project: Any, payload: dict[str, Any], *,
     if not text:
         return {"ok": True, "ignored": True, "reason": "no text message"}
     who = _sender_name(msg)
+    linked = __import__("kernel.telegram_threads", fromlist=["on_message"]).on_message(factory, project, msg, who, text)
+    if linked:   # a reply to an ask: a proposed answer a person accepts (FR-ITR1)
+        return {"ok": True, "recorded": True, "message_id": linked["proposal"], "from": who, "asks": linked["asks"]}
     ask_match = _ASK_ID.search(text)
     ask_ref = ask_match.group(1).upper() if ask_match else None
     posted = ch.post(project, author=ch.person(f"{who} (Telegram)", "end_user"), kind="note",
                      text=f"[Telegram group feedback] {text[:2000]}",
                      refs={"cards": [], "tasks": [], "criteria": []})
     project.log("telegram_feedback_received", {"from": who, "message_id": posted["id"], "ask_ref": ask_ref})
-    return {"ok": True, "recorded": True, "message_id": posted["id"], "from": who, "ask_ref": ask_ref}
+    return {"ok": True, "recorded": True, "message_id": posted["id"], "from": who, "ask_ref": ask_ref,
+            **_as_signal(factory, project, msg, text, who)}
+
+
+def _as_signal(factory: Any, project: Any, msg: dict[str, Any], text: str, who: str) -> dict[str, Any]:
+    """A message from the project's own feedback chat, kept in its signal inbox (masked); another chat: nothing."""
+    from kernel import signal_inbox, telegram_feedback
+
+    chat = str((msg.get("chat") or {}).get("id") or "")
+    if not chat or chat != telegram_feedback.chat_of(project):
+        return {}
+    rid = msg.get("message_id") if isinstance(msg.get("message_id"), int) else None
+    if rid is None:
+        return {}
+    kept = signal_inbox.keep(project, f"telegram:{chat}", rid=rid, text=text, who=who,
+                             at=factory.clock.stamp(), kind="feedback")
+    return {"signal": f"telegram:{chat}:{rid}", "kept": kept is not None}
 
 
 def ours(path: str) -> bool:

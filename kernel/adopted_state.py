@@ -1,4 +1,4 @@
-"""An adopted project's real state, instead of the factory's seven stages (FR-RPJ1; docs/brownfield.md).
+"""An adopted project's real state, instead of the factory's eight stages (FR-RPJ1; docs/brownfield.md).
 
 A project the factory builds moves through need, concept, spec, build, validation and run. An adopted one did
 not: it arrived built (or as a body of work), and the factory monitors, maintains or improves it. Its page
@@ -50,7 +50,8 @@ def _scanned(project: Any) -> dict[str, Any]:
         return {"measured": False, "line": "activity not measured yet: Scan this project or assess it to measure it"}
     busy = [r for r in roots if (r["activity"].get("recent") or 0) > 0]
     on = f"by the scan of {str(scan.get('at') or '')[:10]}"    # its days end at the scan, never said as today's
-    line = (f"{on}, active in {len(busy)} of {len(roots)} folder(s) in the {RECENT} days before it: "
+    nr = len(roots)
+    line = (f"{on}, active in {len(busy)} of {nr} {'folder' if nr == 1 else 'folders'} in the {RECENT} days before it: "
             + ", ".join(f"{r.get('label')} {r['activity']['recent']} {r['activity'].get('unit', '')}".strip()
                         for r in busy[:3])) if busy else f"{on}, no activity in the {RECENT} days before it"
     return {"measured": True, "line": line, "recent": [r.get("label") for r in busy[:3]], "basis": "scan",
@@ -84,7 +85,8 @@ def state(project: Any) -> dict[str, Any] | None:
     areas = project.read("areas.json", None)
     took = adopted.get("took") or ("snapshot" if adopted.get("snapshot") else "commit")
     sync = adopted.get("last_sync") or {}
-    words = [f"Adopted, {STATES.get(intent, intent)}", tests_said]
+    stage8 = " (stage 8, maintain and evolve)" if meta.get("stage") == 8 else ""   # in service (FR-STG8)
+    words = [f"Adopted, {STATES.get(intent, intent)}{stage8}", tests_said]
     if sync.get("at"):
         words.append(f"last look upstream {sync['at'][:10]}: {sync.get('new_commits', 0)} new commit(s)")
     origin = adopt_origin.said(project)      # read from its origin elsewhere, or only from a local copy (and when)

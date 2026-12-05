@@ -24,13 +24,16 @@ from __future__ import annotations
 import re
 from contextlib import AbstractContextManager
 
+from kernel import signal_record
 from kernel.canon import Canon
 from kernel.model import ModelError, extract_json
 from kernel.people import is_person
 from kernel.profiles import PROFILES, propose_profile
 from kernel.store import MATURITIES, MODES, lock_path, records_lock, updating_json
 
-CHANNELS = ("chat", "feed", "form", "email", "monitoring", "meeting", "embed", "manual")
+# webhook, telegram, github, playtest and crash: the channels a signal of record v2 arrives through (FR-SIG1-AC-10)
+CHANNELS = ("chat", "feed", "form", "email", "monitoring", "meeting", "embed", "manual", "webhook", "telegram",
+            "github", "playtest", "crash")
 STATES = ("new", "routed", "concept", "validated", "parked", "rejected")
 MAX_TEXT = 8000
 _WORD = re.compile(r"[a-zåäö0-9]{4,}")
@@ -47,7 +50,7 @@ def _factory(factory, create: bool = True):
 def signals(factory, state: str | None = None) -> list:
     fp = _factory(factory, create=False)            # a read never creates the factory's canon
     items = (fp.read("signals.json", []) or []) if fp is not None else []
-    return [s for s in items if state is None or s["state"] == state]
+    return [signal_record.shape(s) for s in items if state is None or s["state"] == state]   # v2 shape (SIG1-AC-10)
 
 
 def _editing(fp) -> AbstractContextManager[list]:
@@ -56,9 +59,12 @@ def _editing(fp) -> AbstractContextManager[list]:
 
 
 def receive(factory, text: str, *, channel: str, source: str, person: str | None = None,
-            persona: str | None = None, ref: str | None = None) -> dict:
+            persona: str | None = None, ref: str | None = None, project: str | None = None, kind: str | None = None,
+            voice: str | None = None, ext: dict | None = None) -> dict:
     """Record a signal as it arrived. ``source`` names where it came from (a chat channel, a feed);
-    ``person`` is who raised it, when a person did."""
+    ``person`` is who raised it, when a person did. ``project``, ``kind``, ``voice`` and ``ext`` (where it is in its
+    own system) are said by a caller that knows them (FR-SIG1-AC-10): a signal with a project counts on its Square
+    at once, and its triage routes there. Text people type freely (an embed, a form, a chat) is masked on arrival."""
     if channel not in CHANNELS:
         raise ValueError(f"channel must be one of {CHANNELS}, got {channel!r}")
     if not str(text).strip():
@@ -69,14 +75,19 @@ def receive(factory, text: str, *, channel: str, source: str, person: str | None
 
     if persona is not None and persona not in PERSONAS:
         raise ValueError(f"persona must be one of {PERSONAS}")
+    pid = signal_record.check(factory, project, kind, voice)
+    masked = channel in signal_record.MASKED_CHANNELS
+    said = signal_record.mask_personal(str(text).strip(), MAX_TEXT) if masked else str(text).strip()[:MAX_TEXT]
     fp = _factory(factory)
     with _editing(fp) as items:
-        s = {"id": f"S-{len(items) + 1:03d}", "text": str(text).strip()[:MAX_TEXT], "channel": channel,
+        s = {"id": f"S-{len(items) + 1:03d}", "text": said, "channel": channel,
              "source": str(source)[:200], "person": person, "persona": persona, "ref": ref, "state": "new",
-             "at": factory.clock.stamp(), "routed_to": None}
+             "at": factory.clock.stamp(), "routed_to": None, "project": pid, "kind": kind or "need",
+             "voice": voice or signal_record.default_voice(channel, persona), "ext": signal_record.clean_ext(ext),
+             "masked": masked}
         items.append(s)
     fp.log("signal_received", {"id": s["id"], "channel": channel, "source": s["source"],
-                               "person": person, "persona": persona})
+                               "person": person, "persona": persona, "project": pid, "kind": s["kind"]})
     return s
 
 
@@ -313,7 +324,8 @@ def square(factory) -> dict:
         if in_production(p):
             live.append(p.pid)
     flow = pipeline(factory)
-    return {"signals": {"new": sum(1 for s in sigs if s["state"] == "new"), "total": len(sigs)},
+    return {"signals": {"new": sum(1 for s in sigs if s["state"] == "new"), "total": len(sigs),
+                        "projects": signal_record.counts(sigs)},   # each project's held signals (FR-SIG1-AC-10)
             "concepts_waiting": [{"card": c["id"], "title": c["payload"]["title"], "profile": c["payload"]["profile"]}
                                  for c in concepts],
             "pipeline": flow, "end_user_feedback_waiting": feedback, "in_production": len(live), "live": live,

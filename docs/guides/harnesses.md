@@ -80,13 +80,14 @@ A runner is chosen per role (the builder and the verifier may differ) for the fa
 project, which then wins over the factory's choice. The verifier must stay another model family than
 the builder, whichever runners they use: a choice that breaks this is refused.
 
-From the cockpit, open **Settings > Runners**:
+From the cockpit, open **Settings > Harnesses** (the page was called Runners; its address stays
+`#/runners`, and the command stays `rihmasto runners`):
 
-1. **Check** looks for each runner on this machine and asks its version, and says whether Docker
+1. **Check** looks for each harness on this machine and asks its version, and says whether Docker
    answers.
-2. **Choose a runner** names the role, the runner, the factory or a project, the version to pin (by
+2. **Choose a harness** names the role, the harness, the factory or a project, the version to pin (by
    default the one found here), the model and its family, and the sandbox.
-3. Going back to Gnomon applies at once. Any other runner opens a **Cell runner** card in the
+3. Going back to Gnomon applies at once. Any other harness opens a **Harness choice** card in the
    factory's Inbox that only IT decides; it applies from IT's approval, with that version pinned.
 
 A project's **Project settings** shows what runs its builder and verifier, with their assurance, and

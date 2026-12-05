@@ -29,7 +29,18 @@ OPS: dict[str, tuple[str, str, str, tuple[str, ...], tuple[str, ...], str]] = {
     "mark_check_secret": ("Mark secret-scan hits a fixture, or confirm them real", "POST",
                           "/api/projects/{pid}/checks/secrets/marks", ("files", "verdict"),
                           ("files", "verdict", "reason"), "health_secret_mark"),
+    # a check paused keeps its settings, schedule and what a failure does; Disable is what removes them (FR-CHK1)
+    "pause_check": ("Pause a check (its settings kept)", "POST", "/api/projects/{pid}/checks/{check}/pause",
+                    ("check",), ("reason",), "checks_pause"),
+    "resume_check": ("Resume a paused check", "POST", "/api/projects/{pid}/checks/{check}/resume", ("check",), (),
+                     "checks_resume"),
 }
+# "pause the secrets check", "resume the tests check", "pause all checks": a do-request, said first in the words
+PAUSE = re.compile(r"^\W*(?:please\s+|(?:can|could) you\s+)?(?P<verb>pause|resume|unpause|un-pause)\b(?P<rest>.*)",
+                   re.I | re.S)
+# Words that make a pause about a check: "the pipeline" or "the health page" alone is the project's or a view's
+CHECK_WORD = re.compile(r"\b(?:checks?|scans?|audits?|tarkistu\w*)\b", re.I)
+PLAIN = {"ci": r"\bci\b"}           # a check named without the word check: never "pipeline" for the ci check
 MARK = re.compile(r"\bmark\s+(?P<files>[\w./\\-]+(?:\s*(?:,|and)\s*[\w./\\-]+)*)\s+(?:as\s+)?(?:an?\s+)?"
                   r"(?P<verdict>fixtures?|real)\b(?:\s*(?:because|:|-)\s*(?P<reason>.+))?", re.I)
 # FR-HLT1: what a failure means, whether it is real, and Health's fixes; across the factory too
@@ -126,9 +137,74 @@ def _mark(factory: Any, project: Any, persona: str, m: Any) -> dict[str, Any]:
     prop = assistant_ops.proposal(factory, "mark_check_secret", {"files": files, "verdict": verdict,
                                                                   "reason": reason}, persona=persona, project=project)
     said = (f"Marking {', '.join(files)} {'a fixture' if verdict == 'fixture' else 'real'}: the mark covers only the "
-            "lines found now, the Assessment reads it too, and Health's secret scan moves at once. Confirm to sign it.")
+            "lines found now, the Assessment reads it too, and Health's secret scan moves at once."
+            + (" Confirmed real, it starts a rotation: a change card to replace the key at its provider and take it "
+               "out of the file and its history." if verdict == "real" else "") + " Confirm to sign it.")
     out = _out(said, route, "health_secret_mark", "Open the secret scan", project.pid, ["checks"])
     return out | ({"propose": [prop, *out["propose"]]} if prop else {})
+
+
+def _pause(factory: Any, project: Any, persona: str, m: Any) -> dict[str, Any] | None:
+    """"Pause the secrets check": Pause (or Resume) proposed for each enabled check the words name, or for every
+    one on "all checks"; a check already in that state is said so. None when the words name no check."""
+    from kernel import assistant_ops
+    from kernel.checks import store as cstore
+
+    rest, resume = m.group("rest"), m.group("verb").lower() != "pause"
+    on = cstore.enabled(project)
+    named = _checks_named(rest, on, CHECK_WORD.search(rest) is not None)
+    if not named:
+        return _none_named(project, on, rest)
+    op, word = ("resume_check", "Resume") if resume else ("pause_check", "Pause")
+    todo = [k for k in named if bool(on[k].get("paused")) == resume][:4]
+    why = {} if resume else {"reason": "paused from Ask Rihma"}
+    props = [p for p in (assistant_ops.proposal(factory, op, {"check": k} | why, persona=persona, project=project,
+                                                summary=f"{word} the {k} check") for k in todo) if p]
+    out = _out(_pause_said(todo, [k for k in named if k not in todo], resume), f"#/p/{project.pid}/checks",
+               "checks_resume" if resume else "checks_pause", "Open its Health", project.pid, ["checks"])
+    return out | ({"propose": [*props, *out["propose"]]} if props else {})
+
+
+def _do(factory: Any, project: Any, persona: str, question: str) -> dict[str, Any] | None:
+    """A do-request on a project's checks: secret-scan hits marked, or a check paused or resumed; None otherwise."""
+    marked = MARK.search(question)
+    if marked and _has_hits(project):
+        return _mark(factory, project, persona, marked)
+    paused = PAUSE.search(question)
+    return _pause(factory, project, persona, paused) if paused else None
+
+
+def _none_named(project: Any, on: dict[str, Any], words: str) -> dict[str, Any] | None:
+    """Words about a check that name no enabled one: the enabled checks said; None when they do not say check."""
+    if not re.search(r"\b(?:checks?|tarkistu\w*)\b", words, re.I):
+        return None
+    return _out(f"No enabled check on {project.meta.get('title') or project.pid} is named in those words. Enabled: "
+                f"{', '.join(sorted(on)) or 'none'}.", f"#/p/{project.pid}/checks", "health_run", "Open its Health",
+                project.pid, ["checks"])
+
+
+def _checks_named(words: str, on: dict[str, Any], said_check: bool) -> list[str]:
+    """The enabled checks the words name (by kind or key), or every one on "all checks". Without a word such as
+    check or scan, a kind counts only by its own name ("pause the pipeline" is the project's, not the ci check)."""
+    def names(w: str) -> bool:
+        if said_check:
+            return _names_check(words, w)
+        return re.search(PLAIN.get(w, KINDS.get(w, rf"\b{re.escape(w)}")), words, re.I) is not None
+
+    named = [k for k in sorted(on) if names(k) or names(k.split(":")[0])]
+    return named or (sorted(on) if re.search(r"\b(?:all|every|the)\s+checks\b", words, re.I) else [])
+
+
+def _pause_said(todo: list[str], already: list[str], resume: bool) -> str:
+    """What pausing (or resuming) the checks does, and which are in that state already."""
+    said = ([f"{', '.join(already)} {'is' if len(already) == 1 else 'are'} already "
+             f"{'running on its schedule' if resume else 'paused'}."] if already else [])
+    if todo:
+        said.insert(0, (f"Resuming {', '.join(todo)} runs it on its schedule again with the settings it kept."
+                        if resume else f"Pausing {', '.join(todo)} stops its schedule; its settings, schedule and what "
+                        "a failure does are kept, and Resume turns it back on (Disable is what removes them). Run now "
+                        "still runs it.") + " Confirm to sign it.")
+    return " ".join(said)
 
 
 def _factory_causes(factory: Any, persona: str) -> dict[str, Any]:
@@ -164,30 +240,40 @@ def _row_lines(project: Any, r: dict[str, Any]) -> list[str]:
     return out
 
 
-def _fixes_for(factory: Any, project: Any, check: str | None) -> list[Any]:
-    """Health's fixes for the project; for a check the question names, only that check's own (SW-status-5)."""
+def _fixes_for(factory: Any, project: Any, check: str) -> list[Any]:
+    """Health's fixes for one check of the project, only that check's own (SW-status-5)."""
     from kernel import health_fixes
 
-    fixes = health_fixes.provide(factory, project)
-    return fixes if check is None else [f for f in fixes if project.pid in f.projects
-                                        and health_fixes.fits(f, project.pid, check)]
+    return [f for f in health_fixes.provide(factory, project) if project.pid in f.projects
+            and health_fixes.fits(f, project.pid, check)]
+
+
+# Worst first: a real failure, then a value to look at, then setup gaps (SW-status-5, SW-ask-3)
+_RANK = {"failing": 0, "failed": 0, "look": 1}
+
+
+def _explain_step(row: dict[str, Any]) -> str:
+    """The next step for a check with no fix Rihma applies: its Explain, and the cause's own fix in words."""
+    fix = str((row.get("cause") or {}).get("fix") or "").strip().rstrip(".")
+    return f"open {row['check']}'s Explain on Health" + (f", then {fix[:1].lower()}{fix[1:]}" if fix else "")
 
 
 def _project_causes(factory: Any, project: Any, persona: str, question: str = "") -> dict[str, Any]:
-    """One project's checks by cause: each problem's meaning, whether it is real and its fix, the first proposed;
-    the check the question names first."""
+    """One project's checks by cause: each problem's meaning, whether it is real and its fix; the check the question
+    names first, else a real failure before a value to look at before a setup gap. Only the leading check's own fix
+    is proposed: another row's setup gap stays in words, never a write offered for a failure it does not touch."""
     from kernel import health_causes
 
     pid, title = project.pid, project.meta.get("title") or project.pid
     rows = [r for r in health_causes.project_rows(project) if r["state"] != "ok"]
-    rows.sort(key=lambda r: not _names_check(question, r["check"]))
+    rows.sort(key=lambda r: (not _names_check(question, r["check"]), _RANK.get(r["state"], 2)))
     if not rows:
         return _out(f"Nothing on {title} is red or grey: every enabled check measured and passing.",
                     f"#/p/{pid}/checks", "health_run", "Open its Health", pid, ["checks"])
     lines = [ln for r in rows[:5] for ln in _row_lines(project, r)]
     first = rows[0]
-    fixes = _fixes_for(factory, project, first["check"] if _names_check(question, first["check"]) else None)
-    step = f"confirm \"{fixes[0].title}\"" if fixes else f"open {first['check']}'s Explain on Health"
+    fixes = _fixes_for(factory, project, first["check"])
+    step = f"confirm \"{fixes[0].title}\"" if fixes else _explain_step(first)
     text = f"On {title}:\n" + "\n".join(lines) + f"\nNext step: {step}."
     route = f"#/p/{pid}/checks?explain={first['check']}"
     out = _out(text, route, "fixes_apply" if fixes else "health_run", "Explain it", pid, ["checks"])
@@ -326,9 +412,9 @@ def answer(factory: Any, question: str, project: Any, persona: str) -> dict[str,
         return _automation(factory, project, au.group(1).upper())
     if project is None or str(project.pid).startswith("_"):
         return _factory_causes(factory, persona) if _across(question) else None
-    marked = MARK.search(question)
-    if marked and _has_hits(project):
-        return _mark(factory, project, persona, marked)
+    done = _do(factory, project, persona, question)
+    if done:
+        return done
     if WHY.search(question) and (CHECKED.search(question) or not WHY_FAIL.search(question)):
         return _project_causes(factory, project, persona, question)
     if FAILING_CHECKS.search(question):

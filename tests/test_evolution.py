@@ -82,8 +82,12 @@ class EvolutionTest(FactoryTestCase):
             self.assertIn("judgement", cats)
 
     def test_D_research_sanity_check_confidential_guard_and_promote(self) -> None:
-        rep = research.run(self.factory, self.p, topic="evals_check",
-                           query="Validate our agent drift evals", person="Elja", persona="developer")
+        feed = (b'<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Evals</title><entry>'
+                b'<title>Prompt injection evals</title><updated>2026-12-01</updated>'
+                b'<link href="https://example.org/evals/1"/></entry></feed>')
+        with mock.patch("kernel.research_sources.fetch", return_value=("application/atom+xml", feed)):   # FR-RSH1
+            rep = research.run(self.factory, self.p, topic="evals_check",
+                               query="Validate our agent drift evals", person="Elja", persona="developer")
         self.assertEqual(rep["id"], "RES-0001")
         self.assertTrue(rep["recommendations"])
         self.assertTrue(rep["references"])
@@ -122,12 +126,12 @@ class EvolutionTest(FactoryTestCase):
                                         secret_header="wrong", environ=env)
         ing = telegram_bot.ingest_webhook(
             self.factory, self.p,
-            {"message": {"text": "A-001 Looks great from legal lens!", "from": {"username": "mari_legal"}}},
+            {"message": {"text": "HQ-001 Looks great from legal lens!", "from": {"username": "mari_legal"}}},
             secret_header="hook-secret-xyz", environ=env,
         )
         self.assertTrue(ing["recorded"])
         self.assertEqual(ing["from"], "@mari_legal")
-        self.assertEqual(ing["ask_ref"], "A-001")
+        self.assertEqual(ing["ask_ref"], "HQ-001")   # an ask id (FR-ITR1)
 
     def test_E_quorum_path_guard_deo_signing_action_gate_and_blocked_context(self) -> None:
         import tempfile
@@ -184,12 +188,35 @@ class EvolutionTest(FactoryTestCase):
         self.assertIn("--dry-run=client", dec["edited_action"])
 
         # 5. Ask Rihma live context includes blocked/escalated tasks so T-002 failures are always explained
-        self.p.write("contract.json", {"tasks": [{"id": "T-002", "title": "Fix store SQL", "status": "escalated",
-                                                  "rounds": [{"gate": {"verdict": "failed",
-                                                                       "summary": "pytest collection error"}}]}]})
+        # The real shapes: the contract's tasks carry no status (kernel/compile.py); tasks.json holds the state
+        # keyed by task id with each round's GateResult.to_dict() (kernel/dispatch.py) (M-022).
+        self.p.write("contract.json", {"tasks": [{"id": "T-001", "title": "Add the store", "criteria": [],
+                                                  "scope": {}, "depends_on": []},
+                                                 {"id": "T-002", "title": "Fix store SQL", "criteria": [],
+                                                  "scope": {}, "depends_on": []}]})
+        self.p.write("tasks.json", {
+            "T-001": {"status": "merged", "rounds": []},
+            "T-002": {"status": "escalated", "card": "C-esc-1",
+                      "rounds": [{"round": 1, "cell": "c1",
+                                  "gate": {"task": "T-002", "base": "a", "head": "b", "verdict": "failed",
+                                           "objections": ["pytest collection error"], "signals": []}}]}})
         live = assistant_live.gather(self.p)
+        self.assertEqual(len(live["blocked_tasks"]), 1)
         self.assertEqual(live["blocked_tasks"][0]["task"], "T-002")
+        self.assertEqual(live["blocked_tasks"][0]["title"], "Fix store SQL")
+        self.assertEqual(live["blocked_tasks"][0]["status"], "escalated")
+        self.assertEqual(live["blocked_tasks"][0]["last_gate"], "failed")
+        self.assertEqual(live["blocked_tasks"][0]["card"], "C-esc-1")
         self.assertIn("collection error", live["blocked_tasks"][0]["reason"])
+        # With no objections, the failing signals say why
+        self.p.write("tasks.json", {"T-002": {"status": "escalated", "rounds": [{"gate": {
+            "verdict": "failed", "objections": [],
+            "signals": [{"name": "tests", "verdict": "passed", "detail": ""},
+                        {"name": "trace", "verdict": "failed", "detail": "AC-2 named by no test"}]}}]}})
+        reason = assistant_live.gather(self.p)["blocked_tasks"][0]["reason"]
+        self.assertIn("trace", reason)
+        self.assertIn("AC-2 named by no test", reason)
+        self.assertNotIn("tests", reason)
 
 
 if __name__ == "__main__":

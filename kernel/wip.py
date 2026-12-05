@@ -52,6 +52,9 @@ def working_copy(project: Any) -> tuple[Path | None, str | None]:
         path = Path(repo) if repo else None
     elif kind == "adopted":
         adopted = project.read("adopted.json", {}) or {}
+        copy = __import__("kernel.machine_copy", fromlist=["on_machine"]).on_machine(project)   # FR-MCH1
+        if copy:
+            return None, f"its official copy is on {copy['machine']} ({copy['path']}), read over ssh"
         if adopted.get("source_kind") not in (None, "path"):
             return None, ("it was adopted from a remote address, so there is no working copy on this machine to read; "
                           "adopt it from a folder here to see its work in progress")
@@ -103,9 +106,14 @@ def _status(repo: Path) -> tuple[dict[str, str], list[tuple[str, str]]]:
     proc = _git(repo, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all")
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr.decode("utf-8", "replace").strip().splitlines() or ["git status failed"])[-1])
+    return parse_status(proc.stdout)
+
+
+def parse_status(raw: bytes) -> tuple[dict[str, str], list[tuple[str, str]]]:
+    """The branch headers and each changed path with its kind, from the bytes of ``status --porcelain=v2 -z``."""
     heads: dict[str, str] = {}
     changes: list[tuple[str, str]] = []
-    parts = proc.stdout.decode("utf-8", "surrogateescape").split("\0")
+    parts = raw.decode("utf-8", "surrogateescape").split("\0")
     skip = False
     for entry in parts:
         if skip:                      # a rename's second field is the path it came from
@@ -222,13 +230,13 @@ def _branch(heads: dict[str, str]) -> dict[str, Any]:
 
 
 def _reading(repo: Path, heads: dict[str, str], changes: list[tuple[str, str]], last: int | None,
-             now: float) -> dict[str, Any]:
+             now: float, stat: bool = True) -> dict[str, Any]:
     areas = _areas(changes)
     piles = _piles(areas)
     piled = {p["area"] for p in piles}
     work_changes = [c for c in changes if not (c[0] == "untracked" and c[1].split("/", 1)[0] in piled)]
     work = _counts(work_changes)
-    oldest = _oldest(repo, work_changes)
+    oldest = _oldest(repo, work_changes) if stat else None      # over ssh: not measured (kernel/machine_wip.py)
     age = None if oldest is None else max(0.0, now - oldest)
     r: dict[str, Any] = {
         "measured": True, "why": None, "path": str(repo), **_branch(heads), "last_commit_at": _iso(last),
@@ -251,6 +259,8 @@ def read(project: Any, *, now: float | None = None, fresh: bool = False) -> dict
     now = time.time() if now is None else now
     base = {"project": project.pid, "at": _iso(now),
             "applies": project.meta.get("source_kind") in ("adopted", "attached")}
+    if __import__("kernel.machine_copy", fromlist=["on_machine"]).on_machine(project):   # read there (FR-MCH1)
+        return __import__("kernel.machine_wip", fromlist=["read"]).read(project, now=now, fresh=fresh) | base
     repo, why = working_copy(project)
     if repo is None:
         return _not_measured(base, why or "no working copy")

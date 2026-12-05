@@ -331,8 +331,11 @@ class Tour(wf.Flow):
         return self._next(ctx, reply, "done")
 
     def ask_done(self, ctx: wk.Ctx) -> dict[str, Any]:
+        from kernel.walkthrough_areas_more import FLOWS as AREAS  # the area tours (FR-WLK2-AC-3)
+
         return ctx.say("That is the tour. Walkthroughs, on Home and here, also plug in a project, start from an idea "
-                       "or documents, and set up a model.", final=True)
+                       "or documents, and set up a model. Each area has its own tour: "
+                       + ", ".join(f.label for f in AREAS.values()) + ".", final=True)
 
 
 FLOWS = {"new_idea": NewIdea(), "model": Model(), "tour": Tour()}

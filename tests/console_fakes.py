@@ -163,6 +163,10 @@ def write_routes(case: Any, w: dict[str, Any]) -> list[tuple[Any, ...]]:
          lambda who, got: {"every": "1d", "person": who, "persona": "compliance"}),
         ("post_check_run", "POST", f"/api/projects/{b}/checks/security_gate/run",
          lambda who, got: {"person": who, "persona": "compliance"}),
+        ("post_check_pause", "POST", f"/api/projects/{b}/checks/security_gate/pause",     # its schedule stops
+         lambda who, got: {"reason": "a release freeze", "person": who, "persona": "compliance"}),
+        ("post_check_resume", "POST", f"/api/projects/{b}/checks/security_gate/resume",
+         lambda who, got: {"person": who, "persona": "compliance"}),
         ("post_check_disable", "POST", f"/api/projects/{b}/checks/security_gate/disable",
          lambda who, got: {"person": who, "persona": "compliance"}),
         ("post_checks_enable", "POST", "/api/checks/enable",

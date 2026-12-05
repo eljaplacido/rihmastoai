@@ -1,7 +1,7 @@
-"""A read-only client for the agent observability hub's HTTP API (FR-OBS1).
+"""A read-only client for an agent observability service's read API (FR-OBS1, FR-OBS2), when IT sets one.
 
-The contract Rihmasto relies on, as the hub documents and serves it (its `/v1` API reference); every route here
-is a GET, and nothing Rihmasto sends could write:
+The read contract Rihmasto relies on (``/v1`` routes); every route here is a GET, and nothing Rihmasto sends could
+write. kernel/agentobs/intake_source.py answers the same calls from Rihmasto's own intake when no service is set:
 
 ==============================================  ================================================================
 ``GET /health``                                 ``{ok, service, chain_attests}``: ``persisted`` (a database whose

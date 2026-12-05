@@ -8,7 +8,7 @@ import {
   personaLabel, decides, orList, stageName, bandOf, fmtAt, short, cap, plural, num, pct, fmtMoney, fmtCost,
   fmtMinutes, sepList, personBadge, agentBadge, linkIds, evChip, nowChip, healthChip,
   KIND_LABEL, KIND_ICON, VERDICT_LABEL, CLASS_LABEL, PERSPECTIVE_LABEL, EVIDENCE, EVIDENCE_ORDER, HEALTH, BRAND,
-  FACTORY_PID, FACTORY_VIEWS, STAGE_VIEW, STAGE_ICON, VIEWS, button, iconButton, infoButton, card, segmented,
+  FACTORY_PID, FACTORY_VIEWS, STAGE_VIEW, STAGE_ICON, STAGE_COUNT, VIEWS, button, iconButton, infoButton, card, segmented,
   pageHead, empty, skeleton, viewChoice, setViewChoice, attachTip, openModal, closeModal, avatar, ago, download,
   profileOf, mayAct, inboxPersona, everything
 } from "./core.js";
@@ -33,6 +33,7 @@ import { archivedBanner } from "./archived.js";                               //
 import { factoryViewNote } from "./factoryviews.js";                        // Rihmasto itself: a view it lacks (FR-SWO1)
 import { startHerePanel } from "./starthere.js";                               // Start here (FR-LND1)
 import { wipCard } from "./wip.js";                                           // work in progress (FR-WIP1)
+import { copyCard } from "./machine_copy.js";   // where its official copy lives, read over ssh (FR-MCH1)
 import { tasksTop, taskShown, taskCardExtra } from "./tasklive.js";            // tasks you open, live (FR-LND1)
 import { logLink } from "./runlog.js";                                         // the whole log of a run (FR-LND1)
 import { postureChip } from "./posture.js";
@@ -49,6 +50,7 @@ import { viewAlign, alignCallout } from "./alignment.js";
 import { workCard } from "./workbalance.js";   // where the work went: development or conformance (FR-STR1)
 import { insightsView } from "./insights.js";
 import { graphView } from "./graph.js";   // the Knowledge graph tab (FR-GRV1)
+import { originLine } from "./change_origin.js";   // a change made from a Square theme says so (FR-SIG1-AC-17)
 import { viewReview } from "./review.js";
 import { deployCard } from "./roads.js";
 import { availableViews, capsuleNav, capsuleWaits, defaultView, rememberView, registered, labelOf } from "./capsules.js";
@@ -72,6 +74,13 @@ import { tryBuildPanel } from "./try_build.js";   // Try it per build: what to t
 import { decideQueue } from "./decidequeue.js";   // what waits on a decision, by cause and age (FR-DEC1)
 import { batchesSection } from "./batches.js";   // batches across projects on Jobs, item by item (FR-DEC1)
 import { governPanel, tracePanel, ledgerPanel } from "./govern.js";   // now vs should, the trace, the record (FR-GOV1)
+// >>> pru: readiness, tab compare, a control's proof, runs and ledger as figures, where it lives, Cynefin (FR-RDY1)
+import { controlButton } from "./evidence_drill.js";   // what proves a control (FR-BIZ1-AC-12)
+import { readinessCard } from "./readiness.js";        // readiness now vs should (FR-RDY1)
+import { cynefinLine } from "./cynefin.js";            // what kind of problem, advice only (FR-CYN1)
+import { tabStrip } from "./tabcompare.js";            // a record tab's own now vs should (FR-TAB1)
+import { cellLanes, ledgerActivity } from "./runviz.js";   // runs and the ledger as figures (FR-VIZ3)
+// <<< pru
 
 // -- shims the views were written against: a state is a chip with an icon and a word ---------------
 
@@ -361,7 +370,7 @@ async function drawProjects(main, seq, done) {
       h("td", { class: "now-cell", "data-label": "Now" }, nowChip(p.now, p.id),
         p.now ? h("div", { class: "now-t small" }, p.now.line) : null),
       p.factory ? h("td", { class: "muted", "data-label": "Stage" }, "decided like any card")
-        : h("td", { "data-label": tw("stage", 1, { cap: true }) }, h("span", { class: "mono" }, p.stage + "/7"), " ", stageWord(p.stage, cap(p.stage_name)),
+        : h("td", { "data-label": tw("stage", 1, { cap: true }) }, h("span", { class: "mono" }, p.stage + "/" + STAGE_COUNT), " ", stageWord(p.stage, cap(p.stage_name)),
           h("div", { class: "label" }, bandOf(p.stage))),
       h("td", { "data-label": tw("maturity", 1, { cap: true }) + " · " + tw("mode") }, p.factory ? "" : p.maturity + " · " + modeWord(p.mode)),
       h("td", { class: "num", "data-label": "Yours to decide" }, mine ? badge("warn", mine + " waiting") : "0"),
@@ -528,7 +537,7 @@ async function drawFloor(main, seq, done) {
         VERDICT_HEAD[v] ? h("span", { "aria-hidden": "true" }, VERDICT_HEAD[v][1] + " ") : null, v)),
       h("th", { scope: "col", class: "num" }, "Runs"))),
     h("tbody", null, phases.map(([phase, counts]) => h("tr", null,
-      h("th", { scope: "row" }, h("span", { class: "mono" }, phase.split(" ")[0] + "/7"), " ", cap(phase.split(" ").slice(1).join(" ")),
+      h("th", { scope: "row" }, h("span", { class: "mono" }, phase.split(" ")[0] + "/" + STAGE_COUNT), " ", cap(phase.split(" ").slice(1).join(" ")),
         h("div", { class: "label" }, bandOf(phase.split(" ")[0]))),
       verdicts.map((v) => h("td", { class: "num" }, counts[v] ? String(counts[v]) : h("span", { class: "muted" }, "0"))),
       h("td", { class: "num" }, String(Object.values(counts).reduce((a, b) => a + b, 0))))))))
@@ -547,7 +556,7 @@ async function drawFloor(main, seq, done) {
       const pg = p.gates || {};
       return h("tr", null,
         h("td", null, h("a", { href: link(p.id, "tasks") }, p.title || p.id)),
-        h("td", null, h("span", { class: "mono" }, p.stage + "/7"), " ", stageWord(p.stage, cap(stageName(p.stage)))),
+        h("td", null, h("span", { class: "mono" }, p.stage + "/" + STAGE_COUNT), " ", stageWord(p.stage, cap(stageName(p.stage)))),
         h("td", { class: "num" }, pg.tasks_gated ? pg.first_round_passed + " of " + pg.tasks_gated : h("span", { class: "muted" }, "— (no tasks yet)")),
         h("td", { class: "num" }, String(pg.merged || 0)), h("td", { class: "num" }, String(pg.escalated || 0)),
         h("td", { class: "num" }, h("a", { href: link(p.id, "cell") }, String(p.runs))),
@@ -633,7 +642,7 @@ function lessonItem(m) {
 }
 
 function floorBars(projects) {
-  return bars({ max: 1, unit: "first round passed", rows: projects.map((p) => {
+  return bars({ max: 1, unit: pick("first try passed", "first round passed"), rows: projects.map((p) => {
     const g = p.gates || {};
     return { label: p.title || p.id, href: link(p.id, "tasks"), value: g.tasks_gated ? g.first_round_passed / g.tasks_gated : null,
       display: g.tasks_gated ? pct(g.first_round_passed / g.tasks_gated) + " · " + g.first_round_passed + " of " + g.tasks_gated : null,
@@ -775,7 +784,7 @@ function pauseControls(p) {
   const reason = h("input", { id: fid + "-r", "data-key": fid + "-r", maxlength: "2000", autocomplete: "off",
     placeholder: "for example: the GPU box is being patched" });
   const go = h("button", { type: "submit", class: "btn human primary", "data-key": "pause-go" }, "Pause at the next safe point");
-  const cancel = h("button", { type: "button", class: "btn quiet" }, "Cancel");
+  const cancel = h("button", { type: "button", class: "btn quiet", "data-key": "pause-cancel" }, "Cancel");
   const form = h("form", { class: "pauseform", id: fid, hidden: true, novalidate: true, "aria-label": "Pause " + meta.title },
     h("p", { class: "small" }, BRAND + " does not cut a running cell off mid-step. It stops at the next safe point, between "
       + "tasks or between repair rounds, records where, and waits until a person resumes it."),
@@ -834,7 +843,7 @@ function stageRail(p) {
   // While the plan waits on approval, the spec stages lead to the plan.
   const viewOf = (n) => (planOpen && (n === 3 || n === 4) ? "plan" : STAGE_VIEW[n]);
   return h("nav", { class: "rail", "aria-label": "Stages" },
-    h("div", { class: "rail-h" }, label("Stages"), h("span", { class: "mono muted" }, sum.current + "/7")),
+    h("div", { class: "rail-h" }, label("Stages"), h("span", { class: "mono muted" }, sum.current + "/" + STAGE_COUNT)),
     sum.bands.map((b) => {
       const stages = byBand[b.id] || [];
       const here = stages.some((s) => s.state === "now");
@@ -987,7 +996,23 @@ function ownSources(p, u) {
 
 // The same understanding for each reader, opening on the person's own: a developer (what is being built and what is
 // next), compliance and IT (security, compliance and privacy), a business owner (goal, what is agreed, the risks).
-const LENS_OF = { developer: "dev", it: "risk", operations: "risk", compliance: "risk" };
+// The same mapping as kernel/understanding_roles.py LENS (FR-UND1): Ask Rihma's answer opens on the same lens.
+const LENS_OF = { developer: "dev", ai_architect: "dev", it: "risk", operations: "risk", compliance: "risk", security: "risk" };
+// The goal's impact measured from Track (kernel/understanding_roles.py goal_impact): figures with their basis and the
+// verdict, or not measured with how to measure it, never 0.
+function impactBlock(pid, im) {
+  if (!im) return null;
+  if (!im.measured) {
+    return h("div", { "data-lens-impact": "not-measured" }, h("h4", null, "Toward the goal"),
+      h("p", { class: "nm-box small" }, icon("dashed"), " Not measured: " + im.why + ". " + cap(im.how) + "."));
+  }
+  const tone = { "on course": "good", "at risk": "warning", "off course": "critical" }[im.verdict] || "neutral";
+  return h("div", { "data-lens-impact": im.verdict }, h("h4", null, "Toward the goal ", chip(tone, tone === "good" ? "check-circle" : "alert", im.verdict)),
+    h("ul", { class: "small" }, im.figures.map((f) => h("li", null, h("b", null, f.label + ": "),
+      f.value === null || f.value === undefined ? h("span", { class: "nm-text" }, "not measured") : String(f.value),
+      h("small", { class: "muted" }, " (" + f.basis + ")")))),
+    h("p", { class: "small" }, "What moves it: " + im.moves + ". ", h("a", { href: link(pid, "track") }, "Open Track")));
+}
 let lensShown = null;
 function lensBlock(p, L) {
   const list = (items, none) => (items && items.length ? h("ul", null, items.map((x) => h("li", { "data-ud": "" }, x))) : h("p", { class: "muted small" }, none));
@@ -1009,7 +1034,8 @@ function lensBlock(p, L) {
       h("h4", null, "What is agreed"), h("p", null, b.agreed || "nothing yet"),
       h("h4", null, "Risks to it"), b.assessed === false ? h("p", { "data-lens-risks": "not-assessed" }, "Not assessed yet: ",
         h("a", { href: link(p.meta.id, "assessment") }, "run the assessment"), " to see the risks to it.")
-        : list(b.risks, "No serious finding (critical or high)."))],
+        : list(b.risks, "No serious finding (critical or high)."),
+      impactBlock(p.meta.id, b.impact_measured))],
   };
   const pick0 = lensShown || LENS_OF[S.persona] || "biz";
   const body = h("div", { class: "lens-body" });
@@ -1020,7 +1046,7 @@ function lensBlock(p, L) {
     tabs.querySelectorAll("button").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.lens === key)));
   };
   Object.entries(panes).forEach(([key, [label]]) => tabs.append(h("button", { type: "button", role: "tab", "data-lens": key,
-    "data-key": "ov-lens:" + key, onclick: () => show(key) }, label)));
+    "data-key": "ov-lens:" + key, "data-control": "understood_lens", onclick: () => show(key) }, label)));
   show(pick0);
   return h("div", { class: "understood-lens" }, tabs, body);
 }
@@ -1065,9 +1091,12 @@ VIEW_FN.overview = function viewOverview(p, inbox, ctx) {
       statusCard(p),                            // Project status: scan, folders, own work, deploy, hand-offs (FR-STA1)
       nextStrip(p),
       overviewStrip(meta.id),                   // now vs should across every area, Set it up for me (FR-INS2)
+      readinessCard(meta.id),                   // tests, CI, deploy, docs, security, structure: now vs should (FR-RDY1)
+      cynefinLine(meta.id),                     // what kind of problem, advice only, measured in shadow (FR-CYN1)
       fixesPanel({ project: meta.id }),         // what Rihma suggests to fix here first (FR-FIX1)
       nav.journey ? nav.journey.card(p) : null, // where it is on its journey, and the next step (FR-JRN1)
       agentsStrip(p),
+      ["adopted", "attached"].includes(p.meta.source_kind) ? copyCard(p) : null,   // its official copy (FR-MCH1)
       p.meta.factory ? null : wipCard(p),       // its uncommitted work in progress (FR-WIP1)
     ] : []),
     planCard ? h("p", { class: "callout" }, glyph("human"), h("span", null, "The plan waits on approval before anything is built: "
@@ -1075,15 +1104,16 @@ VIEW_FN.overview = function viewOverview(p, inbox, ctx) {
     h("a", { href: link(meta.id, "plan"), class: "callout-go" }, "Open the plan")) : null,
     p.running ? livePanel(p, "ov") : null,
     overviewCard(meta.id, "assessment", { attrs: { "data-control": "assessment_progress_card" } }),   // running now, live (FR-PRG1)
+    overviewCard(meta.id, "scan", { view: "overview", title: "Scanning", linkText: "See the status", attrs: { "data-control": "scan_progress" } }),   // live scan (FR-STA1-AC-23)
     healthFirst ? healthCard(p) : null,
     p.adopted ? h("p", { class: "lede" + (healthFirst ? " section" : "") }, p.adopted.line + ".")
       : h("p", { class: "lede" + (healthFirst ? " section" : "") }, pick(
         meta.stage > last
           ? "Now at step " + meta.stage + " (" + stageWord(meta.stage, meta.stage_name).toLowerCase() + "), further than planned for a "
             + ambitionWord(meta.maturity) + ". Raise the goal in Project settings if it should go live."
-          : "Step " + meta.stage + " of 7: " + stageWord(meta.stage, meta.stage_name).toLowerCase() + ". For a " + ambitionWord(meta.maturity)
+          : "Step " + meta.stage + " of " + STAGE_COUNT + ": " + stageWord(meta.stage, meta.stage_name).toLowerCase() + ". For a " + ambitionWord(meta.maturity)
             + ", the work goes as far as step " + last + ".",
-        "Stage " + meta.stage + " of 7, " + stageWord(meta.stage, meta.stage_name) + ", in the " + bandOf(meta.stage)
+        "Stage " + meta.stage + " of " + STAGE_COUNT + ", " + stageWord(meta.stage, meta.stage_name) + ", in the " + bandOf(meta.stage)
           + " band. At " + meta.maturity + " maturity " + BRAND + " runs stages 1 to " + last
           + (meta.stage > last ? "; stages " + (last + 1) + " to " + meta.stage + " ran by request." : "."))),
     adoptedOverview(p, () => nav.rerender()),
@@ -1117,7 +1147,7 @@ VIEW_FN.overview = function viewOverview(p, inbox, ctx) {
   if (p.stale.length) {
     out.push(h("section", { class: "section", "aria-labelledby": "stale-h" },
       h("h3", { id: "stale-h" }, pick("Out-of-date approvals: these must be given again", "Stale approvals: these must be given again")),
-      decisionsTable(p.stale)));
+      decisionsTable(p.stale, meta.id)));
   }
   if (spec.summary || (spec.requirements || []).length) {
     out.push(h("section", { class: "section", "aria-labelledby": "sum-h" }, h("h3", { id: "sum-h" }, "What is being built"),
@@ -1872,6 +1902,8 @@ VIEW_FN.spec = function viewSpec(p) {
   const pid = p.meta.id;
   const out = [viewHead(viewWord("spec", "Spec & contract"), pick("What exactly is being built, who said so, and how is each requirement checked?",
     "What exactly is being built, who said so, and how is each criterion checked?"))];
+  if (p.meta.source_kind === "adopted" || p.meta.source_kind === "attached") out.push(h("p", { class: "small" },
+    h("a", { href: link(pid, "align") }, pick("Compare its own requirements with this plan", "Compare its own requirements with this contract"))));
   const c = p.contract;
   const spec = p.spec;
   if (!c && !spec) {
@@ -1984,7 +2016,7 @@ function reqEditor(pid, r, fid) {
   const add = h("button", { type: "button", class: "btn quiet", "data-key": fid + ":add" },
     h("span", { "aria-hidden": "true" }, "+ "), "Add a criterion");
   const save = h("button", { type: "submit", class: "btn human primary", "data-key": fid + ":save" }, "Save the edit");
-  const cancel = h("button", { type: "button", class: "btn quiet" }, "Cancel");
+  const cancel = h("button", { type: "button", class: "btn quiet", "data-key": fid + ":cancel" }, "Cancel");
   const renumber = () => rows.querySelectorAll(".crow").forEach((row, i) => {
     $(".crow-n", row).textContent = "Criterion " + (i + 1);
     row.setAttribute("aria-label", "Criterion " + (i + 1));
@@ -2372,6 +2404,7 @@ VIEW_FN.cell = function viewCell(p, inbox, ctx) {
   const passed = measured.filter((r) => r.verdict === "passed").length;
   out.push(h("p", { class: "muted" }, plural(rows.length, "run") + " · " + passed + " of " + plural(measured.length, "measured run")
     + " passed · " + rows.filter((r) => r.apparatus_failure).length + pick(" failures of the AI tool itself, counted apart", " apparatus failures, counted apart")));
+  out.push(cellLanes(rows));   // the runs as lanes per role and model, the table below as its twin (FR-VIZ3)
   out.push(h("div", { class: "tbl" }, h("table", { class: "runs" }, h("caption", { class: "vh" }, "Gnomon runs"),
     h("thead", null, h("tr", null, (technical() ? ["Run", "Role and model", "Verdict and native values", "Audit chain", "Cost and tokens"]
       : ["Run", "Who worked (role and AI model)", "Result", "Record intact?", "Cost"])
@@ -2477,6 +2510,7 @@ function changeCard(p, c) {
       ts ? h("span", { class: "muted small", title: fmtAt(ts) }, fmtAt(ts) + " · " + ago(ts)) : null),
     h("h3", { class: "card-t", id: "chg-" + c.id }, datum(c.title)),
     c.body && c.body.trim() !== c.title.trim() ? h("div", { class: "body", "data-ud": "" }, c.body) : null,
+    originLine(pid, c),
     t ? triageLine(t, pl) : h("div", { class: "facts" }, h("span", null, "from " + personaLabel(pl.source)
       + (pl.person ? " (" + pl.person + ")" : ""))),
     impactPanel(pid, c, !open),
@@ -2536,11 +2570,15 @@ VIEW_FN.changes = function viewChanges(p, inbox, ctx) {
 // -- ledger
 
 // Every decision row names its accountable person: a decision is only ever a person's.
-function decisionsTable(decisions) {
+// A row opens the decision's trail with what fixes it (FR-DAT2-AC-3), by click or Enter.
+const drillRow = (pid, id) => ({ class: "tr-drill", tabindex: "0", role: "button", "aria-label": "Open " + id, "data-control": "record_fix",
+  onclick: () => import("./data_view.js").then((m) => m.openTrail(pid, id)),
+  onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); import("./data_view.js").then((m) => m.openTrail(pid, id)); } } });
+function decisionsTable(decisions, pid) {
   return h("div", { class: "tbl" }, h("table", null,
     h("thead", null, h("tr", null, ["Decision", pick("About", "Card"), tw("verdict", 1, { cap: true }), "Accountable person", "At",
       tw("stale", 1, { cap: true })].map((t) => h("th", { scope: "col" }, t)))),
-    h("tbody", null, decisions.slice().reverse().map((d) => h("tr", { "data-id": d.id }, h("td", { class: "mono" }, d.id),
+    h("tbody", null, decisions.slice().reverse().map((d) => h("tr", Object.assign({ "data-id": d.id }, pid ? drillRow(pid, d.id) : null), h("td", { class: "mono" }, d.id),
       h("td", { class: "mono" }, d.card || "-"), h("td", null, VERDICT_LABEL[d.verdict] || d.verdict),
       h("td", null, personBadge(d.person, d.persona), d.delegation ? h("span", { class: "muted small" }, " by delegation " + d.delegation) : null),
       h("td", { class: "num" }, fmtAt(d.at)),
@@ -2561,6 +2599,7 @@ VIEW_FN.ledger = function viewLedger(p) {
     viewHead(viewWord("ledger", "Ledger"), pick("Can the record be trusted? Every decision and event is added in order and can never be edited.",
       "Can the record be trusted? Every transition is appended and hash-chained.")),
     verdict,
+    ledgerActivity(p.meta.id),   // records per day by kind, decisions per person (FR-VIZ3)
     governPanel(p.meta.id, "ledger"),
     h("dl", { class: "kv section" },
       h("div", null, h("dt", null, pick("entries", "records")), h("dd", null, String(l.records))),
@@ -2569,7 +2608,7 @@ VIEW_FN.ledger = function viewLedger(p) {
       h("div", null, h("dt", null, pick("checked to the end", "tail checked")), h("dd", null, l.tail_checked ? "yes" : "no"))),
     actorLegend(),
     h("section", { class: "section", "aria-labelledby": "dc-h" }, h("h3", { id: "dc-h" }, "Decisions"),
-      p.decisions.length ? decisionsTable(p.decisions) : emptyState("ledger")),
+      p.decisions.length ? decisionsTable(p.decisions, p.meta.id) : emptyState("ledger")),
     ledgerPanel(p.meta.id));   // every record filterable, each opening what it names; the anchors (FR-GOV1)
 };
 
@@ -2708,7 +2747,9 @@ async function drawProject(main, r, seq, done) {
   // Start here on the project's first view: what it is, what to do now, what runs meanwhile (starthere.js, FR-LND1)
   const first = !isFactory && !r.focus && (!r.view || view === "overview");   // entering it, or its Overview
   const viewBody = h("div", { class: "view-body", "data-view": view }, first ? startHerePanel(p, { entering: !r.view }) : null,
-    isFactory ? factoryViewNote(r.view, view) : null, body);   // a view Rihmasto itself does not have says so (FR-SWO1)
+    isFactory ? factoryViewNote(r.view, view) : null,
+    isFactory ? null : tabStrip(p.meta.id, view),   // a record tab's own now vs should; null where its view says it (FR-TAB1)
+    body);   // a view Rihmasto itself does not have says so (FR-SWO1)
   fill(main, projectHead(p, isFactory, ctx), tabs, viewBody);
   S.redrawTabs = isFactory ? null : () => { const old = $(".caps", main); if (old) old.replaceWith(drawTabs()); };
   applyViewLayout(viewBody, "p:" + view);   // the person's own layout of this view (viewcustom.js)
@@ -2753,7 +2794,7 @@ function watchJobs(p, seq) {
 }
 
 // The header: profile, title, maturity and mode, health, autonomy cap, ledger; the now line; the
-// seven stages as a compact stepper; Pause or Resume and Advance.
+// eight stages as a compact stepper; Pause or Resume and Advance.
 function projectHead(p, isFactory, ctx) {
   const meta = p.meta;
   const sum = p.stage_summary || {};
@@ -2875,7 +2916,7 @@ function stepper(p) {
   const pid = p.meta.id;
   const planOpen = (p.open_cards || []).some(isPlanCard);
   const viewOf = (n) => (planOpen && (n === 3 || n === 4) ? "plan" : STAGE_VIEW[n]);
-  return h("ol", { class: "stepper", "aria-label": "Stages: " + sum.current + " of 7" }, sum.stages.map((s) => {
+  return h("ol", { class: "stepper", "aria-label": "Stages: " + sum.current + " of " + STAGE_COUNT }, sum.stages.map((s) => {
     const st = s.state;
     const said = stageCount(p, s);
     const state = st === "off" ? "not at " + p.meta.maturity : STEP_STATE[st] || st;
@@ -2895,7 +2936,7 @@ function stageCounts(p) {
   if (p.adopted) return adoptedSide(p);      // an adopted project did not go through the stages (FR-RPJ1)
   const sum = p.stage_summary || { stages: [] };
   return card({ title: tw("stage", 2, { cap: true }), icon: "pipeline", cls: "stage-counts",
-    info: "The seven " + tw("stage", 2) + " in four bands: Decide (1 and 2), Shape (3 and 4), Deliver (5 and 6) and Run (7)." },
+    info: "The eight " + tw("stage", 2) + " in four bands: Decide (1 and 2), Shape (3 and 4), Deliver (5 and 6) and Run (7, and 8 in service)." },
   h("ul", { class: "sc-list" }, sum.stages.map((s) => h("li", { class: "sc " + s.state },
     h("span", { class: "sc-ic" }, icon(s.state === "done" ? "check" : STAGE_ICON[s.stage])),
     h("span", { class: "sc-n" }, s.stage + " " + stageWord(s.stage, cap(s.name))), h("span", { class: "sc-c" }, stageCount(p, s)),
@@ -3236,7 +3277,7 @@ VIEW_FN.evidence = function viewEvidence(p, inbox, ctx) {
     card({ title: pick("What it can prove, by topic", "Controls"), icon: "file-check", cls: "controls",
       info: pick("What the package can prove, by area an auditor looks at: proven, partly or not. A reviewer judges whether that is enough.",
         "What the bundle can evidence, by control family: evidenced, partial or no. A reviewer judges conformity.") },
-    dataTable([{ label: pick("Area", "Control"), value: (c) => h("span", { class: "mono nowrap" }, c.control) }, { label: "Topic", key: "topic" },
+    dataTable([{ label: pick("Area", "Control"), value: (c) => controlButton(p.meta.id, c) }, { label: "Topic", key: "topic" },   // its proof (FR-BIZ1-AC-12)
       { label: pick("Proof", "Evidence"), value: (c) => { const s = STATUS[c.status] || ["nm", "dashed", c.status]; return chip(s[0], s[1], s[2]); } },
       { label: "Where", value: (c) => h("span", { "data-ud": "", class: "small" }, c.by || "") }], a.controls || [], "Controls the evidence pack covers")));
 };

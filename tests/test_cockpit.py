@@ -15,7 +15,14 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from factory_fakes import FactoryTestCase, generic_cell, good_cell, lazy_cell, model, no_findings  # noqa: E402
+from factory_fakes import (  # noqa: E402
+    FactoryTestCase,
+    generic_cell,
+    good_cell,
+    lazy_cell,
+    model,
+    no_findings,
+)
 
 from adapters.gnomon_ingest import ingest  # noqa: E402
 from cockpit import server as cockpit  # noqa: E402
@@ -556,10 +563,10 @@ class StageSummaryTest(CockpitTestCase):
         s = view["stage_summary"]
         self.assertEqual([(b["id"], b["label"], b["stages"]) for b in s["bands"]],
                          [("decide", "Decide", [1, 2]), ("shape", "Shape", [3, 4]), ("deliver", "Deliver", [5, 6]),
-                          ("run", "Run", [7])])
+                          ("run", "Run", [7, 8])])
         self.assertEqual([(x["stage"], x["name"], x["band"]) for x in s["stages"]],
-                         [(n, STAGES[n], b) for n, b in zip(range(1, 8), ["decide", "decide", "shape", "shape",
-                                                                          "deliver", "deliver", "run"])])
+                         [(n, STAGES[n], b) for n, b in zip(range(1, 9), ["decide", "decide", "shape", "shape",
+                                                                          "deliver", "deliver", "run", "run"])])
         questions = Canon(p).questions()
         blocking = [q for q in questions if q["blocking"]]
         contract = p.read("contract.json")
@@ -572,10 +579,11 @@ class StageSummaryTest(CockpitTestCase):
             5: (1, len(contract["tasks"]), "tasks merged"),
             6: (1, 1, "validations open"),
             7: (1, None, "releases"),
+            8: (0, None, "incidents open"),     # maintain and evolve (FR-STG8)
         })
         self.assertEqual((counts[3][0], counts[4][0], counts[5][1]), (4, 6, 4))   # the fake spec's 4 requirements
         self.assertEqual(s["current"], 5)
-        self.assertEqual([x["state"] for x in s["stages"]], ["done"] * 4 + ["now", "off", "off"])
+        self.assertEqual([x["state"] for x in s["stages"]], ["done"] * 4 + ["now", "off", "off", "off"])
         # the page gets the same four bands with the meta, for every project
         meta = self.call("GET", "/api/meta")[1]
         self.assertEqual(meta["bands"], s["bands"])
@@ -798,10 +806,11 @@ class EvidenceNowAndHealthTest(CockpitTestCase):
             self.assertEqual(set(view["health"]["forecast"]),
                              {"tasks_left", "tasks_total", "median_task_minutes", "eta_minutes", "basis"})
         self.assertEqual((before[0], before[1]), (self.snapshot(waiting), self.snapshot(built)))   # reads only
-        # with no merged task the forecast says "not measured", never a number
+        # with no merged task the forecast says "not measured", never a number; with no plan nor check measured
+        # its health is not measured, never on track (FR-PST1-AC-7)
         h = self.call("GET", f"/api/projects/{waiting.pid}")[1]["health"]
         self.assertEqual((h["status"], h["forecast"]["median_task_minutes"], h["forecast"]["eta_minutes"]),
-                         ("on_track", None, None))
+                         ("not_measured", None, None))
         self.assertIn("not measured", h["forecast"]["basis"])
         h = self.call("GET", f"/api/projects/{built.pid}")[1]["health"]
         self.assertEqual((h["forecast"]["tasks_left"], h["forecast"]["basis"]), (3, "1 merged task(s) in this project"))
@@ -1159,7 +1168,7 @@ WIDGET_MODEL = {"kpi_strip": "kpis", "square": "square", "pipeline": "pipeline",
                 "coverage": "coverage", "activity": "activity", "models": "models", "health": "projects",
                 "updates": "updates", "autonomy": "autonomy", "evidence_packs": "evidence_packs", "spend": "spend",
                 "feed_health": "feed_health", "eval_trend": "eval_trend", "try_it": "try_it", "track": "track",
-                "insight": "insights", "graph": "graph"}
+                "insight": "insights", "graph": "graph", "portfolio": "portfolio"}
 
 
 class DashboardLayoutTest(RedesignTestCase):
@@ -1578,7 +1587,7 @@ class ScreensTest(RedesignTestCase):
         before = self.ledgers()
         sq = self.call("GET", "/api/square")[1]
         listed = [s["id"] for s in sq["signals_list"]]
-        self.assertEqual(sq["signals"], {"new": 3, "total": 58})
+        self.assertEqual(sq["signals"], {"new": 3, "total": 58, "projects": {}})
         self.assertEqual(len(listed), cockpit.SQUARE_SIGNALS + 3)
         self.assertEqual(listed[0], "S-058")                                    # newest first
         self.assertTrue({"S-001", "S-002", "S-003"} <= set(listed))            # a new signal can always be triaged
@@ -2013,12 +2022,12 @@ class AssistantRouteTest(RedesignTestCase):
         index = self.call("GET", "/", token=None, raw=True)[1].decode("utf-8")
         table = re.search(r"PAGE_ROUTES = (\{.*?\});", js, re.S)
         self.assertIsNotNone(table, "the page's route table")
-        routes = json.loads(table.group(1))
+        routes = __import__("js_tables").js_object(table.group(1))   # with the build areas' blocks in it
         for view in ui["views"]:
             self.assertEqual(routes.get(view["id"]), view["route"], view["id"])
         for control in ui["controls"]:
             cid = re.escape(control["id"])
-            pattern = rf"""data-control(="|"\s*:\s*"){cid}\""""
+            pattern = rf"""(?:data-control(?:="|"\s*:\s*")|\bcontrol\s*:\s*"){cid}\""""
             self.assertTrue(re.search(pattern, index) or re.search(pattern, js), control["id"])
 
 

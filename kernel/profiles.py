@@ -94,7 +94,7 @@ PROFILES: dict[str, dict[str, Any]] = {
         "note": "Delivered as an installable web app (phone-first); a native template is not built yet.",
     },
     "ml_pipeline": {
-        "deliverable": "capability_pack", "label": "ML or data pipeline", "icon": "brain", "status": "preview", "template": "web-service",
+        "deliverable": "capability_pack", "label": "ML or data pipeline", "icon": "brain", "status": "preview", "template": "training",
         "summary": "Trains, evaluates or serves a model, or transforms data, with metrics that must hold.",
         "keywords": ["machine learning", "ml", "model", "train", "dataset", "classifier", "regression", "predict",
                      "forecast", "embedding", "eval", "accuracy", "f1", "pipeline", "data", "analytics",
@@ -121,7 +121,8 @@ PROFILES: dict[str, dict[str, Any]] = {
                          "is exactly what holdout custody is for. Record the data's source and version.",
         "widgets": ["eval_trend"],
         "vocabulary": {"release": "model version", "criterion": "metric"},
-        "note": "The model is served behind the web-service template; a training template is not built yet.",
+        "note": "Built on the training template (prepare, train, evaluate, a reproducible run record) and served by "
+                "the small-capability faces; its versions go through the model register (FR-MLO1, FR-MLO2).",
     },
     "agentic_workflow": {
         "deliverable": "capability_pack", "label": "Agent or assistant", "icon": "bot", "status": "preview", "template": "web-service",

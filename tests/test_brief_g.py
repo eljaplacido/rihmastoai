@@ -4,8 +4,8 @@ FR-G2 says a criterion counts as met only when an executing test names it, the f
 test run, and the test failed on the revision before the change. These tests drive real builds
 (a scripted builder cell, the kernel's own gate on a real git product) and check each part that
 is built. What is not built (the gate does not check that the naming test executed rather than
-being skipped or never collected), and FR-G4, FR-G5, FR-G7 and FR-G9, are recorded in
-contract/deferred/g.json.
+being skipped or never collected), and FR-G4, FR-G5 and FR-G7, are recorded in
+contract/deferred/g.json (FR-G9, the claim check, is built: tests/test_claim_check.py).
 """
 
 import sys

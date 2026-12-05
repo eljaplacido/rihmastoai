@@ -38,7 +38,8 @@ class DoctorTest(unittest.TestCase):
                           lanes_root=self.tmp / "lanes", environ=environ or {})
 
     def test_FR_N2_AC_2_doctor_reports_gnomons_version_and_support_and_never_a_keys_value(self):
-        self.assertEqual((MIN_GNOMON, RECOMMENDED_GNOMON), ("0.6.5", "0.6.7"))   # always the latest Gnomon
+        # the shipped floor: the latest release read (kernel/gnomon_latest.py) is recommended above it (FR-TM3-AC-9)
+        self.assertEqual((MIN_GNOMON, RECOMMENDED_GNOMON), ("0.6.5", "0.6.7"))
         cases = [  # (`gnomon --version`, supported, recommended, exit)
             ("gnomon/0.6.7+v0.6.7-0a1b2c3", True, True, 0),
             ("gnomon/0.6.6+v0.6.6-d3c574a", True, False, 0),
@@ -92,12 +93,14 @@ class DoctorTest(unittest.TestCase):
             self.assertIn({"name": "go", "api_key_env": "OPENCODE_API_KEY", "set": True}, report["endpoints"])
 
     def test_the_help_and_the_module_name_the_recommended_gnomon(self):
-        """The command line's help and the doctor's own description recommend the same, latest Gnomon."""
+        """The command line's help and the doctor's own description recommend the same: the latest Gnomon release,
+        never below the shipped floor (FR-TM3-AC-9)."""
         import kernel.cli
         import kernel.doctor
 
         for doc in (kernel.cli.__doc__ or "", kernel.doctor.__doc__ or ""):
-            self.assertIn(f"{RECOMMENDED_GNOMON} recommended", doc)
+            self.assertIn("the latest release recommended, at least", " ".join(doc.split()))
+            self.assertIn(f"at least {RECOMMENDED_GNOMON}", " ".join(doc.split()))
             self.assertNotIn("0.6.6 recommended", doc)
 
     def test_FR_N2_AC_2_gnomon_version_parses_every_build_form(self):

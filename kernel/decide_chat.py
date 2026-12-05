@@ -70,10 +70,18 @@ def _apply_proposal(factory: Any, project: Any, persona: str, q: dict[str, Any])
 
     if not q["proposal"]["count"]:
         return None
-    where = q["projects"][0]["title"] if project is not None else f"{len(q['proposal']['projects'])} projects"
     args = {"keys": q["proposal"]["keys"], **({"project": project.pid} if project is not None else {})}
-    return assistant_ops.proposal(factory, "apply_decisions", args, persona=persona, project=project,
-                                  summary=f"Settle {q['proposal']['count']} decisions by Rihma's rules in {where}")
+    n = q["proposal"]["count"]
+    summary = (f"Settle {n} decision{'s' if n != 1 else ''} in {q['projects'][0]['title']}" if project is not None
+               else f"Settle {n} decision{'s' if n != 1 else ''}: {per_project(q['proposal'])}")
+    return assistant_ops.proposal(factory, "apply_decisions", args, persona=persona, project=project, summary=summary)
+
+
+def per_project(p: dict[str, Any], most: int = 6) -> str:
+    """'Alpha 12, Beta 4' (at most ``most`` named, then '+N more'): the proposal's count per project (ASK1-AC-32)."""
+    rows = p.get("by_project") or []
+    said = ", ".join(f"{r['title']} {r['count']}" for r in rows[:most])
+    return said + (f", +{len(rows) - most} more" if len(rows) > most else "")
 
 
 def _longest(q: dict[str, Any]) -> str:
@@ -116,8 +124,10 @@ def settle_answer(factory: Any, project: Any, persona: str,
     kept = (f" {len(stays)} stay with you{among}: "
             + "; ".join(f"{i['project_title']} {i['ref']} ({i['stays'] or i['why']})" for i in stays[:SHOWN])
             + ".") if stays else ""
+    each = f": {per_project(p)}" if many > 1 else ""
     text = (f"I can settle {p['count']} decision{'s' if p['count'] != 1 else ''} in {many} project"
-            f"{'s' if many != 1 else ''} ({kinds}). Each is signed with your name and recorded where it lives.{kept} "
+            f"{'s' if many != 1 else ''}{each} ({kinds}). Each is signed with your name and recorded where it "
+            f"lives.{kept} "
             "Confirm below, or untick any item on the Decide page first.")
     return _out(text, _route(project), "decide_apply", [_apply_proposal(factory, project, persona, q)])
 
@@ -155,8 +165,9 @@ def batch_answer(factory: Any, question: str, persona: str) -> dict[str, Any]:
     running = [b for b in live if b["state"] == "running"]
     if not live:
         past = batch_jobs.past(factory, 1)
-        last = (f" The last one recorded: {past[0]['batch']} by {past[0]['person']} applied {len(past[0]['applied'])} "
-                f"and left {len(past[0]['left'])} ({past[0]['record']} on Rihmasto's own ledger).") if past else ""
+        last = (f" The last one recorded: {past[0]['batch']} by {past[0]['person']} {past[0]['did']} "
+                f"{len(past[0]['applied'])} and left {len(past[0]['left'])} ({past[0]['record']} on Rihmasto's "
+                "own ledger).") if past else ""
         return _out("No batch runs now and none ran since the cockpit started." + last, "#/jobs", "batch_cancel")
     said = [f"{b['title']}: {b['steps_done']} of {b['steps_total']} items, {b['state']}"
             + (f", now {b['now']}" if b["state"] == "running" else "")

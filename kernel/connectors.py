@@ -152,7 +152,8 @@ def _check_tool(key: str, item: Any, path: str, rep: _Report) -> None:
         rep.fail(f"{path}/maps_to", f"one of {MAPS_TO}", item.get("maps_to"))
     if key == "write_tools":
         deciders = item.get("deciders")
-        if not isinstance(deciders, list) or not deciders or not set(deciders) <= set(PERSONAS):
+        if (not isinstance(deciders, list) or not deciders or not all(isinstance(d, str) for d in deciders)
+                or not set(deciders) <= set(PERSONAS)):
             rep.fail(f"{path}/deciders", f"the personas who decide this write, from {PERSONAS}", deciders)
         if not isinstance(item.get("args_template"), dict):
             rep.fail(f"{path}/args_template", "the argument template a decided write must match", None)

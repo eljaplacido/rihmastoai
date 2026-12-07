@@ -122,14 +122,19 @@ def _sender_name(msg: dict[str, Any]) -> str:
     return f"@{sender['username']}" if sender.get("username") else str(sender.get("first_name") or "Telegram reviewer")
 
 
-def ingest_webhook(factory: Any, project: Any, payload: dict[str, Any], *,
-                   secret_header: str | None, environ: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """Verify Telegram webhook secret and route group feedback into Rihmasto with full attribution."""
+def check_secret(factory: Any, secret_header: str | None, environ: Mapping[str, str] | None = None) -> None:
+    """Refuse (PermissionError) unless the header carries the configured webhook secret."""
     env = os.environ if environ is None else environ
     cfg = config(factory, env)
     expected = env.get(cfg["webhook_secret_env"] or "") if cfg["webhook_secret_env"] else ""
     if not expected or not hmac.compare_digest(str(secret_header or ""), expected):
         raise PermissionError("invalid or unconfigured Telegram webhook secret")
+
+
+def ingest_webhook(factory: Any, project: Any, payload: dict[str, Any], *,
+                   secret_header: str | None, environ: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """Verify Telegram webhook secret and route group feedback into Rihmasto with full attribution."""
+    check_secret(factory, secret_header, environ)
     msg = payload.get("message") or payload.get("edited_message") or {}
     text = str(msg.get("text") or "").strip()
     if not text:
@@ -163,6 +168,9 @@ def _as_signal(factory: Any, project: Any, msg: dict[str, Any], text: str, who: 
     return {"signal": f"telegram:{chat}:{rid}", "kept": kept is not None}
 
 
+_PID = re.compile(r"[a-z0-9][a-z0-9-]{0,80}")
+
+
 def ours(path: str) -> bool:
     return path.startswith(WEBHOOK_PREFIX)
 
@@ -170,16 +178,25 @@ def ours(path: str) -> bool:
 def serve(handler: Any, factory: Any) -> None:
     """Handle POST /t/webhook/<pid> verified strictly by X-Telegram-Bot-Api-Secret-Token."""
     pid = handler.path[len(WEBHOOK_PREFIX):].split("?", 1)[0].strip("/")
+    secret = handler.headers.get("X-Telegram-Bot-Api-Secret-Token")
     try:
+        check_secret(factory, secret)        # before anything is read or looked up: no answer tells of a project
         length = int(handler.headers.get("Content-Length") or "0")
         raw = handler.rfile.read(min(length, 65536)) if length > 0 else b"{}"
         payload = json.loads(raw.decode("utf-8")) if raw else {}
-        project = factory.project(pid)
+        if not _PID.fullmatch(pid):
+            raise ValueError("no such project")
+        try:
+            project = factory.project(pid)
+        except KeyError:                     # the kernel's words name the home's folder: not for an outside caller
+            raise ValueError("no such project") from None
         out = ingest_webhook(factory, project, payload if isinstance(payload, dict) else {},
-                             secret_header=handler.headers.get("X-Telegram-Bot-Api-Secret-Token"))
+                             secret_header=secret)
         handler._json(200, out)
     except PermissionError as exc:
         handler._json(403, {"error": str(exc)})
+    except RecursionError:
+        handler._json(400, {"error": "the body is not valid JSON"})
     except (KeyError, ValueError, json.JSONDecodeError) as exc:
         handler._json(400, {"error": str(exc)})
 

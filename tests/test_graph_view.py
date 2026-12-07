@@ -312,3 +312,14 @@ class CommandTest(CockpitTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RestatedIdTest(__import__("test_graph").GraphCase):
+    def test_a_plain_criterion_id_focuses_the_version_in_force_not_the_one_it_replaced(self) -> None:
+        from kernel import graph_view as gv
+
+        p = self.specced()
+        self.amend_r2(p)
+        view = gv.project_view(p, gv.parse_filters({"focus": "R-2-AC-1"}))
+        focused = next(n for n in view["nodes"] if n["id"] == view["focus"])
+        self.assertNotEqual(focused["state"], "superseded", view["focus"])

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -39,8 +40,10 @@ class DeliveryCase(SwarmCase):
     def connect(self, *heard: str) -> None:
         """The hooks connected; each session in ``heard`` was heard by its hook since (so it hears you now)."""
         ide_connect.connect(self.p, tool="claude", which=lambda n: None, **DANA)
-        for sid in heard:
-            agent_hook.beat(self.p.path("."), "claude-code", sid, "SessionStart", {})
+        at = self.clock.stamp()     # the hook's clock is real: a slow machine must not put the beat after a delivery
+        with mock.patch.object(agent_hook, "_stamp", lambda: at):
+            for sid in heard:
+                agent_hook.beat(self.p.path("."), "claude-code", sid, "SessionStart", {})
 
     def machine(self, name: str = "gpu-box") -> None:
         machines.add(self.factory, {"name": name, "reach": "https", "address": f"https://{name}.example.com",

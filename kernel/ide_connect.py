@@ -63,6 +63,24 @@ def _hook_command(project: Any) -> str:
     return f'"{_shim(project)}" ide {project.pid} --section'
 
 
+def _keep_local(folder: Path) -> None:
+    """The settings file in the working copy's own ``.git/info/exclude``, once: it names this machine's Python
+    and home, so a ``git add -A`` must not pick it up. Claude Code ignores the file it makes itself; one made
+    here is not ignored until this says so. Nothing when the folder is not a git working copy."""
+    rel = ".claude/settings.local.json"
+    info = folder / ".git" / "info" / "exclude"
+    if not (folder / ".git").is_dir():
+        return
+    try:
+        have = info.read_text(encoding="utf-8") if info.is_file() else ""
+        if rel not in have.splitlines():
+            info.parent.mkdir(parents=True, exist_ok=True)
+            info.write_text(have + ("" if not have or have.endswith("\n") else "\n") + rel + "\n",
+                            encoding="utf-8", newline="\n")
+    except OSError:
+        return
+
+
 def add_hook(folder: Path, command: str, pid: str) -> bool:
     """Add the session-start hook to the folder's .claude/settings.local.json, keeping everything else; True when
     it was added, False when this project's hook was there already."""
@@ -75,6 +93,7 @@ def add_hook(folder: Path, command: str, pid: str) -> bool:
     starts.append({"hooks": [{"type": "command", "command": command}]})
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _keep_local(folder)
     return True
 
 
@@ -113,6 +132,7 @@ def add_live_hooks(folder: Path, project: Any) -> list[str]:
     if added:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _keep_local(folder)
     return added
 
 

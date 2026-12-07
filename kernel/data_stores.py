@@ -193,7 +193,7 @@ def stores(factory: Any, *, outside: bool = True, only: str | None = None) -> li
 
 
 def _named_by_projects(factory: Any) -> str:
-    return "\n".join(p.path("project.json").read_text(encoding="utf-8") for p in factory.projects()
+    return "\n".join(p.path("project.json").read_text(encoding="utf-8") for p in factory.projects(archived=True)   # archived: restored later
                      if p.path("project.json").exists())
 
 

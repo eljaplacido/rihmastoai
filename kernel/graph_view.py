@@ -361,10 +361,14 @@ _FOUND: dict[tuple[str, bool], tuple[tuple[Any, ...], dict[str, Any] | None]] = 
 
 
 def _mtimes(project: Any) -> tuple[Any, ...]:
-    """What the found nodes rest on, cheaply: the ledger's and the context files' sizes and times."""
+    """What the found nodes rest on, cheaply: the ledger's, the records' and the context files' sizes and times.
+    The records too, though every change of theirs is in the ledger: one edited by hand, which the graph then
+    refuses to measure, must not go on being answered from the graph kept before."""
     out: list[Any] = []
     for name in ("ledger.jsonl", "areas.json", "native_read.json", "native_sources.json", "canon/groups.json",
-                 "assessments/index.json", "spec.json", "tasks.json"):
+                 "assessments/index.json", "spec.json", "tasks.json", "project.json", "contract.json",
+                 "packs.json", "signals.json", "canon/questions.json", "canon/decisions.json",
+                 "canon/assumptions.json", "canon/comments.json"):
         try:
             st = project.path(name).stat()
             out.append((name, st.st_size, st.st_mtime_ns))

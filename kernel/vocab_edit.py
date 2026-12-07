@@ -12,6 +12,8 @@ Nothing here touches a stored record: a redefinition changes how records are rea
 
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Iterator
 from typing import Any
 
 from kernel import teams, vocab
@@ -20,7 +22,7 @@ from kernel.canon import DecisionRefused
 from kernel.enforcement import count
 from kernel.learn import FACTORY_PID, factory_project
 from kernel.people import is_person
-from kernel.store import Factory, Project, slugify
+from kernel.store import Factory, Project, lock_path, read_json, records_lock, slugify
 
 SET_KIND, UNDONE_KIND = "vocab_set", "vocab_undone"
 SETTERS = {"team": ("it",), "project": ("it", "business_owner", "product_owner")}
@@ -242,11 +244,27 @@ def _said(factory: Factory, scope: str, owner: str, tid: str, layer: dict[str, A
 
 # -- the change, the record and Undo --------------------------------------------------------------------------
 
+@contextlib.contextmanager
+def _changing(factory: Factory, scope: str, owner: str) -> Iterator[None]:
+    """One change of this scope's words at a time, and never over a file that cannot be read: two people saving
+    at once both keep their word, and a damaged file is said (restore it) instead of being written over."""
+    path = vocab.path_of(factory, scope, owner)
+    with records_lock(lock_path(path)):
+        read_json(path, None)       # raises RecordUnreadable, naming the file, when it is damaged
+        yield
+
+
 def set_term(factory: Factory, scope: str, owner: str, *, term: Any = None, fields: dict[str, Any] | None = None,
              reset: bool = False, person: str, persona: str, reason: str = "") -> dict[str, Any]:
     """Give a term another word here, signed, recorded with the earlier entry. A project's override of a team term
     leaves the team's alone."""
     check_who(scope, person, persona)
+    with _changing(factory, scope, owner):
+        return _set_term(factory, scope, owner, term, fields, reset, person, persona, reason)
+
+
+def _set_term(factory: Factory, scope: str, owner: str, term: Any, fields: dict[str, Any] | None, reset: bool,
+              person: str, persona: str, reason: str) -> dict[str, Any]:
     seen = preview(factory, scope, owner, term=term, fields=fields, reset=reset)
     if not seen["changes"]:
         return seen | {"saved": False}
@@ -284,6 +302,11 @@ def undo(factory: Factory, scope: str, owner: str, *, person: str, persona: str)
     """Put back the reading the newest change here replaced, exactly (its earlier entry, with who and since when)."""
     check_who(scope, person, persona)
     _owner_ok(factory, scope, owner)
+    with _changing(factory, scope, owner):
+        return _undo(factory, scope, owner, person, persona)
+
+
+def _undo(factory: Factory, scope: str, owner: str, person: str, persona: str) -> dict[str, Any]:
     stack = _stack(factory, scope, owner)
     if not stack:
         raise ValueError("there is nothing to undo here: no change of words was made, or all were undone")

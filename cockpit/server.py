@@ -1297,7 +1297,7 @@ class CockpitHandler(BaseHTTPRequestHandler):
             raise ApiError(415, "send JSON (Content-Type: application/json)")
         try:
             data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
+        except (UnicodeDecodeError, ValueError, RecursionError):   # nested too deep to read: refused, answered
             raise ApiError(400, "the body is not valid JSON") from None
         if not isinstance(data, dict):
             raise ApiError(400, "the body must be a JSON object")
@@ -1477,6 +1477,8 @@ class CockpitHandler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self._error(400, str(exc))
         except Exception as exc:  # a bug, never a verdict: say so, open its incident (FR-HEAL1) and keep serving
+            if _unknown_id(exc):    # a stale tab or a second click on something gone: said, never an incident
+                return self._error(404, str(exc.args[0]))
             shown = kincidents.mask_text(traceback.format_exc(), 20000)   # a secret in a message is never printed
             sys.stderr.write(shown)
             kincidents.LOG.add(shown)
@@ -1534,6 +1536,13 @@ def _weights_in(body: dict) -> dict | None:
             isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) for k, v in raw.items()):
         raise ApiError(400, f"weights is an object of whole numbers from 0 to 3 for {', '.join(kposture.WEIGHTS)}")
     return dict(raw)
+
+
+def _unknown_id(exc: Exception) -> bool:
+    """Whether the kernel said it knows no such record (``KeyError("no finding F-1 ...")``): a lookup's refusal in
+    its own words, as distinct from a KeyError on a missing key, which is a bug."""
+    return (isinstance(exc, KeyError) and len(exc.args) == 1 and isinstance(exc.args[0], str)
+            and exc.args[0].startswith("no ") and " " in exc.args[0][3:])
 
 
 def _require_person(person: str, persona: str) -> None:

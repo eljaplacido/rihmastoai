@@ -161,3 +161,33 @@ class VocabTest(CockpitTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VocabConcurrencyTest(CockpitTestCase):
+    def test_people_saving_words_at_once_all_keep_theirs_and_a_damaged_file_is_never_written_over(self) -> None:
+        import threading
+
+        p = self.new()
+        ids = sorted(vocab.shipped())[:6]
+        errors: list[BaseException] = []
+
+        def save(tid: str) -> None:
+            try:
+                vocab_edit.set_term(self.factory, "project", p.pid, term=tid, fields={"label": f"word {tid}"},
+                                    person="Pia Example", persona="product_owner")
+            except BaseException as exc:    # noqa: BLE001 - the test reports whatever a thread raised
+                errors.append(exc)
+        threads = [threading.Thread(target=save, args=(t,)) for t in ids]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(vocab.read_layer(self.factory, "project", p.pid)), ids)
+        path = vocab.path_of(self.factory, "project", p.pid)
+        damaged = path.read_bytes()[:-30]
+        path.write_bytes(damaged)
+        with self.assertRaises(ValueError):
+            vocab_edit.set_term(self.factory, "project", p.pid, term=ids[0], fields={"label": "again"},
+                                person="Pia Example", persona="product_owner")
+        self.assertEqual(path.read_bytes(), damaged, "left for a person to restore")

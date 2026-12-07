@@ -182,5 +182,33 @@ class LoopUiTest(unittest.TestCase):
         self.check()
 
 
+class LiveViewUiTest(LoopUiTest):
+    """Its own cockpit: the sign-in link is used once, so each class of this file signs in to its own."""
+
+    test_FR_HITL1_AC_8_one_asks_gives_a_link_and_the_person_outside_answers_dark_light_wide_narrow = None
+
+    def test_FR_HITL1_AC_8_a_link_made_with_a_live_view_carries_the_observer_link_in_its_message(self):
+        b = self.browser
+        self.step("sign in and ask")
+        self.sign_in()
+        self.open_loop()
+        b.type("#hl-text", "May we keep the loan history for two years?")
+        b.click('[data-control="hitl_ask"]', what="Ask")
+        self.toast("HQ-001 is put to", "the ask made")
+        self.step("a link with the live view ticked")
+        b.click(".hl-more summary", text="Give someone a link", what="Give someone a link")
+        b.type("#hl-ln", "Maria Example")
+        b.type("#hl-lr", "External legal counsel")
+        b.click("#hl-with-view", what="Also bundle a live view")
+        b.click('[data-control="hitl_link"]', what="Make the link")
+        self.toast("RL-001 made for Maria Example", "the link made")
+        message = b.wait("(document.querySelector('.hl-ev pre') || {}).textContent", "the ready-to-paste message")
+        self.assertIn("Inspect live project view (read-only): ", message)
+        self.assertIn("/o/#", message)
+        from kernel import observe
+        self.assertEqual([r["guest"] for r in observe.links(self.factory)], ["Maria Example"])
+        self.check()
+
+
 if __name__ == "__main__":
     unittest.main()

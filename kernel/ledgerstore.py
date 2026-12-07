@@ -38,16 +38,31 @@ class LedgerStore:
         if not self.path.exists():
             return []
         out: list[Any] = []
-        with open(self.path, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.rstrip("\n")
+        with open(self.path, "rb") as fh:
+            for raw in fh:
+                try:
+                    line = raw.decode("utf-8").rstrip("\r\n")
+                except UnicodeDecodeError:      # bytes that are no UTF-8: a broken line for verify, never a crash
+                    out.append(raw.decode("utf-8", "replace").rstrip("\r\n"))
+                    continue
                 if not line:
                     continue
                 try:
                     out.append(json.loads(line))
-                except json.JSONDecodeError:
+                except (json.JSONDecodeError, RecursionError):   # not JSON, or nested too deep to read
                     out.append(line)
         return out
+
+    def _ends_whole(self) -> bool:
+        """Whether the file is empty or ends in a newline: a last line cut short has none."""
+        try:
+            with open(self.path, "rb") as fh:
+                if fh.seek(0, os.SEEK_END) == 0:
+                    return True
+                fh.seek(-1, os.SEEK_END)
+                return fh.read(1) == b"\n"
+        except FileNotFoundError:
+            return True
 
     def head(self) -> dict[str, Any]:
         """The head to keep outside the file; an empty ledger's head is seq -1 (FR-L1-AC-4)."""
@@ -69,8 +84,9 @@ class LedgerStore:
             prev = recs[-1].get("hash") if recs and isinstance(recs[-1], dict) else None
             record: dict[str, Any] = {"seq": seq, "event": event, "prev": prev,
                                       "hash": event_hash(seq, event, prev)}
+            lead = "" if self._ends_whole() else "\n"   # after a line cut short: on its own line, never glued to it
             with open(self.path, "a", encoding="utf-8", newline="\n") as fh:
-                fh.write(canonical_json(record) + "\n")
+                fh.write(lead + canonical_json(record) + "\n")
                 fh.flush()
                 os.fsync(fh.fileno())
         from kernel import ledger_anchor  # signed, witnessed heads when IT configured them (FR-L3)

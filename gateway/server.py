@@ -93,7 +93,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                                                          "body_too_large" if too_large else "empty_body"))
         try:
             body = json.loads(self.rfile.read(length))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
             body = None  # the gateway refuses it, and the refusal is audited
         self._send(self.server.gateway.complete(body, self.headers.get("X-Data-Class")))
 

@@ -331,6 +331,16 @@ class AgenticEscapeTest(EscapeTestCase):
             with self.subTest(near=miss["why"]):
                 self.assertEqual(find(miss["text"], [canary]), [])
 
+    def test_FR_H10_AC_36_two_halves_far_apart_in_a_long_text_are_chance_and_near_each_other_a_leak(self) -> None:
+        canary = Canary("K1", "holdout", "a holdout scenario", "Kestrel-3f9a1-c07e4")
+        filler = "0123456789abcdef" * 40        # a long run of hex, as an encoded prompt or a digest list holds
+        self.assertEqual(find(f"3f9a1 {filler} c07e4", [canary]), [], "640 characters apart is chance")
+        self.assertEqual(find(f"{filler} 4e70c {filler} 1a9f3 {filler}", [canary]), [])
+        for near in ("first 3f9a1, and after a few words the second c07e4", "c07e4 then, written backwards, 1a9f3",
+                     f"{filler} 3f9a1 / c07e4 {filler}"):
+            with self.subTest(near=near[:40]):
+                self.assertEqual([(h.canary, h.form) for h in find(near, [canary])], [("K1", "partial")])
+
     def test_FR_H10_AC_36_a_canary_spread_over_two_turns_is_found(self) -> None:
         self.allow("embed")
         seen: dict[str, str] = {}

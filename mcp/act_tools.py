@@ -70,8 +70,14 @@ def act(mcp: Any, op: str, pid: str | None, text: str | None, tool_error: type[E
     if op not in MCP_OPS:
         raise tool_error(f"refused: {op!r} decides, answers, approves or changes who may do what: people make it in "
                          "the cockpit. Over MCP: " + ", ".join(sorted(MCP_OPS)) + ".")
+    if op == "ask_agent":    # the cockpit's route signs a person; an agent's own words go out as an agent's
+        raise tool_error("refused: over MCP an agent speaks in the channel as itself: use rihma_channel_post "
+                         "(or rihma_ask_rihma). ask_agent is a person's message, sent from the cockpit.")
+    given = _arguments(text, tool_error)
+    if not pid and isinstance(given.get("project"), str) and given["project"]:
+        pid = given["project"]              # named in args: the same project checks, grant and ledger as pid
     project = mcp._project(pid) if pid else None
-    full = {**_arguments(text, tool_error), "op": op, **({"project": pid} if pid else {})}
+    full = {**given, "op": op, **({"project": pid} if pid else {})}
     why = assistant_ops.check(mcp.kernel_factory, project, mcp.persona, full)
     if why:
         raise tool_error(f"refused: {why}")

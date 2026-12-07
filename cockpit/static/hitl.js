@@ -160,8 +160,10 @@ function linkForm(pid, view, again) {
     const once = (out.once || []).map((item) => Object.assign({}, item));
     let viewUrl = null;
     if (withView.checked) {
-      const obs = await post("/api/observe", { kind: "project", project: pid, title: "Live review view for " + (name.value.trim() || "reviewer"),
-        hours: Number(hours.value) || 72 }).catch(() => null);
+      // an observer link lasts an hour, a day or a week: the shortest that covers the reviewer link's hours
+      const lasts = [1, 24, 168].find((d) => d >= (Number(hours.value) || 72)) || 168;
+      const obs = await post("/api/observe/links", { scope: "project", project: pid, guest: name.value.trim(), hours: lasts })
+        .catch((err) => { say("The reviewer link was made, but not the live view: " + ((err && err.message) || "it was refused") + ".", "warning"); return null; });
       if (obs && obs.url) viewUrl = obs.url;
     }
     const askLines = open.filter((a) => asks.includes(a.id)).map((a) => "- " + a.text.slice(0, 140)).join("\n");

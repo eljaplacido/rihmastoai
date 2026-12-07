@@ -132,6 +132,8 @@ def map_folder(project: Any, *, machine: str, path: str, person: str, persona: s
             rows.append({"machine": name, "path": folder, "by": person, "persona": persona,
                          "at": project.factory.clock.stamp()})
         doc["folders"] = rows
+    from kernel import devlive_attr
+    devlive_attr.clear_cache()     # the folders' index is kept 30 s: the page shows this mapping at once, not then
     project.log(UNMAPPED if remove else MAPPED, {"machine": name, "folder": _base(folder), "person": person,
                                                  "persona": persona})
     title = project.meta.get("title") or project.pid

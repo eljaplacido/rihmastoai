@@ -92,7 +92,7 @@ class ReplyTest(ThreadCase):
         self.assertIsNone(telegram_threads.ASK_ID.fullmatch("A-12"))
 
     def test_FR_ITR1_AC_5_the_webhook_secret_is_still_checked_in_constant_time(self):
-        self.assertIn("hmac.compare_digest", inspect.getsource(telegram_bot.ingest_webhook))
+        self.assertIn("hmac.compare_digest", inspect.getsource(telegram_bot.check_secret))
         with self.assertRaises(PermissionError):
             telegram_bot.ingest_webhook(self.factory, self.p, {"message": {"text": f"{self.ask} yes"}},
                                         secret_header="wrong", environ=ENV)

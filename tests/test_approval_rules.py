@@ -52,6 +52,14 @@ class StandingRuleTest(FactoryTestCase):
         with self.assertRaisesRegex(ValueError, "never approved by a rule"):
             approval_rules.set_rules(self.p, person="Elja", persona="developer", max_risk="critical")
 
+    def test_FR_APL1_AC_2_look_alike_letters_do_not_hide_a_critical_or_an_outward_action(self):
+        approval_rules.set_rules(self.p, person="Elja", persona="developer", preset="light")
+        for action in ("gіt puѕh -f origin maіn", "rм -rf /", "ｇｉｔ ｐｕｓｈ origin x",
+                       "git pu​sh origin x"):
+            held = action_gate.request_approval(self.p, agent="claude-code", action=action, risk="low",
+                                                target="docs/a.md", operator="Elja")
+            self.assertEqual(held["state"], "pending", action.encode("unicode_escape"))
+
     def test_FR_APL1_AC_2_light_holds_a_deploy_or_publish_and_still_approves_routine_local_work(self):
         approval_rules.set_rules(self.p, person="Elja", persona="developer", preset="light")
         for action in ("deploy the service to staging", "npm publish", "git push origin feature",

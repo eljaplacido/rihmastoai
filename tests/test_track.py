@@ -24,6 +24,7 @@ from kernel.cli import main  # noqa: E402
 from kernel.compile import compile_project  # noqa: E402
 from kernel.dashboard import tracking  # noqa: E402
 from kernel.intake import intake  # noqa: E402
+from kernel.store import Factory  # noqa: E402
 from kernel.lanes import Lanes  # noqa: E402
 from kernel.pipeline import advance  # noqa: E402
 from kernel.spec import make_spec  # noqa: E402
@@ -171,7 +172,8 @@ class SurfacesTest(TrackCase):
         autopilot.start(p, until="4h", kinds=["question"], person="Dev", persona="developer")
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(main(["--home", str(self.factory.home), "track", p.pid]), 0)
-        shown, here = json.loads(out.getvalue()), self.without_at(track.track(p))   # the command line's clock is real
+        real = Factory(self.factory.home).project(p.pid)       # the command line's clock is real: read with it too,
+        shown, here = json.loads(out.getvalue()), self.without_at(track.track(real))   # or a due date divides them
         for key in ("project", "figures", "checkpoints"):
             self.assertEqual({k: v for k, v in shown[key].items() if k != "blocking"} if key == "figures" else shown[key],
                              {k: v for k, v in here[key].items() if k != "blocking"} if key == "figures" else here[key])

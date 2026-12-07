@@ -207,7 +207,7 @@ class EmbedHandler(BaseHTTPRequestHandler):
             return None
         try:
             body = json.loads(raw)
-        except ValueError:                               # not JSON, or not UTF-8
+        except (ValueError, RecursionError):              # not JSON, not UTF-8, or nested too deep to read
             body = None
         if not isinstance(body, dict):
             self._json(400, {"error": "the body is a JSON object with a key and a history"}, origin)

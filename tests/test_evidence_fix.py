@@ -140,10 +140,12 @@ class EvidenceLedgerTest(FactoryTestCase):
                 check = out["ledger-check.json"]
                 self.assertEqual((check["intact"], check["broken_seq"]), (False, len(held.splitlines()) - 1))
                 self.assertEqual(out["attestation.json"]["verdict"], "chain broken")
-                self.assertIn("could not be read", out["capability-pack.json"]["note"])
-                self.assertEqual(out["ledger.jsonl"], held)                # the very bytes its check describes
-                self.assertEqual(out["MANIFEST.json"]["files"]["ledger.jsonl"], hashlib.sha256(held).hexdigest())
-                recorded = json.loads(path.read_bytes()[len(held):])       # the export, after the line
+                self.assertNotIn("note", out["capability-pack.json"])      # built from the records that read
+                kept = out["ledger.jsonl"]                                 # the very bytes its check describes
+                self.assertTrue(kept.startswith(held))                     # the line as it was, then the pack's record
+                self.assertEqual(check["records"], len(kept.splitlines()))
+                self.assertEqual(out["MANIFEST.json"]["files"]["ledger.jsonl"], hashlib.sha256(kept).hexdigest())
+                recorded = json.loads(path.read_bytes()[len(kept):])       # the export, after them
                 self.assertEqual((recorded["event"]["kind"], recorded["event"]["payload"]["by"]),
                                  ("evidence_exported", "Kaisa"))
 

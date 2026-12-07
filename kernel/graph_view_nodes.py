@@ -251,8 +251,10 @@ def collect(graph: Graph, pid: str, title: str, times: dict[int, str], *, prefix
                            "at": times.get(seq) if seq is not None else None, "record": str(n.get("record") or ""),
                            "href": href(pid, n), "issues": issues.get(nid, []), "detail": _detail(n), "pid": pid,
                            "project": title, "_text": f"{nid} {shown} {label} {n['kind']}".lower()}
-        for alias in _aliases(n, state):
-            aliases.setdefault(vid(alias), vid(nid))
+        for alias in _aliases(n, state):     # a plain id names the version in force, never one it replaced
+            held = aliases.get(vid(alias))
+            if held is None or (nodes[held]["state"] == "superseded" and state != "superseded"):
+                aliases[vid(alias)] = vid(nid)
         aliases[vid(nid)] = vid(nid)
     edges = [{"from": vid(e["from"]), "to": vid(e["to"]), "rel": e["rel"], "origin": e["origin"], "by": e.get("by"),
               "proposed": e["origin"] == "model_proposed", "ended": e.get("valid_to") is not None}

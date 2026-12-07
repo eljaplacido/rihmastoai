@@ -25,6 +25,32 @@ from the commit whose `pyproject.toml` declares it ([maintainers](docs/maintaine
 
 ### Fixed
 
+- **Red team: no leak reported by chance.** A canary's two halves counted as a leak anywhere in one text; in a
+  long prompt with hex in it a fresh canary matched by chance about once in ten thousand, which failed a clean
+  run (and CI) at random. The halves now count side by side or a few words apart.
+- **Asking before an action.** Look-alike letters, full-width forms and zero-width characters no longer hide a
+  force push, a delete or a deploy from the risk the kernel derives, so a standing rule cannot approve one
+  written that way.
+- **MCP.** `rihma_act` no longer posts in the channel as the server's operator (`ask_agent` is refused: an agent
+  speaks as itself with `rihma_channel_post`); a project named in `args` gets the project's own checks and
+  ledger; a non-finite request id is refused instead of answered with invalid JSON; `rihma_feedback` refuses a
+  `since` that is no time instead of reading it as "nothing came back". Eleven served tools are now in
+  [docs/mcp.md](docs/mcp.md).
+- **Records.** An append after a ledger line cut short stands on its own line and is read back; bytes that are
+  not UTF-8 or a line nested too deep in a ledger, and a `project.json` that is not UTF-8, are reported as damage instead of raising for the whole home; two
+  people changing words at once both keep theirs, and a damaged vocabulary file is never written over; a
+  clean-up keeps the snapshots an archived project names; the graph view no longer answers from a kept graph
+  after a record was edited by hand, and a plain criterion id focuses the version in force.
+- **Cockpit.** "Also bundle a live view" on a reviewer link called a route that does not exist and failed
+  silently; it now makes the observer link, or says why not. A record that is gone (a stale tab, a second
+  click) answers 404 in the kernel's words instead of "the cockpit hit a bug" with an incident. A body nested
+  too deep to read is refused on the cockpit, the embed server and the gateway. The Telegram door checks its
+  secret before it looks anything up and names no folder.
+- **Development now.** "This is the project" on a folder not attributed yet showed no change for up to half
+  a minute (the folders' index was kept); the mapping now shows at once.
+- **Connecting Claude Code** keeps the `.claude/settings.local.json` it writes out of git; the hand-off brief
+  for OpenCode names the config OpenCode reads.
+
 ## [1.0.0a2] - 2026-12-04
 
 ### Added

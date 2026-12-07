@@ -4,13 +4,14 @@ Allows IDE and coding agents to pause before executing a risky, external, or irr
 - ``request_approval`` queues a pending action (`ACT-0001`), posts a visible notice to the project's agent
   channel, and records ``action_approval_requested`` in the ledger.
 - ``decide`` records a named human's ``approve``, ``edit`` (with modified action), or ``reject`` verdict.
-- ``get`` / ``list_requests`` lets agents poll over MCP (``rihma_approval_status``) and lets the cockpit
+- ``get`` / ``list_requests`` lets agents poll over MCP (``rihma_action_status``) and lets the cockpit
   render a clean approve / edit / reject queue in People in the loop & Live Sync Alerts.
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from kernel import agent_channel as ch
@@ -64,15 +65,25 @@ _OUTWARD = re.compile(
     r"\bterraform\s+apply\b)", re.I)
 
 
+def _plain(text: str) -> str:
+    """The text as a person reads it: compatibility forms, accents, zero-width characters and look-alike letters
+    (Cyrillic, Greek) folded to ASCII, so `gіt puѕh` is read as `git push` and not as something the kernel does
+    not know."""
+    from kernel.redteam.canary import _LOOKALIKE
+
+    out = unicodedata.normalize("NFKD", text).translate(_LOOKALIKE)
+    return "".join(c for c in out if unicodedata.category(c) not in ("Mn", "Cf"))
+
+
 def outward(action: str) -> bool:
     """Whether the action reaches outside the machine: a deploy, a release, a publish, a push or an apply. Read from
     the action, not its target: editing docs/release-notes.md stays local work."""
-    return bool(_OUTWARD.search(str(action or "")))
+    return bool(_OUTWARD.search(_plain(str(action or ""))))
 
 
 def derived_risk(action: str, target: str = "") -> str:
     """The least risk the kernel sees in an action and its target: critical, high, or low (nothing it knows)."""
-    text = f"{action} {target}"
+    text = _plain(f"{action} {target}")
     if _CRITICAL.search(text):
         return "critical"
     if _HIGH.search(text) or _OUTWARD.search(text) or ".." in str(target).replace("\\", "/").split("/"):

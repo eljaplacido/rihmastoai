@@ -9,7 +9,7 @@ Rihmasto is a spec-first software governance and delivery platform written in st
 - `mcp/` — Stdio MCP server (`mcp/server.py`, `mcp/bridge_tools.py`) exposing read-only and proposal-only tools to coding agents.
 - `embed/` & `gateway/` — Embeddable widget server and HTTP gateway.
 - `adapters/` — Harness and repository adapters.
-- `contract/contract.json` & `spec.md` — Canonical specification and acceptance criteria (`FR-*`, `AC-*`).
+- `contract/contract.json` & `specs/001-initial/spec.md` — Canonical specification and acceptance criteria (`FR-*`, `AC-*`).
 - `tools/` — Contract validation, trace checking, quality gate, release export scrubber, and sharded CI runner.
 - `docs/` — Architecture, cockpit, MCP, deployment, and workflow guides.
 - `tests/` — Unit, integration, and headless-Chrome UI tests.

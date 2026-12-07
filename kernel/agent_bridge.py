@@ -443,6 +443,9 @@ def for_agent(factory: Any, project: Any, b: dict[str, Any], *, to: str = "gener
     mcp = {"claude-code": {"file": ".mcp.json", "json": cfg},
            "agy": {"file": "~/.gemini/antigravity/mcp_config.json", "json": stripped},
            "cursor": {"file": ".cursor/mcp.json", "json": stripped},
+           "opencode": {"file": "~/.config/opencode/opencode.json",      # as Connect writes it (ide_connect_tools)
+                        "json": {"mcp": {"rihma": {"type": "local", "command": [server["command"], *server["args"]],
+                                                   "enabled": True}}}},
            "codex": {"file": "~/.codex/config.toml", "toml": "[mcp_servers.rihma]\n"
                      f"command = {json.dumps(server['command'])}\nargs = ["
                      + ", ".join(json.dumps(a) for a in server["args"]) + "]\n"}}.get(to, {"file": ".mcp.json",

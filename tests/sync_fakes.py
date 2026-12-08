@@ -45,7 +45,9 @@ BASE = {
 PUBLIC = set(BASE) - {"intake/brief.md", "blueprint/run.log"}
 # Every git the tests and the tool start reads these settings, whatever the machine's own are.
 GIT_CONFIG = {"user.name": MAINTAINER[0], "user.email": MAINTAINER[1], "core.autocrlf": "false",
-              "commit.gpgsign": "false", "init.defaultBranch": "main"}
+              "commit.gpgsign": "false", "init.defaultBranch": "main",
+              # no background upkeep: its lock files come and go while a test copies the template
+              "gc.auto": "0", "maintenance.auto": "false"}
 
 
 def git(repo: Path, *args: str, data: str | bytes | None = None, env: dict | None = None) -> str:

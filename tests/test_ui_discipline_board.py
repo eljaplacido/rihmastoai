@@ -48,7 +48,8 @@ class DisciplineBoardUiTest(BoardUiCase):
         self.board()
         b.wait("!!document.querySelector('[data-key=\"board-variant\"]')", "the Board variant control")
         self.assertIn("Standard", b.eval("document.querySelector('[data-key=\"board-variant\"]').textContent"))
-        self.assertFalse(b.eval("!!document.querySelector('.db-board')"))
+        # the panel is drawn first and takes itself away once the server says the standard Board applies
+        b.wait("!document.querySelector('.db-board')", "no discipline boards on the standard Board")
         self.step("switch this project to its own disciplines")
         b.click('[data-key="board-variant"]', what="Board variant")
         b.click('[data-key="dv:variant:disciplines"]', what="Disciplines")

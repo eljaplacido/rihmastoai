@@ -74,14 +74,17 @@ start product processes on loopback ports.
 ## Run the checks
 
 These are the commands CI runs ([.github/workflows/ci.yml](.github/workflows/ci.yml)), on Ubuntu
-and Windows with Python 3.11 and 3.12. All three must pass. On a pull request the DCO sign-off
+and Windows with Python 3.11 and 3.12. All of them must pass. On a pull request the DCO sign-off
 check runs too ([How changes reach main](#how-changes-reach-main)).
 
 ```bash
-python -m unittest discover -s tests              # the whole suite: about 13 minutes
+python tools/ci_run.py --shards 3                 # the whole suite in parallel processes: one to two hours
 python tools/contract_check.py contract/contract.json
 python tools/contract_trace.py contract/contract.json
+python tools/quality.py --gate                    # ruff and mypy are measured only where RIHMA_QA_PYTHON has them
 ```
+
+`python -m unittest discover -s tests` runs the same suite in one process, which is slower still.
 
 - Run the test modules you touch first, for example `python -m unittest tests.test_docs`, and
   the whole suite once before you open a pull request.

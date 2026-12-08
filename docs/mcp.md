@@ -163,11 +163,30 @@ project with. [guides/agentic-help.md](guides/agentic-help.md) is the guide.
 | `rihma_progress` | `pid`, `text`, `files`, `criteria`, `commit`, `agent`, `harness`, `thread` | Posts the agent's progress to the timeline and the channel. |
 | `rihma_propose_answer` | `pid`, `question`, `text`, `agent` | Suggests an answer to an open question: a proposal a person confirms or rejects in the cockpit, never an answer by itself. |
 | `rihma_request_gate` | `pid`, `head` or `check`, `agent` | Asks the gate to check a commit of an attached repository (or an enabled check to run); the result posts itself into the channel. |
-| `rihma_channel_post` | `pid`, `text`, `kind`, `criteria`, `commit`, `agent`, `thread`, `reply_to` | A message in the channel; `reply_to` answers an open ask (`AK-…`) and marks it settled; a question naming `@analyst` or `@verifier` is answered by a Rihma agent. |
+| `rihma_channel_post` | `pid`, `text`, `kind`, `criteria`, `commit`, `agent`, `thread`, `reply_to` | A message in the channel; `reply_to` names the channel message it answers (`M-…`), and when that message asked an agent, the ask is marked settled; a question naming `@analyst` or `@verifier` is answered by a Rihma agent. |
 | `rihma_ask_rihma` | `pid`, `question`, `commit`, `agent`, `thread` | Asks a Rihma agent: answered from the records by rule with its sources, or through a model when `RIHMA_AGENT_MODEL=gnomon` (a confidential project only on a local or private one), within per-thread limits. |
 
 Each of these writes is signed as the agent (`agent`, default `agent`) for the server's person, its
 operator, recorded as `mcp_write` and in the channel (`channel_posted`), and decides nothing.
+
+### Asking before a risky action, feedback on Rihmasto, the external board, and where a project lives
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `rihma_request_action` | `pid`, `action`, `risk`, `rollback`, `target`, `agent`, `harness` | Asks a person before a risky, outward or irreversible action: queued (`ACT-0001`) for approve, edit or reject in People in the loop. The kernel reads the action itself and judges it at the higher of the declared risk and what it sees (a force push, a delete, a deploy), with look-alike letters read as the letters they imitate. **The one tool whose answer can be an approval:** when a person set a standing rule for the project that covers the action's risk, agent and target, it answers `approved` at once, in the rule author's name and recorded (`action_auto_approved`). A critical action always waits for a person. The agent name is what the caller says it is; a rule that names agents trusts that name. |
+| `rihma_action_status` | `pid`, `request_id` (optional) | Reads one request, or all of them: pending, approved, edited (with the command as the person changed it) or rejected. Poll it before running. |
+| `rihma_feedback_open` | none | Open feedback on Rihmasto itself, and fixes not yet running here (FR-FBL1). |
+| `rihma_feedback_report` | `pid`, `words`, `where`, `project`, `agent`, `harness` | Files feedback on Rihmasto itself, tracked on Your feedback; `pid` is the Rihmasto project. |
+| `rihma_feedback_fixed` | `pid`, `id`, `state`, `commit`, `summary`, `agent`, `harness` | Reports a feedback item as being fixed, or fixed in a commit with a plain summary. A person settles it. |
+| `rihma_board_read` | `pid` | The linked external board: the link, its items as last read in the board's own words, its data model, the drift and the conflicts. |
+| `rihma_board_outbox` | `pid` | What to change on the board, in its own words: the changes a person pushed for an agent to carry. |
+| `rihma_board_report` | `pid`, `items`, `applied`, `agent` | Reports the board's items as the agent read them, and the outbox changes it applied, signed for the operator. |
+| `rihma_which_project` | `folder` | The project a folder belongs to, the most specific first, or none with the step (add it as a part, or adopt it). Call it first to find the `pid` the other tools take. It records nothing. |
+| `rihma_where` | `pid` | A project's folders, origin, branches, CI and runners, deploy targets, agent sessions and what Rihmasto cannot see, each with its source. It records nothing. |
+| `rihma_readiness` | `pid` | Tests, CI, deploy, docs, security and structure: each level now against what the project should have, why, where that is set and the next step. Not measured is said, never 0. |
+
+Over `rihma_act`, `ask_agent` is refused: it is a person's message from the cockpit. An agent speaks
+in the channel as itself, with `rihma_channel_post` or `rihma_ask_rihma`.
 
 <!-- Per-area blocks (C23): each build area writes only between its own two markers. -->
 
@@ -268,7 +287,9 @@ the three project templates.
 
 - **Reads, proposals and operations, never decisions.** There is no tool that decides a card,
   answers a question, lets the factory assume, settles an assumption, approves, pauses, resumes,
-  advances or deploys. `rihma_act` carries out only the operations on its allow-list
+  advances or deploys. One answer can carry an approval a person gave beforehand:
+  `rihma_request_action` under that person's standing rule, never for a critical action, in their
+  name and recorded. `rihma_act` carries out only the operations on its allow-list
   (`MCP_OPS`: reads, runs, builds and filed proposals, never a decision, an answer, an approval, a
   settlement, a delegation, the autonomy, the enforcement, a person's access, a pause, an archive or
   a removal), with the same checks the cockpit's Confirm has, and every tool says what it mirrors in the cockpit

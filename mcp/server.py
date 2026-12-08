@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import re
 import sys
 import traceback
@@ -378,7 +379,8 @@ class RihmaMCP:
             return _error(_request_id(msg), INVALID_REQUEST, "a request needs a method") if is_request else None
         if not is_request:
             return None                              # notifications/initialized, cancelled, ...: nothing to say
-        if mid is None or isinstance(mid, bool) or not isinstance(mid, (str, int, float)):
+        if (mid is None or isinstance(mid, bool) or not isinstance(mid, (str, int, float))
+                or (isinstance(mid, float) and not math.isfinite(mid))):   # 1e999 parses to inf: not JSON to echo
             return _error(None, INVALID_REQUEST, "a request id is a string or a number")
         params = msg.get("params")
         if params is None:

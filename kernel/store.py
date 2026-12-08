@@ -155,11 +155,16 @@ class RecordUnreadable(json.JSONDecodeError):
 
 
 def _load(path: Path) -> Any:
-    with open(path, encoding="utf-8") as fh:
-        try:
-            return json.load(fh)
-        except json.JSONDecodeError as exc:
-            raise RecordUnreadable(path, exc) from None
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except UnicodeDecodeError as exc:    # saved in another encoding (an editor's Latin-1): unreadable, said as such
+        doc = raw.decode("utf-8", "replace")
+        at = len(raw[:exc.start].decode("utf-8", "replace"))
+        raise RecordUnreadable(path, json.JSONDecodeError("it is not UTF-8 text", doc, at)) from None
+    except json.JSONDecodeError as exc:
+        raise RecordUnreadable(path, exc) from None
 
 
 def read_json(path: Path, default: Any = None) -> Any:

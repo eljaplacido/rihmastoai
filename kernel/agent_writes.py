@@ -16,12 +16,15 @@ The reads (``next_view``, ``plan_view``, ``questions_view``, ``feedback``, ``act
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import Any
 
 from kernel import agent_channel as ch
 from kernel.agent_bridge import failed_checks, failed_gates, review_feedback
 from kernel.copilot_catalog import optional
+
+_TIME = re.compile(r"\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$")
 
 MAX_FILES = 40
 
@@ -160,6 +163,8 @@ def feedback(project: Any, since: str | None = None) -> dict[str, Any]:
     people's messages in the channel, since a time (all when none)."""
     from kernel.canon import Canon
 
+    if since and not _TIME.match(since):    # compared as text: anything else would read as "nothing came back"
+        raise ValueError(f"since is a time (2026-11-24T10:00:00Z) or a date (2026-11-24), not {since[:40]!r}")
     cards = [{"id": c["id"], "title": c["title"], "state": c["state"], "created": c.get("created")}
              for c in Canon(project).cards(state=None, kind="change") if not since or str(c.get("created")) > since]
     said = [m for m in ch.read(project)["messages"] if not since or m["at"] > since]

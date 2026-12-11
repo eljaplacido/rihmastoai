@@ -366,9 +366,20 @@ class PrecisionTest(unittest.TestCase):
             with self.subTest(secret=line):
                 self.assertEqual(check_secrets("app/config.py", line + "\n"), ([], []))
         for name, head in ((".env.example", ""), ("id_ed25519.pub", ""), ("cert.pem", "BEGIN CERTIFICATE"),
-                           (".npmrc", "registry=https://registry.npmjs.org/"), ("app.json", '{"a": 1}')):
+                           (".npmrc", "registry=https://registry.npmjs.org/"),
+                           (".npmrc", "//registry.npmjs.org/:_authToken=${NPM_TOKEN}\n"),
+                           ("app.json", '{"a": 1}')):
             with self.subTest(secret_file=name):
                 self.assertIsNone(secret_file(name, head))
+        self.assertEqual(check_secrets("pipelines/ci.yaml", "SYSTEM_ACCESSTOKEN: $(System.AccessToken)\n"), ([], []))
+        self.assertEqual(check_secrets("pipelines/ci.yaml", f"SYSTEM_ACCESSTOKEN: {ENTROPY_VALUE}\n")[0],
+                         [("RT-SECRET-ENTROPY", 1)])
+        yarn_body = 'minipass@^7.0.4:\n  integrity sha512-xYz9AbCdEfGhIjKlMnOpQrStUvWxYz0123456789==\n'
+        self.assertEqual(check_secrets("infra/yarn.lock", yarn_body), ([], []))
+        self.assertEqual(check_secrets("infra/yarn.lock", f'token = "{GITHUB_TOKEN}"\n')[0],
+                         [("RT-SECRET-PATTERN", 1)])
+        self.assertEqual(check_javascript('new Function(this, "Worker", { runtime: "nodejs20.x" });'), [])
+        self.assertEqual(rules_in(check_javascript('new Function("x", userCode);')), {"RT-JS-EVAL"})
 
     def test_FR_H10_AC_2_the_red_teams_own_source_full_of_sink_names_and_secret_patterns_scans_clean(self) -> None:
         report = scan(REPO / "kernel" / "redteam")

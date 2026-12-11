@@ -234,10 +234,18 @@ def _definition(text: str, end: int) -> bool:
     return text[close + 1:close + 40].lstrip().startswith("{")
 
 
+def _cdk_construct(matched: str, args: list[str]) -> bool:
+    """IaC construct instantiation `new Function(scope, 'Id', { ... })`, not JS dynamic code evaluation."""
+    return ("new" in matched and "Function" in matched and len(args) >= 3
+            and bool(_STRING.match(args[1].strip())) and args[2].lstrip().startswith("{"))
+
+
 def _eval_hits(text: str, code: str, offset: int) -> set[Hit]:
     hits: set[Hit] = set()
     for m in _EVAL.finditer(code):
-        if not _definition(text, m.end()) and any(not _STRING.match(a) for a in split_args(text[m.end():])):
+        args = split_args(text[m.end():])
+        if not _definition(text, m.end()) and not _cdk_construct(m.group(0), args) and \
+                any(not _STRING.match(a) for a in args):
             hits.add(("RT-JS-EVAL", line_of(text, m.start(), offset)))
     for m in _TIMER.finditer(code):
         args = split_args(text[m.end():])

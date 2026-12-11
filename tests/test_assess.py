@@ -262,6 +262,34 @@ class RevisionTest(FactoryTestCase):
         self.assertEqual(by_key(second)["compliance.security_evidence"]["verdict"], "passed")
         self.assertIn("compliance.security_evidence", second["since"]["resolved"])
 
+    def test_FR_BA1_AC_1_azure_pipelines_and_js_workspaces_are_recognised(self):
+        src = fixture_repo("poor", self.tmp / "monorepo", extra={
+            "pipelines/ci.yaml": "trigger:\n  - main\npr:\n  - main\nsteps:\n  - script: npm test\n",
+            "pipelines/notes.yaml": "owner: team\nservice: orders\n",
+            "package.json": '{"name": "root", "private": true, "workspaces": ["apps/*"]}\n',
+            "package-lock.json": '{"name": "root", "lockfileVersion": 3}\n',
+            "apps/api/package.json": '{"name": "api", "dependencies": {"http-errors": "^2.0.0"}}\n',
+            "standalone/package.json": '{"name": "standalone", "dependencies": {"ms": "^2.1.0"}}\n',
+        })
+        for rel in (".github/workflows/build.yml", "requirements.txt"):
+            (src / rel).unlink()
+        git(src, "add", "-A")
+        git(src, *ID, "commit", "-q", "-m", "monorepo")
+        project = mirrored(self.factory, "Monorepo", src)
+        checks = by_key(assess.assess(project, person="Aino", persona="developer", which=no_scanner))
+        self.assertEqual(checks["cicd.pipeline"]["verdict"], "passed")
+        self.assertEqual([e["file"] for e in checks["cicd.pipeline"]["evidence"]], ["pipelines/ci.yaml"])
+        self.assertEqual(checks["cicd.tests_in_pipeline"]["verdict"], "passed")
+        self.assertEqual(checks["cicd.runs_before_merge"]["verdict"], "passed")
+        self.assertEqual(checks["maintenance.pinning"]["verdict"], "failed")
+        self.assertEqual([e["file"] for e in checks["maintenance.pinning"]["evidence"]], ["standalone/package.json"])
+        (src / "standalone/package.json").unlink()
+        git(src, "add", "-A")
+        git(src, *ID, "commit", "-q", "-m", "drop standalone")
+        clean_project = mirrored(self.factory, "MonorepoClean", src)
+        clean = by_key(assess.assess(clean_project, person="Aino", persona="developer", which=no_scanner))
+        self.assertEqual(clean["maintenance.pinning"]["verdict"], "passed")
+
 
 # -- the panel's proposals ------------------------------------------------------------------------------
 

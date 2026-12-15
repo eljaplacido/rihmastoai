@@ -79,7 +79,8 @@ def routes(roles: Iterable[str], routing: dict[str, Any] | None = None) -> list[
         spec = (routing.get("roles") or {}).get(role)
         if not isinstance(spec, dict):
             continue
-        for which, route in (("primary", spec), ("fallback", spec.get("fallback"))):
+        for which, route in (("primary", spec), ("fallback", spec.get("fallback")),
+                             ("escalate", spec.get("escalate"))):
             if isinstance(route, dict) and route.get("endpoint"):
                 ep = endpoints.get(route["endpoint"]) or {}
                 url = ep.get("url") or (f"harness://{ep.get('harness')}" if ep.get("kind") == "harness" else None)
@@ -109,20 +110,23 @@ def skipped(roles: Iterable[str], routing: dict[str, Any] | None = None) -> list
     """The hosted fallbacks of roles whose primary endpoint is local: a confidential project never calls them."""
     rs = routes(roles, routing)
     local = {r["role"] for r in rs if r["which"] == "primary" and r["local"]}
-    return [r for r in rs if r["which"] == "fallback" and not r["local"] and r["role"] in local]
+    return [r for r in rs if r["which"] in ("fallback", "escalate") and not r["local"] and r["role"] in local]
 
 
 def without_hosted_fallbacks(routing: dict[str, Any]) -> dict[str, Any]:
-    """The routing with every role's hosted fallback left out, for the lanes a confidential project's calls run
-    in: Gnomon cannot fall back to an endpoint its surface does not name."""
+    """The routing with every role's hosted fallback/escalate left out, for the lanes a confidential project's calls run
+    in: Gnomon cannot fall back or escalate to an endpoint its surface does not name."""
     endpoints = routing.get("endpoints") or {}
     roles = {}
     for name, spec in (routing.get("roles") or {}).items():
-        fb = spec.get("fallback") if isinstance(spec, dict) else None
-        ep = endpoints.get(fb.get("endpoint")) if isinstance(fb, dict) else None
-        if isinstance(fb, dict) and not is_local((ep or {}).get("url"), ep):
-            spec = {k: v for k, v in spec.items() if k != "fallback"}
-        roles[name] = spec
+        updated = dict(spec) if isinstance(spec, dict) else spec
+        if isinstance(updated, dict):
+            for key in ("fallback", "escalate"):
+                sub = updated.get(key)
+                ep = endpoints.get(sub.get("endpoint")) if isinstance(sub, dict) else None
+                if isinstance(sub, dict) and not is_local((ep or {}).get("url"), ep):
+                    updated.pop(key, None)
+        roles[name] = updated
     return {**routing, "roles": roles}
 
 

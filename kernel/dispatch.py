@@ -25,10 +25,11 @@ from typing import Any
 
 from kernel import model_usage
 from kernel.canon import Canon
+from kernel.dispatch_parallel import build_disjoint_batch, select_disjoint_batch
 from kernel.gate import judge, visible_criteria
 from kernel.lanes import GIT_ID, Lane, Lanes, _git, protected_paths
 from kernel.model import ModelError, run_gnomon_task
-from kernel.store import Project
+from kernel.store import Project, updating_json
 
 # The ref that keeps the head a person is asked to accept as it is, in the product repository:
 # accept as is merges exactly that commit, whatever its branch holds by then.
@@ -130,14 +131,13 @@ def _contract(project: Project) -> dict:
 
 
 def _set_task(project: Project, task_id: str, **changes: Any) -> dict:
-    state = _tasks_state(project)
-    entry = state.setdefault(task_id, {"status": "pending", "rounds": []})
-    if changes.get("status") == "merged":  # this merge is the task's news; an earlier one's notes go
-        for key in CLEARED_ON_MERGE:
-            entry.pop(key, None)
-    entry.update(changes)
-    project.write("tasks.json", state)
-    return state[task_id]
+    with updating_json(project.path("tasks.json"), {}) as state:
+        entry = state.setdefault(task_id, {"status": "pending", "rounds": []})
+        if changes.get("status") == "merged":  # this merge is the task's news; an earlier one's notes go
+            for key in CLEARED_ON_MERGE:
+                entry.pop(key, None)
+        entry.update(changes)
+        return dict(entry)
 
 
 def _cell_summary(record: dict) -> dict:
@@ -422,36 +422,48 @@ def ready_tasks(project: Project) -> list:
     return out
 
 
+def _record_batch_outcomes(batch: list[str], outcomes: dict[str, dict[str, Any]],
+                           results: dict[str, str], again: set[str]) -> bool:
+    """Record outcomes of ``batch`` and return True if the build loop should stop."""
+    stop = False
+    retrying = False
+    for tid in batch:
+        status = outcomes[tid]["status"]
+        results[tid] = status
+        if status == "stale_main" and tid not in again:
+            again.add(tid)
+            retrying = True
+        elif status != "merged":
+            stop = True
+    return stop and not retrying
+
+
 def build(project: Project, **kwargs: Any) -> dict:
-    """Build every task in dependency order. Stop at the first escalation: later tasks build on it.
-    A task whose merge found main moved during its gate is built once more, on the new main."""
+    """Build every task in dependency order, running disjoint write scopes concurrently."""
     from kernel.autopilot import pass_stopped
     from kernel.confidential import require_local
     from kernel.runners import cell as runners
     from kernel.safestop import paused, stop_here
 
-    # The cells and the verifier read the code: a role Gnomon runs by the routing, one another harness runs by
-    # the endpoints it may reach (kernel/runners/cell.py), each refused on a hosted model while confidential.
     require_local(project, runners.gnomon_roles(project), where="build")
     runners.require_local(project)
     contract = _contract(project)
+    lanes = kwargs.get("lanes") or Lanes(project=project.pid)
     results: dict[str, str] = {}
     again: set[str] = set()
     while True:
         ready = ready_tasks(project)
         if not ready:
             break
+        batch = select_disjoint_batch(contract, ready, lanes.size)
         if paused(project):  # a safe point: between tasks (FR-J3)
-            stop_here(project, where=f"before {ready[0]}")
+            stop_here(project, where=f"before {batch[0]}")
             break
         if pass_stopped(project):  # an autopilot pass a person stopped ends here too (kernel/autopilot.py)
             break
-        outcome = build_task(project, ready[0], **kwargs)
-        results[ready[0]] = outcome["status"]
-        if outcome["status"] == "stale_main" and ready[0] not in again:
-            again.add(ready[0])
-            continue
-        if outcome["status"] != "merged":
+        outcomes = ({batch[0]: build_task(project, batch[0], **{**kwargs, "lanes": lanes})}
+                    if len(batch) == 1 else build_disjoint_batch(project, contract, batch, **{**kwargs, "lanes": lanes}))
+        if _record_batch_outcomes(batch, outcomes, results, again):
             break
     state = _tasks_state(project)
     all_merged = all(state.get(t["id"], {}).get("status") == "merged" for t in contract["tasks"])

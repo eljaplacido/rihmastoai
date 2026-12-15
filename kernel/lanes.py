@@ -21,6 +21,7 @@ from kernel import git_guard
 from kernel.filelock import LockHeld, locked
 from kernel.git_clone import clone_options  # LFS files stay pointers, long paths check out (FR-RPJ1)
 from kernel.harness_model import check_harness_routes, gnomon_endpoint  # a role a harness answers (FR-HMD1)
+from kernel.lanes_surface import check_escalation_routing, compile_context, compile_escalate, role_endpoints
 from kernel.store import REPO_ROOT, read_json, write_json, write_text
 
 LANES_ENV = "GF_LANES"
@@ -28,7 +29,7 @@ ROUTING_FILE = REPO_ROOT / "kernel" / "routing.json"
 # A machine's own routing (a GPU box on its network, a private gateway), merged over the shipped
 # file when it exists. It is gitignored, so no machine's address reaches the repository.
 ROUTING_LOCAL_FILE = REPO_ROOT / "kernel" / "routing.local.json"
-ROUTING_TABLES = ("roles", "models", "endpoints")
+ROUTING_TABLES = ("roles", "models", "endpoints", "context")
 SCAFFOLD_MARKER = "(The rules above are Gnomon's `gnomon init` system prompt, verbatim."
 
 # Shell commands no cell may run, whatever its role. These match Gnomon's defaults, so the
@@ -132,6 +133,7 @@ def check_routing(routing: dict) -> None:
     if roles["verifier"].get("fallback"):
         raise ValueError("the verifier has no fallback: a judge from the builder's family is no judge; "
                          "an unavailable verifier makes the verdict not measured")
+    check_escalation_routing(routing, model_family(routing, "verifier"))
 
 
 def _toml_str(value: str) -> str:
@@ -166,9 +168,7 @@ def config_toml(routing: dict, roles_used) -> str:
     listing, then Gnomon's catalog), and the fallback applies when that finds nothing. To cap a
     model's window, the routing names `max_context_tokens` on the endpoint; it is compiled onto
     `[endpoints.<name>]`, where it wins and nothing is asked."""
-    endpoints = sorted({routing["roles"][r]["endpoint"] for r in roles_used}
-                       | {routing["roles"][r]["fallback"]["endpoint"] for r in roles_used
-                          if routing["roles"][r].get("fallback")})
+    endpoints = role_endpoints(routing, list(roles_used))
     lines = ["# Compiled by Rihma (kernel/lanes.py). Do not edit by hand.", "",
              "[defaults]", f"max_context_tokens = {routing.get('max_context_tokens', 98304)}", "",
              "[resilience]", "request_timeout_ms = 300000", ""]
@@ -180,6 +180,7 @@ def config_toml(routing: dict, roles_used) -> str:
         if ep.get("max_context_tokens") is not None:
             lines.append(f"max_context_tokens = {_window(ep['max_context_tokens'])}")
         lines.append("")
+    lines += compile_context(routing)
     lines += ["[audit]", "enabled = true", 'dir = ".gnomon-audit"', 'record = "metadata"', "chain = true", ""]
     return "\n".join(lines)
 
@@ -201,6 +202,7 @@ def _role_block(name: str, spec: dict, *, tools, write_allow=None, steps=(30, 12
         fb = spec["fallback"]
         lines += [f"[roles.{name}.fallback]", f"model = {_toml_str(fb['model'])}",
                   f"endpoint = {_toml_str(fb['endpoint'])}", ""]
+    lines += compile_escalate(name, spec)
     return lines
 
 

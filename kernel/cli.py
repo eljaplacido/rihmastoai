@@ -266,6 +266,7 @@ def build_parser() -> argparse.ArgumentParser:
     console_cli.add_parsers(sub)  # the console, a shell, and the checks (FR-CON1, FR-CHK1)
     _kernel("context_cli").add_parsers(sub)   # the data and context layer (FR-CTX1)
     destinations_cli.add_parsers(sub)  # destinations and publish (FR-DST1)
+    _kernel("cloud_emulators_cli").add_parsers(sub)   # local multi-cloud emulators (FR-FLC1)
     evals_cli.add_parsers(sub)  # Gnomon's audits and evals, and the role evals (FR-EVL1)
     _kernel("cli_areas").add_parsers(sub)     # the build areas' commands, each in its block there (C18)
     return integrations.add_parsers(sub, ap)  # relay, hooks and connector (D-0015)
@@ -457,10 +458,9 @@ CAPABILITY: dict[str, Handler] = {
     **gnomon_posture_cli.handlers(_print)}   # each project's Gnomon posture (FR-GNP1)
 CAPABILITY.update(walkthrough_cli.handlers(_print, lambda: _model()))     # walkthroughs in a terminal (FR-WLK1)
 CAPABILITY.update({**console_cli.handlers(_print), **alignment_cli.handlers(_print)})  # FR-CON1, FR-CHK1; FR-ALN1
-CAPABILITY.update({**road_settings.handlers(_print), **task_cli.handlers(_print),   # roads (GCP1); Start here (LND1)
-                   **teams_cli.handlers(_print),   # teams, words, scope (TM1)
-                   **_kernel("ledger_anchor_cli").handlers(_print),   # signed, witnessed ledger heads (FR-L3)
-                   **_kernel("observe_cli").handlers(_print), **_kernel("context_cli").handlers(_print)})  # SHR1; CTX1
+CAPABILITY.update({**road_settings.handlers(_print), **task_cli.handlers(_print), **teams_cli.handlers(_print),
+                   **_kernel("cloud_emulators_cli").handlers(_print), **_kernel("ledger_anchor_cli").handlers(_print),
+                   **_kernel("observe_cli").handlers(_print), **_kernel("context_cli").handlers(_print)})  # GCP1;FLC1
 for _cli in (journey_cli, evals_cli, insights_cli, review_cli, bridge_cli, destinations_cli, _kernel("devcli"),
              _kernel("itops_cli")):   # FR-JRN1, EVL1, INS1, REV1, CPL1/BRG1/CHN1, DST1, DEV1, ITO1
     CAPABILITY.update(_cli.handlers(_print, print))

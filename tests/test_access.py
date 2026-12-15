@@ -477,6 +477,10 @@ class EveryWriteRouteTest(EnforcedCockpitCase):
                 observe_fakes.presence_row(w),                         # in memory: records nothing (FR-SHR1)
                 decide_fakes.cancel_row(w),                            # stop a running batch (FR-DEC1)
                 board_fakes.prefs_row(w),                  # a person's lane choices: outside every ledger (OBD1)
+                ("post_emulators_start", "POST", "/api/emulators/start",
+                 lambda who, got: {"providers": ["aws"], "person": who, "persona": "it"}),
+                ("post_emulators_stop", "POST", "/api/emulators/stop",
+                 lambda who, got: {"providers": ["aws"], "person": who, "persona": "it"}),
                 *self.scan_writes(src)]
 
     def scan_writes(self, src: Path) -> list:
@@ -546,7 +550,8 @@ class EveryWriteRouteTest(EnforcedCockpitCase):
                         "post_pick_recent", "post_pick_cancel", "put_graph_prefs",
                         "post_automation_compose", "post_enforcement_preview", "post_structure_preview",
                         "post_observe_presence", "post_teams_preview", "post_vocabulary_preview",
-                        "post_team_settings_preview", "put_board_prefs"):
+                        "post_team_settings_preview", "put_board_prefs",
+                        "post_emulators_start", "post_emulators_stop"):
                 continue                     # kept outside every ledger: a preview or a Test records nothing
             if name == "post_devlive_report":   # an agent's step: this computer's development buffer, no ledger
                 continue

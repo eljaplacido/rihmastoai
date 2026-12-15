@@ -239,9 +239,12 @@ def split(line: str) -> list[str]:
 
 
 def _env(project: Project, *, gnomon: bool = False) -> dict[str, str]:
+    from kernel import cloud_emulators
     from kernel.models_setup import gnomon_env
 
     env = gnomon_env() if gnomon else dict(os.environ)     # a stored model key reaches Gnomon only
+    for key, val in cloud_emulators.env_for(project=project, running_only=True).items():
+        env.setdefault(key, val)
     env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", RIHMASTO_PROJECT=project.pid,
                RIHMASTO_HOME=str(Path(project.factory.home).resolve()))
     return env

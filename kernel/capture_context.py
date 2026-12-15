@@ -23,6 +23,7 @@ accepting or rejecting one is the alignment's own signed, ledgered decision. Not
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from typing import Any
 
 from kernel import alignment as al
@@ -156,11 +157,15 @@ def _ide(project: Any) -> list[dict[str, Any]]:
 
 
 def _quality(structure: dict[str, Any]) -> list[dict[str, Any]]:
-    return [_item("quality", f"{q['tool']}|{q['path']}", f"Quality: {q['tool']} ({q['kind']})", q["path"], 1,
+    tools = structure.get("quality") or []
+    counts = Counter(q["tool"] for q in tools)
+    return [_item("quality", f"{q['tool']}|{q['path']}",
+                  f"Quality: {q['tool']} ({q['kind']})" + (f" \u2014 {q['path']}" if counts[q["tool"]] > 1 else ""),
+                  q["path"], 1,
                   {"tool": q["tool"], "what": q["kind"], "hooks": (q.get("hooks") or [])[:10]},
                   f"{q['tool']} ({q['kind']}) configured in {q['path']} kept as context",
                   "a quality tool the team runs: a check and an agent follow it")
-            for q in structure.get("quality") or []]
+            for q in tools]
 
 
 def _architecture(structure: dict[str, Any]) -> list[dict[str, Any]]:

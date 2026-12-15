@@ -7,6 +7,7 @@ a hosting service enforces, the age of each package in a registry) is "not measu
 from __future__ import annotations
 
 import datetime as dt
+import fnmatch
 import json
 import re
 import tomllib
@@ -47,14 +48,29 @@ _REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*(?P<
 STALE_DAYS = 365
 
 
+_AZURE_PIPELINE_KEY = re.compile(r"(?m)^\s*(?:trigger|pr|stages|jobs|steps|pool)\s*:")
+
+
 def workflows(repo: Repo) -> list[str]:
     return repo.named(lambda f: f.startswith(".github/workflows/") and f.count("/") == 2
                       and f.endswith((".yml", ".yaml")))
 
 
+def _azure_pipelines(repo: Repo) -> list[str]:
+    """Azure Pipelines YAML files at root, under `.azure-pipelines/`, or under `pipelines/` with pipeline keys."""
+    dot = repo.named(lambda f: f.startswith(".azure-pipelines/") and f.count("/") == 1
+                     and f.endswith((".yml", ".yaml")))
+    top = repo.named(lambda f: f.startswith("pipelines/") and f.count("/") == 1
+                     and f.endswith((".yml", ".yaml")) and bool(_AZURE_PIPELINE_KEY.search(repo.text(f))))
+    root = [hit for name in ("azure-pipelines.yaml",) if (hit := repo.first(name))]
+    return root + dot + top
+
+
 def pipelines(repo: Repo) -> list[tuple[str, str]]:
     found = [(f, "GitHub Actions") for f in workflows(repo)]
-    return found + [(hit, system) for name, system in PIPELINES.items() if (hit := repo.first(name))]
+    found += [(hit, system) for name, system in PIPELINES.items() if (hit := repo.first(name))]
+    seen = {f for f, _ in found}
+    return found + [(f, "Azure Pipelines") for f in _azure_pipelines(repo) if f not in seen]
 
 
 def _cicd(key: str, title: str, verdict: str, **kw: Any) -> dict[str, Any]:
@@ -320,6 +336,50 @@ def _unlocked(repo: Repo, rel: str, wanted: tuple[str, ...]) -> list[dict[str, A
     return [{"file": rel, "fact": f"no {' or '.join(wanted)} beside it: versions resolve at install time"}]
 
 
+def _workspace_patterns(repo: Repo, folder: str, lowered: set[str]) -> list[str]:
+    """Workspace package globs declared under ``folder``, from ``pnpm-workspace.yaml`` or ``package.json``."""
+    pnpm = next((f for f in repo.files if f.lower() == f"{folder}pnpm-workspace.yaml"), None)
+    if pnpm:
+        return [m.group(1).strip("\"'").strip() for line in repo.text(pnpm).splitlines()
+                if (m := re.match(r"^\s*-\s*(.+?)\s*$", line))]
+    manifest = next((f for f in repo.files if f.lower() == f"{folder}package.json"), None)
+    if not manifest:
+        return []
+    try:
+        data = json.loads(repo.text(manifest) or "{}")
+    except (ValueError, RecursionError):
+        return []
+    ws = data.get("workspaces") if isinstance(data, dict) else None
+    raw = ws.get("packages") if isinstance(ws, dict) else ws
+    return [str(p).strip() for p in raw] if isinstance(raw, list) else []
+
+
+def _workspace_has_lock(repo: Repo, folder: str, sub: str, wanted: tuple[str, ...], lowered: set[str]) -> bool:
+    """Whether ``folder`` holds a lock file and declares ``sub`` as a workspace member."""
+    if not any(folder + w in lowered for w in wanted):
+        return False
+    patterns = [p.rstrip("/").lower() for p in _workspace_patterns(repo, folder, lowered) if p]
+    inc = [p for p in patterns if not p.startswith("!")]
+    exc = [p[1:].lstrip("/") for p in patterns if p.startswith("!")]
+    return any(fnmatch.fnmatch(sub, p) for p in inc) and not any(fnmatch.fnmatch(sub, p) for p in exc)
+
+
+def _has_lock(repo: Repo, rel: str, wanted: tuple[str, ...], lowered: set[str]) -> bool:
+    """Whether ``rel`` has a lock file beside it or at an enclosing JS workspace root."""
+    folder = rel.rsplit("/", 1)[0].lower() + "/" if "/" in rel else ""
+    if any(folder + w in lowered for w in wanted):
+        return True
+    if base(rel) != "package.json" or "/" not in rel:
+        return False
+    parts = rel.lower().split("/")[:-1]
+    for i in range(len(parts) - 1, -1, -1):
+        anc = "/".join(parts[:i]) + "/" if i else ""
+        sub = "/".join(parts[i:])
+        if _workspace_has_lock(repo, anc, sub, wanted, lowered):
+            return True
+    return False
+
+
 def _manifests(repo: Repo) -> tuple[list[str], list[dict[str, Any]], list[str]]:
     """(dependency files, unpinned evidence, lock files) of the repository."""
     names = {f: base(f) for f in repo.files if not f.startswith(("vendor/", "node_modules/", "third_party/"))}
@@ -329,9 +389,8 @@ def _manifests(repo: Repo) -> tuple[list[str], list[dict[str, Any]], list[str]]:
     loose = [e for f in requirements for e in _requirement_lines(repo, f)]
     declared = [f for f, b in names.items() if b in NEEDS_LOCK and _declares(repo, f)]
     for f in declared:
-        folder = f.rsplit("/", 1)[0].lower() + "/" if "/" in f else ""
         wanted = NEEDS_LOCK[names[f]]
-        if not any(folder + w in lowered for w in wanted):
+        if not _has_lock(repo, f, wanted, lowered):
             loose += _unlocked(repo, f, wanted)
     return requirements + declared, loose, locks
 

@@ -85,6 +85,10 @@ class AddressKernelTest(FactoryTestCase):
         here = "http://127.0.0.1:8787"
         now = address.reachable(self.factory, None, here)
         self.assertEqual((now["url"], now["source"], now["reachable_elsewhere"]), (here, "request", False))
+        address.served(None, 8790)
+        custom = address.reachable(self.factory, None)
+        self.assertEqual((custom["url"], custom["source"]), ("http://127.0.0.1:8790", "request"))
+        address.served(None, None)
         hitl.settings(self.factory)
         with mock.patch.object(address, "_link_base", return_value="https://reviewers.example.test"):
             self.assertEqual(address.reachable(self.factory, None, here)["source"], "link_base")

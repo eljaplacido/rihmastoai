@@ -39,19 +39,19 @@ import re
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from adapters.gnomon_outcome import outcome
 
-# Every audit kind Gnomon 0.6.6 writes: `audit_kind` in conformance/enumerations_golden.json
-# (36 entries) and AUDIT_KINDS in packages/gnomon-core/src/audit.ts. 0.6.6 added skill_use,
-# think_cap, inbox_item and proposal_decision.
+# Every audit kind Gnomon 0.6.12 writes: 36 entries through 0.6.6, plus attempt_event (0.6.9-0.6.12).
 AUDIT_KINDS = (
     "session_start", "session_resume", "turn", "chain_stage", "tool_call", "approval", "verify",
     "bootstrap", "context_mask", "degradation", "check", "trust", "guard", "skill_accept",
     "skill_reject", "skill_trial", "skill_use", "record_tamper", "record_tamper_resolved",
     "record_notice", "mcp_tools", "stall_signal", "completion_gate", "todo_gate", "job",
     "deliverable_first", "first_token_stall", "checkpoint", "think_cap", "finish_gate",
-    "model_call", "escalation", "eval_run", "inbox_item", "proposal_decision", "session_end",
+    "model_call", "escalation", "eval_run", "inbox_item", "proposal_decision", "attempt_event",
+    "session_end",
 )
 
 # Why a trim divided its budget (CONTRACTS §29, `trim.basis`, 0.6.6): the provider's own prompt
@@ -287,6 +287,67 @@ def run_cost(record: dict, toks: dict, *, prices: dict | None = None) -> dict:
                     for model, t in zip((first, final), legs, strict=True)])
 
 
+def _num(value: object) -> float | None:
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
+    return float(value) if ok and math.isfinite(float(value)) else None
+
+
+def duration_ms(record: dict[str, Any]) -> int | float | None:
+    """The run duration in milliseconds from ``volatile.duration_ms``, or None when absent."""
+    raw = _obj(record.get("volatile")).get("duration_ms")
+    return raw if _num(raw) is not None else None
+
+
+def _tel_dicts(record: dict[str, Any]) -> list[dict[str, Any]]:
+    v = _obj(record.get("volatile"))
+    calls = _obj(v.get("model_calls")).get("calls")
+    items = [c["engine_telemetry"] for c in (calls if isinstance(calls, list) else [])
+             if isinstance(c, dict) and isinstance(c.get("engine_telemetry"), dict)]
+    if items:
+        return items
+    top = _obj(v.get("engine_telemetry"))
+    return [top] if top else []
+
+
+def _tel_nums(items: list[dict[str, Any]], key: str, *, min_val: float = 0.0,
+              max_val: float | None = None, alt_key: str | None = None) -> list[float]:
+    out: list[float] = []
+    for t in items:
+        raw = t.get(key)
+        if raw is None and alt_key:
+            raw = t.get(alt_key)
+        val = _num(raw)
+        if val is not None and val >= min_val and (max_val is None or val <= max_val):
+            out.append(val)
+    return out
+
+
+def _tel_compactions(items: list[dict[str, Any]]) -> int | None:
+    vals = [t["compactions"] for t in items
+            if isinstance(t.get("compactions"), int) and not isinstance(t.get("compactions"), bool)
+            and t["compactions"] >= 0]
+    return sum(vals) if vals else None
+
+
+def engine_telemetry(record: dict[str, Any]) -> dict[str, Any] | None:
+    """Engine-neutral telemetry aggregated across calls, or None when no call reported it."""
+    items = _tel_dicts(record)
+    if not items:
+        return None
+    kv = _tel_nums(items, "kv_peak_pct", alt_key="kv_pressure_pct")
+    tps = [n for n in _tel_nums(items, "decode_tps") if n > 0]
+    cache = _tel_nums(items, "cache_hit_ratio", max_val=1.0)
+    queue = _tel_nums(items, "queue_ms")
+    out: dict[str, Any] = {
+        "kv_peak_pct": round(max(kv), 2) if kv else None,
+        "decode_tps": round(sum(tps) / len(tps), 2) if tps else None,
+        "cache_hit_ratio": round(sum(cache) / len(cache), 4) if cache else None,
+        "queue_ms": round(sum(queue), 2) if queue else None,
+        "compactions": _tel_compactions(items),
+    }
+    return out if any(v is not None for v in out.values()) else None
+
+
 def ingest(project, record: dict, audit_path: str | Path | None, *, task: str | None = None,
            round_no: int | None = None, prices=None) -> dict:
     """Append one `gnomon_run` event to the project's ledger and return its payload."""
@@ -310,6 +371,8 @@ def ingest(project, record: dict, audit_path: str | Path | None, *, task: str | 
         "verdict": verdict, "apparatus_failure": out["apparatus_failure"], "tampered": tampered,
         "native": out["native"], "tokens": toks, "context": context(record),
         "cost": run_cost(record, toks, prices=prices),
+        "engine_duration_ms": duration_ms(record),
+        "engine": engine_telemetry(record),
     }
     project.log("gnomon_run", payload)
     return payload

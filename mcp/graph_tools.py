@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from kernel import graph_cluster, graph_context
+from mcp.paginate import paginate_graph
 
 SHOWN = 200
 
@@ -41,12 +42,12 @@ def _trimmed(view: dict[str, Any]) -> dict[str, Any]:
 
 
 def graph(project: Any, *, cluster: str | None = None, layers: str | None = None, q: str | None = None,
-          focus: str | None = None) -> dict[str, Any]:
+          focus: str | None = None, limit: str | None = None, offset: str | None = None) -> dict[str, Any]:
     from kernel.graph_view import parse_filters, project_view
 
     f = parse_filters({"cluster": cluster or "auto", "layers": layers or "", "q": q or "", "focus": focus or "",
                        "hops": "2" if focus else "1", "audience": "assistant", "limit": str(SHOWN)})
-    return _trimmed(project_view(project, f))
+    return paginate_graph(_trimmed(project_view(project, f)), limit=limit, offset=offset)
 
 
 def node(project: Any, nid: str) -> dict[str, Any]:
@@ -97,7 +98,9 @@ def register(ns: dict[str, Any]) -> None:
                        "layers": p("Comma-separated layers: " + ", ".join(graph_context.LAYERS) + ".", required=False,
                                    limit=120),
                        "q": p("Filter by record name.", required=False, limit=200),
-                       "focus": p("Record id to centre on (2 hops).", required=False, limit=200)},
+                       "focus": p("Record id to centre on (2 hops).", required=False, limit=200),
+                       "limit": p("Page size.", required=False, limit=10),
+                       "offset": p("Offset.", required=False, limit=10)},
             "description": "Project Knowledge graph: counts, clusters (tested ratio, why grouped), issues and first "
                            "200 nodes and edges. Read-only; not measured says why."},
         "rihma_graph_node": {
@@ -115,8 +118,8 @@ def register(ns: dict[str, Any]) -> None:
     cls, tool_error = ns["RihmaMCP"], ns["ToolError"]
 
     def tool_graph(self: Any, pid: str, cluster: str | None = None, layers: str | None = None, q: str | None = None,
-                   focus: str | None = None) -> dict[str, Any]:
-        return graph(self._project(pid), cluster=cluster, layers=layers, q=q, focus=focus)
+                   focus: str | None = None, limit: str | None = None, offset: str | None = None) -> dict[str, Any]:
+        return graph(self._project(pid), cluster=cluster, layers=layers, q=q, focus=focus, limit=limit, offset=offset)
 
     def tool_graph_node(self: Any, pid: str, id: str) -> dict[str, Any]:   # noqa: A002 - the tool's own name
         return node(self._project(pid), id)

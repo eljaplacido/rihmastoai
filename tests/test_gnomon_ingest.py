@@ -72,9 +72,9 @@ class IngestTest(FactoryTestCase):
         self.assertEqual(run["unknown_kinds"], ["external_context"])        # a newer Gnomon's kind is kept
         self.assertEqual(verify_audit(FIX_066 / "proposal-decision.jsonl")["kinds"]["proposal_decision"], 1)
         self.assertEqual(verify_audit(FIX_066 / "inbox-item.jsonl")["kinds"]["inbox_item"], 1)
-        for kind in ("skill_use", "think_cap", "inbox_item", "proposal_decision"):
+        for kind in ("skill_use", "think_cap", "inbox_item", "proposal_decision", "attempt_event"):
             self.assertIn(kind, AUDIT_KINDS)
-        self.assertEqual(len(AUDIT_KINDS), 36)
+        self.assertEqual(len(AUDIT_KINDS), 37)
 
     def test_FR_C2_AC_5_canonical_json_is_written_as_javascript_writes_it(self):
         # 0.00005, 1.5e-7, -0.00004: Python's json.dumps writes 5e-05, 1.5e-07 and -4e-05, so a

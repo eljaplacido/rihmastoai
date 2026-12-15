@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from kernel import destinations, destinations_feedback, publish, registries
+from kernel import cloud_emulators, destinations, destinations_feedback, publish, registries
 from kernel.destinations_cli import request_delivery
 from kernel.learn import FACTORY_PID
 
@@ -27,8 +27,11 @@ ROUTES = [
     ("POST", rf"/api/projects/{PID}/destinations/deliver", "post_destinations_deliver"),
     ("POST", rf"/api/projects/{PID}/destinations/check", "post_destinations_check"),
     ("POST", rf"/api/projects/{PID}/publish", "post_publish"),
+    ("GET", r"/api/emulators", "get_emulators"),
+    ("POST", r"/api/emulators/start", "post_emulators_start"),
+    ("POST", r"/api/emulators/stop", "post_emulators_stop"),
 ]
-UNLOCKED = {"post_destinations_check", "post_publish"}
+UNLOCKED = {"post_destinations_check", "post_publish", "post_emulators_start", "post_emulators_stop"}
 Reply = tuple[int, dict[str, Any]]
 
 
@@ -95,3 +98,29 @@ class DestinationRoutes:
         except publish.PublishRefused as exc:
             return 200, {"state": "refused", "registry": registry, "why": str(exc), "missing": exc.missing}
         return 200, out
+
+    def get_emulators(self, **_: object) -> Reply:
+        """Read-only status of local loopback Floci cloud emulators across AWS, Azure, and GCP."""
+        return 200, cloud_emulators.status()
+
+    def post_emulators_start(self, body: dict[str, Any], **_: object) -> Reply:
+        """Start one or more Floci loopback containers (requires IT/developer persona & Docker)."""
+        self._who(body, FACTORY_PID)
+        providers = body.get("providers")
+        try:
+            cloud_emulators.normalize_providers(providers)
+            return 200, cloud_emulators.start(providers)
+        except cloud_emulators.EmulatorRefused as exc:
+            msg = str(exc)
+            if "unknown cloud emulator provider" in msg:
+                raise _error(400, msg) from None
+            return 200, {"state": "refused", "why": msg, "docker_available": False, "active": []}
+
+    def post_emulators_stop(self, body: dict[str, Any], **_: object) -> Reply:
+        """Stop managed Floci loopback containers cleanly."""
+        self._who(body, FACTORY_PID)
+        providers = body.get("providers")
+        try:
+            return 200, cloud_emulators.stop(providers)
+        except cloud_emulators.EmulatorRefused as exc:
+            raise _error(400, str(exc)) from None

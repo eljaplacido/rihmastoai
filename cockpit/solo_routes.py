@@ -247,7 +247,8 @@ NEEDS.update({
     "post_suggestion_accept": NEEDS["post_automation"], "post_suggestion_dismiss": NEEDS["post_automation"],
     "post_automation_compose": NEEDS["post_automation"], "post_assessment_cancel": HELD, "post_journey_guide": HELD,
     "post_pick_cancel": HELD, "post_pick_native": HELD, "post_pick_recent": HELD, "put_graph_prefs": HELD,
-    "put_view_layouts": HELD})
+    "put_view_layouts": HELD, "post_emulators_start": _fixed(("it", "developer")),
+    "post_emulators_stop": _fixed(("it", "developer"))})
 # Never lost and decision triage (FR-NVL1): a triage's confirm keeps the persona sent (each card is checked against
 # who may decide it); Gnomon's enforcement is set by its setters.
 NEEDS.update({"post_triage_assume": HELD, "put_harness_enforcement": _fixed(kenf.PLATFORM_SETTERS),

@@ -21382,6 +21382,176 @@
           }
         }
       ]
+    },
+    {
+      "id": "FR-SYG1",
+      "group": "C. Gnomon cell execution",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-12-14",
+      "statement": "Rihmasto aligns its Gnomon 0.6.12 lane surface, audit ingestion, gate ergonomics, and MCP read budget: gate matching is case-insensitive with a bounded git diff in verifier prompts excluding machine-local audit folders; lanes compile optional [context] and [roles.<name>.escalate] blocks with cross-family and confidential guards; gnomon_ingest verifies attempt_event (37 kinds), records duration_ms for AgentOps timing, and extracts engine-neutral engine telemetry (None when absent); and rihma_plan, rihma_evidence, rihma_graph, rihma_handoff, and rihma_insights paginate to stay within the 2,000-token output budget.",
+      "notes": "Phase 1 alignment: kernel/gate.py, kernel/gate_diff.py, kernel/lanes.py, kernel/lanes_surface.py, kernel/confidential.py, adapters/gnomon_ingest.py, mcp/paginate.py, mcp/server.py, mcp/bridge_tools.py, mcp/graph_tools.py.",
+      "acceptance": [
+        {
+          "id": "FR-SYG1-AC-1",
+          "given": "a repository change implementing tests named in lowercase (e.g. test_r_2_ac_1_...) alongside untracked files in .gnomon-audit/",
+          "when": "the gate checks trace, fail_first, and builds verifier_prompt or change_verifier_prompt for that repository",
+          "then": "token() matches criteria case-insensitively and the verifier prompt includes a bounded git diff excluding .gnomon-audit/ and instructs the verifier not to read machine-local directories",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SYG1-AC-2",
+          "given": "a routing table with optional context settings (compact_on_kv_pct, leg_ledger, max_tool_output_bytes) and role escalate blocks",
+          "when": "lanes compile config.toml and roles.toml or check_routing and confidential filtering run",
+          "then": "valid blocks compile cleanly with all escalate endpoints declared, cross-family verifier rules reject same-family builder.escalate or verifier.escalate, and confidential surfaces strip hosted escalate routes",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SYG1-AC-3",
+          "given": "a Gnomon 0.6.12 run record and chained audit trail including attempt_event, volatile.duration_ms, and optional volatile.model_calls.calls[].engine_telemetry",
+          "when": "gnomon_ingest verifies and ingests the run and agentops.build aggregates runs",
+          "then": "attempt_event verifies within the 37 known AUDIT_KINDS, duration_ms populates AgentOps seconds, and engine telemetry is aggregated in engine-neutral form or kept None when absent",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SYG1-AC-4",
+          "given": "a project with a large contract, evidence list, knowledge graph, handoff brief, and insights lens",
+          "when": "an MCP client calls rihma_plan, rihma_evidence, rihma_graph, rihma_handoff, and rihma_insights with default arguments or explicit limit/offset filters",
+          "then": "default outputs stay within OUTPUT_BUDGET (2,000 tokens) while preserving backward-compatible schemas on small projects and paginated slices when limit/offset are supplied",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-SYG2",
+      "group": "C. Gnomon cell execution",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-12-14",
+      "statement": "Rihmasto executes ready tasks with provably disjoint write scopes concurrently and lands warranted changes onto an advanced main via serialized rebase and deterministic re-verification, while brownfield gate runs and adoption support pytest/src layouts, non-unittest runners, zero-commit git directories, and upstream .gnomon metadata preservation.",
+      "notes": "Phase 2 throughput and brownfield support: kernel/dispatch.py, kernel/dispatch_parallel.py, kernel/gate_runners.py, kernel/adopt.py, kernel/adopt_gnomon.py.",
+      "acceptance": [
+        {
+          "id": "FR-SYG2-AC-1",
+          "given": "two or more ready tasks with provably disjoint scope.write globs and a pool with multiple lanes",
+          "when": "dispatch.build executes them in parallel and main advances between merges",
+          "then": "tasks execute concurrently in separate lanes, subsequent warranted heads rebase onto advanced main and pass deterministic suite/trace re-checks without stale_main rebuilds, and conflicting or failing rebases fall back cleanly to stale_main",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SYG2-AC-2",
+          "given": "a repository using bare pytest functions with a src/ package layout or a declared non-Python suite runner",
+          "when": "gate.run_suite and gate.judge check tests, trace, and fail_first",
+          "then": "pytest runs with src/ on PYTHONPATH and all three signals pass when implemented cleanly, and declared non-Python runners execute when Python discovery finds nothing",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-SYG2-AC-3",
+          "given": "a local folder initialized with git init having zero commits and upstream .gnomon/skills/ and .gnomon/policy.toml [verify]",
+          "when": "adopt imports the folder into a project",
+          "then": "adoption snapshots the working copy without AdoptionRefused and records safe upstream skill and [verify] metadata in project records while keeping main:.gnomon/ strictly kernel-compiled",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-FLC1",
+      "group": "D. Paved roads and delivery",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-12-14",
+      "statement": "Rihmasto manages loopback-only multi-cloud local emulators across AWS, Azure, and Google Cloud (floci.io style) and injects standard SDK endpoint overrides into both local previews/Console runs and gate test suites without real cloud credentials.",
+      "notes": "Local loopback multi-cloud emulation: kernel/cloud_emulators.py, kernel/cloud_emulators_cli.py, cockpit/destination_routes.py.",
+      "acceptance": [
+        {
+          "id": "FR-FLC1-AC-1",
+          "given": "AWS, Azure, and GCP emulator specs on loopback hosts",
+          "when": "status is read via kernel, CLI, or cockpit API",
+          "then": "each provider reports its loopback URL, Docker readiness, listening status, and running state accurately",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FLC1-AC-2",
+          "given": "emulated cloud providers active or forced via RIHMA_CLOUD_EMULATORS",
+          "when": "env_for builds SDK overrides",
+          "then": "standard AWS, Azure, and GCP endpoint environment variables are returned without real cloud secrets and off mode returns empty",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FLC1-AC-3",
+          "given": "a Docker CLI available or absent on PATH",
+          "when": "start and stop manage Floci containers",
+          "then": "start binds ports strictly to 127.0.0.1 with rihmasto.emulator labels and raises EmulatorRefused when Docker is unavailable",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-FLC1-AC-4",
+          "given": "spec integrations (s3, azure_blob, gcs) and a live loopback listener",
+          "when": "infer_providers and rihmasto emulators status run",
+          "then": "matching providers are inferred cleanly and CLI status returns exit 0 JSON",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
+    },
+    {
+      "id": "FR-AWS1",
+      "group": "D. Paved roads and delivery",
+      "provenance": "customer-confirmed",
+      "decided_by": "owner",
+      "decided_on": "2026-12-14",
+      "statement": "Rihmasto provides an Amazon ECS Fargate paved road (aws-ecs) that validates IT configuration, renders a Task Definition YAML and aws CLI command plan cleanly, supports optional loopback Floci endpoint dry runs, and deploys only when configured and aws CLI is present.",
+      "notes": "AWS ECS paved road: kernel/roads_aws.py, kernel/roads.py, kernel/evidence_pack.py.",
+      "acceptance": [
+        {
+          "id": "FR-AWS1-AC-1",
+          "given": "an aws-ecs road configuration entry in paved_roads.json",
+          "when": "config_problems validates roles, VPC,Secrets Manager refs, plain env, and endpoint_url",
+          "then": "valid entries including loopback Floci endpoints pass and secret leaks or invalid ARNs are rejected without calling AWS",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-AWS1-AC-2",
+          "given": "a configured AwsEcsRoad and release artifact",
+          "when": "road.package and validate_ecs run",
+          "then": "Fargate Task Definition YAML round-trips cleanly and renders exact aws CLI commands without invoking the CLI",
+          "check": {
+            "kind": "test"
+          }
+        },
+        {
+          "id": "FR-AWS1-AC-3",
+          "given": "an aws CLI runner and validated deploy package",
+          "when": "road.deploy, road.stop, and portability governance_map run",
+          "then": "ECS commands execute cleanly and aws-ecs appears honestly in FACTORY_RUN and UNVERIFIED",
+          "check": {
+            "kind": "test"
+          }
+        }
+      ]
     }
   ],
   "tasks": [
@@ -32194,6 +32364,110 @@
           "tests/test_settings_chat.py"
         ]
       }
+    },
+    {
+      "id": "SYG-01",
+      "title": "Gnomon 0.6.12 lane surface, audit telemetry ingestion, gate diff/case-insensitive trace, and MCP read pagination",
+      "criteria": [
+        "FR-SYG1-AC-1",
+        "FR-SYG1-AC-2",
+        "FR-SYG1-AC-3",
+        "FR-SYG1-AC-4"
+      ],
+      "depends_on": [],
+      "scope": {
+        "write": [
+          "kernel/gate.py",
+          "kernel/gate_diff.py",
+          "kernel/lanes.py",
+          "kernel/lanes_surface.py",
+          "kernel/confidential.py",
+          "kernel/harness_model.py",
+          "kernel/context_packs.py",
+          "adapters/gnomon_ingest.py",
+          "mcp/paginate.py",
+          "mcp/server.py",
+          "mcp/bridge_tools.py",
+          "mcp/graph_tools.py",
+          "tests/test_synergy_phase1.py",
+          "tests/test_brief_c.py",
+          "tests/test_gnomon_ingest.py",
+          "tests/test_context.py"
+        ]
+      }
+    },
+    {
+      "id": "SYG-02",
+      "title": "Disjoint-write-scope parallel dispatch with serialized rebase/merge, pytest/non-unittest gate runners, and 0-commit / upstream .gnomon adoption",
+      "criteria": [
+        "FR-SYG2-AC-1",
+        "FR-SYG2-AC-2",
+        "FR-SYG2-AC-3"
+      ],
+      "depends_on": [
+        "SYG-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/dispatch.py",
+          "kernel/dispatch_parallel.py",
+          "kernel/gate_runners.py",
+          "kernel/adopt.py",
+          "kernel/adopt_gnomon.py",
+          "tests/test_synergy_phase2.py"
+        ]
+      }
+    },
+    {
+      "id": "FLC-01",
+      "title": "Loopback Floci multi-cloud emulators across AWS, Azure, and GCP",
+      "criteria": [
+        "FR-FLC1-AC-1",
+        "FR-FLC1-AC-2",
+        "FR-FLC1-AC-3",
+        "FR-FLC1-AC-4"
+      ],
+      "depends_on": [
+        "SYG-02"
+      ],
+      "scope": {
+        "write": [
+          "kernel/cloud_emulators.py",
+          "kernel/cloud_emulators_cli.py",
+          "kernel/console.py",
+          "kernel/gate.py",
+          "cockpit/destination_routes.py",
+          "tests/test_cloud_emulators.py"
+        ]
+      }
+    },
+    {
+      "id": "AWS-01",
+      "title": "Amazon ECS (aws-ecs) paved road with optional loopback Floci endpoint",
+      "criteria": [
+        "FR-AWS1-AC-1",
+        "FR-AWS1-AC-2",
+        "FR-AWS1-AC-3"
+      ],
+      "depends_on": [
+        "FLC-01"
+      ],
+      "scope": {
+        "write": [
+          "kernel/roads_aws.py",
+          "kernel/roads.py",
+          "kernel/evidence_pack.py",
+          "kernel/itdata.py",
+          "kernel/road_settings.py",
+          "tests/test_roads_aws.py"
+        ]
+      }
     }
-  ]
+  ],
+  "counts": {
+    "requirements": 361,
+    "criteria": 2094,
+    "tasks": 334
+  },
+  "revision": "sha256:4231e27cae4d1df1a9ff75ccdb5326600c4e469064f11805ea20f2f6de672dc9"
 }

@@ -158,7 +158,8 @@ class PackEqualsCodeTest(ContextCase):
 
         build_task(self.p, "T-001", lanes=Lanes(self.tmp / "lanes", size=1), cell_runner=cell, verifier_runner=review)
         self.assertEqual(cells[0], builder["text"])
-        self.assertEqual(reviews[0], verifier["text"])
+        self.assertTrue(reviews[0].startswith(verifier["text"]))
+        self.assertIn("Changes (`git diff` from base;", reviews[0])
         self.assertEqual(builder["role"], "builder")
         self.assertIn("product_system_md", builder["system"]["source"])
 

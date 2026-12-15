@@ -226,7 +226,7 @@ class RolesTest(BriefCTestCase):
         for run in runs:
             self.assertEqual(run["holder"], f"{p.pid}:T-001")           # leased to its task while it ran
             self.assertFalse(run["lane_free"], f"{run['role']} ran in a lane nobody held")
-        self.assertEqual(verifier["task"], verifier_prompt(contract, "T-001", base))
+        self.assertEqual(verifier["task"], verifier_prompt(contract, "T-001", base, repo_dir=Path(verifier["cwd"])))
         self.assertIn("You may read files and run nothing else", verifier["task"])
         self.assertIn("write", builder["surface"]["tools"])             # each under its own role's block
         self.assertEqual(builder["surface"]["write_allow"], ["app/**", "tests/**"])

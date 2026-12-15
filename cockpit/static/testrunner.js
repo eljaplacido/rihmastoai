@@ -20,7 +20,7 @@ const RUNS_SAID = {
 const runnerUrl = (pid) => "/api/projects/" + enc(pid) + "/assessment/runner";
 const kernelText = (tag, cls, text) => h(tag, { class: cls, "data-ud": "" }, text);
 const norm = (s) => String(s || "").split(/\s+/).filter(Boolean).join(" ");
-const where = (cwd) => (cwd ? "in " + cwd : "in the repository's root");
+const where = (cwd) => (cwd ? "in " + cwd : pick("in the code's main folder", "in the repository's root"));
 
 // As kernel/runner_chat.py agrees(): the same first folder and command, and as many roots.
 export function agrees(rec, o) {
@@ -75,11 +75,11 @@ function runsNow(rec) {
 
 function proposalBlock(pid, prop, rec, kit, after) {
   if (!prop) return null;
-  const use = button(pick("Use what its CI states", "Map the CI's test command"), { icon: "check", kind: "small primary", key: "trn-use-ci",
+  const use = button(pick("Use the test command it names", "Map this test command"), { icon: "check", kind: "small primary", key: "trn-use-ci",
     "data-control": "assessment_runner_map" });
   use.addEventListener("click", () => send(pid, Object.assign({}, prop), use, use.parentNode, kit, after, null));
   return h("div", { class: "note trn-prop" }, icon("info"),
-    h("span", null, "Its own CI states ", kernelText("code", null, prop.command), " " + where((prop.roots[0] || {}).cwd) + " ",
+    h("span", null, pick("Its own files name the test command ", "Its own files state "), kernelText("code", null, prop.command), " " + where((prop.roots[0] || {}).cwd) + " ",
       kernelText("span", "muted", "(" + prop.note + ")"), ...runsNow(rec)), use);
 }
 

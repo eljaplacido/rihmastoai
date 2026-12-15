@@ -393,6 +393,8 @@ def refuse_held(project: Any, prompt: str, role: str) -> None:
 
 def with_diff(cwd: Path, prompt: str) -> str:
     """The verifier's task with the change it reviews: it has no tools here, so the diff its task names is given."""
+    if "\n```diff\n" in prompt:
+        return prompt
     from kernel.lanes import _git
 
     m = _DIFF.search(prompt)

@@ -41,7 +41,7 @@ KINDS = tuple(KIND_LABEL)
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 SINK_LABEL = {"teams": "Teams notices", "slack": "Slack notices", "email": "Email notices",
               "webhook": "Signed webhook events"}
-ROAD_OUTSIDE = ("azure-containerapps", "gcp-cloudrun")
+ROAD_OUTSIDE = ("azure-containerapps", "gcp-cloudrun", "aws-ecs")
 _ENV = re.compile(r"[A-Z_][A-Z0-9_]{0,80}\Z")
 
 

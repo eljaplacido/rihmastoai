@@ -3928,7 +3928,8 @@ def main(argv: list | None = None) -> int:
     print(embed_base_note(embed_base), flush=True)
     print(access_note(factory), flush=True)
     print(f"Open this link once to sign in: {public or server.origin}/#k={bootstrap}", flush=True)
-    print(f"From another device: Settings > Open from another device ({kaddress.reachable(factory, public)['url']} "
+    print(f"From another device: Settings > Open from another device "
+          f"({kaddress.reachable(factory, public, own=server.origin)['url']} "
           f"now), or ssh -L {server.port}:127.0.0.1:{server.port} <this host>, then open the link.", flush=True)
     try:
         server.serve_forever()

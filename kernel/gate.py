@@ -29,7 +29,15 @@ from typing import Any
 
 from kernel import access_isolation as isolation
 from kernel import integration_standins as standins
+from kernel.gate_diff import build_change_verifier_prompt, build_verifier_prompt
 from kernel.gate_own import SUITE_MARK, own_nested, tests_or_own
+from kernel.gate_runners import (
+    collect_all_test_names,
+    run_non_python_suite,
+    runner_script,
+    select_python_runner,
+    with_src_pythonpath,
+)
 from kernel.lanes import protected_paths
 from kernel.model import ModelError, extract_json, run_gnomon_task
 from kernel.progress_jobs import say
@@ -40,56 +48,6 @@ from kernel.verdicts import combine_verdicts
 RAN, FAILING = ("ok", "FAIL", "ERROR"), ("FAIL", "ERROR")
 SEVERITIES = ("high", "medium", "low")  # of a verifier's finding
 _WORST = {"ok": 0, "skipped": 1, "expected failure": 2, "unexpected success": 3, "FAIL": 4, "ERROR": 4}
-
-# The suite runs through unittest's own discovery and text runner, as `python -m unittest discover -s tests -v
-# [-k pattern]` does, and every outcome is also written to a file by test id. A test with a docstring (two lines in
-# -v output) or one that writes to stderr mid-line is seen as surely as any other. An error outside a test (a module
-# that cannot be imported, a failing setUpClass) keeps its scope, the module or class it hit. Code under test can
-# still lie about itself; fail-first and the verifier are there for that.
-_RUNNER = r'''
-import json, sys, unittest
-
-
-class Result(unittest.TextTestResult):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.seen = []
-
-    def note(self, test, outcome):
-        kind, scope = type(test).__name__, None
-        if kind == "_FailedTest":
-            scope = test._testMethodName
-        elif kind == "_ErrorHolder":
-            text = str(getattr(test, "description", ""))
-            scope = text[text.find("(") + 1:text.rfind(")")] if "(" in text else text
-        self.seen.append({"id": test.id(), "name": getattr(test, "_testMethodName", "") or "",
-                          "outcome": outcome, "scope": scope})
-
-    def addSubTest(self, test, subtest, err):
-        super().addSubTest(test, subtest, err)
-        if err is not None:
-            self.note(test, "FAIL" if issubclass(err[0], test.failureException) else "ERROR")
-
-
-def noting(name, outcome):
-    def add(self, test, *rest):
-        getattr(unittest.TextTestResult, name)(self, test, *rest)
-        self.note(test, outcome)
-    return add
-
-
-for name, outcome in (("addSuccess", "ok"), ("addFailure", "FAIL"), ("addError", "ERROR"), ("addSkip", "skipped"),
-                      ("addExpectedFailure", "expected failure"), ("addUnexpectedSuccess", "unexpected success")):
-    setattr(Result, name, noting(name, outcome))
-out, pattern = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else "")
-loader = unittest.TestLoader()
-if pattern:
-    loader.testNamePatterns = [pattern if "*" in pattern else "*%s*" % pattern]
-result = unittest.TextTestRunner(verbosity=2, resultclass=Result).run(loader.discover("tests"))
-with open(out, "w", encoding="utf-8") as fh:
-    json.dump({"ran": result.testsRun, "seen": result.seen}, fh)
-sys.exit(5 if result.testsRun == 0 and not result.skipped else 0 if result.wasSuccessful() else 1)
-'''
 
 
 @dataclass
@@ -124,17 +82,22 @@ def _python() -> str:
 
 
 def run_suite(repo_dir: Path, *, pattern: str | None = None, timeout: int = 600) -> dict:
-    """Run the unittest suite in ``repo_dir``: the exit, each test's outcome by name (``tests``, the worst of two)."""
-    if own_nested(repo_dir):   # Rihmasto's own suite asked for inside its own suite run: refused, not recursed
+    """Run the test suite in ``repo_dir`` (unittest, pytest, or declared non-Python runner)."""
+    repo = Path(repo_dir)
+    if own_nested(repo):   # Rihmasto's own suite asked for inside its own suite run: refused, not recursed
         return {"exit": None, "nested": True, "tests": {}, "ran": 0, "seen": []}
-    env = dict(os.environ, DATA_DIR=tempfile.mkdtemp(prefix="gate-data-"), **{SUITE_MARK: "1"})
+    env = with_src_pythonpath(repo, dict(os.environ, DATA_DIR=tempfile.mkdtemp(prefix="gate-data-"), **{SUITE_MARK: "1"}))
     env.pop("TRAFFIC_LOG", None)
     report = Path(env["DATA_DIR"] + "-outcomes.json")
-    cmd = [_python(), "-c", _RUNNER, str(report), pattern or ""]
+    runner = select_python_runner(repo)
+    cmd = [_python(), "-c", runner_script(runner), str(report), pattern or ""]
     try:  # integrations on stand-ins (FR-DS3); access enforced: IT's isolation runner, or refused (D-0016)
-        with standins.running(repo_dir) as stand, \
-                isolation.suite(cmd, repo_dir=Path(repo_dir), env=env | stand.env, report=report) as run:
-            proc = subprocess.run(run.argv, cwd=repo_dir, capture_output=True, text=True, timeout=timeout,
+        from kernel import cloud_emulators
+
+        cloud_env = cloud_emulators.env_for(running_only=True)
+        with standins.running(repo) as stand, \
+                isolation.suite(cmd, repo_dir=repo, env=env | cloud_env | stand.env, report=report) as run:
+            proc = subprocess.run(run.argv, cwd=repo, capture_output=True, text=True, timeout=timeout,
                                   env=run.env, encoding="utf-8", errors="replace")
             seen, stood = _read_outcomes(run.report), stand.report()
     except subprocess.TimeoutExpired:
@@ -142,6 +105,10 @@ def run_suite(repo_dir: Path, *, pattern: str | None = None, timeout: int = 600)
     finally:
         shutil.rmtree(env["DATA_DIR"], ignore_errors=True)
         report.unlink(missing_ok=True)
+    if seen["ran"] == 0 and not seen["seen"]:
+        alt = run_non_python_suite(repo, pattern=pattern, timeout=timeout)
+        if alt is not None:
+            return alt | stood
     tests: dict[str, str] = {}
     for rec in seen["seen"]:
         name, outcome = rec["name"], rec["outcome"]
@@ -175,8 +142,8 @@ def _naming(run: dict, criterion_id: str) -> dict[str, str]:
     return out
 
 
-def token(criterion_id: str) -> re.Pattern:
-    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(criterion_id.replace("-", "_")) + r"(?![0-9])")
+def token(criterion_id: str) -> re.Pattern[str]:
+    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(criterion_id.replace("-", "_")) + r"(?![0-9])", re.IGNORECASE)
 
 
 def visible_criteria(contract: dict, task_id: str) -> list:
@@ -191,12 +158,8 @@ def tests_naming(names, criterion_id: str) -> list:
     return sorted(n for n in names if pat.search(n))
 
 
-def collect_test_names(repo_dir: Path) -> set:
-    names = set()
-    for path in Path(repo_dir, "tests").rglob("test*.py"):
-        for m in re.finditer(r"^\s*def (test\w+)\s*\(", path.read_text(encoding="utf-8", errors="replace"), re.MULTILINE):
-            names.add(m.group(1))
-    return names
+def collect_test_names(repo_dir: Path) -> set[str]:
+    return collect_all_test_names(Path(repo_dir))
 
 
 def signal_tests(repo_dir: Path, *, run: dict | None = None) -> Signal:
@@ -341,40 +304,19 @@ def signal_protected(repo_dir: Path, base: str, head: str) -> Signal | None:
                   "the change touches what a cell may not: " + ", ".join(touched[:10]))
 
 
-def verifier_prompt(contract: dict, task_id: str, base: str) -> str:
-    """Open, P8 in docs/code-quality.md (here and in change_verifier_prompt): a `git diff` the read-only
-    verifier cannot run. The instructions come first, word for word in every review, the task last (FR-CTX1)."""
-    task = next(t for t in contract["tasks"] if t["id"] == task_id)
-    crit = {c["id"]: c for r in contract["requirements"] for c in r["acceptance"]}
-    reqs = sorted({cid.rsplit("-AC-", 1)[0] for cid in task["criteria"]})
-    statements = {r["id"]: r["statement"] for r in contract["requirements"]}
-    listing = "\n".join(f"- {cid}: given {crit[cid]['given']}; when {crit[cid]['when']}; then {crit[cid]['then']}"
-                        for cid in visible_criteria(contract, task_id))
-    return f"""You review a change against the task named at the end. You may read files and run nothing else.
-
-Try to break it. Look for:
-- a criterion that is not really met;
-- a test that cannot fail, or that checks something other than its name says;
-- a crash on ordinary input;
-- data that is lost or leaks between requests.
-
-Do not report style. Answer with this JSON in a ```json block:
-{{"findings": [{{"criterion": "R-1-AC-1 or null", "in_scope": true, "severity": "high|medium|low",
-   "finding": "what breaks", "repro": "how to see it"}}]}}
-An empty list means you found nothing.
-The change is for task {task_id}. Compare it with the base revision {base} (`git diff {base} -- app tests`).
-
-Requirements:
-{chr(10).join(f"- {r}: {statements[r]}" for r in reqs)}
-
-Acceptance criteria the change must meet:
-{listing}
-"""
+def verifier_prompt(contract: dict, task_id: str, base: str, *, repo_dir: Path | None = None,
+                    head: str | None = None) -> str:
+    """Open, P8 in docs/code-quality.md (here and in change_verifier_prompt): a bounded `git diff` is embedded
+    when ``repo_dir`` is given, with fixed instructions first and task/diff last (FR-CTX1)."""
+    return build_verifier_prompt(contract, task_id, base, visible_criteria(contract, task_id),
+                                 repo_dir=repo_dir, head=head)
 
 
-def signal_verifier(repo_dir: Path, contract: dict, task_id: str, base: str, *, runner=None) -> Signal:
+def signal_verifier(repo_dir: Path, contract: dict, task_id: str, base: str, *, head: str | None = None,
+                    runner=None) -> Signal:
     """A read-only review by the verifier role. ``runner`` replaces the gnomon call in tests."""
-    return _verifier_signal(repo_dir, verifier_prompt(contract, task_id, base), runner=runner)
+    return _verifier_signal(repo_dir, verifier_prompt(contract, task_id, base, repo_dir=repo_dir, head=head),
+                            runner=runner)
 
 
 def read_findings(text: str) -> tuple[list | None, str]:
@@ -434,7 +376,7 @@ def judge(repo_dir: Path, contract: dict, task_id: str, base: str, head: str, *,
         signals.append(guard)
     elif verifier:
         say("gate", "the verifier tries to break the change")
-        signals.append(signal_verifier(repo_dir, contract, task_id, base, runner=verifier_runner))
+        signals.append(signal_verifier(repo_dir, contract, task_id, base, head=head, runner=verifier_runner))
     return _conclude(GateResult(task=task_id, base=base, head=head, signals=signals))
 
 
@@ -457,33 +399,11 @@ def _conclude(result: GateResult) -> GateResult:
 
 # -- a person as a cell: the same gate for a workspace's commits ------------------------------------
 
-def change_verifier_prompt(contract: dict, base: str, author: str) -> str:
+def change_verifier_prompt(contract: dict, base: str, author: str, *, repo_dir: Path | None = None,
+                           head: str | None = None) -> str:
     """The verifier's task for a change that names no contract task: every live criterion is in
     view, and the reviewer looks for what the change breaks."""
-    lines = []
-    for r in contract["requirements"]:
-        if r.get("provenance") == "withdrawn":
-            continue
-        lines.append(f"- {r['id']}: {r['statement']}")
-        lines += [f"    - {c['id']}: given {c.get('given', '-')}; when {c.get('when', '-')}; then {c['then']}"
-                  for c in r["acceptance"] if (c.get("check") or {}).get("kind", "test") == "test"]
-    return f"""You review a change {author} made in this repository. Compare it with the base revision
-{base} (`git diff {base}`). You may read files and run nothing else.
-
-The product's requirements and the criteria its tests check:
-{chr(10).join(lines)}
-
-Try to break it. Look for:
-- a criterion the change stops meeting;
-- a test that cannot fail, or that checks something other than its name says;
-- a crash on ordinary input;
-- data that is lost or leaks between requests.
-
-Do not report style. Answer with this JSON in a ```json block:
-{{"findings": [{{"criterion": "R-1-AC-1 or null", "in_scope": true, "severity": "high|medium|low",
-   "finding": "what breaks", "repro": "how to see it"}}]}}
-An empty list means you found nothing.
-"""
+    return build_change_verifier_prompt(contract, base, author, repo_dir=repo_dir, head=head)
 
 
 def judge_change(repo_dir: Path, contract: dict, base: str, head: str, *, label: str, author: str,
@@ -492,7 +412,7 @@ def judge_change(repo_dir: Path, contract: dict, base: str, head: str, *, label:
     without, the suite (or an adopted project's ``own_suites``: gate_own) and the verifier, no criterion claimed."""
     if task_id is not None:
         return judge(repo_dir, contract, task_id, base, head, verifier_runner=verifier_runner)
-    prompt, run = change_verifier_prompt(contract, base, author), run_suite(repo_dir)
+    prompt, run = change_verifier_prompt(contract, base, author, repo_dir=repo_dir, head=head), run_suite(repo_dir)
     signals = [*standins.signal(contract, run), tests_or_own(repo_dir, signal_tests(repo_dir, run=run), own_suites),
                Signal("trace", "not applicable", {"criteria": []}, "the change names no criterion"),
                Signal("fail_first", "not applicable", {}, "the change names no criterion"),

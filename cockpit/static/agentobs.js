@@ -8,6 +8,7 @@
 import { S, h, fill, icon, chip, api, enc, card, button, say, plural, signed, needPerson, act, empty, num, pct, ago,
   AuthError, nav, mayAct, everything } from "./core.js";
 import { columns, bars, segbar, dataTable, SERIES, legend } from "./charts.js";
+import { pick } from "./words.js";
 import { sessionsCard } from "./agentrules.js";   // sessions per coding agent, each into its Swarm lane (FR-AGR1)
 
 export const AGENTOBS_SEES = ["developer", "it"];
@@ -285,9 +286,11 @@ export function obsToolsGroup(pid, obs) {
       if (nav.rerender) await nav.rerender();
     }) }) : null;
   return h("div", { class: "ait-group", "data-control": "agent_observability_hooks" }, h("h4", null, icon("activity"), "Agent observability"),
-    h("p", { class: "small" }, inst.instrumented ? "The repository reports its agents' steps: " + (inst.markers || []).map((m) => m.kind).join(", ") + " (" + inst.files.join(", ") + ")."
-      : "No marker in the repository says it reports its agents' steps."),
-    obs.suggest ? h("p", { class: "small muted" }, "Agent sessions would show what the IDE agents do here: " + obs.why + ".") : null,
+    h("p", { class: "small" }, inst.instrumented ? pick("The project's files report its coding assistants' steps: ", "The repository reports its agents' steps: ")
+      + (inst.markers || []).map((m) => m.kind).join(", ") + " (" + inst.files.join(", ") + ")."
+      : pick("Nothing in the project's files says its coding assistants report their steps.", "No marker in the repository says it reports its agents' steps.")),
+    obs.suggest ? h("p", { class: "small muted" }, pick("Agent sessions would show what the coding assistants do in this project.",
+      "Agent sessions would show what the IDE agents do here: " + obs.why + ".")) : null,
     obs.on ? h("a", { href: "#/p/" + enc(pid) + "/agent_sessions", class: "small" }, "Open Agent sessions") : offer);
 }
 

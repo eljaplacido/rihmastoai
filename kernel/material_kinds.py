@@ -68,7 +68,8 @@ MANIFESTS = re.compile(r"(?i)(requirements[\w.-]*\.txt|constraints[\w.-]*\.txt|p
                        r"|gemfile(\.lock)?|composer\.json|composer\.lock|[\w.-]+\.csproj|[\w.-]+\.sln|deno\.json"
                        r"|dockerfile[\w.-]*|[\w.-]*\.dockerfile|docker-compose[\w.-]*\.ya?ml|compose\.ya?ml|makefile"
                        r"|cmakelists\.txt|environment\.ya?ml|tsconfig\.json|vite\.config\.\w+|webpack\.config\.\w+)")
-CI = re.compile(r"(?i)(^|/)(\.github/workflows/[^/]+\.ya?ml|\.gitlab-ci\.ya?ml|azure-pipelines\.ya?ml|jenkinsfile"
+CI = re.compile(r"(?i)(^|/)(\.github/workflows/[^/]+\.ya?ml|\.gitlab-ci\.ya?ml|azure-pipelines\.ya?ml"
+                r"|(?:\.azure-pipelines|pipelines)/[^/]+\.ya?ml|jenkinsfile"
                 r"|\.circleci/config\.ya?ml|bitbucket-pipelines\.ya?ml|\.drone\.ya?ml|\.travis\.ya?ml)$")
 ENTRY = re.compile(r"(?i)^(main|app|server|manage|wsgi|asgi|cli|run|index|__main__|program|startup)"
                    r"\.(py|js|mjs|ts|go|rs|java|kt|cs|rb|php)$")

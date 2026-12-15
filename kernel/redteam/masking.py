@@ -37,7 +37,7 @@ PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 # Hosts reserved for documentation (RFC 2606): a URL there is an example, whatever its password.
 EXAMPLE_HOST = re.compile(r"(?i)(?:\A|\.)example(?:\.(?:com|org|net))?\Z|\.(?:test|invalid)\Z")
 PLACEHOLDER = re.compile(r"(?i)example|sample|dummy|placeholder|changeme|change_me|redacted|your[_-]|xxxx|\*\*\*|"
-                         r"\.\.\.|<[^>]*>|\$\{|\{\{|%\(|^(?:test|fake|none|null|secret|password|token)$")
+                         r"\.\.\.|<[^>]*>|\$\{|\$\([A-Za-z_][\w.-]*\)|\{\{|%\(|^(?:test|fake|none|null|secret|password|token)$")
 # A credential name ends with what it holds: `api_token`, `DB_PASSWORD`, `client_secret`, `SECRET_KEY`,
 # `DB_PASS`, `auth`; `token_url` and `password_hash` do not match, since what they hold is not the
 # credential itself.

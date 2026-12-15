@@ -361,7 +361,7 @@ Every command of `rihmasto` is in exactly one of these lists; a test keeps them 
 `demo` is signed only as `demo retire` (retiring a stray demo marker from a real home); building a demo takes no
 person.
 
-**Unsigned (134):** `access check`, `access keys`, `access mode`, `access test-token`, `access who`,
+**Unsigned (138):** `access check`, `access keys`, `access mode`, `access test-token`, `access who`,
 `agentobs show`, `agentobs status`, `apply`, `asks list`, `assessment compare`, `assessment list`,
 `assessment show`, `automations dry-run`, `automations history`, `automations install-help`, `automations list`,
 `automations show`, `automations suggest`, `automations templates`, `automations tick`, `autonomy show`,
@@ -369,7 +369,7 @@ person.
 `checks history`, `checks list`, `checks tick`, `compile`, `concept apply`, `connector check`, `connector status`,
 `connector validate`, `context audit`, `context map`, `context pack`, `context packs`, `data`, `delegation list`,
 `delegation rules`, `deliver`, `dev board`, `dev brief`, `dev hooks`, `dev trace`, `doctor`, `embed list`,
-`epics list`, `evals carry`, `evals findings`, `evals history`, `evals list`, `gnomon-posture show`, `goal`,
+`emulators env`, `emulators start`, `emulators status`, `emulators stop`, `epics list`, `evals carry`, `evals findings`, `evals history`, `evals list`, `gnomon-posture show`, `goal`,
 `graph answers`, `graph approvals`, `graph check`, `graph eval`, `graph impact`, `graph parity`, `graph path`,
 `graph refuted`, `graph show`, `graph trace`, `graph view`, `handoff`, `hooks list`, `ide`, `inputs read`,
 `inputs summary`, `integration check`, `integration kinds`, `integration list`, `itops show`, `journey`,

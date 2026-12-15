@@ -204,7 +204,8 @@ def _verifier(factory: Any, project: Any, target: str | None, **_: Any) -> dict[
          "records"),
         ("\nRequirements:", "The task's requirements", "contract.json", "project", "records"),
         ("\nAcceptance criteria the change must meet:", "The task's criteria", "contract.json", "project",
-         "records")])
+         "records"),
+        ("\nChanges (`git diff`", "The change's diff", "git diff base...head", "call", "records")])
     return cp.pack(project.pid, "verifier", label="Verifier", role="verifier", surface="verifier",
                    where="kernel/gate.py verifier_prompt", text=prompt, parts=parts, target=task,
                    excluded=[HOLDOUTS_OUT, {"what": "the holdout and probe criteria", "why": "judged against the "

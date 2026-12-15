@@ -25,7 +25,7 @@ import re
 from collections.abc import Callable
 from pathlib import PurePosixPath
 
-from kernel.redteam.masking import assigned_secrets, evidence, known_secrets
+from kernel.redteam.masking import assigned_secrets, evidence, known_secrets, placeholder
 from kernel.redteam.report import IDLE_MARKER, IGNORED
 
 Hit = tuple[str, int]
@@ -41,6 +41,15 @@ _KEY_FILES = frozenset({"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"})
 _CREDENTIAL_FILES = frozenset({".netrc", "_netrc", ".git-credentials", ".htpasswd", ".pgpass"})
 _KEY_STORES = (".p12", ".pfx", ".jks", ".keystore", ".kdbx")
 _CONFIG_SUFFIXES = (".env", ".ini", ".cfg", ".conf", ".properties", ".yaml", ".yml", ".toml")
+_LOCKFILES = frozenset({"yarn.lock", "package-lock.json", "pnpm-lock.yaml", "npm-shrinkwrap.json",
+                        "poetry.lock", "uv.lock", "cargo.lock", "gemfile.lock", "composer.lock",
+                        "go.sum", "pipfile.lock", "pdm.lock"})
+_REGISTRY_CRED = re.compile(r"(?i)(?:_authtoken|password)\s*[=:]\s*([^\s#]+)")
+
+
+def _registry_credentials(head: str) -> bool:
+    """Whether a registry configuration assigns a literal credential rather than a template placeholder."""
+    return any(not placeholder(m.group(1).strip("\"'")) for m in _REGISTRY_CRED.finditer(head))
 
 
 def _environment_file(name: str) -> bool:
@@ -63,7 +72,7 @@ _SECRET_FILES: tuple[tuple[str, Callable[[tuple[str, ...], str], bool]], ...] = 
     ("credentials file", lambda parts, head: parts[-1] in _CREDENTIAL_FILES),
     ("private key file", lambda parts, head: parts[-1].endswith((".pem", ".key")) and "PRIVATE KEY" in head),
     ("registry credentials", lambda parts, head: parts[-1] in (".npmrc", ".pypirc")
-     and bool(re.search(r"(?i)_authtoken|password\s*[=:]", head))),
+     and _registry_credentials(head)),
     ("cloud service account key", lambda parts, head: parts[-1].endswith(".json") and '"private_key"' in head
      and "service_account" in head),
     ("Terraform state", lambda parts, head: parts[-1].endswith(".tfstate")),
@@ -82,7 +91,7 @@ def _real_key(kind: str, line: str, end: int, after: str) -> bool:
     return kind != "private key" or bool(_KEY_BODY.search(line[end:] + "\n" + after))
 
 
-def _line_secrets(line: str, after: str, config: bool, public: bool) -> list[tuple[str, str]]:
+def _line_secrets(line: str, after: str, config: bool, public: bool, *, lockfile: bool = False) -> list[tuple[str, str]]:
     """(rule id, kind) of each secret on a line; a value with a known format is reported once. ``after``
     is the next line; ``public`` says the file is a web app's public configuration (Firebase), whose
     browser API key is public by design."""
@@ -90,8 +99,9 @@ def _line_secrets(line: str, after: str, config: bool, public: bool) -> list[tup
     known = [(k, s, e) for k, s, e in everything if _real_key(k, line, e, after)
              and not (public and k == "Google API key")]
     found = [("RT-SECRET-PATTERN", kind) for kind, _, _ in known]
-    found += [("RT-SECRET-ENTROPY", "high-entropy value") for s, e in assigned_secrets(line, config=config)
-              if not any(ks < e and s < ke for _, ks, ke in everything)]
+    if not lockfile:
+        found += [("RT-SECRET-ENTROPY", "high-entropy value") for s, e in assigned_secrets(line, config=config)
+                  if not any(ks < e and s < ke for _, ks, ke in everything)]
     return found
 
 
@@ -107,6 +117,7 @@ def check_secrets(rel: str, text: str) -> tuple[list[Hit], list[CanaryHit]]:
     """The secret findings in one text file, and the canary markers it carries. Outside a test suite a
     marker silences nothing: the secret is reported, and the marker listed as ignored."""
     name = PurePosixPath(rel).name
+    lockfile = name.lower() in _LOCKFILES
     config = name.lower().endswith(_CONFIG_SUFFIXES) or name.startswith(("Dockerfile", ".env")) or \
         PurePosixPath(rel.lower()).parts[-2:-1] == (".aws",)
     public = bool(_FIREBASE.search(text))
@@ -115,7 +126,7 @@ def check_secrets(rel: str, text: str) -> tuple[list[Hit], list[CanaryHit]]:
     canaries: list[CanaryHit] = []
     lines = text.splitlines()
     for n, line in enumerate(lines, 1):
-        found = _line_secrets(line, lines[n] if n < len(lines) else "", config, public)
+        found = _line_secrets(line, lines[n] if n < len(lines) else "", config, public, lockfile=lockfile)
         if CANARY.search(line):
             kinds = [kind if honoured else f"{kind} ({IGNORED_MARKER})" for _, kind in found]
             canaries += [(n, kind, evidence(line)) for kind in kinds] or [(n, IDLE_MARKER, "")]

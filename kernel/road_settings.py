@@ -41,6 +41,8 @@ KIND_NOTES = {
     "azure-containerapps": "renders Azure Container Apps YAML and an az plan; needs an identity and az on PATH",
     "gcp-cloudrun": "a Cloud Run service, or a Cloud Run job on a Cloud Scheduler schedule; needs projects, a region, "
                     "a repository, a deploying and a runtime identity, and gcloud signed in on PATH",
+    "aws-ecs": "renders an Amazon ECS Fargate task definition and aws CLI plan; needs region, cluster, roles, "
+               "VPC subnets/groups, and aws on PATH",
 }
 SAFE = ("project_id", "projects", "region", "repository", "deployer", "runtime_service_account", "workload",
         "schedule", "job", "network", "resources")

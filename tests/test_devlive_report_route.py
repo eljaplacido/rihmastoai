@@ -51,7 +51,10 @@ class ReportRouteTest(CockpitTestCase):
         self.assertEqual(kept[0]["test"]["outcome"], "failed")
         self.assertNotIn("sk-abcdef", json.dumps(kept))                        # the secret is redacted
         self.assertEqual(self.ledgers(), before)                                # nothing in any ledger
-        status, out = self.post(REPORT | {"person": "Aino Example", "persona": "developer"})
+        # The same step again, stamped in the same second as the first: its id holds the second it was reported
+        # at, and a loaded machine can cross a second between two posts.
+        with mock.patch.object(devlive_report.devlive_contract, "stamp", return_value=kept[0]["at"]):
+            status, out = self.post(REPORT | {"person": "Aino Example", "persona": "developer"})
         self.assertEqual((status, out["stored"], out["duplicate"]), (200, 0, True), out)   # the same step: once
 
     def test_FR_DEV4_AC_9_an_unknown_event_is_400_and_a_non_person_is_403_and_nothing_is_kept(self):

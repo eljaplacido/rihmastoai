@@ -161,6 +161,20 @@ class Captured(FactoryTestCase):
         items = capture_context.propose(self.p, {"ci": [], "quality": [], "architecture": []})
         self.assertTrue(all(i["source"]["path"] and i["why"] and i["fingerprint"] for i in items))
         self.assertFalse([i for i in items if i["kind"] == "infra"])
+        single = [i for i in capture_context.propose(self.p, {"quality": [{"tool": "TypeScript", "kind": "type checker",
+                                                                           "path": "tsconfig.json"}]})
+                  if i["kind"] == "quality"]
+        self.assertEqual(single[0]["title"], "Quality: TypeScript (type checker)")
+        multi = [i for i in capture_context.propose(self.p, {"quality": [
+            {"tool": "TypeScript", "kind": "type checker", "path": "apps/api/tsconfig.json"},
+            {"tool": "TypeScript", "kind": "type checker", "path": "apps/web/tsconfig.json"},
+            {"tool": "prettier", "kind": "formatter", "path": ".prettierrc.json"},
+        ]}) if i["kind"] == "quality"]
+        self.assertEqual([i["title"] for i in multi], [
+            "Quality: TypeScript (type checker) \u2014 apps/api/tsconfig.json",
+            "Quality: TypeScript (type checker) \u2014 apps/web/tsconfig.json",
+            "Quality: prettier (formatter)",
+        ])
 
 
 class CaptureRoutesTest(CockpitTestCase):

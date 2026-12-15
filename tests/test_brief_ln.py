@@ -345,6 +345,7 @@ RECORD_NOTHING |= {"put_board_prefs"}   # a person's lane choices, kept per pers
 # >>> smc: stage 8, model versions and the causal layer (FR-CAU1)
 RECORD_NOTHING |= {"post_claim_check"}   # a text checked against the records: it reads and keeps nothing (FR-CAU1)
 # <<< smc
+RECORD_NOTHING |= {"post_emulators_start", "post_emulators_stop"}   # loopback container controls: no ledger entry (FR-FLC1)
 # An automation the write routes set (kernel/automations.py): a change proposal when a release is done.
 AUTOMATION = {"name": "When a release is done", "trigger": {"kind": "event", "types": ["release_done"]},
               "action": {"kind": "change", "text": "{project} released: check the docs"}}

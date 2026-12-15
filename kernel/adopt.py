@@ -74,6 +74,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
+from kernel.adopt_gnomon import capture_upstream_gnomon
 from kernel.lanes import GNOMON_MACHINE_LOCAL, _git
 from kernel.people import PERSONAS, is_person
 from kernel.store import write_json, write_text
@@ -342,11 +343,11 @@ def check_source(source) -> tuple[str, str]:
 
 
 def _local_kind(path: Path) -> str:
-    """'path' for a folder a git commit holds, else 'folder': not a repository, or inside one that ignores it (a
-    build run), where no commit holds its files."""
-    from kernel.material_git import held_by_git
+    """'path' for a folder a git commit holds, else 'folder': not a repository, has zero commits yet, or inside one
+    that ignores it (a build run), where no commit holds its files."""
+    from kernel.material_git import head, held_by_git
 
-    return "path" if held_by_git(path) else "folder"
+    return "path" if held_by_git(path) and head(path) is not None else "folder"
 
 
 def _default_branch(bare: Path, location: str) -> str:
@@ -1026,7 +1027,7 @@ def _check_request(person: str, persona: str, intent: str, profile: str | None, 
 def _take(bare: Path, location: str, *, base_url: str | None, timeout: int,
           which: Callable[[str], str | None], suite_timeout: int = 0, exclude: tuple[str, ...] = (),
           confidential: bool = False, progress: Callable[[str], None] = lambda step: None,
-          machine: dict | None = None) -> dict[str, Any]:
+          machine: dict | None = None, orig_root: Path | None = None) -> dict[str, Any]:
     """Everything adoption reads from the upstream, before the project exists: the mirror, a
     checkout of the baseline with its inventory, characterisation and documents (scanned as context,
     kernel/material.py), and the kernel's surface on main. The checkout goes through the
@@ -1047,12 +1048,14 @@ def _take(bare: Path, location: str, *, base_url: str | None, timeout: int,
         documents = context(work, exclude)
         archived = [r["path"] for r in documents[0]["files"] if r.get("archive")]
         inv["file_hints"] = file_hints(files + archived)      # its files' word on its kind of work (FR-RPJ1)
+        upstream_gnomon = capture_upstream_gnomon(work if (work / ".gnomon").is_dir() else (orig_root or work),
+                                                documents[0])
         apply_stated(inv, documents[0].get("agent_context"))   # the team's own test command first (FR-AGC1)
         progress("running its own tests once for a baseline")
         character = characterise(work, inv["tests"], timeout=suite_timeout or SUITE_TIMEOUT, which=which)
         surface = _own_surface(bare, scratch, baseline, timeout=timeout, confidential=confidential)
     return {"branch": branch, "baseline": baseline, "inventory": inv, "character": character, "surface": surface,
-            "material": documents}
+            "material": documents, "upstream_gnomon": upstream_gnomon}
 
 
 def _propose(project: Any, title: str, inv: dict[str, Any]) -> dict[str, Any]:
@@ -1096,7 +1099,8 @@ def _record_source(project: Any, taken: dict[str, Any], req: _Request, profile: 
         "upstream_push": "disabled: remote.upstream.pushurl is not a transport", "profile": profile,
         "last_upstream": baseline, "last_sync": None, "took": req.took, "origin": taken.get("origin"),
         **({"left_out": taken["left_out"]} if taken.get("left_out") else {}),
-        **({"snapshot": taken["snapshot"]} if taken.get("snapshot") else {})})
+        **({"snapshot": taken["snapshot"]} if taken.get("snapshot") else {}),
+        **({"upstream_gnomon": taken["upstream_gnomon"]} if taken.get("upstream_gnomon") else {})})
     # Who asked for the adoption is who requested the project: the overview says it instead of "(not recorded)".
     project.update_meta(intent=req.intent, upstream=req.label, baseline=baseline, requested_by=req.person)
     project.log("adopted", {"source": req.label, "source_kind": req.kind, "intent": req.intent, "branch": branch,
@@ -1104,6 +1108,8 @@ def _record_source(project: Any, taken: dict[str, Any], req: _Request, profile: 
                             "persona": req.persona, "upstream_push": "disabled"})
     project.log("surface_compiled", {"revision": surface["revision"], "over": baseline,
                                      "removed_upstream_surface": surface["removed"],
+                                     **({"preserved_upstream_gnomon": taken["upstream_gnomon"]}
+                                        if taken.get("upstream_gnomon") else {}),
                                      "why": "the gate's verifier and the builder cells run under the kernel's own "
                                             "surface, never one the upstream wrote (under any name a file system "
                                             "opens it by), and git-lfs is never sent to an address the upstream "
@@ -1226,8 +1232,8 @@ def _taking(kind: str, location: str, *, working_copy: bool, documents: bool) ->
 
     took = "documents" if documents else "working copy" if working_copy and kind == "path" else \
         "snapshot" if kind == "folder" else "commit"
-    seen: dict[str, Any] = {"origin": location if kind == "url" else mg.origin(Path(location)) if kind == "path"
-                            else None}
+    seen: dict[str, Any] = {"origin": location if kind == "url" else mg.origin(Path(location))
+                            if kind == "path" or (kind == "folder" and mg.is_repo_root(Path(location))) else None}
     if took == "commit" and kind == "path":       # what the last commit leaves out, said in the brief
         seen["left_out"] = mg.working_changes(Path(location))
     return took, seen
@@ -1263,8 +1269,10 @@ def adopt(factory: Any, title: str, *, source: Any, intent: str, person: str, pe
     factory.home.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".adopting-", dir=factory.home))
     snap: dict[str, Any] | None = None
+    orig_root: Path | None = None
     try:
         if kind == "folder" or (took in ("working copy", "documents") and kind != "url"):
+            orig_root = Path(location)
             progress("copying the folder into a baseline repository")
             try:      # the person's folder is never changed: its snapshot is the upstream
                 location, snap = snapshot(factory.home, location, exclude, documents=documents)
@@ -1274,7 +1282,7 @@ def adopt(factory: Any, title: str, *, source: Any, intent: str, person: str, pe
         taken = _take(staging / "repo.git", msrc.git_url(factory, location) if msrc else location,
                       base_url=req.base_url, timeout=timeout, which=which, suite_timeout=suite_timeout,
                       exclude=exclude, confidential=confidential, progress=progress,
-                      machine=how) | {"snapshot": snap, **seen}
+                      machine=how, orig_root=orig_root) | {"snapshot": snap, **seen}
         progress("recording the baseline, the as-is spec and the contract")
         project = factory.new_project(title, maturity=maturity, mode=mode, source_kind="adopted", profile=profile,
                                       posture=posture)

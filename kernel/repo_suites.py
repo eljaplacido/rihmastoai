@@ -302,7 +302,8 @@ def _jenkins(text: str) -> list[dict[str, Any]]:
 
 
 CI_SYSTEMS = (("jenkinsfile", "Jenkins"), (".github/workflows/", "GitHub Actions"), ("gitlab-ci", "GitLab CI"),
-              ("azure-pipelines", "Azure Pipelines"), (".circleci/", "CircleCI"),
+              ("azure-pipelines", "Azure Pipelines"), (".azure-pipelines/", "Azure Pipelines"),
+              ("pipelines/", "Azure Pipelines"), (".circleci/", "CircleCI"),
               ("bitbucket-pipelines", "Bitbucket Pipelines"))
 
 

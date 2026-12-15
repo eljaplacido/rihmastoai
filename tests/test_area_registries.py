@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 REPO = Path(__file__).resolve().parent.parent
 AREAS = ("mch", "dev", "run", "cld", "ins", "rev", "conn")
-BASE = {"routes": "a10f24d994ae9e5f", "unlocked": "acbef9d24d4012d6", "needs": "0e6c854e7e089f50",
+BASE = {"routes": "8feb95068ac40eed", "unlocked": "439a604c3d181bbb", "needs": "582f952e9cb9d8c6",
         "reads": "51f01796ee65b150", "chat": "b040d035b3ffb2b6", "cli_routes": "4b7c5901ea6fe31e",
         "cli_why_not": "591c22dc2ba8408f", "tools": "57bd60e58615ee52", "write_routes": "c7eee8228b6c8999"}
 ALL = AREAS

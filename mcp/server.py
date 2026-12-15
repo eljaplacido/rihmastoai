@@ -170,36 +170,32 @@ WRITE_ROUTES = {"rihma_report_change": "post_change", "rihma_comment": "post_com
 TOOLS: dict[str, Tool] = {
     "rihma_projects": {
         "title": "Projects", "read": True, "params": {},
-        "description": "Every project in the factory: id, title, work profile, maturity, stage, what it is doing "
-                       "now (state and one line) and its health (on track, at risk or off track, with reasons)."},
+        "description": "Projects: id, title, profile, maturity, stage, state and health."},
     "rihma_project": {
         "title": "One project", "read": True, "params": {"pid": PID_ARG},
-        "description": "One project: now, health, evidence counts per state, open questions, the open cards your "
-                       "persona may decide (ids and titles only), what its running cell is doing and its posture "
-                       "(what it does and what holds the project now). Decisions are made in the cockpit."},
+        "description": "One project: health, evidence counts, open questions, decidable cards, live cell and posture."},
     "rihma_waiting": {
         "title": "What waits on you", "read": True, "params": {},
-        "description": "The decisions waiting on your persona across projects, oldest first, with their age in "
-                       "hours. You decide them in the cockpit."},
+        "description": "Decisions waiting on your persona, oldest first with age; decided in cockpit."},
     "rihma_floor": {
         "title": "Floor", "read": True, "params": {},
-        "description": "The factory's Floor: the gate's judgement of the work (first-round pass rate, merged, "
-                       "escalated, rounds) and the harness outcomes of each Gnomon run, with spend."},
+        "description": "The Floor: gate verdicts, pass rates, rounds and Gnomon run spend."},
     "rihma_timeline": {
         "title": "Task timeline", "read": True, "params": {"pid": PID_ARG},
-        "description": "How each task of a project went: its rounds with start, end, model and gate verdict, "
-                       "and when it merged or escalated."},
+        "description": "Task rounds with timing, model, gate verdict, and merge/escalation state."},
     "rihma_evidence": {
-        "title": "Evidence", "read": True, "params": {"pid": PID_ARG},
-        "description": "Each acceptance criterion of a project with its evidence state: verified, claimed, held "
-                       "out, failing or not measured, and what the state rests on."},
+        "title": "Evidence", "read": True,
+        "params": {"pid": PID_ARG,
+                   "limit": _p("Page size.", required=False, limit=10),
+                   "offset": _p("Offset.", required=False, limit=10),
+                   "state": _p("State.", required=False, limit=24,
+                               enum=["verified", "claimed", "held out", "failing", "not measured"])},
+        "description": "Acceptance criteria with evidence state and basis (paginated)."},
     "rihma_assessment": {
         "title": "Assessment", "read": True,
         "params": {"pid": PID_ARG,
                    "version": _p("Assessment id, e.g. AS-2 (default: latest).", required=False, limit=16)},
-        "description": "Adopted system assessment across five perspectives (CI/CD, maintenance, security, compliance, "
-                       "architecture/ops): findings with evidence and severity, model_proposed findings kept apart, "
-                       "not-measured causes, and diff from previous. File findings in the cockpit."},
+        "description": "System assessment (CI/CD, maintenance, security, compliance, architecture): findings and diff."},
     "rihma_square": {
         "title": "Delivery square", "read": True, "params": {},
         "description": "The delivery square at a glance: signals waiting, concepts to validate, projects per "
@@ -211,9 +207,7 @@ TOOLS: dict[str, Tool] = {
                        "(tasks, gate rate, assumptions, scope, blocking cards, budget, posture), and checkpoints due."},
     "rihma_autopilot": {
         "title": "Autopilot and delegations", "read": True, "params": {"pid": PID_ARG},
-        "description": "A project's autopilot run (running, expired or stopped), the sandbox it is bound to, its "
-                       "delegations, the cards they decided and the ones they left to a person. Starting or "
-                       "stopping one is a person's act, in the cockpit or the command line."},
+        "description": "Autopilot state, sandbox binding, delegations, decided cards and items left for people."},
     "rihma_ask": {
         "title": "Ask where", "read": True,
         "params": {"question": _p("A question such as 'where do I approve the plan?'", limit=2000),
@@ -223,23 +217,20 @@ TOOLS: dict[str, Tool] = {
     "rihma_report_change": {
         "title": "Report a change", "read": False,
         "params": {"pid": PID_ARG, "text": _p("What you saw or what should change, in plain words.", limit=20000)},
-        "description": "Propose a change or report feedback on a project. It opens a change card signed with this "
-                       "server's person and persona, classified by rule; a person decides it in the cockpit."},
+        "description": "Propose a change or feedback; opens a signed change card for cockpit triage."},
     "rihma_comment": {
         "title": "Comment", "read": False,
         "params": {"pid": PID_ARG,
                    "target_kind": _p("What the comment is about.", limit=32, enum=COMMENT_TARGETS),
                    "target_id": _p("Its id, for example R-2, R-2-AC-1, T-003, 1 or C-0004.", limit=200),
                    "text": _p("The comment.", limit=20000)},
-        "description": "Comment on a requirement, criterion, task, release, card or the project. A comment "
-                       "decides nothing; a product or business owner may promote it into a change."},
+        "description": "Comment on a requirement, criterion, task, release, card or project (non-deciding)."},
     "rihma_signal": {
         "title": "Raise a signal", "read": False,
         "params": {"text": _p("The need, in plain words.", limit=8000),
                    "source": _p("Where it came from, for example 'team chat' or 'code review'.", limit=200),
                    "project": _p("Optional project id.", required=False, limit=81)},
-        "description": "Raise a business need as a signal in the delivery square (channel 'manual'), signed with "
-                       "this server's person and persona. A person triages it into a change or a concept."},
+        "description": "Raise a business signal in the delivery square (manual channel) for cockpit triage."},
 }
 
 
@@ -562,8 +553,10 @@ class RihmaMCP:
 
         return {"project": pid, **timeline(self._project(pid))}
 
-    def tool_evidence(self, pid: str) -> dict:
+    def tool_evidence(self, pid: str, limit: str | None = None, offset: str | None = None,
+                      state: str | None = None) -> dict:
         from kernel.status import evidence
+        from mcp.paginate import paginate_evidence
 
         project = self._project(pid)
         contract = project.read("contract.json")
@@ -572,7 +565,11 @@ class RihmaMCP:
                     "note": "no contract yet: criteria come with the contract, at stage 4"}
         text = {c["id"]: c.get("then") for r in contract.get("requirements", []) for c in r.get("acceptance", [])}
         rows = [{**e, "then": text.get(e["criterion"])} for e in evidence(project)]
-        return {"project": pid, "criteria": rows, "counts": dict(Counter(e["state"] for e in rows))}
+        raw = {"project": pid, "criteria": rows, "counts": dict(Counter(e["state"] for e in rows))}
+        try:
+            return paginate_evidence(raw, limit=limit, offset=offset, state=state)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from None
 
     def tool_assessment(self, pid: str, version: str | None = None) -> dict:
         from kernel.assess import history, load, summary

@@ -65,7 +65,8 @@ def _seconds(payload: dict[str, Any]) -> float | None:
     0.0 s), so it is None, never 0 ms (FR-AOP3)."""
     s = number(payload.get("seconds"))
     if s is None:
-        ms = number(payload.get("duration_ms")) or number(obj(payload.get("volatile")).get("duration_ms"))
+        ms = (number(payload.get("duration_ms")) or number(payload.get("engine_duration_ms"))
+              or number(obj(payload.get("volatile")).get("duration_ms")))
         s = ms / 1000 if ms is not None else None
     return round(s, 3) if s else None
 

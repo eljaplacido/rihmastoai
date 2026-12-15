@@ -54,7 +54,7 @@ from kernel.store import read_json, write_json, write_text
 
 SCHEMA = "gnomonfactory.paved_roads/1"
 PACKAGE_SCHEMA = "gnomonfactory.deploy_package/1"
-KINDS = ("local-process", "docker", "azure-containerapps", "gcp-cloudrun")
+KINDS = ("local-process", "docker", "azure-containerapps", "gcp-cloudrun", "aws-ecs")
 ENVIRONMENTS = ("preview", "demo", "staging", "production")
 SLOTS = ("current", "candidate", "twin")
 APP_PORT = 8080
@@ -528,6 +528,10 @@ def make_road(name: str, cfg: dict, *, docker=None, az=None) -> Road:
         from kernel.roads_gcp import GcpCloudRunRoad  # the gcloud CLI on PATH (FR-GCP1)
 
         return GcpCloudRunRoad(name, cfg)
+    if kind == "aws-ecs":
+        from kernel.roads_aws import AwsEcsRoad
+
+        return AwsEcsRoad(name, cfg)
     raise RoadError(f"road {name!r} has an unknown kind {kind!r}")
 
 
@@ -738,6 +742,9 @@ class LocalProcessRoad(Road):
         port = t.get("port") or free_port()
         envvars = {k: v for k, v in os.environ.items() if k not in ("DATA_DIR", "TRAFFIC_LOG", "PORT", "APP_VERSION")}
         # The road limits exposure (FR-DF1): a local process listens on loopback, by the HOST it is given.
+        from kernel import cloud_emulators
+
+        envvars.update(cloud_emulators.env_for(project=project, running_only=True))
         envvars.update(HOST=t.get("host") or "127.0.0.1", PORT=str(port), DATA_DIR=str(data), TRAFFIC_LOG=str(traffic),
                        APP_VERSION=package["settings"]["APP_VERSION"], PYTHONUNBUFFERED="1",
                        PYTHONDONTWRITEBYTECODE="1", **integration_env(package, resolve=True))
@@ -1227,6 +1234,10 @@ def validate_package(pkg: dict) -> list:
         from kernel.roads_gcp import validate_cloudrun
 
         problems += validate_cloudrun(pkg)
+    if pkg["road"].get("kind") == "aws-ecs":
+        from kernel.roads_aws import validate_ecs
+
+        problems += validate_ecs(pkg)
     return problems
 
 

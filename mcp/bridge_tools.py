@@ -23,6 +23,7 @@ from kernel import agent_bridge as bridge
 from kernel import agent_channel as ch
 from kernel import agent_writes as writes
 from kernel import channel_consult, channel_rihma
+from mcp.paginate import paginate_handoff, paginate_insights, paginate_plan
 
 LIST = re.compile(r"[,\s]+")
 
@@ -41,14 +42,20 @@ def register(ns: dict[str, Any]) -> None:
     T.update({
         "rihma_next": {"title": "What the project waits for", "read": True, "params": {"pid": pid_arg},
                        "description": "What a project waits for, who can act, and next actions with controls and CLI."},
-        "rihma_plan": {"title": "The plan", "read": True, "params": {"pid": pid_arg},
+        "rihma_plan": {"title": "The plan", "read": True,
+                       "params": {"pid": pid_arg,
+                                  "limit": p("Page size.", required=False, limit=10),
+                                  "offset": p("Offset.", required=False, limit=10),
+                                  "requirement": p("Requirement id.", required=False, limit=32)},
                        "description": "Project spec, contract requirements/criteria, and tasks with states."},
         "rihma_questions": {"title": "Open questions", "read": True, "params": {"pid": pid_arg},
                             "description": "Open questions and assumptions; use rihma_propose_answer to suggest one."},
         "rihma_handoff": {"title": "Hand-off brief", "read": True,
                           "params": {"pid": pid_arg,
                                      "change": p("Change, task or review id.", required=False, limit=12),
-                                     "to": p("Target agent.", required=False, limit=16, enum=list(bridge.AGENTS))},
+                                     "to": p("Target agent.", required=False, limit=16, enum=list(bridge.AGENTS)),
+                                     "limit": p("Page size.", required=False, limit=10),
+                                     "offset": p("Offset.", required=False, limit=10)},
                           "description": "Hand-off brief: goal/change, criteria, plan, findings, failed gates, "
                                          "tests, how to report."},
         "rihma_feedback": {"title": "Feedback since", "read": True,
@@ -56,7 +63,10 @@ def register(ns: dict[str, Any]) -> None:
                            "description": "Review feedback, failed gates/checks, change cards, and channel "
                                           "messages since a time."},
         "rihma_insights": {"title": "Insights", "read": True,
-                           "params": {"pid": pid_arg, "persona": p("Persona lens.", required=False, limit=32)},
+                           "params": {"pid": pid_arg, "persona": p("Persona lens.", required=False, limit=32),
+                                      "limit": p("Page size.", required=False, limit=10),
+                                      "offset": p("Offset.", required=False, limit=10),
+                                      "dimension": p("Dimension.", required=False, limit=40)},
                            "description": "Key figures per dimension and a persona lens with next actions."},
         "rihma_alignment": {"title": "Alignment gaps", "read": True, "params": {"pid": pid_arg},
                             "description": "Open gaps between repository and contract."},
@@ -173,23 +183,27 @@ def _handlers(ns: dict[str, Any]) -> dict[str, Any]:
     def next_(self, pid: str) -> dict:
         return writes.next_view(self._project(pid)) | {"note": note}
 
-    def plan(self, pid: str) -> dict:
-        return writes.plan_view(self._project(pid))
+    def plan(self, pid: str, limit: str | None = None, offset: str | None = None,
+             requirement: str | None = None) -> dict:
+        return paginate_plan(writes.plan_view(self._project(pid)), limit=limit, offset=offset, requirement=requirement)
 
     def questions(self, pid: str) -> dict:
         return writes.questions_view(self._project(pid))
 
-    def handoff(self, pid: str, change: str | None = None, to: str | None = None) -> dict:
+    def handoff(self, pid: str, change: str | None = None, to: str | None = None,
+                limit: str | None = None, offset: str | None = None) -> dict:
         project = self._project(pid)
         b = bridge.brief(project, change=change)
-        return {"brief": bridge.header(b), "markdown": bridge.render(b),     # the brief once, in full (FR-CTX1)
-                "use": bridge.for_agent(self.kernel_factory, project, b, to=to or "generic", operator=self.person,
-                                        persona=self.persona)}
+        raw = {"brief": bridge.header(b), "markdown": bridge.render(b),     # the brief once, in full (FR-CTX1)
+               "use": bridge.for_agent(self.kernel_factory, project, b, to=to or "generic", operator=self.person,
+                                       persona=self.persona)}
+        return paginate_handoff(raw, limit=limit, offset=offset)
 
     def feedback(self, pid: str, since: str | None = None) -> dict:
         return writes.feedback(self._project(pid), since)
 
-    def insights(self, pid: str, persona: str | None = None) -> dict:
+    def insights(self, pid: str, persona: str | None = None, limit: str | None = None,
+                 offset: str | None = None, dimension: str | None = None) -> dict:
         from kernel import (
             insights_agent,  # a persona's lens for the agent (FR-INS2-AC-11)
         )
@@ -198,7 +212,8 @@ def _handlers(ns: dict[str, Any]) -> dict[str, Any]:
         raw = bridge.insights(self.kernel_factory, pid)
         lens = (insights_agent.for_agent(self.kernel_factory, pid, persona or self.persona)
                 if raw is not None else optional(None, "Insights"))
-        return {"project": pid, "insights": optional(raw, "Insights"), "lens": lens}
+        body = {"project": pid, "insights": optional(raw, "Insights"), "lens": lens}
+        return paginate_insights(body, limit=limit, offset=offset, dimension=dimension)
 
     def alignment(self, pid: str) -> dict:
         return {"project": pid, "gaps": optional(bridge.alignment_gaps(self._project(pid)), "Repository alignment")}

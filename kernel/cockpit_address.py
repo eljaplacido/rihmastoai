@@ -138,10 +138,9 @@ def _link_base(factory: Factory) -> str | None:
 def reachable(factory: Factory, server_public_origin: str | None = None, request_origin: str | None = None,
               *, own: str | None = None) -> dict[str, Any]:
     """Where links made now point: ``{url, source, source_words, reachable_elsewhere, walkthrough}``."""
-    from kernel.events import DEFAULT_COCKPIT
-
     order = (("public_origin", server_public_origin), ("home", stored(factory)), ("relay", _relay(factory)),
-             ("link_base", _link_base(factory)), ("request", request_origin or own or DEFAULT_COCKPIT))
+             ("link_base", _link_base(factory)),
+             ("request", request_origin or own or f"http://127.0.0.1:{served_port()}"))
     source, url = next((s, str(u).rstrip("/")) for s, u in order if u)
     elsewhere = not local_only(url)
     return {"url": url, "source": source, "source_words": SOURCE_WORDS[source], "reachable_elsewhere": elsewhere,

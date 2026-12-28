@@ -12,7 +12,7 @@ from adapters.gnomodian_bridge import (  # noqa: E402
     sign_gnomodian_payload,
     verify_gnomodian_webhook,
 )
-from adapters.gnomon_ingest import inspect_gnomon_surface_posture  # noqa: E402
+from adapters.gnomon_ingest import engine_telemetry, inspect_gnomon_surface_posture  # noqa: E402
 
 
 class GnomodianBridgeTest(unittest.TestCase):
@@ -94,6 +94,38 @@ class GnomodianBridgeTest(unittest.TestCase):
             self.assertFalse(p2["friction_risk"])
             self.assertTrue(p2["side_ops_enabled"])
             self.assertEqual(p2["adoption_stage"], 4)
+
+    def test_engine_telemetry_extracts_etp_v1_synergy_fields(self):
+        rec = {
+            "volatile": {
+                "model_calls": {
+                    "calls": [
+                        {
+                            "engine_telemetry": {
+                                "kv_peak_pct": 61.5,
+                                "decode_tps": 64.5,
+                                "cache_hit_ratio": 0.9343,
+                                "spec_accept_rate": 0.8,
+                                "mean_entropy": 0.55,
+                                "uncached_prefill_tokens": 273,
+                                "cache_priority": "ephemeral",
+                                "agent_phase": "verify",
+                                "sessions_released": 1,
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+        tel = engine_telemetry(rec)
+        self.assertIsNotNone(tel)
+        self.assertEqual(tel["spec_accept_rate"], 0.8)
+        self.assertEqual(tel["mean_entropy"], 0.55)
+        self.assertEqual(tel["uncached_prefill_tokens"], 273)
+        self.assertEqual(tel["ephemeral_side_ops"], 1)
+        self.assertEqual(tel["sessions_released"], 1)
+        self.assertEqual(tel["agent_phase_counts"], {"verify": 1})
+        self.assertIsNone(engine_telemetry({}))
 
 
 if __name__ == "__main__":

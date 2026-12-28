@@ -330,7 +330,7 @@ def _tel_compactions(items: list[dict[str, Any]]) -> int | None:
 
 
 def engine_telemetry(record: dict[str, Any]) -> dict[str, Any] | None:
-    """Engine-neutral telemetry aggregated across calls, or None when no call reported it."""
+    """Engine-neutral telemetry (incl. ETP v1 granular synergy fields) across calls."""
     items = _tel_dicts(record)
     if not items:
         return None
@@ -338,12 +338,32 @@ def engine_telemetry(record: dict[str, Any]) -> dict[str, Any] | None:
     tps = [n for n in _tel_nums(items, "decode_tps") if n > 0]
     cache = _tel_nums(items, "cache_hit_ratio", max_val=1.0)
     queue = _tel_nums(items, "queue_ms")
+    spec_acc = _tel_nums(items, "spec_accept_rate", max_val=1.0)
+    entropy = _tel_nums(items, "mean_entropy")
+    uncached = _tel_nums(items, "uncached_prefill_tokens")
+    ephemeral_ops = sum(1 for t in items if str(t.get("cache_priority") or "").lower() == "ephemeral")
+    released = sum(
+        int(t["sessions_released"])
+        for t in items
+        if isinstance(t.get("sessions_released"), int) and not isinstance(t.get("sessions_released"), bool) and t["sessions_released"] >= 0
+    )
+    phase_counts: dict[str, int] = {}
+    for t in items:
+        ph = str(t.get("agent_phase") or "").strip().lower()
+        if ph in ("explore", "plan", "edit", "verify"):
+            phase_counts[ph] = phase_counts.get(ph, 0) + 1
     out: dict[str, Any] = {
         "kv_peak_pct": round(max(kv), 2) if kv else None,
         "decode_tps": round(sum(tps) / len(tps), 2) if tps else None,
         "cache_hit_ratio": round(sum(cache) / len(cache), 4) if cache else None,
         "queue_ms": round(sum(queue), 2) if queue else None,
         "compactions": _tel_compactions(items),
+        "spec_accept_rate": round(sum(spec_acc) / len(spec_acc), 4) if spec_acc else None,
+        "mean_entropy": round(sum(entropy) / len(entropy), 4) if entropy else None,
+        "uncached_prefill_tokens": int(round(sum(uncached))) if uncached else None,
+        "ephemeral_side_ops": ephemeral_ops if ephemeral_ops > 0 else None,
+        "sessions_released": released if released > 0 else None,
+        "agent_phase_counts": phase_counts if phase_counts else None,
     }
     return out if any(v is not None for v in out.values()) else None
 

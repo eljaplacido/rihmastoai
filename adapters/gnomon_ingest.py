@@ -376,3 +376,93 @@ def ingest(project, record: dict, audit_path: str | Path | None, *, task: str | 
     }
     project.log("gnomon_run", payload)
     return payload
+
+
+def _extract_toml_section_value(text: str, section: str, key: str) -> str | None:
+    """Lightweight stdlib parser for a scalar key in a TOML section (no third-party deps)."""
+    current = ""
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = line[1:-1].strip()
+            continue
+        if current == section and "=" in line:
+            k, v = line.split("=", 1)
+            if k.strip() == key:
+                return v.strip().strip('"').strip("'")
+    return None
+
+
+def inspect_gnomon_surface_posture(repo_root: str | Path) -> dict[str, Any]:
+    """Inspect a repo's `.gnomon/` metadata for 3-system audit posture findings.
+
+    Reads booleans/enum settings only (never prompts, source code, or secret values):
+      - `paper_only_surface`: `.gnomon/` exists but audit is off or `[verify]` is missing
+      - `friction_risk`: `gate = "on_write"` without `readonly_bash = "allow"`
+      - `side_ops_enabled`: `[context.side_ops] enabled = true` (ETP v1 / 5-tier hygiene)
+      - `adoption_stage`: 0..5 ladder matching Gnomodian v1.7.0
+    """
+    root = Path(repo_root)
+    gdir = root / ".gnomon"
+    if not gdir.is_dir():
+        return {
+            "has_surface": False,
+            "paper_only_surface": False,
+            "friction_risk": False,
+            "audit_enabled": False,
+            "verify_declared": False,
+            "readonly_bash_mode": "unset",
+            "side_ops_enabled": False,
+            "gate_mode": "unset",
+            "adoption_stage": 0,
+            "findings": ["no_gnomon_surface"],
+        }
+
+    cfg_path = gdir / "config.toml"
+    pol_path = gdir / "policy.toml"
+    cfg_text = cfg_path.read_text(encoding="utf-8", errors="ignore") if cfg_path.is_file() else ""
+    pol_text = pol_path.read_text(encoding="utf-8", errors="ignore") if pol_path.is_file() else ""
+
+    audit_raw = (_extract_toml_section_value(cfg_text, "audit", "enabled") or "").lower()
+    audit_enabled = audit_raw == "true"
+    verify_declared = "[verify]" in cfg_text and bool(_extract_toml_section_value(cfg_text, "verify", "command"))
+    side_ops_raw = (_extract_toml_section_value(cfg_text, "context.side_ops", "enabled") or "").lower()
+    side_ops_enabled = side_ops_raw == "true"
+    gate_mode = (_extract_toml_section_value(pol_text, "approval", "gate") or "unset").lower()
+    readonly_bash = (_extract_toml_section_value(pol_text, "approval", "readonly_bash") or "unset").lower()
+
+    paper_only = (not audit_enabled) or (not verify_declared)
+    friction_risk = gate_mode == "on_write" and readonly_bash != "allow"
+
+    stage = 0
+    if gate_mode in ("on_write", "on_risk", "always") and not friction_risk:
+        stage = 1
+    if stage >= 1 and audit_enabled and verify_declared:
+        stage = 2
+    if stage >= 2 and (gdir / "evals").is_dir():
+        stage = 3
+    if stage >= 2 and side_ops_enabled:
+        stage = max(stage, 4)
+
+    findings: list[str] = []
+    if paper_only:
+        findings.append("paper_only_surface")
+    if friction_risk:
+        findings.append("friction_risk_readonly_bash")
+    if side_ops_enabled:
+        findings.append("side_ops_enabled")
+
+    return {
+        "has_surface": True,
+        "paper_only_surface": paper_only,
+        "friction_risk": friction_risk,
+        "audit_enabled": audit_enabled,
+        "verify_declared": verify_declared,
+        "readonly_bash_mode": readonly_bash,
+        "side_ops_enabled": side_ops_enabled,
+        "gate_mode": gate_mode,
+        "adoption_stage": stage,
+        "findings": findings,
+    }

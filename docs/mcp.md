@@ -107,7 +107,8 @@ Claude Code gets its hooks in the folder's `.claude/settings.local.json` and the
 gets the server in `~/.cursor/mcp.json` and, live, its hooks in the folder's `.cursor/hooks.json` (kept out of git by
 `.git/info/exclude`); Codex gets the `[mcp_servers.rihma]` table above appended to `~/.codex/config.toml`; OpenCode
 gets `mcp.rihma = {"type": "local", "command": [...], "enabled": true}` in `~/.config/opencode/opencode.json`; the
-Antigravity CLI gets `mcpServers.rihma` in `~/.gemini/antigravity/mcp_config.json`. These are your own user-level
+Antigravity CLI gets `mcpServers.rihma` in `~/.gemini/antigravity/mcp_config.json` and
+`~/.gemini/config/mcp_config.json`. These are your own user-level
 files, platform-wide (the same server for every project); everything else in them stays, a file that cannot be read
 is never overwritten, and the repository's committed files are never written.
 <!-- <<< agent-connect-hooks -->

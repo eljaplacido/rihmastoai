@@ -119,6 +119,21 @@ class GnomonCommandTest(unittest.TestCase):
         self.assertIn("could not be started", str(caught.exception))
         self.assertEqual(list((self.tmp / "lane" / ".factory-tasks").iterdir()), [])  # the task file is removed
 
+    def test_FR_C6_AC_2_gnomon_on_path_is_preferred_over_legacy_source_checkout(self):
+        env = {k: v for k, v in os.environ.items() if k != "GNOMON_CMD"}
+        master = self.tmp / "src/gnomonharness-master/packages/gnomon-cli/gnomon.js"
+        master.parent.mkdir(parents=True)
+        master.write_text("// legacy source checkout\n", encoding="utf-8")
+        shim = str(self.tmp / "bin" / "gnomon")
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch("pathlib.Path.home", return_value=self.tmp), \
+                mock.patch("shutil.which", side_effect=lambda name: shim if name == "gnomon" else "/usr/bin/node"):
+            self.assertEqual(gnomon_cmd(), [shim])
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch("pathlib.Path.home", return_value=self.tmp), \
+                mock.patch("shutil.which", side_effect=lambda name: "/usr/bin/node" if name == "node" else None):
+            self.assertEqual(gnomon_cmd(), ["/usr/bin/node", str(master)])
+
 
 if __name__ == "__main__":
     unittest.main()

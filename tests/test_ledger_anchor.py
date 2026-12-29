@@ -116,6 +116,31 @@ class WitnessTest(Base):
         self.assertEqual(len(done["witness_failed"]), 1)
         self.assertEqual(ledger_anchor.check(self.store)["anchors"], 1)
 
+    def test_FR_L3_AC_5_adding_a_witness_after_local_anchors_seeds_prior_anchors(self):
+        witness = self.tmp / "later"
+        first = ledger_anchor.anchor(self.store)
+        self.store.append("decided", {"n": 9})
+        second = ledger_anchor.anchor(self.store, witnesses=[witness])
+        self.assertEqual(len(second["witnessed"]), 1)
+        said = ledger_anchor.check(self.store, witnesses=[witness])
+        self.assertTrue(said["intact"], said["problems"])
+        self.assertEqual(said["witnesses"][0]["anchors"], 2)
+        entries = [json.loads(ln) for ln in ledger_anchor.witness_file(witness, self.store.path).read_text(
+            encoding="utf-8").splitlines()]
+        self.assertEqual([e["digest"] for e in entries], [first["anchor"]["digest"], second["anchor"]["digest"]])
+
+    def test_FR_L3_AC_5_adding_a_witness_when_head_is_already_anchored_seeds_it(self):
+        witness = self.tmp / "later-same-head"
+        first = ledger_anchor.anchor(self.store)
+        again = ledger_anchor.anchor(self.store, witnesses=[witness])
+        self.assertFalse(again["new"])
+        self.assertEqual(len(again["witnessed"]), 1)
+        said = ledger_anchor.check(self.store, witnesses=[witness])
+        self.assertTrue(said["intact"], said["problems"])
+        self.assertEqual(said["witnesses"][0]["anchors"], 1)
+        entry = json.loads(ledger_anchor.witness_file(witness, self.store.path).read_text(encoding="utf-8").strip())
+        self.assertEqual(entry["digest"], first["anchor"]["digest"])
+
 
 class ReviewFindingsTest(Base):
     """What the independent review of FR-L3 found, each held."""

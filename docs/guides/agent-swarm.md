@@ -142,7 +142,8 @@ the Swarm, a proposal of Ask Rihma by rule, and a `rihmasto swarm ...` command.
 A lane that does not hear you live has **Set it up** (on its row, and in the Nudge composer). It says how the agent
 hears you now and numbers the steps from there, each with its button: **Connect it** (the swarm's own fix), **Set up
 Codex / OpenCode / Antigravity CLI** (Rihmasto's server in that tool's own user-level file: `~/.codex/config.toml`,
-`~/.config/opencode/opencode.json`, `~/.gemini/antigravity/mcp_config.json`; platform-wide, the same for every
+`~/.config/opencode/opencode.json`, `~/.gemini/antigravity/mcp_config.json` and `~/.gemini/config/mcp_config.json`;
+platform-wide, the same for every
 project), **Copy** the configuration or the command to run on another machine, and **Register** the machine a folder
 is on. Ask Rihma: "how do I make codex hear me?", "why can't cursor hear me?", "connect codex".
 

@@ -59,6 +59,22 @@ class ToolFiles(ConnectCase):
         self.assertEqual(f.read_text(encoding="utf-8"), "{not json")
         self.assertIn("not connected", ide_connect_tools.add_rihma("vim", SERVER, self.agent_home))
 
+    def test_FR_SWM2_AC_14_antigravity_connects_both_app_and_cli_configs_including_empty_file(self):
+        app_cfg = ide_connect_tools.config_file("agy", self.agent_home)
+        app_cfg.parent.mkdir(parents=True)
+        app_cfg.write_text('{"mcpServers": {"rihma": {"command": "old"}}}', encoding="utf-8")
+        cli_dir = self.agent_home / ".gemini" / "antigravity-cli"
+        cli_dir.mkdir(parents=True)
+        cli_cfg = self.agent_home / ".gemini" / "config" / "mcp_config.json"
+        cli_cfg.parent.mkdir(parents=True)
+        cli_cfg.write_text("", encoding="utf-8")                      # 0-byte CLI config file
+        self.assertFalse(ide_connect_tools.has_rihma("agy", self.agent_home))
+        self.assertEqual(ide_connect_tools.add_rihma("agy", SERVER, self.agent_home), "connected")
+        self.assertIn("rihma", json.loads(app_cfg.read_text(encoding="utf-8"))["mcpServers"])
+        self.assertIn("rihma", json.loads(cli_cfg.read_text(encoding="utf-8"))["mcpServers"])
+        self.assertTrue(ide_connect_tools.has_rihma("agy", self.agent_home))
+        self.assertEqual(ide_connect_tools.add_rihma("agy", SERVER, self.agent_home), "already connected")
+
 
 class ConnectAnyAgent(ConnectCase):
     def codex_row(self) -> dict:

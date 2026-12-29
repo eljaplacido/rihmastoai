@@ -31,10 +31,11 @@ def gnomon_cmd() -> list[str]:
     """The command that runs Gnomon, in this order:
 
     1. ``$GNOMON_CMD``, split as a POSIX shell would (on Windows, write paths with forward slashes);
-    2. the source build in ``~/src/gnomonharness-master`` (D-0003 pinned `master` at fb458ea until
-       a release read the `[verify]` keys; v0.6.6 is that release, so the owner may move back);
-    3. ``gnomon`` on PATH, found as the shell finds it, so npm's ``gnomon.cmd`` shim works on
-       Windows, where a bare "gnomon" does not start.
+    2. ``gnomon`` on PATH, found as the shell finds it, so npm's ``gnomon.cmd`` shim works on
+       Windows, where a bare "gnomon" does not start, and an installed release is never shadowed by
+       an older source checkout;
+    3. the source build in ``~/src/gnomonharness-master`` (D-0003 pinned `master` at fb458ea until
+       a release read the `[verify]` keys; kept as a fallback when ``gnomon`` is not on PATH).
 
     `kernel/doctor.py` reports which one was found and its version (Rihma needs 0.6.5 or later;
     0.6.7, the latest, is recommended)."""
@@ -43,15 +44,18 @@ def gnomon_cmd() -> list[str]:
     cmd = os.environ.get(GNOMON_CMD_ENV)
     if cmd:
         return shlex.split(cmd)
+    found_on_path = shutil.which("gnomon")
+    if found_on_path:
+        return [found_on_path]
     master = Path.home() / "src/gnomonharness-master/packages/gnomon-cli/gnomon.js"
-    if master.exists():  # the pinned build (D-0003)
+    if master.exists():  # fallback source build (D-0003)
         node = shutil.which("node")
         if node is None:  # nvm's node is not on PATH in a non-login shell
             found = sorted(Path.home().glob(".nvm/versions/node/v22*/bin/node")) or \
                 sorted(Path.home().glob(".nvm/versions/node/*/bin/node"))
             node = str(found[-1]) if found else "node"
         return [node, str(master)]
-    return [shutil.which("gnomon") or "gnomon"]
+    return ["gnomon"]
 
 
 class Model:

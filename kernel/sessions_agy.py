@@ -34,6 +34,12 @@ def root(home: Path) -> Path:
     return Path(home) / ".gemini" / "antigravity"
 
 
+def roots(home: Path) -> list[Path]:
+    """Both Antigravity CLI and desktop app directories, newest-style CLI folder first."""
+    base = Path(home) / ".gemini"
+    return [base / "antigravity-cli", base / "antigravity"]
+
+
 def _text(folder: Path) -> str:
     out = []
     for name in DOCS:
@@ -78,22 +84,43 @@ def _last(base: Path, cid: str, folder: Path) -> float:
     return max(times, default=0.0)
 
 
+def _conversations(home: Path) -> list[tuple[Path, Path]]:
+    found: list[tuple[float, Path, Path]] = []
+    for base in roots(home):
+        brain = base / "brain"
+        if not brain.is_dir():
+            continue
+        try:
+            for d in brain.iterdir():
+                if d.is_dir():
+                    found.append((d.stat().st_mtime, base, d))
+        except OSError:
+            continue
+    found.sort(key=lambda item: item[0], reverse=True)
+    seen: set[str] = set()
+    out: list[tuple[Path, Path]] = []
+    for _, base, d in found:
+        if d.name in seen:
+            continue
+        seen.add(d.name)
+        out.append((base, d))
+        if len(out) >= MAX_CONVERSATIONS:
+            break
+    return out
+
+
 def read(folders: list[dict[str, Any]], home: Path, ts: float) -> tuple[list[dict[str, Any]], list[str]]:
     """The conversations matched to the project's folders on this computer, and how many were left out."""
     from kernel.agent_sessions import lane_id
 
-    base = root(home)
     here = [f for f in folders if f.get("here")]
-    brain = base / "brain"
-    if not here or not brain.is_dir():
+    if not here:
         return [], []
-    try:
-        convs = sorted((d for d in brain.iterdir() if d.is_dir()), key=lambda d: d.stat().st_mtime,
-                       reverse=True)[:MAX_CONVERSATIONS]
-    except OSError:
+    convs = _conversations(home)
+    if not convs:
         return [], []
     rows, left = [], 0
-    for d in convs:
+    for base, d in convs:
         text = _text(d)
         f = _owner(text, here)
         if f is None:
@@ -112,4 +139,4 @@ def read(folders: list[dict[str, Any]], home: Path, ts: float) -> tuple[list[dic
     return rows, notes
 
 
-__all__ = ["HARNESS", "read", "root"]
+__all__ = ["HARNESS", "read", "root", "roots"]

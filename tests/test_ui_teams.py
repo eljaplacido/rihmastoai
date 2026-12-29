@@ -10,6 +10,7 @@ owner meets none of the words words.js keeps from them. No step leaves a console
 violation. ``RIHMA_UI_SHOTS=<folder>`` keeps a screenshot per step; ``RIHMA_TEAMS_UI_PORT`` fixes the cockpit's port.
 """
 
+import datetime
 import json
 import os
 import shutil
@@ -166,7 +167,7 @@ class UiTeamsTest(unittest.TestCase):
                f" && !!document.querySelector('{row} [data-key=vc-since]')",
                "the term in force from the project")
         self.assertEqual(vocab.read_layer(self.factory, "project", p.pid)["kind:requirement"]["label"], "Story")
-        self.assertIn("defined on 2026-", b.eval(f"document.querySelector('{row} [data-key=vc-since]').textContent").lower())
+        self.assertIn(f"defined on {datetime.date.today().year}-", b.eval(f"document.querySelector('{row} [data-key=vc-since]').textContent").lower())
         self.step("the graph reads it")
         self.go(f"#/p/{p.pid}/graph", "!!document.querySelector('.gv-legend')", "the Knowledge graph's legend")
         b.wait("document.querySelector('.gv-legend').textContent.includes('Story')", "the legend in the project's word")

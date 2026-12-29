@@ -12,6 +12,7 @@ Skipped when Chrome is not installed (``RIHMA_CHROME`` names another browser bin
 """
 
 import contextlib
+import datetime
 import json
 import os
 import shutil
@@ -137,7 +138,8 @@ class UiInputsTest(unittest.TestCase):
         self.assertEqual(counts, [14, 1, 4])                    # 11 facts and 3 decisions; one asked; four assumed
         text = b.eval("document.querySelector('.intake-sum').textContent")
         for said in ("Read as a plan (by rule, certain), in English", "plan-full.md · lines 15–17", "decision D2",
-                     "open · blocking", "Not asked, because your input already says it", "due 2026-"):
+                     "open · blocking", "Not asked, because your input already says it",
+                     (datetime.date.today() + datetime.timedelta(days=14)).strftime("due %Y-")):
             self.assertIn(said, text)
         self.theme("Light")
         light = self.layout()

@@ -329,6 +329,34 @@ def _tel_compactions(items: list[dict[str, Any]]) -> int | None:
     return sum(vals) if vals else None
 
 
+def _avg_round(vals: list[float], ndigits: int) -> float | None:
+    return round(sum(vals) / len(vals), ndigits) if vals else None
+
+
+def _sum_round(vals: list[float], ndigits: int) -> float | None:
+    return round(sum(vals), ndigits) if vals else None
+
+
+def _count_released_sessions(items: list[dict[str, Any]]) -> int | None:
+    total = sum(
+        t["sessions_released"]
+        for t in items
+        if isinstance(t.get("sessions_released"), int)
+        and not isinstance(t.get("sessions_released"), bool)
+        and t["sessions_released"] >= 0
+    )
+    return total if total > 0 else None
+
+
+def _count_agent_phases(items: list[dict[str, Any]]) -> dict[str, int] | None:
+    counts: dict[str, int] = {}
+    for t in items:
+        ph = str(t.get("agent_phase") or "").strip().lower()
+        if ph in ("explore", "plan", "edit", "verify"):
+            counts[ph] = counts.get(ph, 0) + 1
+    return counts or None
+
+
 def engine_telemetry(record: dict[str, Any]) -> dict[str, Any] | None:
     """Engine-neutral telemetry (incl. ETP v1 granular synergy fields) across calls."""
     items = _tel_dicts(record)
@@ -336,34 +364,20 @@ def engine_telemetry(record: dict[str, Any]) -> dict[str, Any] | None:
         return None
     kv = _tel_nums(items, "kv_peak_pct", alt_key="kv_pressure_pct")
     tps = [n for n in _tel_nums(items, "decode_tps") if n > 0]
-    cache = _tel_nums(items, "cache_hit_ratio", max_val=1.0)
-    queue = _tel_nums(items, "queue_ms")
-    spec_acc = _tel_nums(items, "spec_accept_rate", max_val=1.0)
-    entropy = _tel_nums(items, "mean_entropy")
     uncached = _tel_nums(items, "uncached_prefill_tokens")
     ephemeral_ops = sum(1 for t in items if str(t.get("cache_priority") or "").lower() == "ephemeral")
-    released = sum(
-        int(t["sessions_released"])
-        for t in items
-        if isinstance(t.get("sessions_released"), int) and not isinstance(t.get("sessions_released"), bool) and t["sessions_released"] >= 0
-    )
-    phase_counts: dict[str, int] = {}
-    for t in items:
-        ph = str(t.get("agent_phase") or "").strip().lower()
-        if ph in ("explore", "plan", "edit", "verify"):
-            phase_counts[ph] = phase_counts.get(ph, 0) + 1
     out: dict[str, Any] = {
         "kv_peak_pct": round(max(kv), 2) if kv else None,
-        "decode_tps": round(sum(tps) / len(tps), 2) if tps else None,
-        "cache_hit_ratio": round(sum(cache) / len(cache), 4) if cache else None,
-        "queue_ms": round(sum(queue), 2) if queue else None,
+        "decode_tps": _avg_round(tps, 2),
+        "cache_hit_ratio": _avg_round(_tel_nums(items, "cache_hit_ratio", max_val=1.0), 4),
+        "queue_ms": _sum_round(_tel_nums(items, "queue_ms"), 2),
         "compactions": _tel_compactions(items),
-        "spec_accept_rate": round(sum(spec_acc) / len(spec_acc), 4) if spec_acc else None,
-        "mean_entropy": round(sum(entropy) / len(entropy), 4) if entropy else None,
+        "spec_accept_rate": _avg_round(_tel_nums(items, "spec_accept_rate", max_val=1.0), 4),
+        "mean_entropy": _avg_round(_tel_nums(items, "mean_entropy"), 4),
         "uncached_prefill_tokens": int(round(sum(uncached))) if uncached else None,
         "ephemeral_side_ops": ephemeral_ops if ephemeral_ops > 0 else None,
-        "sessions_released": released if released > 0 else None,
-        "agent_phase_counts": phase_counts if phase_counts else None,
+        "sessions_released": _count_released_sessions(items),
+        "agent_phase_counts": _count_agent_phases(items),
     }
     return out if any(v is not None for v in out.values()) else None
 
@@ -415,74 +429,65 @@ def _extract_toml_section_value(text: str, section: str, key: str) -> str | None
     return None
 
 
-def inspect_gnomon_surface_posture(repo_root: str | Path) -> dict[str, Any]:
-    """Inspect a repo's `.gnomon/` metadata for 3-system audit posture findings.
+def _read_text_if_file(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="ignore") if path.is_file() else ""
 
-    Reads booleans/enum settings only (never prompts, source code, or secret values):
-      - `paper_only_surface`: `.gnomon/` exists but audit is off or `[verify]` is missing
-      - `friction_risk`: `gate = "on_write"` without `readonly_bash = "allow"`
-      - `side_ops_enabled`: `[context.side_ops] enabled = true` (ETP v1 / 5-tier hygiene)
-      - `adoption_stage`: 0..5 ladder matching Gnomodian v1.7.0
-    """
-    root = Path(repo_root)
-    gdir = root / ".gnomon"
-    if not gdir.is_dir():
-        return {
-            "has_surface": False,
-            "paper_only_surface": False,
-            "friction_risk": False,
-            "audit_enabled": False,
-            "verify_declared": False,
-            "readonly_bash_mode": "unset",
-            "side_ops_enabled": False,
-            "gate_mode": "unset",
-            "adoption_stage": 0,
-            "findings": ["no_gnomon_surface"],
-        }
 
-    cfg_path = gdir / "config.toml"
-    pol_path = gdir / "policy.toml"
-    cfg_text = cfg_path.read_text(encoding="utf-8", errors="ignore") if cfg_path.is_file() else ""
-    pol_text = pol_path.read_text(encoding="utf-8", errors="ignore") if pol_path.is_file() else ""
-
-    audit_raw = (_extract_toml_section_value(cfg_text, "audit", "enabled") or "").lower()
-    audit_enabled = audit_raw == "true"
-    verify_declared = "[verify]" in cfg_text and bool(_extract_toml_section_value(cfg_text, "verify", "command"))
-    side_ops_raw = (_extract_toml_section_value(cfg_text, "context.side_ops", "enabled") or "").lower()
-    side_ops_enabled = side_ops_raw == "true"
-    gate_mode = (_extract_toml_section_value(pol_text, "approval", "gate") or "unset").lower()
-    readonly_bash = (_extract_toml_section_value(pol_text, "approval", "readonly_bash") or "unset").lower()
-
-    paper_only = (not audit_enabled) or (not verify_declared)
-    friction_risk = gate_mode == "on_write" and readonly_bash != "allow"
-
-    stage = 0
-    if gate_mode in ("on_write", "on_risk", "always") and not friction_risk:
-        stage = 1
+def _compute_adoption_stage(
+    gdir: Path,
+    gate_mode: str,
+    friction_risk: bool,
+    audit_enabled: bool,
+    verify_declared: bool,
+    side_ops_enabled: bool,
+) -> int:
+    stage = 1 if gate_mode in ("on_write", "on_risk", "always") and not friction_risk else 0
     if stage >= 1 and audit_enabled and verify_declared:
         stage = 2
     if stage >= 2 and (gdir / "evals").is_dir():
         stage = 3
     if stage >= 2 and side_ops_enabled:
         stage = max(stage, 4)
+    return stage
 
-    findings: list[str] = []
-    if paper_only:
-        findings.append("paper_only_surface")
-    if friction_risk:
-        findings.append("friction_risk_readonly_bash")
-    if side_ops_enabled:
-        findings.append("side_ops_enabled")
 
+def _surface_posture_findings(paper_only: bool, friction_risk: bool, side_ops_enabled: bool) -> list[str]:
+    pairs = (
+        (paper_only, "paper_only_surface"),
+        (friction_risk, "friction_risk_readonly_bash"),
+        (side_ops_enabled, "side_ops_enabled"),
+    )
+    return [name for active, name in pairs if active]
+
+
+def inspect_gnomon_surface_posture(repo_root: str | Path) -> dict[str, Any]:
+    """Inspect a repo's `.gnomon/` metadata for 3-system audit posture findings.
+
+    Reads booleans/enum settings only (never prompts, source code, or secret values).
+    """
+    gdir = Path(repo_root) / ".gnomon"
+    if not gdir.is_dir():
+        return {
+            "has_surface": False, "paper_only_surface": False, "friction_risk": False,
+            "audit_enabled": False, "verify_declared": False, "readonly_bash_mode": "unset",
+            "side_ops_enabled": False, "gate_mode": "unset", "adoption_stage": 0,
+            "findings": ["no_gnomon_surface"],
+        }
+
+    cfg_text = _read_text_if_file(gdir / "config.toml")
+    pol_text = _read_text_if_file(gdir / "policy.toml")
+    audit_enabled = (_extract_toml_section_value(cfg_text, "audit", "enabled") or "").lower() == "true"
+    verify_declared = "[verify]" in cfg_text and bool(_extract_toml_section_value(cfg_text, "verify", "command"))
+    side_ops_enabled = (_extract_toml_section_value(cfg_text, "context.side_ops", "enabled") or "").lower() == "true"
+    gate_mode = (_extract_toml_section_value(pol_text, "approval", "gate") or "unset").lower()
+    readonly_bash = (_extract_toml_section_value(pol_text, "approval", "readonly_bash") or "unset").lower()
+    paper_only = (not audit_enabled) or (not verify_declared)
+    friction_risk = gate_mode == "on_write" and readonly_bash != "allow"
+    stage = _compute_adoption_stage(gdir, gate_mode, friction_risk, audit_enabled, verify_declared, side_ops_enabled)
     return {
-        "has_surface": True,
-        "paper_only_surface": paper_only,
-        "friction_risk": friction_risk,
-        "audit_enabled": audit_enabled,
-        "verify_declared": verify_declared,
-        "readonly_bash_mode": readonly_bash,
-        "side_ops_enabled": side_ops_enabled,
-        "gate_mode": gate_mode,
-        "adoption_stage": stage,
-        "findings": findings,
+        "has_surface": True, "paper_only_surface": paper_only, "friction_risk": friction_risk,
+        "audit_enabled": audit_enabled, "verify_declared": verify_declared,
+        "readonly_bash_mode": readonly_bash, "side_ops_enabled": side_ops_enabled,
+        "gate_mode": gate_mode, "adoption_stage": stage,
+        "findings": _surface_posture_findings(paper_only, friction_risk, side_ops_enabled),
     }

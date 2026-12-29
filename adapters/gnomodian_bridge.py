@@ -82,6 +82,24 @@ def _find_forbidden_key(obj: Any, prefix: str = "") -> str | None:
     return None
 
 
+def _first_text(mapping: dict[str, Any], *keys: str, default: str = "") -> str:
+    for k in keys:
+        val = mapping.get(k)
+        if val:
+            return str(val).strip()
+    return default
+
+
+def _normalize_severity(raw_severity: Any, event_type: str) -> str:
+    default = "high" if ("blocked" in event_type or "tamper" in event_type) else "medium"
+    sev = str(raw_severity or default).lower()
+    return sev if sev in ("critical", "high", "medium", "low") else "medium"
+
+
+def _opt_str(val: Any) -> str | None:
+    return str(val) if val else None
+
+
 def ingest_gnomodian_escalation(payload: dict[str, Any]) -> dict[str, Any]:
     """Normalize a metadata-only Gnomodian webhook into a Rihmasto decision signal.
 
@@ -92,32 +110,25 @@ def ingest_gnomodian_escalation(payload: dict[str, Any]) -> dict[str, Any]:
     if forbidden is not None:
         raise ValueError(f"refused Gnomodian payload containing forbidden content key: {forbidden}")
 
-    event_type = str(payload.get("event") or payload.get("type") or "").strip()
+    event_type = _first_text(payload, "event", "type")
     if event_type not in SUPPORTED_EVENTS:
         raise ValueError(f"unsupported Gnomodian event type: {event_type!r}")
 
-    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
-    org = str(data.get("org") or payload.get("org") or "").strip().lower()
+    data = payload["data"] if isinstance(payload.get("data"), dict) else payload
+    org = (_first_text(data, "org") or _first_text(payload, "org")).lower()
     if not org:
         raise ValueError("missing required field: org")
-
-    target_id = str(data.get("target_id") or data.get("repo") or data.get("decision_id") or "unknown").strip()
-    decision_id = str(data.get("decision_id") or data.get("id") or "").strip() or None
-    rationale = str(data.get("rationale") or data.get("summary") or event_type).strip()[:400]
-    severity = str(data.get("severity") or ("high" if "blocked" in event_type or "tamper" in event_type else "medium")).lower()
-    if severity not in ("critical", "high", "medium", "low"):
-        severity = "medium"
 
     return {
         "source": "gnomodian",
         "event": event_type,
         "org": org,
-        "decision_id": decision_id,
-        "target_id": target_id,
-        "severity": severity,
-        "rationale": rationale,
-        "surface_hash": str(data["surface_hash"]) if data.get("surface_hash") else None,
-        "decision_sha256": str(data["decision_sha256"]) if data.get("decision_sha256") else None,
+        "decision_id": _first_text(data, "decision_id", "id") or None,
+        "target_id": _first_text(data, "target_id", "repo", "decision_id", default="unknown"),
+        "severity": _normalize_severity(data.get("severity"), event_type),
+        "rationale": _first_text(data, "rationale", "summary", default=event_type)[:400],
+        "surface_hash": _opt_str(data.get("surface_hash")),
+        "decision_sha256": _opt_str(data.get("decision_sha256")),
         "received_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "metadata_only": True,
     }

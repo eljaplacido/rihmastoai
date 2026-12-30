@@ -1,6 +1,7 @@
 """Leases and quotas shared across homes (FR-QTA1): off by default, a fair split by yield with a floor of one slot,
 an expired lease freed, the lane lease wrapped in a slot, IT's signed setting, the panel's view and Ask Rihma."""
 
+import datetime as dt
 import os
 import sys
 import tempfile
@@ -16,6 +17,7 @@ from factory_fakes import FactoryTestCase  # noqa: E402
 from kernel import shared_quota as sq  # noqa: E402
 from kernel import yield_chat  # noqa: E402
 from kernel.learn import factory_project  # noqa: E402
+from kernel.store import FixedClock  # noqa: E402
 
 AINO = "Aino Example"
 
@@ -23,6 +25,8 @@ AINO = "Aino Example"
 class QuotaTest(FactoryTestCase):
     def setUp(self):
         super().setUp()
+        self.clock = FixedClock(dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.factory.clock = self.clock
         self.root = Path(tempfile.mkdtemp(prefix="gf-quota-", dir=self.tmp))
         env = {k: v for k, v in os.environ.items() if k != sq.ENV}
         self.env = mock.patch.dict(os.environ, env, clear=True)

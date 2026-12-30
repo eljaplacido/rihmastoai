@@ -2,6 +2,7 @@
 Automations routes, its scheduler and Ask Rihma's map. The browser walk is tests/test_ui_automations.py."""
 
 import contextlib
+import datetime as dt
 import io
 import json
 import sys
@@ -24,11 +25,16 @@ from kernel.canon import Canon  # noqa: E402
 from kernel.cli import main  # noqa: E402
 from kernel.cloud_hook import TEMPLATES as CLOUD_TEMPLATES  # noqa: E402
 from kernel.learn import factory_project  # noqa: E402
+from kernel.store import FixedClock  # noqa: E402
 
 SIGNED = ["--person", "Aino", "--persona", "product_owner"]
 
 
 class CommandLineTest(FactoryTestCase):
+    def setUp(self):
+        super().setUp()
+        self.clock = FixedClock(dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.factory.clock = self.clock
     def cli(self, *argv, code=0):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch("kernel.cli._model", model), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

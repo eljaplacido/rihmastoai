@@ -372,6 +372,8 @@ def engine_telemetry(record: dict[str, Any]) -> dict[str, Any] | None:
         "cache_hit_ratio": _avg_round(_tel_nums(items, "cache_hit_ratio", max_val=1.0), 4),
         "queue_ms": _sum_round(_tel_nums(items, "queue_ms"), 2),
         "compactions": _tel_compactions(items),
+    }
+    etp_extra: dict[str, Any] = {
         "spec_accept_rate": _avg_round(_tel_nums(items, "spec_accept_rate", max_val=1.0), 4),
         "mean_entropy": _avg_round(_tel_nums(items, "mean_entropy"), 4),
         "uncached_prefill_tokens": int(round(sum(uncached))) if uncached else None,
@@ -379,6 +381,9 @@ def engine_telemetry(record: dict[str, Any]) -> dict[str, Any] | None:
         "sessions_released": _count_released_sessions(items),
         "agent_phase_counts": _count_agent_phases(items),
     }
+    for k, v in etp_extra.items():
+        if v is not None:
+            out[k] = v
     return out if any(v is not None for v in out.values()) else None
 
 

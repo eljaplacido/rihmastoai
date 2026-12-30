@@ -2,6 +2,7 @@
 reliability that says not measured under five gated runs, an AIMD proposal, the mode platform-wide or per project set
 by IT signed and recorded, the pool untouched in shadow, and Ask Rihma's answers."""
 
+import datetime as dt
 import os
 import sys
 import unittest
@@ -14,6 +15,7 @@ from factory_fakes import FactoryTestCase  # noqa: E402
 
 from kernel import yield_chat, yield_sched  # noqa: E402
 from kernel.learn import factory_project  # noqa: E402
+from kernel.store import FixedClock  # noqa: E402
 
 AINO = "Aino Example"
 
@@ -34,6 +36,8 @@ def runs(project, model, passed, failed, amount=0.01, priced=True):
 class YieldTest(FactoryTestCase):
     def setUp(self):
         super().setUp()
+        self.clock = FixedClock(dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.factory.clock = self.clock
         self.shop = self.new(title="Shop")
         self.env = mock.patch.dict(os.environ, {"GF_LANES_SIZE": "3"})
         self.env.start()

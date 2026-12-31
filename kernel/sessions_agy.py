@@ -1,12 +1,12 @@
 """The Antigravity CLI's conversations as Swarm lanes (FR-SWM2-AC-12): read from its own folder, read only.
 
-The Antigravity CLI keeps, under ``~/.gemini/antigravity``:
+The Antigravity CLI keeps, under ``~/.gemini/antigravity-cli`` (or ``~/.gemini/antigravity`` for the desktop app):
 
-- ``brain/<conversation id>/``: the agent's own markdown, ``task.md`` (its to-do checklist), ``implementation_plan.md``
-  and ``walkthrough.md``; the first heading is the conversation's title, ``- [ ]`` / ``- [/]`` / ``- [x]`` items its
-  to-dos;
-- ``conversations/<id>.pb``: the conversation itself, in a binary format. Only the file's modification time is read
-  (when it was last active), never its content.
+- ``brain/<conversation id>/``: the agent's own markdown — ``task.md`` (its to-do checklist),
+  ``implementation_plan.md``, ``walkthrough.md``, and any named markdown artifacts (``*.md``); the first heading is
+  the conversation's title, ``- [ ]`` / ``- [/]`` / ``- [x]`` items its to-dos;
+- ``brain/<conversation id>/.system_generated/logs/transcript.jsonl`` and ``conversations/<id>.pb``: only their
+  modification times are stat'd (when the conversation was last active), never their content.
 
 A conversation belongs to the project when its brain markdown names a file under one of the project's folders, as a
 ``file://`` link or an absolute path ("matched by: file links in its plan"). A conversation that names none of them
@@ -20,10 +20,12 @@ from pathlib import Path
 from typing import Any
 
 from kernel import local_agents as la
+from kernel.unclaimed_folders import _mtime
 
 HARNESS, LABEL = "agy", "Antigravity CLI"
 DOCS = ("task.md", "implementation_plan.md", "walkthrough.md")
 MAX_CONVERSATIONS = 40
+MAX_MD_FILES = 12
 MAX_DOC = 256 * 1024
 TODO = re.compile(r"^\s*[-*]\s+\[([ xX/])\]\s+(.+)$", re.M)
 LINK = re.compile(r"file:///[^\s)\]>\"']+|(?<![\w/])(?:[A-Za-z]:[\\/]|/)[^\s)\]>\"'`]+")
@@ -34,12 +36,38 @@ def root(home: Path) -> Path:
     return Path(home) / ".gemini" / "antigravity"
 
 
+def roots(home: Path) -> list[Path]:
+    """Both Antigravity CLI and desktop app directories, newest-style CLI folder first."""
+    base = Path(home) / ".gemini"
+    return [base / "antigravity-cli", base / "antigravity"]
+
+
+def _md_files(folder: Path) -> list[Path]:
+    """Standard plan docs first, then any top-level markdown artifacts (newest first, bounded)."""
+    known = [folder / name for name in DOCS if (folder / name).is_file()]
+    seen = {p.name for p in known}
+    extras: list[tuple[float, Path]] = []
+    try:
+        for item in folder.iterdir():
+            if item.name not in seen and item.suffix.lower() == ".md" and item.is_file():
+                extras.append((_mtime(item), item))
+    except OSError:
+        pass
+    extras.sort(key=lambda pair: pair[0], reverse=True)
+    return (known + [p for _, p in extras])[:MAX_MD_FILES]
+
+
 def _text(folder: Path) -> str:
-    out = []
-    for name in DOCS:
+    out: list[str] = []
+    remaining = MAX_DOC
+    for path in _md_files(folder):
+        if remaining <= 0:
+            break
         try:
-            with (folder / name).open("rb") as fh:
-                out.append(fh.read(MAX_DOC).decode("utf-8", "replace"))
+            with path.open("rb") as fh:
+                chunk = fh.read(remaining)
+            out.append(chunk.decode("utf-8", "replace"))
+            remaining -= len(chunk)
         except OSError:
             continue
     return "\n".join(out)
@@ -69,31 +97,49 @@ def _title(text: str, cid: str) -> str:
 
 
 def _last(base: Path, cid: str, folder: Path) -> float:
-    times = []
-    for p in (base / "conversations" / f"{cid}.pb", *(folder / d for d in DOCS)):
+    transcript = folder / ".system_generated" / "logs" / "transcript.jsonl"
+    candidates = [base / "conversations" / f"{cid}.pb", transcript, *_md_files(folder)]
+    return max((_mtime(p) for p in candidates), default=0.0)
+
+
+def _conversations(home: Path) -> list[tuple[Path, Path]]:
+    found: list[tuple[float, Path, Path]] = []
+    for base in roots(home):
+        brain = base / "brain"
+        if not brain.is_dir():
+            continue
         try:
-            times.append(p.stat().st_mtime)
+            dirs = [d for d in brain.iterdir() if d.is_dir()]
         except OSError:
             continue
-    return max(times, default=0.0)
+        for d in dirs:
+            fresh = max(_mtime(d), _mtime(d / ".system_generated" / "logs" / "transcript.jsonl"))
+            found.append((fresh, base, d))
+    found.sort(key=lambda item: item[0], reverse=True)
+    seen: set[str] = set()
+    out: list[tuple[Path, Path]] = []
+    for _, base, d in found:
+        if d.name in seen:
+            continue
+        seen.add(d.name)
+        out.append((base, d))
+        if len(out) >= MAX_CONVERSATIONS:
+            break
+    return out
 
 
 def read(folders: list[dict[str, Any]], home: Path, ts: float) -> tuple[list[dict[str, Any]], list[str]]:
     """The conversations matched to the project's folders on this computer, and how many were left out."""
     from kernel.agent_sessions import lane_id
 
-    base = root(home)
     here = [f for f in folders if f.get("here")]
-    brain = base / "brain"
-    if not here or not brain.is_dir():
+    if not here:
         return [], []
-    try:
-        convs = sorted((d for d in brain.iterdir() if d.is_dir()), key=lambda d: d.stat().st_mtime,
-                       reverse=True)[:MAX_CONVERSATIONS]
-    except OSError:
+    convs = _conversations(home)
+    if not convs:
         return [], []
     rows, left = [], 0
-    for d in convs:
+    for base, d in convs:
         text = _text(d)
         f = _owner(text, here)
         if f is None:
@@ -112,4 +158,4 @@ def read(folders: list[dict[str, Any]], home: Path, ts: float) -> tuple[list[dic
     return rows, notes
 
 
-__all__ = ["HARNESS", "read", "root"]
+__all__ = ["HARNESS", "read", "root", "roots"]

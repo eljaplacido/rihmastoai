@@ -192,6 +192,13 @@ class HonestIncidentsTest(FixCase):
         self.assertFalse(dns_class["match"]({"kind": "check_failed", "where": "check:dns",
                                              "message": "not measured: not measured: no host"}))
         self.assertTrue(dns_class["match"]({"kind": "check_failed", "where": "check:dns", "message": "failed: x"}))
+        for kind in ("destinations", "executions"):
+            self.assertFalse(itops_heal.swept({"kind": kind, "verdict": "not measured",
+                                               "summary": "not measured: nothing yet"}), kind)
+            self.assertTrue(itops_heal.swept({"kind": kind, "verdict": "failed", "summary": "failed: x"}), kind)
+            self.assertTrue(itops_heal.swept({"kind": kind, "verdict": "not measured",
+                                              "summary": "not measured: the check itself broke (RuntimeError: x)"}),
+                            kind)
 
 
 class JobsTest(FixCase):

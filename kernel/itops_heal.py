@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 INFRA = ("app", "tls", "dns", "database", "integration", "job", "ml", "agent", "uptime", "error_rate", "replication")
+UNMEASURED_NO_INCIDENT = (*INFRA, "destinations", "executions")
 
 REMEDY: dict[str, str] = {
     "app": "Open where it runs (Destinations) and check the release: restart it on its road, or roll back to the "
@@ -68,8 +69,9 @@ TITLES = {"app": "A health endpoint failed its check", "tls": "A certificate exp
 
 def swept(payload: dict[str, Any]) -> bool:
     """Whether the ledger sweep (kernel/heal_wiring.py) opens an incident for a ``check_ran`` record: a failure, or a
-    check of another kind that could not measure. An infrastructure check that says "not measured" had nothing to
-    measure or a setting to change (the project runs nowhere yet, no database declared): no incident (FR-ITO2). Nor
+    check of another kind that could not measure. An infrastructure, destinations or executions check that says
+    "not measured" had nothing to measure or a setting to change (the project runs nowhere yet, no database declared,
+    no destination or scheduled job configured): no incident (FR-ITO2). Nor
     does a result whose cause is a setup gap or judged noise (CI not read, tests run from the wrong folder, secret
     hits all fixtures): Health's cause board carries it with its fix (kernel/health_causes.py SETUP, FR-HLT1)."""
     from kernel.health_causes import SETUP  # a setup gap is on Health's cause board with its fix (FR-HLT1)
@@ -81,7 +83,7 @@ def swept(payload: dict[str, Any]) -> bool:
         return True
     kind = str(payload.get("kind") or str(payload.get("check") or "").split(":")[0])
     broke = "itself broke" in str(payload.get("summary") or "")         # Rihmasto's own fault: an incident
-    return verdict == "not measured" and (kind not in INFRA or broke)
+    return verdict == "not measured" and (kind not in UNMEASURED_NO_INCIDENT or broke)
 
 
 def classes() -> list[dict[str, Any]]:

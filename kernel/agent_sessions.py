@@ -347,7 +347,7 @@ def installed(home: Path, appdata: Path | None = None) -> dict[str, bool]:
             "cursor": (app / "Cursor").is_dir() or (home / ".cursor").is_dir(),
             "codex": (home / ".codex").is_dir(),
             "opencode": (home / ".config" / "opencode").is_dir() or (home / ".local" / "share" / "opencode").is_dir(),
-            "agy": (home / ".gemini" / "antigravity").is_dir()}
+            "agy": (home / ".gemini" / "antigravity").is_dir() or (home / ".gemini" / "antigravity-cli").is_dir()}
 
 
 NO_READER: dict[str, str] = {}    # OpenCode and the Antigravity CLI are read now (kernel/sessions_opencode.py, _agy.py)

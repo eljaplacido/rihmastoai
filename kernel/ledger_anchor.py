@@ -116,11 +116,40 @@ def anchors(store: Any) -> list[Any]:
     return _read(anchors_path(store.path))
 
 
+def _write_witness(target: Path, prior: list[dict[str, Any]], entry: dict[str, Any] | None) -> bool:
+    """Seed a brand-new witness with prior local anchors plus ``entry``, or append only ``entry`` to an existing
+    witness (never rewriting one). Returns True when at least one anchor was written."""
+    if not target.exists():
+        items = [*prior, *([entry] if entry is not None else [])]
+        for item in items:
+            _append(target, item)
+        return bool(items)
+    if entry is None:
+        return False
+    _append(target, entry)
+    return True
+
+
+def _push_witnesses(store: Any, witnesses: Sequence[Path], prior: list[dict[str, Any]],
+                    entry: dict[str, Any] | None) -> tuple[list[str], list[dict[str, str]]]:
+    witnessed: list[str] = []
+    failed: list[dict[str, str]] = []
+    for w in witnesses:
+        target = witness_file(Path(w), store.path)
+        try:
+            if _write_witness(target, prior, entry):
+                witnessed.append(str(target))
+        except OSError as exc:
+            failed.append({"witness": str(target), "why": str(exc)})
+    return witnessed, failed
+
+
 def anchor(store: Any, *, key: Path | None = None, witnesses: Sequence[Path] = (), at: str | None = None,
            by: str | None = None) -> dict[str, Any]:
     """Anchor the ledger's current head: chained to the last anchor, signed when a private key is given, and copied
-    to every witness. Anchoring the head already anchored adds nothing. A witness that cannot be written is said in
-    ``witness_failed``; the local anchor stands."""
+    to every witness. A brand-new witness is seeded with any prior local anchors so its chain stays intact.
+    Anchoring the head already anchored adds nothing locally (but still seeds a new witness). A witness that cannot
+    be written is said in ``witness_failed``; the local anchor stands."""
     head = store.head()
     if head["seq"] < 0:
         raise ValueError("the ledger is empty: there is no head to anchor yet")
@@ -132,8 +161,9 @@ def anchor(store: Any, *, key: Path | None = None, witnesses: Sequence[Path] = (
         prior = [a for a in _read(path) if isinstance(a, dict)]
         last = prior[-1] if prior else None
         if last and last.get("seq") == head["seq"] and last.get("hash") == head["hash"]:
-            return {"anchor": last, "new": False, "signed": "signature" in last, "witnessed": [],
-                    "witness_failed": []}
+            witnessed, failed = _push_witnesses(store, witnesses, prior, None)
+            return {"anchor": last, "new": False, "signed": "signature" in last, "witnessed": witnessed,
+                    "witness_failed": failed}
         body = {"ledger": store.path.name, "n": len(prior), "seq": head["seq"], "hash": head["hash"],
                 "at": at or _now(), "prev_anchor": last.get("digest") if last else None}
         entry: dict[str, Any] = {**body, "digest": pack_sign.digest(body)}
@@ -142,14 +172,7 @@ def anchor(store: Any, *, key: Path | None = None, witnesses: Sequence[Path] = (
         if key is not None:
             entry["signature"] = pack_sign.sign(body, Path(key))
         _write_line(path, entry)
-    witnessed, failed = [], []
-    for w in witnesses:
-        target = witness_file(Path(w), store.path)
-        try:
-            _append(target, entry)
-            witnessed.append(str(target))
-        except OSError as exc:
-            failed.append({"witness": str(target), "why": str(exc)})
+    witnessed, failed = _push_witnesses(store, witnesses, prior, entry)
     return {"anchor": entry, "new": True, "signed": key is not None, "witnessed": witnessed, "witness_failed": failed}
 
 

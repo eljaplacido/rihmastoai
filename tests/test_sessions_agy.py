@@ -67,6 +67,25 @@ class AgyBrain(ConnectCase):
         self.assertEqual(len(rows), 1)
         self.assertTrue(os.path.getsize(self.agent_home / ".gemini" / "antigravity" / "conversations" / f"{CID}.pb"))
 
+    def test_FR_SWM2_AC_12_antigravity_cli_folder_conversations_are_read_and_installed_detected(self):
+        from kernel import agent_sessions
+
+        cid = "c11c0de0-0000-4000-8000-0000000000bb"
+        folder = self.agent_home / ".gemini" / "antigravity-cli" / "brain" / cid
+        folder.mkdir(parents=True)
+        (folder / "implementation_plan.md").write_text(f"# CLI audit\n\nEdit {self.main / 'app.py'}\n",
+                                                       encoding="utf-8")
+        (folder / "task.md").write_text("- [x] Inspect\n- [ ] Fix\n", encoding="utf-8")
+        pb = self.agent_home / ".gemini" / "antigravity-cli" / "conversations" / f"{cid}.pb"
+        pb.parent.mkdir(parents=True, exist_ok=True)
+        pb.write_bytes(b"\x00\x01binary")
+        self.assertTrue(agent_sessions.installed(self.agent_home)["agy"])
+        rows, _ = sessions_agy.read([{"path": str(self.main), "label": "main", "here": True}], self.agent_home, 0)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["title"], "CLI audit")
+        self.assertEqual(rows[0]["todos"], [{"content": "Inspect", "status": "completed"},
+                                            {"content": "Fix", "status": "pending"}])
+
 
 if __name__ == "__main__":
     import unittest

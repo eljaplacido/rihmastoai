@@ -159,6 +159,14 @@ class CockpitRoutesTest(CockpitTestCase):
         out = ask(self.factory, "how do I pause an automation?", persona="developer", project_id=p.pid)
         self.assertEqual(out["navigate"]["control"], "automations_pause")
 
+    def test_FR_AUT1_AC_13_scheduler_accepts_a_model_instance_or_factory(self) -> None:
+        from kernel import automations_actions as acts
+        from kernel.automations_run import Tools
+
+        sentinel = object()
+        self.assertIs(acts._model(Tools(model=sentinel)), sentinel)
+        self.assertIs(acts._model(Tools(model=lambda: sentinel)), sentinel)
+
 
 if __name__ == "__main__":
     unittest.main()

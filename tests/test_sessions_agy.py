@@ -86,6 +86,45 @@ class AgyBrain(ConnectCase):
         self.assertEqual(rows[0]["todos"], [{"content": "Inspect", "status": "completed"},
                                             {"content": "Fix", "status": "pending"}])
 
+    def test_FR_SWM2_AC_12_antigravity_cli_named_artifact_and_transcript_mtime_are_read(self):
+        cli_cid = "4ccb6e65-0000-4000-8000-0000000000bb"
+        folder = self.agent_home / ".gemini" / "antigravity-cli" / "brain" / cli_cid
+        folder.mkdir(parents=True)
+        link = (self.main / "cart.py").as_uri()
+        (folder / "AUDIT_REPORT.md").write_text(f"# Audit Report\n\nChecked [cart.py]({link}).\n", encoding="utf-8")
+        transcript = folder / ".system_generated" / "logs" / "transcript.jsonl"
+        transcript.parent.mkdir(parents=True)
+        transcript.write_text('{"secret":"never_opened"}\n', encoding="utf-8")
+        real_open, real_path_open = open, Path.open
+
+        def guarded(path, *a, **k):
+            self.assertFalse(str(path).endswith("transcript.jsonl"), path)
+            return real_open(path, *a, **k)
+
+        def path_guarded(path, *a, **k):
+            self.assertFalse(str(path).endswith("transcript.jsonl"), path)
+            return real_path_open(path, *a, **k)
+
+        with mock.patch("builtins.open", guarded), mock.patch.object(Path, "open", path_guarded):
+            found = self.fresh()
+        rows = [s for s in found["sessions"] if s["harness"] == "agy"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["title"], "Audit Report")
+        self.assertTrue(rows[0]["active"])
+        self.assertTrue(found["installed"]["agy"])
+
+    def test_FR_SWM2_AC_12_duplicate_conversation_ids_across_roots_are_deduplicated(self):
+        link = (self.main / "cart.py").as_uri()
+        self.brain(CID, f"# Desktop Copy\n\nSee [cart.py]({link}).\n")
+        cli_folder = self.agent_home / ".gemini" / "antigravity-cli" / "brain" / CID
+        cli_folder.mkdir(parents=True)
+        (cli_folder / "implementation_plan.md").write_text(f"# CLI Copy\n\nSee [cart.py]({link}).\n", encoding="utf-8")
+        os.utime(cli_folder, None)
+        found = self.fresh()
+        rows = [s for s in found["sessions"] if s["harness"] == "agy"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["id"], CID)
+
 
 if __name__ == "__main__":
     import unittest

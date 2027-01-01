@@ -272,3 +272,52 @@ class IntakeTest(CockpitTestCase):
         self.assertTrue(intake["local_only"])
         self.assertIn("/i/v1/logs", intake["logs"])
         self.assertEqual(devlive_reading.folders_of(self.shop), [])                       # nothing written anywhere
+
+    def test_FR_DEV4_AC_5_gnomon_otlp_resource_spans_become_events(self):
+        tok = self.relay()["token"]
+        now_ns = str(int(time.time() * 1e9))
+        payload = {
+            "resourceSpans": [{
+                "resource": {"attributes": [
+                    {"key": "service.name", "value": {"stringValue": "gnomon"}},
+                    {"key": "rihmasto.project", "value": {"stringValue": self.shop.pid}},
+                ]},
+                "scopeSpans": [{"scope": {"name": "gnomon.audit_export"}, "spans": [
+                    {
+                        "traceId": "1234567890abcdef1234567890abcdef",
+                        "spanId": "1234567890abcdef",
+                        "name": "gnomon.run",
+                        "startTimeUnixNano": now_ns,
+                        "endTimeUnixNano": now_ns,
+                        "attributes": [
+                            {"key": "gnomon.session_sha256", "value": {"stringValue": "ab" * 32}},
+                        ],
+                        "events": [
+                            {"name": "gnomon.tool_call", "timeUnixNano": now_ns, "attributes": []},
+                            {"name": "gnomon.guard_decision", "timeUnixNano": now_ns, "attributes": []},
+                            "not-an-object",
+                        ],
+                    },
+                    {
+                        "traceId": "1234567890abcdef1234567890abcdef",
+                        "spanId": "fedcba0987654321",
+                        "name": "gnomon.model_call",
+                        "startTimeUnixNano": now_ns,
+                        "endTimeUnixNano": now_ns,
+                        "attributes": [],
+                    },
+                    "bad-span",
+                ]}],
+            }]
+        }
+        status, out = self.post("/i/v1/logs", json.dumps(payload).encode(),
+                                headers={"Authorization": "Bearer " + tok})
+        self.assertEqual(status, 200, out)
+        self.assertEqual(out["partialSuccess"]["rejectedLogRecords"], 2)
+        kept = devlive_store.read(self.factory, "cloud-box")
+        self.assertEqual({r["harness"] for r in kept}, {"gnomon"})
+        self.assertEqual(sorted(r["event"] for r in kept),
+                         ["other", "other", "session.started", "tool.completed"])
+        sessions = {r["session"] for r in kept}
+        self.assertIn("ab" * 32, sessions)
+        self.assertEqual(len(sessions), 2)

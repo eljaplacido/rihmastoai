@@ -727,9 +727,10 @@ class SubprocessRunner:
 
 class CockpitServer(ThreadingHTTPServer):
     daemon_threads = True
-    # The page loads some ninety modules at once; the default queue of 5 refuses connections on a busy machine, and a
-    # refused module leaves the page without its code (cockpit/static/boot.js then says so).
-    request_queue_size = 64
+    # The page loads ~290 modules and stylesheets at once; an HTTP/2 reverse proxy (tailscale serve) fans them out
+    # as concurrent loopback connections, so a small queue refuses modules with 502 and leaves the page unbooted
+    # (FR-T1-AC-18).
+    request_queue_size = 512
     # On Windows SO_REUSEADDR would let another socket take the same port.
     allow_reuse_address = os.name != "nt"
 
@@ -1164,6 +1165,7 @@ class CockpitHandler(BaseHTTPRequestHandler):
     # answered. An idle kept connection is closed after two minutes.
     protocol_version = "HTTP/1.1"
     timeout = 120
+    disable_nagle_algorithm = True
 
     def end_headers(self) -> None:
         if not self.close_connection and (self.command != "GET" or self.headers.get("Content-Length", "0") != "0"

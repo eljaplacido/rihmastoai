@@ -109,7 +109,7 @@ def _who(a: dict[str, Any]) -> dict[str, Any]:
 
 
 def _model(tools: Any) -> Any:
-    model = tools.model() if tools.model is not None else None
+    model = tools.model() if callable(tools.model) else tools.model
     if model is None:
         raise RuntimeError("no model is set up for automations: Models setup, or `rihmasto models`")
     return model

@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from test_ui_drive import Browser, QuietRunner, find_chrome  # noqa: E402
 
-from cockpit.server import CockpitServer, make_server  # noqa: E402
+from cockpit.server import CockpitHandler, CockpitServer, make_server  # noqa: E402
 from kernel.store import Factory  # noqa: E402
 
 STATIC = Path(__file__).resolve().parent.parent / "cockpit" / "static"
@@ -39,9 +39,11 @@ class BootGuardStaticTest(unittest.TestCase):
         boot = (STATIC / "boot.js").read_text(encoding="utf-8")
         self.assertNotRegex(boot, r"\.innerHTML|eval\(|setAttribute\(\"style\"")   # the strict CSP holds
         self.assertIn("location.reload()", boot)
-        self.assertGreaterEqual(CockpitServer.request_queue_size, 64)
+        self.assertGreaterEqual(CockpitServer.request_queue_size, 512)
+        self.assertTrue(CockpitHandler.disable_nagle_algorithm)
         modules = len(re.findall(r"\.js$", "\n".join(p.name for p in STATIC.glob("*.js")), re.M))
         self.assertGreater(modules, 5)                                 # why the default queue of 5 was not enough
+        self.assertGreater(CockpitServer.request_queue_size, modules)  # room for every module over an HTTP/2 proxy
 
 
 class BootGuardUiTest(unittest.TestCase):

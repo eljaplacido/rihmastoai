@@ -42,3 +42,10 @@ rihmasto gnomon-posture propose <pid> GP-sandbox-exec --person "<your name>" --p
 
 "How well is Gnomon governing this project?" and "What should I tighten first?" are answered by rule from the
 project's own Gnomon files, read now, with **Take me there** to the view.
+
+## Optional enterprise backend: Gnomodian
+
+Rihmasto (`Apache-2.0`) stays standalone and solo/local-first for specs, hashed contracts, blind holdouts, and
+human-in-the-loop decisions. When a team needs multi-tenant enterprise SSO/mandates, built-in sovereign GPU/FinOps
+routing (**Gnomodian Relay**), or external RFC 3161 statutory conformity packs (EU CRA Annex VII / EU AI Act), connect
+Rihmasto to **Gnomodian** over the optional metadata-only bridge (`adapters/gnomodian_bridge.py`, D-0030).
